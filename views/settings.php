@@ -56,3 +56,8 @@
   <p>End this session on this device.</p>
   <a class="btn btn-danger" href="/logout">Sign out</a>
 </div>
+
+<div class="card">
+  <h3>About</h3>
+  <p>Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</p>
+</div>

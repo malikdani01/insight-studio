@@ -111,9 +111,10 @@ ck "dashboard total is now 1" "1" "http://localhost:8123/dashboard"
 # --- Phase 2: board detail + Editor Mode over HTTP ---
 ck "board detail loads" "Video analysis" "http://localhost:8123/boards/1"
 ck "view mode shows TikTok Studio button" "TikTok Studio" "http://localhost:8123/boards/1"
-ck "missing detail shows Not available" "Not available from this data source" "http://localhost:8123/boards/1"
+ck "missing detail shows short Not available in tiles" "Not available" "http://localhost:8123/boards/1"
 # Empty optional sections are hidden entirely on the minimal board (id 1).
 MIN_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1")
+if echo "$MIN_BODY" | grep -q "Not available from this data source"; then echo "FAIL tiles never use the long 3-line sentence"; fail=$((fail+1)); else echo "PASS tiles never use the long 3-line sentence"; pass=$((pass+1)); fi
 if echo "$MIN_BODY" | grep -q "Search queries"; then echo "FAIL minimal board hides Search section"; fail=$((fail+1)); else echo "PASS minimal board hides Search section"; pass=$((pass+1)); fi
 if echo "$MIN_BODY" | grep -q "Traffic sources"; then echo "FAIL minimal board hides Traffic section"; fail=$((fail+1)); else echo "PASS minimal board hides Traffic section"; pass=$((pass+1)); fi
 if echo "$MIN_BODY" | grep -q "Retention rate"; then echo "FAIL minimal board hides Retention section"; fail=$((fail+1)); else echo "PASS minimal board hides Retention section"; pass=$((pass+1)); fi

@@ -62,6 +62,39 @@ function store_upload(string $field, array $allowed, int $maxBytes): ?string {
     if (!move_uploaded_file($f['tmp_name'], $dest)) throw new RuntimeException('Could not store upload.');
     return 'storage/uploads/' . $name;
 }
+/**
+ * Download a remote cover image (the Apify fetch's thumbnail URL) into
+ * storage/uploads/ so the board hero shows the REAL thumbnail instead
+ * of the grey placeholder. Returns the stored relative path, or null on
+ * ANY failure (bad URL, HTTP error, not an image, too big) — the caller
+ * then keeps the placeholder; a thumbnail is never invented or faked.
+ * The file is validated as a real image before it is kept.
+ */
+function fetch_thumbnail_to_storage(string $url, int $boardId): ?string {
+    if (!filter_var($url, FILTER_VALIDATE_URL)
+        || !preg_match('#^https?://#i', $url)) return null;
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 3,
+        CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (compatible; InsightStudio/1.0)'],
+    ]);
+    $raw = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    if ($raw === false || $code !== 200 || strlen((string)$raw) < 1024 || strlen((string)$raw) > 5 * 1024 * 1024) return null;
+    $info = @getimagesizefromstring((string)$raw);
+    if ($info === false) return null;
+    $ext = match ($info['mime'] ?? '') {
+        'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif',
+        default => null,
+    };
+    if ($ext === null) return null;
+    $name = 'thumb_' . $boardId . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+    $dest = APP_ROOT . '/storage/uploads/' . $name;
+    if (file_put_contents($dest, $raw) === false) return null;
+    return 'storage/uploads/' . $name;
+}
 
 // ---------- Public routes ----------
 if ($path === '/manifest.webmanifest') {
@@ -247,6 +280,16 @@ if ($path === '/boards/fetch' && $method === 'POST') {
         'views' => $d['views'], 'likes' => $d['likes'], 'comments' => $d['comments'],
         'shares' => $d['shares'], 'saves' => $d['saves'], 'video_duration_s' => $d['duration_s'],
     ], [], [], []);
+    // Real cover image: download the thumbnail Apify returned so the
+    // board hero shows the video's own thumbnail (grey placeholder only
+    // when the download fails — never invented).
+    if (!empty($d['thumbnail_url'])) {
+        $thumb = fetch_thumbnail_to_storage((string)$d['thumbnail_url'], (int)$id);
+        if ($thumb !== null) {
+            Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=? WHERE id=?')
+                ->execute([$thumb, $id]);
+        }
+    }
     flash('ok', 'Fetched public fields only. Detailed data shows as Not available.');
     redirect('/boards/' . $id);
 }
@@ -347,7 +390,7 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
     // Siblings for the "View data for other posts" card (thumbnails).
     $list = BoardService::list($wid, '', '', 1, 4);
     $siblings = array_slice(array_values(array_filter($list['rows'], fn($r) => (int)$r['id'] !== (int)$m[1])), 0, 3);
-    View::render('boards/show', ['board' => $board, 'siblings' => $siblings, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode], $board['title']);
+    View::render('boards/show', ['board' => $board, 'siblings' => $siblings, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode, 'hideChrome' => true], $board['title']);
     exit;
 }
 // Phase 2 — Editor Mode save: POST /boards/{id}/analysis.
@@ -400,7 +443,7 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
         $thumb = store_upload('thumbnail', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 5 * 1024 * 1024);
         $video = store_upload('video', ['video/mp4', 'video/webm', 'video/quicktime'], 50 * 1024 * 1024);
     } catch (Throwable $e) {
-        View::render('boards/show', ['board' => $board, 'active' => 'analytics', 'tab' => 'overview', 'mode' => 'edit',
+        View::render('boards/show', ['board' => $board, 'active' => 'analytics', 'tab' => 'overview', 'mode' => 'edit', 'hideChrome' => true,
             'errors' => [$e->getMessage()], 'oldInput' => $input], $board['title']);
         exit;
     }
@@ -408,7 +451,7 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
     if ($video) $input['video_path'] = $video;
     $res = BoardService::updateAnalysis($wid, (int)$user['id'], $board, $input);
     if (!$res['ok']) {
-        View::render('boards/show', ['board' => $board, 'active' => 'analytics', 'tab' => 'overview', 'mode' => 'edit',
+        View::render('boards/show', ['board' => $board, 'active' => 'analytics', 'tab' => 'overview', 'mode' => 'edit', 'hideChrome' => true,
             'errors' => $res['errors'], 'oldInput' => $input], $board['title']);
         exit;
     }

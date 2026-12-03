@@ -78,6 +78,23 @@ function source_badge_class(string $type): string {
 }
 /** "Not available from this data source" — the only correct rendering for missing data. */
 function na(): string { return 'Not available from this data source'; }
+/** Short form, used ONLY inside the compact Key metrics tiles: the full
+ * sentence wraps to 3 lines and makes the tiles ~3x taller than the
+ * reference (the user's phone complaint). Everywhere else na() is used. */
+function na_short(): string { return 'Not available'; }
+/**
+ * "Posted on Aug 4, 2026, 2:55 PM" — the reference shows date + time.
+ * A stored value with a non-midnight time shows the time; a date-only
+ * value (or midnight) shows the date alone, never a wrong "12:00 AM".
+ * The stored time is already in the app timezone (APP_TZ). */
+function posted_label($posted): string {
+    if ($posted === null || $posted === '') return '';
+    $ts = strtotime((string)$posted);
+    if ($ts === false) return '';
+    $label = date('M j, Y', $ts);
+    if (date('H:i:s', $ts) !== '00:00:00') $label .= ', ' . date('g:i A', $ts);
+    return $label;
+}
 /**
  * Parse a human number the way TikTok Studio displays one: "5k", "1.4M",
  * "21s", "1d:5h:13m", "16h:35m:8s", "0%", "5,010", "4820". Returns the
@@ -161,8 +178,11 @@ function source_to_provenance(string $type): string {
         default => 'manual',
     };
 }
+/** Key metrics tile value, or the SHORT "Not available" (one line, so a
+ * tile without data is the same height as a tile with a real value —
+ * the reference grid). Used only in the Key metrics tiles. */
 function metric_or_na($v, callable $fmt): string {
-    return ($v === null || $v === '') ? '<span class="na">' . e(na()) . '</span>' : e($fmt($v));
+    return ($v === null || $v === '') ? '<span class="na">' . e(na_short()) . '</span>' : e($fmt($v));
 }
 function today_utc(): string { return gmdate('Y-m-d'); }
 function now_utc(): string { return gmdate('Y-m-d H:i:s'); }

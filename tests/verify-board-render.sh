@@ -31,6 +31,9 @@ curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST --data-urlencode "csrf=$CSRF" \
   --data-urlencode "generate=exact" "$B/boards"
 # Demo boards (board 4 = the 1.4M reference video).
 curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF" "$B/boards/demo"
+# Phone fix round: give the fetched-style board a real posted TIME, the
+# way the Apify fetch now stores createTime (date + time, app timezone).
+sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET period_start='2026-12-03 07:49:00' WHERE id=1;"
 mkdir -p /tmp/insight-verify
 curl -s -b "$JAR" "$B/boards/4?tab=overview" -o /tmp/insight-verify/demo-overview.html
 curl -s -b "$JAR" "$B/boards/4?tab=viewers" -o /tmp/insight-verify/demo-viewers.html
@@ -38,6 +41,7 @@ curl -s -b "$JAR" "$B/boards/4?tab=engagement" -o /tmp/insight-verify/demo-engag
 curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/min-overview.html
 curl -s -b "$JAR" "$B/boards/1?mode=edit" -o /tmp/insight-verify/min-editor.html
 echo "saved to /tmp/insight-verify/"
+cp "$TMP/app/public/assets/css/app.css" /tmp/app-css-check.css
 python3 - "$@" <<'PY'
 import re, sys
 def load(p):
@@ -74,6 +78,14 @@ fails += not check('overview no giant title element', '<h2' not in ov.split('bp-
 fails += not check('overview no Stored metrics / Edit board details', 'Stored metrics' not in ov and 'Edit board details' not in ov)
 fails += not check('overview dark wrapper', 'class="board-page"' in ov)
 fails += not check('overview source line kept', 'Source: DEMO DATA' in ov)
+fails += not check('overview date-only posted shows no time', 'Posted on Aug 4, 2026</p>' in ov)
+fails += not check('board page has no floating bottom nav', 'class="bottomnav"' not in ov)
+fails += not check('board page has no big disclaimer paragraph', 'independent analytics workspace' not in ov)
+fails += not check('board page uses no-chrome shell (no nav bottom padding)', 'class="app no-chrome"' in ov)
+with open('/tmp/app-css-check.css') as f: css = f.read()
+fails += not check('hero thumbnail is reference size (~21% width, 5:6)', 'width:88px' in css and 'max-width:22vw' in css and 'aspect-ratio:5/6' in css)
+fails += not check('duration badge fits the small thumbnail', 'font-size:13px' in css)
+fails += not check('key metrics tiles are compact with short NA', 'min-height:84px' in css and 'white-space:nowrap' in css)
 vw = load('/tmp/insight-verify/demo-viewers.html')
 order_v = ['Total viewers', '1.2M', '+1.5K', 'Viewer types', 'New viewers', 'Returning viewers',
            'Gender', 'Male', 'Female', 'Other', 'Age', '18 - 24', 'Locations', 'Egypt',
@@ -89,7 +101,9 @@ fails += not check('engagement likes card + scrubber', 'Most viewers liked this 
 mn = load('/tmp/insight-verify/min-overview.html')
 fails += not check('minimal board headline 248/40/3/2/1', all(x in mn for x in ['>248<', '>40<', '>3<', '>2<', '>1<']))
 fails += not check('minimal board hides traffic/search/retention', all(x not in mn for x in ['Traffic sources', 'Search queries', 'Retention rate']))
-fails += not check('minimal board key metrics show Not available', 'Not available from this data source' in mn)
+fails += not check('minimal board key metrics show short one-line Not available', '>Not available<' in mn and 'Not available from this data source' not in mn)
+fails += not check('minimal board posted time shown', 'Posted on Dec 3, 2026, 7:49 AM</p>' in mn)
+fails += not check('minimal board has no bottom nav / no big disclaimer', 'class="bottomnav"' not in mn and 'independent analytics workspace' not in mn)
 fails += not check('minimal board hashtag title never rendered as a heading', '#gymgirls' not in re.sub(r'<title>.*?</title>', '', mn, flags=re.S))
 ed = load('/tmp/insight-verify/min-editor.html')
 fails += not check('editor mode opens with red Save + data points', 'bp-save' in ed and 'Data points' in ed and 'id="editor-form"' in ed)

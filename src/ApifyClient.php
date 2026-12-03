@@ -86,9 +86,15 @@ final class ApifyClient {
             'title' => $item['text'] ?? $item['desc'] ?? '',
             'author' => $item['authorMeta']['name'] ?? $item['author']['uniqueId'] ?? '',
             'video_url' => $url,
-            'thumbnail_url' => $item['videoMeta']['coverUrl'] ?? $item['covers']['default'] ?? '',
+            // Cover image: the board hero renders this instead of the grey
+            // placeholder (stored locally by the fetch route — never
+            // hotlinked, and never invented when the actor gives none).
+            'thumbnail_url' => $item['videoMeta']['coverUrl'] ?? $item['covers']['default'] ?? $item['coverUrl'] ?? $item['video']['cover'] ?? '',
             'duration_s' => isset($item['videoMeta']['duration']) ? (float)$item['videoMeta']['duration'] : null,
-            'posted_at' => isset($item['createTime']) ? gmdate('Y-m-d', (int)$item['createTime']) : null,
+            // createTime is a UTC epoch: keep the TIME, converted to the
+            // app timezone (APP_TZ), so the board shows "Posted on
+            // Dec 3, 2026, 7:49 AM" like the reference — not date-only.
+            'posted_at' => isset($item['createTime']) ? date('Y-m-d H:i:s', (int)$item['createTime']) : null,
             'views' => isset($item['playCount']) ? (int)$item['playCount'] : null,
             'likes' => isset($item['diggCount']) ? (int)$item['diggCount'] : null,
             'comments' => isset($item['commentCount']) ? (int)$item['commentCount'] : null,

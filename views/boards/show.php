@@ -10,6 +10,9 @@
 // source". Optional sections with no data are hidden entirely — EXCEPT
 // Top words, which always renders on the Engagement tab (the reference
 // always shows the card; empty state is the "not ready yet" text).
+// Missing data reads "Not available from this data source" everywhere
+// except the compact Key metrics tiles, where the short "Not available"
+// keeps every tile the same height as the reference grid.
 // Editor Mode (?mode=edit, editors only): the TOP button becomes a red
 // Save button; every section is editable in TikTok Studio section order
 // so a user can copy values from their own TikTok Studio record on one
@@ -92,8 +95,9 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     }
     return $out . '</tbody></table></div>';
 };
-// Reference date formats: "Posted on Aug 4, 2026", "Updated on 12/2/2026."
-$postedLabel = $posted && strtotime((string)$posted) ? date('M j, Y', strtotime((string)$posted)) : '';
+// Reference date formats: "Posted on Aug 4, 2026, 2:55 PM", "Updated on 12/2/2026."
+// posted_label() adds the time only when the stored value has one.
+$postedLabel = posted_label($posted);
 $updatedLabel = $updatedOn && strtotime((string)$updatedOn) ? date('n/j/Y', strtotime((string)$updatedOn)) : '';
 // "37.0" -> "37", "8.6" stays "8.6" — the reference shows whole numbers
 // without a decimal and one decimal otherwise.
@@ -178,7 +182,7 @@ $hic = [
     <label class="fl" for="ed-title">Video title</label>
     <input class="in" id="ed-title" name="title" required maxlength="255" value="<?= e((string)$ev('title', $board['title'])) ?>">
     <label class="fl" for="ed-posted">Posted on</label>
-    <input class="in" id="ed-posted" name="posted_date" type="date" value="<?= e((string)$ev('posted_date', $posted)) ?>">
+    <input class="in" id="ed-posted" name="posted_date" type="date" value="<?= e((string)$ev('posted_date', substr((string)$posted, 0, 10))) ?>">
     <div class="grid2" style="margin-top:14px">
       <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
         <div><label class="fl" for="ed-<?= $f ?>"><?= $label ?></label>

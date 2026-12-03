@@ -17,7 +17,7 @@
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 </head>
 <body>
-<div class="app">
+<div class="app<?= !empty($hideChrome) ? ' no-chrome' : '' ?>">
   <?php if (!empty($user)): ?>
   <header class="topbar">
     <a href="/dashboard" style="text-decoration:none">
@@ -38,14 +38,16 @@
 
   <?= $body ?>
 
-  <?php if (!empty($user)): ?>
+  <?php if (!empty($user) && empty($hideChrome)): ?>
   <nav class="bottomnav" aria-label="Main navigation">
     <a href="/dashboard" class="<?= ($active ?? '') === 'overview' ? 'on' : '' ?>"><span class="ic">▦</span> Overview</a>
     <a href="/boards" class="<?= ($active ?? '') === 'analytics' ? 'on' : '' ?>"><span class="ic">◷</span> Analytics</a>
     <a href="/settings" class="<?= ($active ?? '') === 'settings' ? 'on' : '' ?>"><span class="ic">⚙</span> Settings</a>
   </nav>
   <?php endif; ?>
+  <?php if (empty($hideChrome)): ?>
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
+  <?php endif; ?>
 </div>
 <script src="/assets/js/app.js"></script>
 </body>

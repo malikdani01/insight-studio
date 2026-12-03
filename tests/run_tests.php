@@ -140,6 +140,14 @@ check('chart with <2 points renders nothing', Chart::area([['label' => 'a', 'val
 // --- Dark board charts: 0-based area scale, thirds gridlines, #5aa9ff ---
 check('axis label compacts like the reference', fmt_axis(27800) === '27.8K' && fmt_axis(1400000) === '1.4M' && fmt_axis(500) === '500');
 check('total play time is hours-based like the reference', fmt_play_time(7587720) === '2107h:42m' && fmt_play_time(105180) === '29h:13m');
+// --- Phone fix round: posted time, short tile "Not available" ---
+check('posted label shows date + time when a time is stored', posted_label('2026-12-03 07:49:00') === 'Dec 3, 2026, 7:49 AM');
+check('posted label shows date only for date-only values', posted_label('2026-08-04') === 'Aug 4, 2026');
+check('posted label never invents a midnight time', posted_label('2026-08-04 00:00:00') === 'Aug 4, 2026');
+check('posted label is empty for missing/invalid dates', posted_label('') === '' && posted_label(null) === '' && posted_label('not-a-date') === '');
+check('key metrics tile uses short one-line Not available', metric_or_na(null, fn($v) => (string)$v) === '<span class="na">Not available</span>');
+check('key metrics tile still formats real values', metric_or_na(1400000, fn($v) => fmt_headline($v)) === '1.4M');
+check('full Not available sentence still used elsewhere', na() === 'Not available from this data source');
 check('scrubber time pads minutes', fmt_mmss2(48) === '00:48' && fmt_mmss2(0) === '00:00' && fmt_mmss2(7) === '00:07');
 $demoArea = Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 5', 'value' => 24300], ['label' => 'Aug 7', 'value' => 10400], ['label' => 'Aug 10', 'value' => 10200]]);
 check('area chart gridlines at max thirds', str_contains($demoArea, '24.3K') && str_contains($demoArea, '16.2K') && str_contains($demoArea, '8.1K'));
