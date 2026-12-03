@@ -234,13 +234,17 @@ final class BoardService {
     /**
      * Create a board from a validated + normalized create-form input
      * (see parseCreateForm / normalizeForCreate). Returns
-     * ['id'=>int, 'ai_notes'=>[...]]. When $ai is true, tables the user
-     * left empty are filled with starter curves from their own entered
-     * summary values (see starterRetention / starterLikes); everything
-     * else empty stays empty and shows as Not available. The caller
-     * (route) owns uploads, audit and the flash message.
+     * ['id'=>int, 'ai_notes'=>[...], 'ai_source'=>string].
+     * $mode: 'exact' (save exactly what was entered), 'ai' (Generate AI —
+     * Gemini fills empty curves + derived total play, local starter
+     * formulas when Gemini is not configured or fails), 'graphs'
+     * (Generate Graphs — curves only, no other field filled). $ai=true
+     * is the old spelling of 'ai'. Everything else empty stays empty
+     * and shows as Not available. The caller (route) owns uploads,
+     * audit and the flash message.
      */
-    public static function createFromForm(int $wsId, int $userId, array $input, bool $ai): array {
+    public static function createFromForm(int $wsId, int $userId, array $input, bool|string $ai = false, ?callable $http = null): array {
+        $mode = $ai === true || $ai === 'ai' ? 'ai' : ($ai === 'graphs' ? 'graphs' : 'exact');
         $timed = function (array $rows): array {
             $out = [];
             foreach ($rows as $p) {
@@ -282,18 +286,24 @@ final class BoardService {
             $words[] = ['word' => trim((string)$w['word']), 'cnt' => (int)$w['cnt']];
         }
         $metrics = $input['metrics'] ?? [];
-        // Generate AI starter curves — only for tables the user left empty.
+        // Generate AI / Generate Graphs — fill only the tables the user
+        // left empty. Gemini first when a key is configured; otherwise
+        // (or when Gemini fails / returns nothing usable) the local
+        // starter formulas. Traffic, gender, age, locations, search and
+        // top words are never filled by either path.
         $aiNotes = [];
-        $dur = (isset($metrics['video_duration_s']) && $metrics['video_duration_s'] !== '' && $metrics['video_duration_s'] !== null)
-            ? (float)$metrics['video_duration_s'] : null;
-        if ($ai && $dur && $dur > 0) {
-            if (!$retention && isset($metrics['avg_watched_pct']) && $metrics['avg_watched_pct'] !== '' && $metrics['avg_watched_pct'] !== null) {
-                $retention = self::starterRetention($dur, (float)$metrics['avg_watched_pct'], $metrics['most_stopped_at'] ?? null);
-                $aiNotes[] = 'starter retention curve';
-            }
-            if (!$likes && trim((string)($metrics['most_liked_at'] ?? '')) !== '') {
-                $likes = self::starterLikes($dur, (string)$metrics['most_liked_at']);
-                $aiNotes[] = 'starter likes curve';
+        $aiSource = 'none';
+        if ($mode !== 'exact') {
+            $fill = GeminiClient::completeCurves($input, $mode, $http);
+            $aiSource = $fill['source'];
+            $aiNotes = $fill['notes'];
+            $fd = $fill['data'];
+            if (!empty($fd['retention']) && !$retention) $retention = array_map(fn($p) => ['t' => (float)$p['t'], 'pct' => (float)$p['pct']], $fd['retention']);
+            if (!empty($fd['likes_series']) && !$likes) $likes = array_map(fn($p) => ['t' => (float)$p['t'], 'pct' => (float)$p['pct']], $fd['likes_series']);
+            if (!empty($fd['shares_series']) && !$shares) $shares = array_map(fn($p) => ['t' => (float)$p['t'], 'pct' => (float)$p['pct']], $fd['shares_series']);
+            if (!empty($fd['series']) && !$series) $series = $fd['series'];
+            if (isset($fd['total_play_time_s']) && ($metrics['total_play_time_s'] ?? '') === '') {
+                $metrics['total_play_time_s'] = $fd['total_play_time_s'];
             }
         }
         $extra = array_filter([
@@ -317,7 +327,7 @@ final class BoardService {
             'metrics_updated_on' => $updatedOn !== '' ? $updatedOn : null,
             'custom_text' => $custom !== '' ? $custom : null,
         ], $metrics, $series, $aud, $words, $extra);
-        return ['id' => $id, 'ai_notes' => $aiNotes];
+        return ['id' => $id, 'ai_notes' => $aiNotes, 'ai_source' => $aiSource];
     }
 
     public static function saveMetrics(int $boardId, array $m): void {

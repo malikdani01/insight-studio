@@ -50,6 +50,8 @@ ck "create page has retention section" "Retention rate" "http://localhost:8123/b
 ck "create page has traffic section" "Traffic sources" "http://localhost:8123/boards/new"
 ck "create page has top words section" "Top words used in comments" "http://localhost:8123/boards/new"
 ck "create page has Generate AI button" "Generate AI" "http://localhost:8123/boards/new"
+ck "create page has Generate Graphs button" "Generate Graphs" "http://localhost:8123/boards/new"
+ck "settings links to gemini settings" "/admin/gemini" "http://localhost:8123/settings"
 ck "settings page" "My access keys" "http://localhost:8123/settings"
 ck "settings links to apify settings" "/admin/apify" "http://localhost:8123/settings"
 # Admin Panel: keys list + create a viewer key (show-once page), then log in with it.
@@ -76,6 +78,25 @@ CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/apify" | grep -o
 curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST --data-urlencode "csrf=$CSRF" --data-urlencode "clear_key=1" "http://localhost:8123/admin/apify"
 APIFY_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/apify")
 if echo "$APIFY_BODY" | grep -q "— Not configured"; then echo "PASS clearing key removes it"; pass=$((pass+1)); else echo "FAIL clearing key removes it"; fail=$((fail+1)); fi
+# Admin Panel: Gemini settings form (owner jar) — GET, POST save, masked display only.
+ck "admin gemini settings page" "GEMINI_API_KEY" "http://localhost:8123/admin/gemini"
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/gemini" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST --data-urlencode "csrf=$CSRF" --data-urlencode "gemini_api_key=AIzaSMOKEKEY1234" "http://localhost:8123/admin/gemini"
+GEMINI_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/gemini")
+if echo "$GEMINI_BODY" | grep -q "••••1234"; then echo "PASS gemini settings show masked key only"; pass=$((pass+1)); else echo "FAIL gemini settings show masked key only"; fail=$((fail+1)); fi
+if echo "$GEMINI_BODY" | grep -q "AIzaSMOKEKEY1234"; then echo "FAIL gemini settings leak full key"; fail=$((fail+1)); else echo "PASS gemini settings never show full key"; pass=$((pass+1)); fi
+if echo "$GEMINI_BODY" | grep -q "— Configured"; then echo "PASS gemini settings mark AI configured"; pass=$((pass+1)); else echo "FAIL gemini settings mark AI configured"; fail=$((fail+1)); fi
+if echo "$GEMINI_BODY" | grep -q "never invents"; then echo "PASS gemini settings state the never-invents rule"; pass=$((pass+1)); else echo "FAIL gemini settings state the never-invents rule"; fail=$((fail+1)); fi
+# Empty key field keeps the existing saved key.
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/gemini" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST --data-urlencode "csrf=$CSRF" --data-urlencode "gemini_api_key=" "http://localhost:8123/admin/gemini"
+GEMINI_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/gemini")
+if echo "$GEMINI_BODY" | grep -q "••••1234"; then echo "PASS empty key field keeps saved Gemini key"; pass=$((pass+1)); else echo "FAIL empty key field keeps saved Gemini key"; fail=$((fail+1)); fi
+# Clear button removes the saved key.
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/gemini" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST --data-urlencode "csrf=$CSRF" --data-urlencode "clear_key=1" "http://localhost:8123/admin/gemini"
+GEMINI_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/gemini")
+if echo "$GEMINI_BODY" | grep -q "— Not configured"; then echo "PASS clearing Gemini key removes it"; pass=$((pass+1)); else echo "FAIL clearing Gemini key removes it"; fail=$((fail+1)); fi
 # Wrong key must fail with the generic message.
 JAR_BAD="$TMP/jar-bad.txt"
 CSRF_BAD=$(curl -s -b "$JAR_BAD" -c "$JAR_BAD" "http://localhost:8123/login" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
@@ -123,6 +144,8 @@ curl -s -b "$JAR2" -c "$JAR2" -o /dev/null -X POST --data-urlencode "csrf=$CSRF2
 ck "viewer key signs in to dashboard" "Welcome back" "http://localhost:8123/dashboard"
 VIEWER_APIFY=$(curl -s -b "$JAR2" -c "$JAR2" "http://localhost:8123/admin/apify")
 if echo "$VIEWER_APIFY" | grep -q "Forbidden"; then echo "PASS viewer GET /admin/apify returns 403"; pass=$((pass+1)); else echo "FAIL viewer GET /admin/apify returns 403"; fail=$((fail+1)); fi
+VIEWER_GEMINI=$(curl -s -b "$JAR2" -c "$JAR2" "http://localhost:8123/admin/gemini")
+if echo "$VIEWER_GEMINI" | grep -q "Forbidden"; then echo "PASS viewer GET /admin/gemini returns 403"; pass=$((pass+1)); else echo "FAIL viewer GET /admin/gemini returns 403"; fail=$((fail+1)); fi
 VIEWER_FORBIDDEN=$(curl -s -b "$JAR2" -c "$JAR2" -X POST -d "csrf=x&title=x&metrics%5Bviews%5D=1" "http://localhost:8123/boards/1/analysis")
 if echo "$VIEWER_FORBIDDEN" | grep -q "Forbidden"; then echo "PASS viewer analysis POST returns 403"; pass=$((pass+1)); else echo "FAIL viewer analysis POST returns 403 (got: $VIEWER_FORBIDDEN)"; fail=$((fail+1)); fi
 ck "board unchanged after viewer 403" "6,000" "http://localhost:8123/boards/1"
@@ -170,6 +193,19 @@ if [ -n "$AI_LOC" ]; then
   AI_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/$AI_LOC")
   if echo "$AI_BODY" | grep -q "Retention rate"; then echo "PASS Generate AI board shows retention curve"; pass=$((pass+1)); else echo "FAIL Generate AI board shows retention curve"; fail=$((fail+1)); fi
   if echo "$AI_BODY" | grep -q "Search queries"; then echo "FAIL Generate AI board invents Search section"; fail=$((fail+1)); else echo "PASS Generate AI board leaves Search hidden"; pass=$((pass+1)); fi
+fi
+# --- Generate Graphs: curves only, no other field filled ---
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/new" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+GR_LOC=$(curl -s -b "$JAR" -c "$JAR" -D - -o /dev/null -X POST \
+  --data-urlencode "csrf=$CSRF" --data-urlencode "title=Graphs board" \
+  --data-urlencode "views=5010" --data-urlencode "avg_watch_time_s=4.2" --data-urlencode "video_duration_s=25.7" \
+  --data-urlencode "avg_watched_pct=48%" --data-urlencode "most_stopped_at=0:07" \
+  --data-urlencode "most_liked_at=0:13" --data-urlencode "generate=graphs" \
+  "http://localhost:8123/boards" | grep -i "^location:" | sed 's/.*boards\///' | tr -d '\r')
+if [ -n "$GR_LOC" ]; then echo "PASS Generate Graphs POST creates board $GR_LOC"; pass=$((pass+1)); else echo "FAIL Generate Graphs POST creates board"; fail=$((fail+1)); fi
+if [ -n "$GR_LOC" ]; then
+  GR_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/$GR_LOC")
+  if echo "$GR_BODY" | grep -q "Retention rate"; then echo "PASS Generate Graphs board shows retention curve"; pass=$((pass+1)); else echo "FAIL Generate Graphs board shows retention curve"; fail=$((fail+1)); fi
 fi
 # --- Invalid create: retention 150% re-renders the form with errors, saves nothing ---
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/new" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')

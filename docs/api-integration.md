@@ -41,6 +41,12 @@ controls and does not scrape private data.
   goes back to "not configured" until the key is re-entered or set as
   an env var. Env vars are the permanent store.
 
+## Gemini — Generate AI / Generate Graphs (division of labour)
+- **Apify ONLY fetches public data from a TikTok link** (title, views, likes, comments, shares, saves, duration, posted date).
+- **Gemini does the AI work:** when the form is filled partly and the user clicks **Generate AI**, Gemini (`gemini-2.5-flash`, `POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`, `x-goog-api-key` header) builds starter curves for the empty tables (retention, likes/shares timing, views over time by interpolating between entered points) and the derived total play time (views × avg watch). **Generate Graphs** builds only the graphs/curves from the entered info — no other field is filled.
+- **Gemini never** fetches TikTok data, and never invents traffic sources, gender, age, locations, search queries or top words — those stay empty/hidden unless the user entered them. Gemini's reply is validated with the same rules as Editor Mode (pct 0–100, times within duration); a bad/invalid reply or an HTTP failure falls back to the local starter formulas (`BoardService::starterRetention` / `starterLikes`) and says so in the flash message + audit log. Everything Gemini fills is labelled "AI starter data — verify in Editor Mode, never TikTok-verified" and stays fully editable.
+- **Setting the Gemini key — two ways (form first, env vars permanent):** Admin Panel → **Gemini settings** (`/admin/gemini`), one field `GEMINI_API_KEY` (password input, shown only as `••••XXXX`, blank keeps the saved key, Clear button removes it; audit `gemini.settings.update` never records the value); or `GEMINI_API_KEY` as an environment variable. Resolution order: **form (settings table) first, then env var**. Without a key anywhere, both buttons use the local starter formulas. Same ephemeral-database warning as Apify: a form-saved key is wiped on every Render Free redeploy/restart; env vars are the permanent store.
+
 ## CSV import / manual entry (the working Phase 1 paths)
 - CSV: your own TikTok Studio export, template in
   `docs/csv-template.csv`, mapping in `docs/csv.md`. Preview before

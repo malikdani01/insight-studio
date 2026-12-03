@@ -47,6 +47,7 @@
   <p><a href="/team">Team access →</a><?php if (Auth::isAdmin()): ?> · <a href="/admin">Admin area →</a><?php endif; ?></p>
   <h3 style="margin-top:18px">Integrations</h3>
   <p>TikTok link fetch (Apify): <b><?= ApifyClient::configured() ? 'Configured' : 'Not configured' ?></b> — <?php if (Auth::isAdmin()): ?>set the key in <a href="/admin/apify">Admin Panel → Apify settings</a><?php else: ?>ask an admin to set it in Admin Panel → Apify settings<?php endif; ?>, or as <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> environment variables. No key is ever shown here.<br>
+  Generate AI / Generate Graphs (Gemini): <b><?= GeminiClient::configured() ? 'Configured' : 'Not configured' ?></b> — <?php if (Auth::isAdmin()): ?>set the key in <a href="/admin/gemini">Admin Panel → Gemini settings</a><?php else: ?>ask an admin to set it in Admin Panel → Gemini settings<?php endif; ?>, or as a <code>GEMINI_API_KEY</code> environment variable. Without a key the local starter formulas are used instead. Gemini never fetches TikTok data and never invents demographics or traffic.<br>
   Official TikTok API: <b>not configured</b> — placeholder only, see docs/api-integration.md. No official endpoints are claimed.</p>
 </div>
 

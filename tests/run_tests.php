@@ -25,6 +25,7 @@ require __DIR__ . '/../src/CsvImport.php';
 require __DIR__ . '/../src/Chart.php';
 require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/ApifyClient.php';
+require __DIR__ . '/../src/GeminiClient.php';
 require __DIR__ . '/../src/Providers.php';
 require __DIR__ . '/../src/BoardService.php';
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
@@ -160,6 +161,91 @@ check('empty DB actor falls back to env actor', ApifyClient::actorId('env-actor'
 check('actor defaults to socialscrapers/tiktok-scraper', ApifyClient::actorId('') === 'socialscrapers/tiktok-scraper');
 check('masked key is empty when no key is set', ApifyClient::maskedKey() === '');
 check('Apify unconfigured again after key deleted', !ApifyClient::configured());
+
+// --- Gemini: key resolution, prompt, response validation, fallback ---
+// No real Gemini key exists; tests use fake values only, and the HTTP
+// transport is injected (no network is ever called).
+Settings::set('gemini_api_key', 'AIzaTESTKEY1234');
+check('Gemini DB key overrides env key', GeminiClient::apiKey('env-gem-key') === 'AIzaTESTKEY1234');
+check('Gemini masked key shows only last 4 chars', GeminiClient::maskedKey() === '••••1234');
+check('Gemini masked key never contains the full key', !str_contains(GeminiClient::maskedKey(), 'AIzaTESTKEY'));
+check('Gemini configured once DB key is saved', GeminiClient::configured());
+check('Gemini key source is database once saved in form', GeminiClient::apiKeySource() === 'database');
+Settings::delete('gemini_api_key');
+check('Gemini empty DB key falls back to env key', GeminiClient::apiKey('env-gem-key') === 'env-gem-key');
+check('Gemini key source is none when neither DB nor env has a key', GeminiClient::apiKeySource() === 'none');
+check('Gemini masked key is empty when no key is set', GeminiClient::maskedKey() === '');
+check('Gemini unconfigured again after key deleted', !GeminiClient::configured());
+
+$gemInput = [
+    'metrics' => ['views' => 5000, 'likes' => 300, 'avg_watch_time_s' => 4.2, 'video_duration_s' => 48,
+        'avg_watched_pct' => 9, 'most_stopped_at' => '0:01', 'most_liked_at' => '0:00'],
+    'series' => [['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 10', 'value' => 10200]],
+    'retention' => [], 'likes_series' => [], 'shares_series' => [],
+    'audience' => ['gender' => [['label' => 'Male', 'pct' => 37]], 'traffic' => [['label' => 'Search', 'pct' => 95.2]]],
+    'search' => [['label' => 'love', 'pct' => 1.1]],
+    'words' => [['word' => 'love', 'cnt' => 5]],
+];
+$payload = GeminiClient::buildEnteredPayload($gemInput);
+check('Gemini payload never includes audience/search/words',
+    !isset($payload['audience']) && !isset($payload['search']) && !isset($payload['words']));
+$prompt = GeminiClient::buildPrompt($gemInput);
+$schemaPos = strpos($prompt, 'Allowed keys');
+$schemaPart = $schemaPos !== false ? substr($prompt, $schemaPos, 200) : '';
+check('Gemini prompt allows only curve keys',
+    str_contains($schemaPart, 'series, retention, likes_series, shares_series, total_play_time_s'));
+check('Gemini prompt forbids inventing demographics/traffic',
+    str_contains($prompt, 'NEVER invent traffic sources, gender, age, locations, search queries or top words'));
+$body = GeminiClient::buildRequestBody($gemInput);
+check('Gemini request body uses JSON response mode',
+    ($body['generationConfig']['responseMimeType'] ?? '') === 'application/json');
+check('Gemini request body has no API key in it',
+    !str_contains(json_encode($body), 'AIzaTESTKEY') && !str_contains(json_encode($body), 'env-gem-key'));
+
+$goodEnvelope = json_encode(['candidates' => [['content' => ['parts' => [['text' => '{"retention":[{"t":0,"pct":100},{"t":48,"pct":0}],"likes_series":[{"t":0,"pct":100},{"t":48,"pct":0}],"total_play_time_s":21000}']]]]]]);
+$parsed = GeminiClient::parseResponse($goodEnvelope, 48.0);
+check('Gemini valid JSON response parses', $parsed['ok'] && count($parsed['data']['retention']) === 2);
+$badJson = json_encode(['candidates' => [['content' => ['parts' => [['text' => 'not json at all']]]]]]);
+check('Gemini bad JSON response rejected', !GeminiClient::parseResponse($badJson, 48.0)['ok']);
+$forbidden = json_encode(['candidates' => [['content' => ['parts' => [['text' => '{"gender":[{"label":"Male","pct":37}]}']]]]]]);
+check('Gemini response with forbidden key rejected', !GeminiClient::parseResponse($forbidden, 48.0)['ok']);
+$outOfRange = json_encode(['candidates' => [['content' => ['parts' => [['text' => '{"retention":[{"t":0,"pct":150}]}']]]]]]);
+check('Gemini response with pct 150 rejected', !GeminiClient::parseResponse($outOfRange, 48.0)['ok']);
+$beyond = json_encode(['candidates' => [['content' => ['parts' => [['text' => '{"retention":[{"t":99,"pct":50}]}']]]]]]);
+check('Gemini response beyond duration rejected', !GeminiClient::parseResponse($beyond, 48.0)['ok']);
+$emptyResp = json_encode(['candidates' => []]);
+check('Gemini empty response rejected', !GeminiClient::parseResponse($emptyResp, 48.0)['ok']);
+
+// No key → local starter fallback (same curves as before, labelled local).
+$noKey = GeminiClient::completeCurves($gemInput, 'ai');
+check('Gemini no-key falls back to local starter', $noKey['source'] === 'local-nokey' && !empty($noKey['data']['retention']) && $noKey['data']['retention'][0]['pct'] == 100);
+check('Gemini no-key fills total play from views x avg watch', abs(($noKey['data']['total_play_time_s'] ?? 0) - 21000) < 0.01);
+$noKeyGraphs = GeminiClient::completeCurves($gemInput, 'graphs');
+check('Generate Graphs never fills total play time', !isset($noKeyGraphs['data']['total_play_time_s']) && !empty($noKeyGraphs['data']['retention']));
+// Key set + injected HTTP returning good Gemini JSON → Gemini source.
+Settings::set('gemini_api_key', 'AIzaTESTKEY1234');
+$fakeHttp = fn(string $url, string $body): array => [200, $goodEnvelope];
+$gem = GeminiClient::completeCurves($gemInput, 'ai', $fakeHttp);
+check('Gemini success uses Gemini data', $gem['source'] === 'gemini' && count($gem['data']['retention']) === 2 && ($gem['data']['total_play_time_s'] ?? 0) == 21000);
+check('Gemini request goes to the generateContent endpoint', str_contains(GeminiClient::ENDPOINT, 'generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'));
+// Key set + HTTP failure → local fallback, never garbage.
+$failHttp = fn(string $url, string $body): array => [500, ''];
+$gemFail = GeminiClient::completeCurves($gemInput, 'ai', $failHttp);
+check('Gemini HTTP failure falls back to local starter', $gemFail['source'] === 'local-failed' && !empty($gemFail['data']['retention']));
+// Key set + invalid Gemini JSON → local fallback.
+$badHttp = fn(string $url, string $body): array => [200, $badJson];
+$gemBad = GeminiClient::completeCurves($gemInput, 'ai', $badHttp);
+check('Gemini invalid response falls back to local starter', $gemBad['source'] === 'local-failed' && !empty($gemBad['data']['retention']));
+Settings::delete('gemini_api_key');
+// Generate Graphs end-to-end: board gets curves only, no total play, no demographics.
+$graphsParsed = BoardService::parseCreateForm(['title' => 'Graphs board', 'views' => '5000', 'avg_watch_time_s' => '4.2',
+    'video_duration_s' => '48', 'avg_watched_pct' => '9', 'most_stopped_at' => '0:01', 'most_liked_at' => '0:00']);
+$graphsCreated = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate($graphsParsed), 'graphs');
+$graphsBoard = BoardService::find($wid, $graphsCreated['id']);
+check('Generate Graphs builds retention curve', count($graphsBoard['retention']) === 9);
+check('Generate Graphs leaves total play empty', ($graphsBoard['metrics']['total_play_time_s'] ?? null) === null);
+check('Generate Graphs leaves demographics empty', empty($graphsBoard['audience']['gender'] ?? []) && empty($graphsBoard['audience']['traffic'] ?? []));
+check('Generate Graphs reports local source without a key', ($graphsCreated['ai_source'] ?? '') === 'local-nokey');
 
 // --- Demo dataset is labelled ---
 $n = BoardService::seedDemo($wid, $uid);

@@ -31,6 +31,7 @@ if ($dbPath !== '' && $dbPath[0] !== '/' && !preg_match('/^[A-Za-z]:[\\\\\/]/', 
 define('DB_PATH', $dbPath);
 define('APIFY_API_KEY', envv('APIFY_API_KEY', ''));
 define('APIFY_ACTOR_ID', envv('APIFY_ACTOR_ID', ''));
+define('GEMINI_API_KEY', envv('GEMINI_API_KEY', ''));
 define('SESSION_NAME', envv('SESSION_NAME', 'insight_studio'));
 define('APP_ROOT', $root);
 date_default_timezone_set(APP_TZ);

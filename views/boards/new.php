@@ -215,7 +215,9 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     <button class="btn btn-block" type="submit" name="generate" value="exact">✦ &nbsp;Generate analytics</button>
     <div style="height:10px"></div>
     <button class="btn btn-block btn-ghost" type="submit" name="generate" value="ai">✦ &nbsp;Generate AI — starter curves from my numbers</button>
-    <p class="small" style="text-align:center">Generate analytics saves exactly what you entered — blank stays Not available. Generate AI additionally fills <b>only</b> a starter retention curve (from avg watched % + duration) and a starter likes curve (from most-liked time) when you left those tables empty. It never fills traffic, gender, age, locations, search queries, top words or views over time. Every starter point stays editable in Editor Mode — check it against your real record and correct it there.</p>
+    <div style="height:10px"></div>
+    <button class="btn btn-block btn-ghost" type="submit" name="generate" value="graphs">✦ &nbsp;Generate Graphs — build only the graphs/curves</button>
+    <p class="small" style="text-align:center">Generate analytics saves exactly what you entered — blank stays Not available. Generate AI additionally fills <b>only</b> empty curves (retention, likes/shares timing, views over time) and the derived total play time, using Gemini when a key is set (<?= GeminiClient::configured() ? 'Gemini is configured' : 'no Gemini key set — local starter formulas are used instead' ?>) and the local starter formulas otherwise. Generate Graphs builds <b>only</b> the graphs/curves from what you entered — nothing else is filled. All three never fill traffic, gender, age, locations, search queries or top words, and never invent a views trend from nothing (views over time is only interpolated between points you entered). Every starter point stays editable in Editor Mode — check it against your real record and correct it there.</p>
     <p class="small" style="text-align:center">Saved as: <b>Manual entry — your own record, not verified by TikTok</b>.</p>
   </form>
 

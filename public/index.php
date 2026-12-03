@@ -15,6 +15,7 @@ require __DIR__ . '/../src/AccessKeys.php';
 require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/ApifyClient.php';
+require __DIR__ . '/../src/GeminiClient.php';
 require __DIR__ . '/../src/Providers.php';
 require __DIR__ . '/../src/CsvImport.php';
 require __DIR__ . '/../src/Chart.php';
@@ -189,22 +190,30 @@ if ($path === '/boards' && $method === 'POST') {
             exit;
         }
         $norm = BoardService::normalizeForCreate($input);
-        $isAi = ($_POST['generate'] ?? 'exact') === 'ai';
+        $gen = $_POST['generate'] ?? 'exact';
+        $mode = in_array($gen, ['exact', 'ai', 'graphs'], true) ? $gen : 'exact';
         $thumb = store_upload('thumbnail', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 5 * 1024 * 1024);
         $video = store_upload('video', ['video/mp4', 'video/webm', 'video/quicktime'], 50 * 1024 * 1024);
-        $res = BoardService::createFromForm($wid, (int)$user['id'], $norm, $isAi);
+        $res = BoardService::createFromForm($wid, (int)$user['id'], $norm, $mode);
         $id = $res['id'];
         if ($thumb || $video) {
             Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=?, video_path=? WHERE id=?')
                 ->execute([$thumb ?? '', $video ?? '', $id]);
         }
-        $aiNote = $res['ai_notes']
-            ? ' Generate AI built ' . implode(' + ', $res['ai_notes']) . ' from the entered avg-watched % / most-liked time — starter data to verify in Editor Mode, never TikTok-verified.'
-            : '';
+        $aiNote = '';
+        if ($res['ai_notes']) {
+            $src = $res['ai_source'] ?? 'none';
+            $who = $src === 'gemini' ? 'Gemini'
+                : ($src === 'local-failed' ? 'local starter formulas (Gemini failed, so the local starter was used)'
+                : 'local starter formulas (no Gemini key set — add one in Admin Panel → Gemini settings to use Gemini)');
+            $aiNote = ' ' . ($mode === 'graphs' ? 'Generate Graphs' : 'Generate AI') . ' built '
+                . implode(' + ', $res['ai_notes']) . ' with ' . $who
+                . ' — AI starter data to verify in Editor Mode, never TikTok-verified.';
+        }
         Audit::log($wid, (int)$user['id'], 'board.create', 'board', $id,
             'manual entry; country preset: ' . ($input['country_preset'] ?? 'Tier 1 mostly') . ' (label only — no data generated)' . $aiNote);
-        if ($isAi && $res['ai_notes']) {
-            flash('ok', 'Board saved. Generate AI built ' . implode(' + ', $res['ai_notes']) . ' from your numbers — open Editor Mode (TikTok Studio button) and correct any point from your real record.');
+        if ($res['ai_notes']) {
+            flash('ok', 'Board saved.' . $aiNote . ' Open Editor Mode (TikTok Studio button) and correct any point from your real record.');
         } else {
             flash('ok', 'Board saved as Manual entry — your own record, not verified by TikTok.');
         }
@@ -527,6 +536,43 @@ if ($path === '/admin/apify' && $method === 'POST') {
         ? 'TikTok link fetch is now configured.'
         : 'No API key is set yet, so link fetch stays not configured.'));
     redirect('/admin/apify');
+}
+// ---------- Admin Panel: Gemini settings (owner/admin only) ----------
+// Paste the Gemini API key in the app instead of only via env var.
+// Resolution order: settings table first, then GEMINI_API_KEY env var.
+// Gemini does the AI work (Generate AI / Generate Graphs) — it never
+// fetches TikTok data and never invents demographics/traffic. The key
+// value is NEVER logged.
+if ($path === '/admin/gemini' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/gemini', ['active' => 'settings'], 'Gemini settings');
+    exit;
+}
+if ($path === '/admin/gemini' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    if (isset($_POST['clear_key'])) {
+        Settings::delete('gemini_api_key');
+        Audit::log($wid, (int)$user['id'], 'gemini.settings.update', 'settings', null,
+            'Gemini settings updated; saved API key cleared');
+        flash('ok', 'Saved Gemini key cleared. Generate AI now uses the local starter formulas, or the environment key if one is set.');
+        redirect('/admin/gemini');
+    }
+    $key = trim($_POST['gemini_api_key'] ?? '');
+    $err = null;
+    if ($key !== '' && strlen($key) > 200) $err = 'API key is too long (max 200 characters).';
+    if ($err !== null) {
+        View::render('admin/gemini', ['active' => 'settings', 'error' => $err], 'Gemini settings');
+        exit;
+    }
+    // Empty key field keeps the existing saved key; a new key replaces it.
+    if ($key !== '') Settings::set('gemini_api_key', $key);
+    Audit::log($wid, (int)$user['id'], 'gemini.settings.update', 'settings', null,
+        'Gemini settings updated; key ' . ($key !== '' ? 'saved' : 'kept'));
+    flash('ok', 'Gemini settings saved. ' . (GeminiClient::configured()
+        ? 'Generate AI / Generate Graphs will use Gemini when a key is needed.'
+        : 'No Gemini key is set yet, so Generate AI uses the local starter formulas.'));
+    redirect('/admin/gemini');
 }
 if ($path === '/settings/profile' && $method === 'POST') {
     Csrf::requireValid();

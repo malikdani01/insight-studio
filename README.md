@@ -21,7 +21,16 @@ exactly what was entered; **Generate AI** fills only starter
 retention/likes curves from the numbers already entered (never
 demographics, traffic, search or views) — every starter point stays
 editable in Editor Mode. Empty optional sections are hidden on the board
-page instead of showing as empty. See PROGRESS.md.
+page instead of showing as empty. **Gemini integration is built
+(2026-12-03, tested, not deployed):** Generate AI now asks Gemini
+(`gemini-2.5-flash` via the Generative Language API) to build starter
+curves from a partly-filled form, and a third button **Generate Graphs**
+builds only the graphs/curves; without a Gemini key both fall back to
+the local starter formulas. Gemini never fetches TikTok data and never
+invents traffic, gender, age, locations, search queries or top words.
+Key: Admin Panel → Gemini settings (`/admin/gemini`) or
+`GEMINI_API_KEY` env var. See PROGRESS.md and
+[docs/api-integration.md](docs/api-integration.md). See PROGRESS.md.
 
 ## Honesty rules (hard rules, do not remove)
 - Never pretend to be official TikTok / TikTok Studio. No TikTok logo.
@@ -45,6 +54,8 @@ php -S localhost:8000 -t public public/index.php
 # Apify (TikTok link fetch): Admin Panel → Apify settings (/admin/apify),
 # or APIFY_API_KEY / APIFY_ACTOR_ID env vars (the permanent store —
 # a form-saved key is wiped when the Render Free database resets).
+# Gemini (Generate AI / Generate Graphs): Admin Panel → Gemini settings (/admin/gemini),
+# or GEMINI_API_KEY env var. Without a key, both buttons use the local starter formulas.
 ```
 Demo dataset: Create page → "Load demo dataset" (labelled DEMO DATA),
 or `php bin/seed.php`.
@@ -60,7 +71,7 @@ php -l public/index.php     # lint any file the same way
 ```
 public/          front controller (index.php), assets, manifest, sw.js, icons
 src/             Database, Auth, AccessKeys, Settings, Csrf, Helpers, Audit, BoardService,
-                 CsvImport, Chart (SVG), ApifyClient, Providers, View
+                 CsvImport, Chart (SVG), ApifyClient, GeminiClient, Providers, View
 views/           PHP templates (layout, auth, dashboard, boards, settings)
 migrations/      schema.sql (SQLite), mysql_schema.sql (production)
 bin/             migrate.php, seed.php, create-owner.php, make-icons.php
