@@ -36,6 +36,23 @@ CREATE TABLE IF NOT EXISTS workspace_invitations (
   used_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS access_keys (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  holder_name TEXT NOT NULL,
+  holder_email TEXT NOT NULL DEFAULT '',
+  key_hash TEXT NOT NULL UNIQUE,
+  key_prefix TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('owner','admin','editor','viewer')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')),
+  expires_at TEXT,
+  last_used_at TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_access_keys_ws ON access_keys(workspace_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_access_keys_hash ON access_keys(key_hash);
 CREATE TABLE IF NOT EXISTS analytics_boards (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,

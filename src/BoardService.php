@@ -65,6 +65,261 @@ final class BoardService {
         }
     }
 
+    /**
+     * Parse a Create-form POST into the analysis shape validateAnalysis()
+     * takes (metrics / series / retention / likes_series / shares_series /
+     * search / children / words / audience + title / description /
+     * posted_date / metrics_updated_on / custom_text / notice). Raw values
+     * are kept as typed (human formats like "5k", "1d:5h:13m", "0:07"
+     * pass through — normalizeForCreate() converts them after validation).
+     * Flat legacy field names (views, likes, ...) are read for the basic
+     * metrics; the new sections use the same editor-style names as
+     * /boards/{id}/analysis (series[label][], audience[gender][pct][]...).
+     * The old Viewer Split Overrides (ov_*) still work as shortcuts: they
+     * only fill a kind when no explicit rows were submitted for it.
+     */
+    public static function parseCreateForm(array $p): array {
+        $zip2 = function (array $arr, string $k1, string $k2): array {
+            $out = [];
+            $a = $arr[$k1] ?? []; $b = $arr[$k2] ?? [];
+            for ($i = 0, $n = max(count($a), count($b)); $i < $n; $i++) {
+                $out[] = [$k1 => $a[$i] ?? '', $k2 => $b[$i] ?? ''];
+            }
+            return $out;
+        };
+        $zip3 = function (array $arr, string $k1, string $k2, string $k3): array {
+            $out = [];
+            $a = $arr[$k1] ?? []; $b = $arr[$k2] ?? []; $c = $arr[$k3] ?? [];
+            for ($i = 0, $n = max(count($a), count($b), count($c)); $i < $n; $i++) {
+                $out[] = [$k1 => $a[$i] ?? '', $k2 => $b[$i] ?? '', $k3 => $c[$i] ?? ''];
+            }
+            return $out;
+        };
+        $uploadedAt = trim((string)($p['uploaded_at'] ?? ''));
+        $posted = '';
+        if ($uploadedAt !== '' && preg_match('/^(\d{4}-\d{2}-\d{2})/', str_replace('T', ' ', $uploadedAt), $mm)) {
+            $posted = $mm[1];
+        }
+        $input = [
+            'title' => trim((string)($p['title'] ?? '')),
+            'description' => trim((string)($p['description'] ?? '')),
+            'video_url' => trim((string)($p['video_url'] ?? '')),
+            'posted_date' => $posted,
+            'uploaded_at' => $uploadedAt,
+            'metrics_updated_on' => trim((string)($p['metrics_updated_on'] ?? '')),
+            'custom_text' => trim((string)($p['custom_text'] ?? '')),
+            'notice' => trim((string)($p['notice'] ?? '')),
+            'metrics' => [
+                'views' => $p['views'] ?? '', 'likes' => $p['likes'] ?? '',
+                'comments' => $p['comments'] ?? '', 'shares' => $p['shares'] ?? '',
+                'saves' => $p['saves'] ?? '',
+                'avg_watch_time_s' => $p['avg_watch_time_s'] ?? '',
+                'video_duration_s' => $p['video_duration_s'] ?? '',
+                'new_followers' => $p['new_followers'] ?? '',
+                'total_play_time_s' => $p['total_play_time_s'] ?? '',
+                'watched_full_pct' => $p['watched_full_pct'] ?? '',
+                'avg_watched_pct' => $p['avg_watched_pct'] ?? '',
+                'most_stopped_at' => trim((string)($p['most_stopped_at'] ?? '')),
+                'most_liked_at' => trim((string)($p['most_liked_at'] ?? '')),
+                'total_viewers' => $p['total_viewers'] ?? '',
+                'total_viewers_delta' => $p['total_viewers_delta'] ?? '',
+                'total_viewers_delta_label' => trim((string)($p['total_viewers_delta_label'] ?? '')),
+            ],
+            'series' => $zip2($p['series'] ?? [], 'label', 'value'),
+            'retention' => $zip2($p['retention'] ?? [], 't', 'pct'),
+            'likes_series' => $zip2($p['likes_series'] ?? [], 't', 'pct'),
+            'shares_series' => $zip2($p['shares_series'] ?? [], 't', 'pct'),
+            'search' => $zip2($p['search'] ?? [], 'label', 'pct'),
+            'children' => $zip3($p['children'] ?? [], 'parent', 'label', 'pct'),
+            'words' => $zip2($p['words'] ?? [], 'word', 'cnt'),
+            'country_preset' => trim((string)($p['country_preset'] ?? 'Tier 1 mostly')),
+            'country_limit' => $p['country_limit'] ?? 6,
+            'ov_new_viewers' => $p['ov_new_viewers'] ?? '',
+            'ov_followers' => $p['ov_followers'] ?? '',
+            'ov_male' => $p['ov_male'] ?? '',
+            'ov_locations' => trim((string)($p['ov_locations'] ?? '')),
+        ];
+        $aud = [];
+        foreach (['gender', 'age', 'location', 'traffic', 'viewer_type'] as $k) {
+            $aud[$k] = $zip2($p['audience'][$k] ?? [], 'label', 'pct');
+        }
+        $hasRows = function (array $rows): bool {
+            foreach ($rows as $r) {
+                if (trim((string)($r['label'] ?? '')) !== '' || trim((string)($r['pct'] ?? '')) !== '') return true;
+            }
+            return false;
+        };
+        // Legacy shortcuts — only when the user did not fill the full rows.
+        if (!$hasRows($aud['viewer_type'])) {
+            $vt = [];
+            if (($p['ov_new_viewers'] ?? '') !== '' && is_numeric($p['ov_new_viewers'])) {
+                $n = (float)$p['ov_new_viewers'];
+                $vt[] = ['label' => 'New viewers', 'pct' => $n];
+                $vt[] = ['label' => 'Returning viewers', 'pct' => 100 - $n];
+            }
+            if (($p['ov_followers'] ?? '') !== '' && is_numeric($p['ov_followers'])) {
+                $f = (float)$p['ov_followers'];
+                $vt[] = ['label' => 'Followers', 'pct' => $f];
+                $vt[] = ['label' => 'Non-followers', 'pct' => 100 - $f];
+            }
+            if ($vt) $aud['viewer_type'] = $vt;
+        }
+        if (!$hasRows($aud['gender']) && ($p['ov_male'] ?? '') !== '' && is_numeric($p['ov_male'])) {
+            $m = (float)$p['ov_male'];
+            $aud['gender'] = [['label' => 'Male', 'pct' => $m], ['label' => 'Female', 'pct' => 100 - $m]];
+        }
+        if (!$hasRows($aud['location']) && trim((string)($p['ov_locations'] ?? '')) !== '') {
+            $limit = max(1, min(20, (int)($p['country_limit'] ?? 6)));
+            $pairs = CsvImport::parsePairs(str_replace("\n", ';', trim((string)$p['ov_locations'])));
+            if ($pairs !== null) $aud['location'] = array_slice($pairs, 0, $limit);
+        }
+        $input['audience'] = $aud;
+        return $input;
+    }
+
+    /** Convert a validated create-form input's human formats ("5k",
+     * "1d:5h:13m", "21s", "0%", "0:07") to plain numbers. Values that do
+     * not parse are left as-is (validation already rejected them). */
+    public static function normalizeForCreate(array $input): array {
+        return self::normalizeAnalysisInput($input);
+    }
+
+    /**
+     * Generate AI — starter retention curve (server-side twin of the
+     * editor's Auto graph in public/assets/js/app.js; keep the two in
+     * sync). Formula: with avg-watched A% (0 < A < 100), decay power
+     * p = 100/A − 1 and pct(t) = 100 · (1 − t/duration)^p at 9 evenly
+     * spaced times t = 0..duration. If a most-stopped time S is given,
+     * points after S are multiplied by 0.6 (the sharp drop where most
+     * viewers left). At t=0 pct is 100; at t=duration pct is 0. Derived
+     * ONLY from the user's own entered avg-watched % / duration /
+     * most-stopped time — nothing else is read, and traffic, gender, age,
+     * locations, search and top words are never filled by this. Every
+     * point stays editable in Editor Mode afterwards.
+     */
+    public static function starterRetention(float $duration, ?float $avgWatchedPct, ?string $mostStoppedAt): array {
+        $avg = $avgWatchedPct ?? 50.0;
+        $p = ($avg > 0 && $avg < 100) ? (100 / $avg - 1) : 1.0;
+        $stopped = ($mostStoppedAt !== null && trim($mostStoppedAt) !== '') ? parse_mmss($mostStoppedAt) : null;
+        $rows = [];
+        for ($i = 0; $i <= 8; $i++) {
+            $t = round($duration * $i / 8, 1);
+            $pct = 100 * pow(1 - $t / $duration, $p);
+            if ($stopped !== null && $t > $stopped) $pct *= 0.6;
+            $rows[] = ['t' => $t, 'pct' => max(0, round($pct, 1))];
+        }
+        return $rows;
+    }
+
+    /**
+     * Generate AI — starter likes-timing curve (server-side twin of the
+     * editor's Auto graph). Rises linearly from 20% at 0:00 to 100% at
+     * the most-liked time, then falls linearly to 0% at the end of the
+     * video. 8 evenly spaced points. Only from the user's own entered
+     * most-liked time + duration. Every point stays editable afterwards.
+     */
+    public static function starterLikes(float $duration, ?string $mostLikedAt): array {
+        $peak = ($mostLikedAt !== null && trim($mostLikedAt) !== '') ? parse_mmss($mostLikedAt) : null;
+        $peak = $peak ?? $duration;
+        $rows = [];
+        for ($i = 0; $i <= 7; $i++) {
+            $t = round($duration * $i / 7, 1);
+            if ($t <= $peak) $pct = $peak > 0 ? 20 + 80 * ($t / $peak) : 100;
+            else $pct = $duration > $peak ? 100 * (1 - ($t - $peak) / ($duration - $peak)) : 0;
+            $rows[] = ['t' => $t, 'pct' => max(0, round($pct, 1))];
+        }
+        return $rows;
+    }
+
+    /**
+     * Create a board from a validated + normalized create-form input
+     * (see parseCreateForm / normalizeForCreate). Returns
+     * ['id'=>int, 'ai_notes'=>[...]]. When $ai is true, tables the user
+     * left empty are filled with starter curves from their own entered
+     * summary values (see starterRetention / starterLikes); everything
+     * else empty stays empty and shows as Not available. The caller
+     * (route) owns uploads, audit and the flash message.
+     */
+    public static function createFromForm(int $wsId, int $userId, array $input, bool $ai): array {
+        $timed = function (array $rows): array {
+            $out = [];
+            foreach ($rows as $p) {
+                if (($p['t'] ?? '') === '' || ($p['pct'] ?? '') === '' || $p['t'] === null || $p['pct'] === null) continue;
+                $out[] = ['t' => (float)$p['t'], 'pct' => (float)$p['pct']];
+            }
+            return $out;
+        };
+        $series = [];
+        foreach ($input['series'] ?? [] as $p) {
+            if (trim((string)($p['label'] ?? '')) === '' || ($p['value'] ?? '') === '' || $p['value'] === null) continue;
+            $series[] = ['label' => trim((string)$p['label']), 'value' => (float)$p['value']];
+        }
+        $retention = $timed($input['retention'] ?? []);
+        $likes = $timed($input['likes_series'] ?? []);
+        $shares = $timed($input['shares_series'] ?? []);
+        $aud = [];
+        foreach (['gender', 'age', 'location', 'traffic', 'viewer_type'] as $k) {
+            $rows = [];
+            foreach (($input['audience'][$k] ?? []) as $r) {
+                if (trim((string)($r['label'] ?? '')) === '' || ($r['pct'] ?? '') === '' || $r['pct'] === null) continue;
+                $rows[] = ['label' => trim((string)$r['label']), 'pct' => (float)$r['pct']];
+            }
+            if ($rows) $aud[$k] = $rows;
+        }
+        $search = [];
+        foreach ($input['search'] ?? [] as $r) {
+            if (trim((string)($r['label'] ?? '')) === '' || ($r['pct'] ?? '') === '' || $r['pct'] === null) continue;
+            $search[] = ['label' => trim((string)$r['label']), 'pct' => (float)$r['pct']];
+        }
+        $children = [];
+        foreach ($input['children'] ?? [] as $r) {
+            if (trim((string)($r['parent'] ?? '')) === '' || trim((string)($r['label'] ?? '')) === '' || ($r['pct'] ?? '') === '' || $r['pct'] === null) continue;
+            $children[] = ['parent' => trim((string)$r['parent']), 'label' => trim((string)$r['label']), 'pct' => (float)$r['pct']];
+        }
+        $words = [];
+        foreach ($input['words'] ?? [] as $w) {
+            if (trim((string)($w['word'] ?? '')) === '' || ($w['cnt'] ?? '') === '' || $w['cnt'] === null) continue;
+            $words[] = ['word' => trim((string)$w['word']), 'cnt' => (int)$w['cnt']];
+        }
+        $metrics = $input['metrics'] ?? [];
+        // Generate AI starter curves — only for tables the user left empty.
+        $aiNotes = [];
+        $dur = (isset($metrics['video_duration_s']) && $metrics['video_duration_s'] !== '' && $metrics['video_duration_s'] !== null)
+            ? (float)$metrics['video_duration_s'] : null;
+        if ($ai && $dur && $dur > 0) {
+            if (!$retention && isset($metrics['avg_watched_pct']) && $metrics['avg_watched_pct'] !== '' && $metrics['avg_watched_pct'] !== null) {
+                $retention = self::starterRetention($dur, (float)$metrics['avg_watched_pct'], $metrics['most_stopped_at'] ?? null);
+                $aiNotes[] = 'starter retention curve';
+            }
+            if (!$likes && trim((string)($metrics['most_liked_at'] ?? '')) !== '') {
+                $likes = self::starterLikes($dur, (string)$metrics['most_liked_at']);
+                $aiNotes[] = 'starter likes curve';
+            }
+        }
+        $extra = array_filter([
+            'retention' => $retention,
+            'engagement' => array_filter(['likes' => $likes, 'shares' => $shares]),
+            'search' => $search,
+            'children' => $children,
+            'notice' => trim((string)($input['notice'] ?? '')),
+        ]);
+        $posted = trim((string)($input['posted_date'] ?? ''));
+        $updatedOn = trim((string)($input['metrics_updated_on'] ?? ''));
+        $custom = trim((string)($input['custom_text'] ?? ''));
+        $id = self::create($wsId, $userId, [
+            'title' => trim((string)$input['title']),
+            'description' => trim((string)($input['description'] ?? '')),
+            'source_type' => 'manual',
+            'video_url' => trim((string)($input['video_url'] ?? '')),
+            'status' => 'published',
+            'period_start' => $posted !== '' ? $posted : null,
+            'period_end' => $posted !== '' ? $posted : null,
+            'metrics_updated_on' => $updatedOn !== '' ? $updatedOn : null,
+            'custom_text' => $custom !== '' ? $custom : null,
+        ], $metrics, $series, $aud, $words, $extra);
+        return ['id' => $id, 'ai_notes' => $aiNotes];
+    }
+
     public static function saveMetrics(int $boardId, array $m): void {
         $cols = ['views','likes','comments','shares','saves','avg_watch_time_s','video_duration_s',
             'new_followers','total_play_time_s','watched_full_pct','avg_watched_pct',
@@ -166,6 +421,39 @@ final class BoardService {
         if (in_array('manual', $found, true)) return 'manual';
         if ($found) return $found[0];
         return source_to_provenance($boardSourceType);
+    }
+
+    /**
+     * Which optional analysis sections have data on this board
+     * (BoardService::find() output). View mode hides every optional
+     * section with no data — real TikTok Studio only shows Search when
+     * searches exist, and so on. Core sections (headline counts, Key
+     * metrics) are not listed here and are always shown. Editor Mode
+     * ignores this (it always shows every section so missing values can
+     * be filled in). Applies to form-created and fetched boards alike.
+     */
+    public static function visibleSections(array $board): array {
+        $m = $board['metrics'] ?? [];
+        $aud = $board['audience'] ?? [];
+        $eng = $board['engagement'] ?? [];
+        return [
+            'series' => !empty($board['series']),
+            'retention' => !empty($board['retention'])
+                || (($m['avg_watched_pct'] ?? null) !== null && ($m['avg_watched_pct'] ?? '') !== '')
+                || (($m['most_stopped_at'] ?? '') !== ''),
+            'traffic' => !empty($aud['traffic']),
+            'search' => !empty($board['search']),
+            'total_viewers' => ($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== '',
+            'viewer_types' => !empty($aud['viewer_type']),
+            'gender' => !empty($aud['gender']),
+            'age' => !empty($aud['age']),
+            'locations' => !empty($aud['location']),
+            'words' => !empty($board['words']),
+            'likes' => !empty($eng['likes'])
+                || (($m['most_liked_at'] ?? '') !== '')
+                || !empty($board['video_path']),
+            'shares' => !empty($eng['shares']),
+        ];
     }
 
     public static function find(int $wsId, int $id): ?array {

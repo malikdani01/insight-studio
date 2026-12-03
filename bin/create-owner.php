@@ -1,20 +1,31 @@
 <?php
-// Create the workspace owner from the CLI (deployment helper).
-// Usage: php bin/create-owner.php "Display Name" email@example.com
-// The password is read from STDIN (never from argv) and hashed.
+// Create the workspace owner from the CLI (deployment helper) and print
+// their access key ONCE to stdout — save it, it is never shown again.
+// Usage: php bin/create-owner.php "Display Name" [email@example.com] [random|manual-key]
+// Sign-in is by access key only; there is no password.
 declare(strict_types=1);
 require __DIR__ . '/../config.php';
 require __DIR__ . '/../src/Database.php';
 require __DIR__ . '/../src/Auth.php';
-if ($argc < 3) { fwrite(STDERR, "Usage: php bin/create-owner.php \"Name\" email@example.com\n"); exit(1); }
+require __DIR__ . '/../src/AccessKeys.php';
+if ($argc < 2) { fwrite(STDERR, "Usage: php bin/create-owner.php \"Name\" [email] [random|manual-key]\n"); exit(1); }
 Database::migrate();
-echo 'Passkey (min 8 chars): ';
-$pass = trim((string)fgets(STDIN));
 $pdo = Database::pdo();
-$pdo->beginTransaction();
-$uid = Auth::createUser($argv[2], $pass, $argv[1]);
-$pdo->prepare("INSERT INTO workspaces (name, slug, timezone) VALUES ('Studio','studio',?)")->execute([APP_TZ]);
-$wid = (int)$pdo->lastInsertId();
-$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$wid, $uid, 'owner']);
-$pdo->commit();
-echo "Owner created (id {$uid}) in workspace {$wid}.\n";
+$wsRow = $pdo->query('SELECT id FROM workspaces ORDER BY id LIMIT 1')->fetch();
+if ($wsRow) {
+    $wid = (int)$wsRow['id'];
+} else {
+    $pdo->prepare("INSERT INTO workspaces (name, slug, timezone) VALUES ('Studio','studio',?)")->execute([APP_TZ]);
+    $wid = (int)$pdo->lastInsertId();
+}
+$email = $argv[2] ?? '';
+$modeArg = $argv[3] ?? 'random';
+$mode = $modeArg === 'random' ? 'random' : 'manual';
+try {
+    $created = AccessKeys::createKey($wid, null, $argv[1], $email, 'owner', $mode, $mode === 'manual' ? $modeArg : null);
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Error: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+echo "Owner created (user id {$created['user_id']}) in workspace {$wid}.\n";
+echo "ACCESS KEY (shown once — save it now): {$created['key']}\n";

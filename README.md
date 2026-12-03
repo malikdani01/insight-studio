@@ -8,8 +8,20 @@ production. PWA (installable, offline fallback). Mobile-first responsive.
 video-analysis screen (tabs Inspiration / Overview / Viewers /
 Engagement) with Editor Mode — every field editable, fetched values
 correctable, per-field manual/corrected provenance, old→new audit.
-See [docs/phase2.md](docs/phase2.md). **Admin Panel is still pending
-(listed in PROGRESS.md, not implemented yet).**
+See [docs/phase2.md](docs/phase2.md). **Key-only login + Admin Panel
+key management is built (2026-12-03, tested):** sign-in is by access
+key only (no email login); owner/admin create keys per person in
+Admin Panel → Access keys, Random (`IS-XXXX-XXXX-XXXX-XXXX`) or
+Manual, shown once only. See PROGRESS.md. **Full manual Create form +
+Generate AI starter is built (2026-12-03, tested):** `/boards/new` now
+takes the whole TikTok Studio record in one form — retention/views-chart
+points, traffic, search, gender, age, locations + cities, top words,
+likes/shares timing, notice, custom text. **Generate analytics** saves
+exactly what was entered; **Generate AI** fills only starter
+retention/likes curves from the numbers already entered (never
+demographics, traffic, search or views) — every starter point stays
+editable in Editor Mode. Empty optional sections are hidden on the board
+page instead of showing as empty. See PROGRESS.md.
 
 ## Honesty rules (hard rules, do not remove)
 - Never pretend to be official TikTok / TikTok Studio. No TikTok logo.
@@ -27,8 +39,9 @@ See [docs/phase2.md](docs/phase2.md). **Admin Panel is still pending
 cp .env.example .env        # fill in if you use Apify; otherwise leave blank
 php bin/migrate.php
 php -S localhost:8000 -t public public/index.php
-# open http://localhost:8000/setup  — create the owner account (one-time)
-# then sign in at http://localhost:8000/login
+# open http://localhost:8000/setup  — create the owner + owner access key (one-time, shown once)
+# then sign in at http://localhost:8000/login with the access key only (no email)
+# Admin Panel → Access keys (/admin/keys) creates keys for other people.
 ```
 Demo dataset: Create page → "Load demo dataset" (labelled DEMO DATA),
 or `php bin/seed.php`.
@@ -43,7 +56,7 @@ php -l public/index.php     # lint any file the same way
 ## Structure
 ```
 public/          front controller (index.php), assets, manifest, sw.js, icons
-src/             Database, Auth, Csrf, Helpers, Audit, BoardService,
+src/             Database, Auth, AccessKeys, Csrf, Helpers, Audit, BoardService,
                  CsvImport, Chart (SVG), ApifyClient, Providers, View
 views/           PHP templates (layout, auth, dashboard, boards, settings)
 migrations/      schema.sql (SQLite), mysql_schema.sql (production)

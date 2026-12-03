@@ -1,21 +1,31 @@
-<?php // Screen F — Settings (reference "Settings / My passkey" screenshot). ?>
+<?php // Screen F — Settings. Sign-in is by access key only; there is no passkey to rotate here. ?>
 <p class="eyebrow">Workspace</p>
 <h1 class="display"><span class="grad">Settings</span></h1>
 
 <div class="card">
   <div class="row"><span class="logo" style="width:44px;height:44px">⚿</span>
-    <div><h3 style="font-family:'Instrument Serif',Georgia,serif;font-size:26px;font-weight:400">My passkey</h3>
-    <p>Rotate the key you use to sign in.</p></div>
+    <div><h3 style="font-family:'Instrument Serif',Georgia,serif;font-size:26px;font-weight:400">My access keys</h3>
+    <p>Sign-in is by access key only. Your keys are listed by their first 8 characters — a full key is shown once, at creation, and never again. Lost a key? Ask an admin to revoke it and create a new one.</p></div>
   </div>
-  <form method="post" action="/settings/passkey">
-    <?= Csrf::field() ?>
-    <label class="fl" for="current">Current passkey</label>
-    <input class="in" id="current" name="current" type="password" required autocomplete="current-password">
-    <label class="fl" for="newpass">New passkey</label>
-    <input class="in" id="newpass" name="newpass" type="password" required minlength="8" autocomplete="new-password">
-    <div style="height:14px"></div>
-    <button class="btn" type="submit">Update</button>
-  </form>
+  <?php if (empty($myKeys)): ?>
+    <p>No access keys on your account.</p>
+  <?php else: ?>
+  <table style="width:100%;border-collapse:collapse">
+    <thead><tr style="text-align:left"><th>Key prefix</th><th>Role</th><th>Status</th><th>Created</th><th>Last used</th></tr></thead>
+    <tbody>
+    <?php foreach ($myKeys as $k): ?>
+      <tr style="border-top:1px solid #ddd">
+        <td><code><?= e($k['key_prefix']) ?>…</code></td>
+        <td><?= e($k['role']) ?></td>
+        <td><?= e($k['status']) ?></td>
+        <td class="small"><?= e($k['created_at']) ?></td>
+        <td class="small"><?= e($k['last_used_at'] ?? '—') ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  <?php endif; ?>
+  <?php if (Auth::isAdmin()): ?><p><a href="/admin/keys">Manage all access keys (Admin Panel) →</a></p><?php endif; ?>
 </div>
 
 <div class="card">
@@ -24,7 +34,7 @@
     <?= Csrf::field() ?>
     <label class="fl" for="display_name">Display name</label>
     <input class="in" id="display_name" name="display_name" required maxlength="120" value="<?= e($user['display_name']) ?>">
-    <label class="fl">Email</label>
+    <label class="fl">Email (record only — not used to sign in)</label>
     <input class="in" type="email" value="<?= e($user['email']) ?>" disabled>
     <div style="height:14px"></div>
     <button class="btn btn-ghost" type="submit">Save profile</button>

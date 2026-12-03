@@ -33,28 +33,52 @@ if [ "$MANIFEST_OK" = "ok" ]; then echo "PASS manifest is valid JSON"; pass=$((p
 ck "service worker serves" "insight-studio-v1" "http://localhost:8123/sw.js"
 ck "offline page" "offline" "http://localhost:8123/offline"
 ck "CSV template" "time_series" "http://localhost:8123/docs/csv-template.csv"
-# Setup owner (first run only)
+# Setup owner (first run only) — key-only: name + optional email + random key.
 curl -s -b "$JAR" -c "$JAR" -o /dev/null "http://localhost:8123/setup"
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/setup" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
-curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF&name=Swati&email=owner@example.com&password=test-pass-123" "http://localhost:8123/setup"
+SETUP_BODY=$(curl -s -b "$JAR" -c "$JAR" -X POST -d "csrf=$CSRF&name=Swati&email=owner@example.com&key_mode=random" "http://localhost:8123/setup")
+if echo "$SETUP_BODY" | grep -q "shown <b>once only</b>"; then echo "PASS setup shows owner key once"; pass=$((pass+1)); else echo "FAIL setup shows owner key once"; fail=$((fail+1)); fi
+# Login page, checked with NO session cookie (a signed-in jar would redirect to /dashboard).
+FRESH_BODY=$(curl -s "http://localhost:8123/login")
+if echo "$FRESH_BODY" | grep -q "Access Key" && ! echo "$FRESH_BODY" | grep -q 'name="email"'; then echo "PASS login page is key-only, no email field"; pass=$((pass+1)); else echo "FAIL login page is key-only, no email field"; fail=$((fail+1)); fi
 ck "dashboard after setup" "Welcome back" "http://localhost:8123/dashboard"
 ck "dashboard shows real counts (0)" "Created Today" "http://localhost:8123/dashboard"
 ck "archive empty state" "No saved analytics" "http://localhost:8123/boards"
 ck "create page" "Auto-generate" "http://localhost:8123/boards/new"
-ck "settings page" "My passkey" "http://localhost:8123/settings"
+ck "create page has full manual sections" "Views over time" "http://localhost:8123/boards/new"
+ck "create page has retention section" "Retention rate" "http://localhost:8123/boards/new"
+ck "create page has traffic section" "Traffic sources" "http://localhost:8123/boards/new"
+ck "create page has top words section" "Top words used in comments" "http://localhost:8123/boards/new"
+ck "create page has Generate AI button" "Generate AI" "http://localhost:8123/boards/new"
+ck "settings page" "My access keys" "http://localhost:8123/settings"
+# Admin Panel: keys list + create a viewer key (show-once page), then log in with it.
+ck "admin keys page" "Create an access key" "http://localhost:8123/admin/keys"
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/keys" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+KEY_BODY=$(curl -s -b "$JAR" -c "$JAR" -X POST -d "csrf=$CSRF&holder_name=Smoke+Viewer&holder_email=viewer%40example.com&role=viewer&key_mode=random" "http://localhost:8123/admin/keys")
+VIEWER_KEY=$(echo "$KEY_BODY" | grep -o 'IS-[A-Z0-9-]*' | head -1)
+if [ -n "$VIEWER_KEY" ]; then echo "PASS admin creates key shown once"; pass=$((pass+1)); else echo "FAIL admin creates key shown once"; fail=$((fail+1)); fi
+# Wrong key must fail with the generic message.
+JAR_BAD="$TMP/jar-bad.txt"
+CSRF_BAD=$(curl -s -b "$JAR_BAD" -c "$JAR_BAD" "http://localhost:8123/login" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+BAD_BODY=$(curl -s -b "$JAR_BAD" -c "$JAR_BAD" -X POST --data-urlencode "csrf=$CSRF_BAD" --data-urlencode "key=IS-XXXX-XXXX-XXXX-XXXX" "http://localhost:8123/login")
+if echo "$BAD_BODY" | grep -q "Invalid access key"; then echo "PASS wrong key rejected"; pass=$((pass+1)); else echo "FAIL wrong key rejected"; fail=$((fail+1)); fi
 # Create a board via the form (CSRF from create page)
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/new" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
 curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF&title=Smoke+board&views=5000&likes=300" "http://localhost:8123/boards"
 ck "archive lists created board" "Smoke board" "http://localhost:8123/boards"
 ck "dashboard total is now 1" "1" "http://localhost:8123/dashboard"
-# Passkey rotation with wrong current passkey must fail
-CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/settings" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
-curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF&current=wrong&newpass=new-pass-123" "http://localhost:8123/settings/passkey"
-ck "wrong current passkey rejected" "incorrect" "http://localhost:8123/settings"
+# (Key-only auth: there is no passkey rotation endpoint any more.)
 # --- Phase 2: board detail + Editor Mode over HTTP ---
 ck "board detail loads" "Video analysis" "http://localhost:8123/boards/1"
 ck "view mode shows TikTok Studio button" "TikTok Studio" "http://localhost:8123/boards/1"
 ck "missing detail shows Not available" "Not available from this data source" "http://localhost:8123/boards/1"
+# Empty optional sections are hidden entirely on the minimal board (id 1).
+MIN_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1")
+if echo "$MIN_BODY" | grep -q "Search queries"; then echo "FAIL minimal board hides Search section"; fail=$((fail+1)); else echo "PASS minimal board hides Search section"; pass=$((pass+1)); fi
+if echo "$MIN_BODY" | grep -q "Traffic sources"; then echo "FAIL minimal board hides Traffic section"; fail=$((fail+1)); else echo "PASS minimal board hides Traffic section"; pass=$((pass+1)); fi
+if echo "$MIN_BODY" | grep -q "Retention rate"; then echo "FAIL minimal board hides Retention section"; fail=$((fail+1)); else echo "PASS minimal board hides Retention section"; pass=$((pass+1)); fi
+MIN_ENG=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?tab=engagement")
+if echo "$MIN_ENG" | grep -q "Top words used in comments"; then echo "FAIL minimal board hides Top words section"; fail=$((fail+1)); else echo "PASS minimal board hides Top words section"; pass=$((pass+1)); fi
 ck "editor mode opens" "Data points" "http://localhost:8123/boards/1?mode=edit"
 ck "editor mode shows red Save" "Save" "http://localhost:8123/boards/1?mode=edit"
 # Editor save (correction): views 5000 -> 6000 via the analysis endpoint.
@@ -73,19 +97,64 @@ ck "demo full board traffic renders" "Traffic sources" "http://localhost:8123/bo
 ck "demo full board viewers render" "Total viewers" "http://localhost:8123/boards/4?tab=viewers"
 ck "demo full board city drill-down renders" "Austin" "http://localhost:8123/boards/4?tab=viewers"
 ck "demo full board likes render" "Most viewers liked" "http://localhost:8123/boards/4?tab=engagement"
-# Viewer role: read-only — analysis POST returns 403 and changes nothing.
-# (config.php reads DB_PATH from $TMP/app/.env, so run from the copied app.)
-(cd "$TMP/app" && php -r '
-require "config.php"; require "src/Database.php"; require "src/Auth.php";
-$uid = Auth::createUser("viewer@example.com", "viewer-pass-1", "Viewer");
-Database::pdo()->prepare("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (1,?,?)")->execute([$uid, "viewer"]);
-')
+# Viewer role: log in with the admin-created key — read-only, analysis POST returns 403.
 JAR2="$TMP/jar2.txt"
 CSRF2=$(curl -s -b "$JAR2" -c "$JAR2" "http://localhost:8123/login" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
-curl -s -b "$JAR2" -c "$JAR2" -o /dev/null -X POST -d "csrf=$CSRF2&email=viewer%40example.com&password=viewer-pass-1" "http://localhost:8123/login"
+curl -s -b "$JAR2" -c "$JAR2" -o /dev/null -X POST --data-urlencode "csrf=$CSRF2" --data-urlencode "key=$VIEWER_KEY" "http://localhost:8123/login"
+ck "viewer key signs in to dashboard" "Welcome back" "http://localhost:8123/dashboard"
 VIEWER_FORBIDDEN=$(curl -s -b "$JAR2" -c "$JAR2" -X POST -d "csrf=x&title=x&metrics%5Bviews%5D=1" "http://localhost:8123/boards/1/analysis")
 if echo "$VIEWER_FORBIDDEN" | grep -q "Forbidden"; then echo "PASS viewer analysis POST returns 403"; pass=$((pass+1)); else echo "FAIL viewer analysis POST returns 403 (got: $VIEWER_FORBIDDEN)"; fail=$((fail+1)); fi
 ck "board unchanged after viewer 403" "6,000" "http://localhost:8123/boards/1"
+# --- Full manual create: every Phase 2 section in one form POST (owner jar) ---
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/new" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+FULL_LOC=$(curl -s -b "$JAR" -c "$JAR" -D - -o /dev/null -X POST \
+  --data-urlencode "csrf=$CSRF" --data-urlencode "title=Full manual board" \
+  --data-urlencode "views=5010" --data-urlencode "likes=7" --data-urlencode "comments=0" \
+  --data-urlencode "shares=27" --data-urlencode "saves=42" \
+  --data-urlencode "avg_watch_time_s=21s" --data-urlencode "video_duration_s=25.7" \
+  --data-urlencode "new_followers=2" --data-urlencode "total_play_time_s=1d:5h:13m" \
+  --data-urlencode "watched_full_pct=0%" --data-urlencode "avg_watched_pct=48%" \
+  --data-urlencode "most_stopped_at=0:07" --data-urlencode "most_liked_at=0:26" \
+  --data-urlencode "total_viewers=4820" --data-urlencode "total_viewers_delta=928" \
+  --data-urlencode "uploaded_at=2026-11-29T10:00" --data-urlencode "metrics_updated_on=2026-11-30" \
+  --data-urlencode "series[label][]=5h" --data-urlencode "series[value][]=859" \
+  --data-urlencode "series[label][]=8h" --data-urlencode "series[value][]=1283" \
+  --data-urlencode "retention[t][]=0" --data-urlencode "retention[pct][]=100" \
+  --data-urlencode "retention[t][]=7" --data-urlencode "retention[pct][]=70" \
+  --data-urlencode "search[label][]=reaction videos" --data-urlencode "search[pct][]=12.5" \
+  --data-urlencode "words[word][]=ready" --data-urlencode "words[cnt][]=3" \
+  --data-urlencode "audience[traffic][label][]=For You" --data-urlencode "audience[traffic][pct][]=85.5" \
+  --data-urlencode "audience[traffic][label][]=Search" --data-urlencode "audience[traffic][pct][]=14.5" \
+  --data-urlencode "audience[gender][label][]=Male" --data-urlencode "audience[gender][pct][]=54.3" \
+  --data-urlencode "audience[gender][label][]=Female" --data-urlencode "audience[gender][pct][]=45.7" \
+  --data-urlencode "generate=exact" "http://localhost:8123/boards" | grep -i "^location:" | sed 's/.*boards\///' | tr -d '\r')
+if [ -n "$FULL_LOC" ]; then echo "PASS full manual POST creates board $FULL_LOC"; pass=$((pass+1)); else echo "FAIL full manual POST creates board"; fail=$((fail+1)); fi
+if [ -n "$FULL_LOC" ]; then
+  ck "full board shows traffic" "For You" "http://localhost:8123/boards/$FULL_LOC"
+  ck "full board shows search section" "Search queries" "http://localhost:8123/boards/$FULL_LOC"
+  ck "full board shows retention" "Retention rate" "http://localhost:8123/boards/$FULL_LOC"
+  ck "full board shows total viewers" "4.8k" "http://localhost:8123/boards/$FULL_LOC?tab=viewers"
+  ck "full board shows top words" "Top words used in comments" "http://localhost:8123/boards/$FULL_LOC?tab=engagement"
+fi
+# --- Generate AI: starter curves from entered summary values only ---
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/new" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+AI_LOC=$(curl -s -b "$JAR" -c "$JAR" -D - -o /dev/null -X POST \
+  --data-urlencode "csrf=$CSRF" --data-urlencode "title=AI starter board" \
+  --data-urlencode "views=5010" --data-urlencode "video_duration_s=25.7" \
+  --data-urlencode "avg_watched_pct=48%" --data-urlencode "most_stopped_at=0:07" \
+  --data-urlencode "most_liked_at=0:13" --data-urlencode "generate=ai" \
+  "http://localhost:8123/boards" | grep -i "^location:" | sed 's/.*boards\///' | tr -d '\r')
+if [ -n "$AI_LOC" ]; then echo "PASS Generate AI POST creates board $AI_LOC"; pass=$((pass+1)); else echo "FAIL Generate AI POST creates board"; fail=$((fail+1)); fi
+if [ -n "$AI_LOC" ]; then
+  AI_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/$AI_LOC")
+  if echo "$AI_BODY" | grep -q "Retention rate"; then echo "PASS Generate AI board shows retention curve"; pass=$((pass+1)); else echo "FAIL Generate AI board shows retention curve"; fail=$((fail+1)); fi
+  if echo "$AI_BODY" | grep -q "Search queries"; then echo "FAIL Generate AI board invents Search section"; fail=$((fail+1)); else echo "PASS Generate AI board leaves Search hidden"; pass=$((pass+1)); fi
+fi
+# --- Invalid create: retention 150% re-renders the form with errors, saves nothing ---
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/new" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+BAD_BODY=$(curl -s -b "$JAR" -c "$JAR" -X POST --data-urlencode "csrf=$CSRF" --data-urlencode "title=Bad board must not save" --data-urlencode "video_duration_s=25.7" --data-urlencode "retention[t][]=0" --data-urlencode "retention[pct][]=150" "http://localhost:8123/boards")
+if echo "$BAD_BODY" | grep -q "Could not save"; then echo "PASS invalid create re-renders form with errors"; pass=$((pass+1)); else echo "FAIL invalid create re-renders form with errors"; fail=$((fail+1)); fi
+if curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards" | grep -q "Bad board must not save"; then echo "FAIL invalid create saved a board"; fail=$((fail+1)); else echo "PASS invalid create saved nothing"; pass=$((pass+1)); fi
 echo ""
 echo "$pass passed, $fail failed."
 [ "$fail" -eq 0 ]

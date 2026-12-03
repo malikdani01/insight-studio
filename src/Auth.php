@@ -1,10 +1,12 @@
 <?php
 declare(strict_types=1);
-// Authentication + team roles. Email + password (Argon2id/bcrypt via
-// password_hash). The sign-in field is labelled "Passkey" in the UI to
-// match the reference, but it is a real password: hashed, never stored
-// in plain text, never hardcoded, never accepted without verification.
-// WebAuthn upgrade is documented in docs/api-integration.md.
+// Authentication — KEY ONLY. There is no email/password sign-in: a user
+// signs in by typing a single access key, created for them in the Admin
+// Panel (or at /setup for the workspace owner). Keys are never stored in
+// plain text — only a SHA-256 hash + an 8-char prefix live in the
+// access_keys table (see src/AccessKeys.php). User rows still exist
+// (display name + record-only email) but their password_hash is a random
+// unusable value; it is never checked anywhere.
 final class Auth {
     public static function startSession(): void {
         if (session_status() === PHP_SESSION_ACTIVE) return;
@@ -36,31 +38,46 @@ final class Auth {
     }
 
     /** @return string|null error message, null on success */
-    public static function login(string $email, string $password): ?string {
+    public static function loginByKey(string $key): ?string {
         $pdo = Database::pdo();
+        $key = trim($key);
         $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-        // Rate limit: 5 failed attempts per email in 15 minutes.
+        $prefix = substr($key, 0, 8);
+        // Rate limit: 5 failed attempts per key-prefix + IP in 15 minutes.
+        // The prefix (not the full key) is what login_attempts records.
         $st = $pdo->prepare(
-            "SELECT COUNT(*) FROM login_attempts WHERE email=? AND success=0
+            "SELECT COUNT(*) FROM login_attempts WHERE email=? AND ip=? AND success=0
              AND attempted_at >= datetime('now','-15 minutes')");
-        $st->execute([$email]);
+        $st->execute([$prefix, $ip]);
         if ((int)$st->fetchColumn() >= 5) {
             return 'Too many failed sign-in attempts. Please wait 15 minutes.';
         }
-        $st = $pdo->prepare('SELECT * FROM users WHERE email=?');
-        $st->execute([$email]);
-        $user = $st->fetch();
-        $ok = $user && password_verify($password, $user['password_hash']);
+        $ok = false;
+        $row = null;
+        if ($key !== '') {
+            $st = $pdo->prepare('SELECT * FROM access_keys WHERE key_hash=?');
+            $st->execute([AccessKeys::hashKey($key)]);
+            $row = $st->fetch() ?: null;
+            if ($row && $row['status'] === 'active') {
+                $exp = $row['expires_at'] ?? null;
+                if ($exp === null || $exp === '') {
+                    $ok = true;
+                } else {
+                    $expNorm = strlen((string)$exp) === 10 ? $exp . ' 23:59:59' : (string)$exp;
+                    $ok = $expNorm >= gmdate('Y-m-d H:i:s');
+                }
+            }
+        }
         $pdo->prepare('INSERT INTO login_attempts (email, ip, success) VALUES (?,?,?)')
-            ->execute([$email, $ip, $ok ? 1 : 0]);
-        if (!$ok) return 'Invalid email or passkey. Please try again.';
+            ->execute([$prefix, $ip, $ok ? 1 : 0]);
+        // Generic failure — never reveal revoked / expired / not-found.
+        if (!$ok || !$row) return 'Invalid access key. Please try again.';
         if (!headers_sent()) session_regenerate_id(true);
-        $_SESSION['uid'] = (int)$user['id'];
-        $st = $pdo->prepare(
-            'SELECT workspace_id FROM workspace_members WHERE user_id=? ORDER BY id LIMIT 1');
-        $st->execute([$user['id']]);
-        $_SESSION['wid'] = (int)$st->fetchColumn();
+        $_SESSION['uid'] = (int)$row['user_id'];
+        $_SESSION['wid'] = (int)$row['workspace_id'];
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
+        $pdo->prepare("UPDATE access_keys SET last_used_at=datetime('now') WHERE id=?")
+            ->execute([(int)$row['id']]);
         return null;
     }
 
@@ -101,24 +118,15 @@ final class Auth {
         return in_array(self::role(), ['owner', 'admin'], true);
     }
 
-    public static function createUser(string $email, string $password, string $name): int {
-        if (strlen($password) < 8) throw new InvalidArgumentException('Passkey must be at least 8 characters.');
+    /**
+     * Internal helper only — creates the user row a key holder signs in
+     * as. The password_hash is a random unusable value: there is no
+     * password login, and this hash is never verified anywhere.
+     */
+    public static function createUser(string $email, string $name): int {
         $st = Database::pdo()->prepare(
             'INSERT INTO users (email, password_hash, display_name) VALUES (?,?,?)');
-        $st->execute([$email, password_hash($password, PASSWORD_DEFAULT), $name]);
+        $st->execute([$email, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $name]);
         return (int)Database::pdo()->lastInsertId();
-    }
-
-    public static function changePassword(int $userId, string $current, string $next): ?string {
-        $st = Database::pdo()->prepare('SELECT * FROM users WHERE id=?');
-        $st->execute([$userId]);
-        $user = $st->fetch();
-        if (!$user || !password_verify($current, $user['password_hash'])) {
-            return 'Your current passkey is incorrect.';
-        }
-        if (strlen($next) < 8) return 'New passkey must be at least 8 characters.';
-        Database::pdo()->prepare('UPDATE users SET password_hash=?, updated_at=datetime(\'now\') WHERE id=?')
-            ->execute([password_hash($next, PASSWORD_DEFAULT), $userId]);
-        return null;
     }
 }

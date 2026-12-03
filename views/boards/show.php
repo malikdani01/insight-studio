@@ -27,6 +27,17 @@ $posted = $board['period_start'] ?? substr((string)$board['created_at'], 0, 10);
 $updatedOn = $board['metrics_updated_on'] ?? $posted;
 $prov = fn(array $keys) => e(provenance_label(BoardService::sectionProvenance($src, $keys, $board['source_type'])));
 $provBadge = fn(array $keys) => '<span class="badge">' . $prov($keys) . '</span>';
+// Optional sections with no data are hidden entirely in view mode (real
+// TikTok Studio only shows Search when searches exist, and so on). Editor
+// Mode always shows every section so missing values can be filled in.
+// A requested tab with no content at all falls back to Overview.
+$sec = BoardService::visibleSections($board);
+$hasViewersTab = $sec['total_viewers'] || $sec['viewer_types'] || $sec['gender'] || $sec['age'] || $sec['locations'];
+$hasEngagementTab = $sec['words'] || $sec['likes'] || $sec['shares'];
+if (!$edit) {
+    if ($tab === 'viewers' && !$hasViewersTab) $tab = 'overview';
+    if ($tab === 'engagement' && !$hasEngagementTab) $tab = 'overview';
+}
 // Editor helpers: value from failed-submission input first, then stored data.
 $ev = function (string $path, $fallback) use ($old) {
     if ($old === null) return $fallback;
@@ -158,9 +169,15 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
   </div>
 <?php else: ?>
   <div class="tabs" role="tablist" aria-label="Analysis tabs">
-    <?php foreach ([['inspiration','Inspiration'],['overview','Overview'],['viewers','Viewers'],['engagement','Engagement']] as [$k,$label]): ?>
+    <?php foreach ([['inspiration','Inspiration'],['overview','Overview']] as [$k,$label]): ?>
       <a href="/boards/<?= (int)$board['id'] ?>?tab=<?= $k ?>" class="<?= $tab === $k ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === $k ? 'true' : 'false' ?>"><?= $label ?></a>
     <?php endforeach; ?>
+    <?php if ($edit || $hasViewersTab): ?>
+      <a href="/boards/<?= (int)$board['id'] ?>?tab=viewers" class="<?= $tab === 'viewers' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'viewers' ? 'true' : 'false' ?>">Viewers</a>
+    <?php endif; ?>
+    <?php if ($edit || $hasEngagementTab): ?>
+      <a href="/boards/<?= (int)$board['id'] ?>?tab=engagement" class="<?= $tab === 'engagement' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'engagement' ? 'true' : 'false' ?>">Engagement</a>
+    <?php endif; ?>
   </div>
 <?php endif; ?>
 
@@ -199,6 +216,7 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
       <div><div class="k">Total viewers</div><div class="v"><?= metric_or_na($m['total_viewers'] ?? null, fn($v) => fmt_num($v)) ?></div></div>
     </div>
   <?php endif; ?>
+  <?php if ($sec['series'] || $edit): ?>
   <h3 style="margin-top:18px">Views over time <?= $provBadge(['series.views']) ?></h3>
   <?php if (!empty($board['series'])): ?>
     <?= Chart::area($board['series']) ?>
@@ -211,8 +229,10 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     <p class="small">Drag dots to reshape. Edit label (date/time) and views value per point.</p>
     <?= $dpTable('series', array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['series']), 'Label (date / hour)', 'Views', 'label', 'value') ?>
   <?php endif; ?>
+  <?php endif; ?>
 </div>
 
+<?php if ($sec['retention'] || $edit): ?>
 <div class="card">
   <div class="row between"><h3>Retention rate</h3><?= $provBadge(['retention','metrics.avg_watched_pct','metrics.most_stopped_at']) ?></div>
   <?php if ($edit): ?>
@@ -255,7 +275,9 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     <?= $dpTable('retention', $board['retention'], 'Time (s)', '% watching', 't', 'pct') ?>
   <?php endif; ?>
 </div>
+<?php endif; ?>
 
+<?php if ($sec['traffic'] || $edit): ?>
 <div class="card">
   <div class="row between"><h3>Traffic sources</h3><?= $provBadge(['audience.traffic']) ?></div>
   <?php if (!empty($aud['traffic'])): ?><?= Chart::bars($aud['traffic']) ?>
@@ -264,7 +286,9 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     <?= $audEditor('traffic', $aud['traffic'] ?? [], [['label' => 'For You', 'pct' => ''], ['label' => 'Search', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Following', 'pct' => '']]) ?>
   <?php endif; ?>
 </div>
+<?php endif; ?>
 
+<?php if ($sec['search'] || $edit): ?>
 <div class="card">
   <div class="row between"><h3>Search queries</h3><?= $provBadge(['search']) ?></div>
   <?php if (!empty($board['search'])): ?><?= Chart::bars($board['search']) ?>
@@ -276,11 +300,13 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
   <div class="card flat" style="margin-top:14px"><h3>Want more traffic?</h3><p>Use Promote to grow your audience.</p></div>
   <p><a href="/boards">View data for other posts →</a></p>
 </div>
+<?php endif; ?>
 </section>
 <?php endif; ?>
 
 <?php if ($tab === 'viewers' || $edit): ?>
 <section id="sec-viewers">
+<?php if ($sec['total_viewers'] || $edit): ?>
 <div class="card">
   <div class="row between"><h3>Total viewers</h3><?= $provBadge(['metrics.total_viewers']) ?></div>
   <?php if (($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== ''): ?>
@@ -297,7 +323,9 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     </div>
   <?php endif; ?>
 </div>
+<?php endif; ?>
 
+<?php if ($sec['viewer_types'] || $edit): ?>
 <div class="card">
   <div class="row between"><h3>Viewer types</h3><?= $provBadge(['audience.viewer_type']) ?></div>
   <?php
@@ -314,7 +342,9 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     <?= $audEditor('viewer_type', $vt, [['label' => 'New viewers', 'pct' => ''], ['label' => 'Returning viewers', 'pct' => ''], ['label' => 'Non-followers', 'pct' => ''], ['label' => 'Followers', 'pct' => '']]) ?>
   <?php endif; ?>
 </div>
+<?php endif; ?>
 
+<?php if ($sec['gender'] || $edit): ?>
 <div class="card">
   <div class="row between"><h3>Gender</h3><?= $provBadge(['audience.gender']) ?></div>
   <?php if (!empty($aud['gender'])): ?>
@@ -330,7 +360,9 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     <?= $audEditor('gender', $aud['gender'] ?? [], [['label' => 'Male', 'pct' => ''], ['label' => 'Female', 'pct' => ''], ['label' => 'Other', 'pct' => '']]) ?>
   <?php endif; ?>
 </div>
+<?php endif; ?>
 
+<?php if ($sec['age'] || $edit): ?>
 <div class="card">
   <div class="row between"><h3>Age</h3><?= $provBadge(['audience.age']) ?></div>
   <?php if (!empty($aud['age'])): ?><?= Chart::bars($aud['age']) ?>
@@ -339,7 +371,9 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     <?= $audEditor('age', $aud['age'] ?? [], [['label' => '18-24', 'pct' => ''], ['label' => '25-34', 'pct' => ''], ['label' => '35-44', 'pct' => ''], ['label' => '45-54', 'pct' => ''], ['label' => '55+', 'pct' => '']]) ?>
   <?php endif; ?>
 </div>
+<?php endif; ?>
 
+<?php if ($sec['locations'] || $edit): ?>
 <div class="card">
   <div class="row between"><h3>Top locations</h3><?= $provBadge(['audience.location','locations.children']) ?></div>
   <?php if (!empty($aud['location'])): ?><?= Chart::bars($aud['location']) ?>
@@ -372,11 +406,13 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="children">+ Add city</button>
   <?php endif; ?>
 </div>
+<?php endif; ?>
 </section>
 <?php endif; ?>
 
 <?php if ($tab === 'engagement' || $edit): ?>
 <section id="sec-engagement">
+<?php if ($sec['words'] || $edit): ?>
 <div class="card">
   <div class="row between"><h3>Top words used in comments</h3><?= $provBadge(['top_words']) ?></div>
   <?php if (!empty($board['words'])): ?>
@@ -390,7 +426,9 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     <?= $dpTable('words', $board['words'], 'Word', 'Count', 'word', 'cnt') ?>
   <?php endif; ?>
 </div>
+<?php endif; ?>
 
+<?php if ($sec['likes'] || $edit): ?>
 <div class="card">
   <div class="row between"><h3>Likes</h3><?= $provBadge(['engagement.likes','metrics.most_liked_at']) ?></div>
   <?php if ($edit): ?>
@@ -420,6 +458,7 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     <?= $dpTable('likes_series', $board['engagement']['likes'], 'Time (s)', '% of likes', 't', 'pct') ?>
   <?php endif; ?>
 </div>
+<?php endif; ?>
 
 <?php if (!empty($board['engagement']['shares']) || $edit): ?>
 <div class="card">

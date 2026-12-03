@@ -10,11 +10,18 @@ php bin/migrate.php
 php -S localhost:8000 -t public public/index.php
 ```
 
-1. Open http://localhost:8000/setup — create the owner account
-   (display name, email, passkey min 8 chars). This page disappears
-   once any user exists. There is no default passkey.
-2. Sign in at http://localhost:8000/login.
-3. Optional demo data: Create → "Load demo dataset", or `php bin/seed.php`.
+1. Open http://localhost:8000/setup — create the workspace owner
+   (display name, email optional, access key Random or Manual). This
+   page is open only while no active access key exists. There is no
+   default key.
+2. The owner key is shown **once** on the next page — save it, copy it,
+   then Continue to Dashboard. It will never be shown again; if it is
+   lost, an admin must revoke it and create a new one.
+3. Sign in at http://localhost:8000/login with an access key only —
+   no email field. Admins create keys for other people from
+   Admin Panel → Access keys (`/admin/keys`): name (required), email
+   (optional, record only), role, Random or Manual key, optional expiry.
+4. Optional demo data: Create → "Load demo dataset", or `php bin/seed.php`.
 
 ## Environment (.env)
 - `DB_PATH` — SQLite file, default `storage/app.sqlite`.

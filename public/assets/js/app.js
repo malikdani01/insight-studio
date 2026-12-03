@@ -57,6 +57,52 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // ---------- Create form: add/delete rows in the full manual-entry sections.
+  // (Editor Mode has its own handler inside the editor block below; this
+  // one covers #pane-form, which has no charts to redraw.)
+  const createPane = document.getElementById('pane-form');
+  if (createPane) {
+    createPane.addEventListener('click', (ev) => {
+      const addBtn = ev.target.closest('.dp-add');
+      if (addBtn) {
+        const kind = addBtn.dataset.table;
+        const g = addBtn.closest('.dp-group') || document.querySelector('.dp-group[data-kind="' + kind + '"]');
+        if (!g) return;
+        const isTable = g.tagName === 'TABLE';
+        const rows = g.querySelectorAll(isTable ? 'tbody tr' : '.ed-row');
+        const last = rows[rows.length - 1];
+        if (!last) return;
+        const clone = last.cloneNode(true);
+        clone.querySelectorAll('input').forEach(i => i.value = '');
+        const fill = clone.querySelector('.ed-bar-fill');
+        if (fill) fill.style.width = '0%';
+        if (isTable) g.querySelector('tbody').appendChild(clone);
+        else g.insertBefore(clone, addBtn);
+        return;
+      }
+      const delBtn = ev.target.closest('.dp-del, .ed-del');
+      if (delBtn) {
+        const row = delBtn.closest('tr, .ed-row');
+        const g = delBtn.closest('.dp-group');
+        if (!row || !g) return;
+        const isTable = g.tagName === 'TABLE';
+        const rows = g.querySelectorAll(isTable ? 'tbody tr' : '.ed-row');
+        if (rows.length <= 1) {
+          row.querySelectorAll('input').forEach(i => i.value = '');
+          const fill = row.querySelector('.ed-bar-fill');
+          if (fill) fill.style.width = '0%';
+        } else row.remove();
+      }
+    });
+    // Live % bars on the create form's audience rows.
+    createPane.addEventListener('input', (ev) => {
+      if (!ev.target.classList.contains('ed-val')) return;
+      const row = ev.target.closest('.ed-row');
+      const fill = row && row.querySelector('.ed-bar-fill');
+      if (fill) fill.style.width = Math.max(0, Math.min(100, parseFloat(ev.target.value) || 0)) + '%';
+    });
+  }
+
   // ---------- Phase 2: board detail ----------
   const fmtMmss = (s) => {
     s = Math.max(0, s || 0);

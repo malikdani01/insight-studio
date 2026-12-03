@@ -11,6 +11,7 @@ require __DIR__ . '/../src/Database.php';
 require __DIR__ . '/../src/Helpers.php';
 require __DIR__ . '/../src/Csrf.php';
 require __DIR__ . '/../src/Auth.php';
+require __DIR__ . '/../src/AccessKeys.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/Providers.php';
@@ -78,29 +79,47 @@ if ($path === '/docs/csv-template.csv') {
 }
 
 if ($path === '/setup') {
-    $count = (int)Database::pdo()->query('SELECT COUNT(*) FROM users')->fetchColumn();
-    if ($count > 0) redirect('/login');
+    // Bootstrap is open only while NO active access key exists — a
+    // pre-existing DB with users but no keys can still bootstrap.
+    $keyCount = 0;
+    if (Database::tableExists('access_keys')) {
+        $keyCount = AccessKeys::countActive();
+    }
+    if ($keyCount > 0) redirect('/login');
     if ($method === 'POST') {
         Csrf::requireValid();
         $name = trim($_POST['name'] ?? '');
         $email = trim($_POST['email'] ?? '');
-        $pass = $_POST['password'] ?? '';
-        if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($pass) < 8) {
-            View::render('auth/setup', ['error' => 'Enter a display name, a valid email, and a passkey of at least 8 characters.'], 'Set up');
+        $mode = ($_POST['key_mode'] ?? 'random') === 'manual' ? 'manual' : 'random';
+        $manual = trim($_POST['manual_key'] ?? '');
+        if ($name === '' || ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+            View::render('auth/setup', ['error' => 'Enter a display name and, if given, a valid email.'], 'Set up');
             exit;
         }
         $pdo = Database::pdo();
-        $pdo->beginTransaction();
-        $uid = Auth::createUser($email, $pass, $name);
-        $pdo->prepare("INSERT INTO workspaces (name, slug, timezone) VALUES ('Studio','studio',?)")
-            ->execute([APP_TZ]);
-        $wid = (int)$pdo->lastInsertId();
-        $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')
-            ->execute([$wid, $uid, 'owner']);
-        $pdo->commit();
-        Auth::login($email, $pass);
-        flash('ok', 'Welcome to Insight Studio, ' . $name . '.');
-        redirect('/dashboard');
+        $wsRow = $pdo->query('SELECT id FROM workspaces ORDER BY id LIMIT 1')->fetch();
+        if ($wsRow) {
+            $wid = (int)$wsRow['id'];
+        } else {
+            $pdo->prepare("INSERT INTO workspaces (name, slug, timezone) VALUES ('Studio','studio',?)")
+                ->execute([APP_TZ]);
+            $wid = (int)$pdo->lastInsertId();
+        }
+        try {
+            $created = AccessKeys::createKey($wid, null, $name, $email, 'owner', $mode, $mode === 'manual' ? $manual : null);
+        } catch (Throwable $e) {
+            View::render('auth/setup', ['error' => $e->getMessage()], 'Set up');
+            exit;
+        }
+        Audit::log($wid, $created['user_id'], 'key.create', 'access_key', $created['id'],
+            'owner key created for ' . $name . ' (prefix ' . $created['prefix'] . ')');
+        // Sign the owner in with the new key, then show the key ONCE —
+        // do not redirect straight to the dashboard and lose it.
+        Auth::loginByKey($created['key']);
+        View::render('auth/key_created', [
+            'key' => $created['key'], 'holder_name' => $name, 'holder_email' => $email,
+            'role' => 'owner', 'continue_url' => '/dashboard', 'continue_label' => 'Continue to Dashboard',
+        ], 'Your access key');
     }
     View::render('auth/setup', [], 'Set up');
     exit;
@@ -111,7 +130,7 @@ if ($path === '/login') {
     $error = null;
     if ($method === 'POST') {
         Csrf::requireValid();
-        $error = Auth::login(trim($_POST['email'] ?? ''), $_POST['password'] ?? '');
+        $error = Auth::loginByKey(trim($_POST['key'] ?? ''));
         if ($error === null) redirect('/dashboard');
     }
     View::render('auth/login', ['error' => $error], 'Studio sign in');
@@ -158,44 +177,36 @@ if ($path === '/boards' && $method === 'POST') {
     try {
         $title = trim($_POST['title'] ?? '');
         if ($title === '') throw new RuntimeException('Video title is required.');
+        // Full manual entry: parse the whole form (basic metrics + all
+        // Phase 2 sections) and validate it like Editor Mode does. On
+        // failure the form is re-rendered with the errors and the user's
+        // input — NOTHING is saved.
+        $input = BoardService::parseCreateForm($_POST);
+        $errs = BoardService::validateAnalysis($input, null);
+        if ($errs) {
+            View::render('boards/new', ['active' => 'analytics', 'errors' => $errs, 'oldInput' => $input], 'Generate TikTok analytics');
+            exit;
+        }
+        $norm = BoardService::normalizeForCreate($input);
+        $isAi = ($_POST['generate'] ?? 'exact') === 'ai';
         $thumb = store_upload('thumbnail', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 5 * 1024 * 1024);
         $video = store_upload('video', ['video/mp4', 'video/webm', 'video/quicktime'], 50 * 1024 * 1024);
-        // Viewer Split Overrides: only values the user actually entered.
-        $aud = [];
-        $newPct = num_or_null($_POST['ov_new_viewers'] ?? null);
-        if ($newPct !== null) $aud['viewer_type'] = [['label' => 'New viewers', 'pct' => $newPct], ['label' => 'Returning viewers', 'pct' => 100 - $newPct]];
-        $folPct = num_or_null($_POST['ov_followers'] ?? null);
-        if ($folPct !== null) $aud['viewer_type'] = array_merge($aud['viewer_type'] ?? [], [['label' => 'Followers', 'pct' => $folPct], ['label' => 'Non-followers', 'pct' => 100 - $folPct]]);
-        $malePct = num_or_null($_POST['ov_male'] ?? null);
-        if ($malePct !== null) $aud['gender'] = [['label' => 'Male', 'pct' => $malePct], ['label' => 'Female', 'pct' => 100 - $malePct]];
-        $limit = max(1, min(20, (int)($_POST['country_limit'] ?? 6)));
-        $locText = trim($_POST['ov_locations'] ?? '');
-        if ($locText !== '') {
-            $pairs = CsvImport::parsePairs(str_replace("\n", ';', $locText));
-            if ($pairs !== null) $aud['location'] = array_slice($pairs, 0, $limit);
-        }
-        $metrics = [
-            'views' => num_or_null($_POST['views'] ?? null), 'likes' => num_or_null($_POST['likes'] ?? null),
-            'comments' => num_or_null($_POST['comments'] ?? null), 'shares' => num_or_null($_POST['shares'] ?? null),
-            'saves' => num_or_null($_POST['saves'] ?? null),
-            'avg_watch_time_s' => num_or_null($_POST['avg_watch_time_s'] ?? null),
-            'video_duration_s' => num_or_null($_POST['video_duration_s'] ?? null),
-            'new_followers' => num_or_null($_POST['new_followers'] ?? null),
-        ];
-        $uploadedAt = trim($_POST['uploaded_at'] ?? '');
-        $period = $uploadedAt !== '' ? substr(str_replace('T', ' ', $uploadedAt), 0, 10) : null;
-        $id = BoardService::create($wid, (int)$user['id'], [
-            'title' => $title, 'description' => trim($_POST['description'] ?? ''),
-            'source_type' => 'manual', 'video_url' => trim($_POST['video_url'] ?? ''),
-            'status' => 'published', 'period_start' => $period, 'period_end' => $period,
-        ], $metrics, [], $aud, []);
+        $res = BoardService::createFromForm($wid, (int)$user['id'], $norm, $isAi);
+        $id = $res['id'];
         if ($thumb || $video) {
             Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=?, video_path=? WHERE id=?')
                 ->execute([$thumb ?? '', $video ?? '', $id]);
         }
+        $aiNote = $res['ai_notes']
+            ? ' Generate AI built ' . implode(' + ', $res['ai_notes']) . ' from the entered avg-watched % / most-liked time — starter data to verify in Editor Mode, never TikTok-verified.'
+            : '';
         Audit::log($wid, (int)$user['id'], 'board.create', 'board', $id,
-            'manual entry; country preset: ' . ($_POST['country_preset'] ?? 'Tier 1 mostly') . ' (label only — no data generated)');
-        flash('ok', 'Board saved as Manual entry — your own record, not verified by TikTok.');
+            'manual entry; country preset: ' . ($input['country_preset'] ?? 'Tier 1 mostly') . ' (label only — no data generated)' . $aiNote);
+        if ($isAi && $res['ai_notes']) {
+            flash('ok', 'Board saved. Generate AI built ' . implode(' + ', $res['ai_notes']) . ' from your numbers — open Editor Mode (TikTok Studio button) and correct any point from your real record.');
+        } else {
+            flash('ok', 'Board saved as Manual entry — your own record, not verified by TikTok.');
+        }
         redirect('/boards/' . $id);
     } catch (Throwable $e) {
         flash('err', $e->getMessage());
@@ -414,15 +425,65 @@ if (preg_match('#^/boards/(\d+)/delete$#', $path, $m) && $method === 'POST') {
     redirect('/boards');
 }
 
-if ($path === '/settings' && $method === 'GET') {
-    View::render('settings', ['workspace' => $ws, 'active' => 'settings'], 'Settings');
+// ---------- Admin Panel: access keys (owner/admin only) ----------
+if ($path === '/admin') {
+    Auth::requireRole(['owner', 'admin']);
+    redirect('/admin/keys');
+}
+if ($path === '/admin/keys' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/keys', ['keys' => AccessKeys::listKeys($wid), 'active' => 'settings'], 'Access keys');
     exit;
 }
-if ($path === '/settings/passkey' && $method === 'POST') {
+if ($path === '/admin/keys' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
     Csrf::requireValid();
-    $err = Auth::changePassword((int)$user['id'], $_POST['current'] ?? '', $_POST['newpass'] ?? '');
-    if ($err) { flash('err', $err); } else { flash('ok', 'Passkey updated.'); Audit::log($wid, (int)$user['id'], 'user.passkey', 'user', (int)$user['id'], 'passkey rotated'); }
-    redirect('/settings');
+    $holder = trim($_POST['holder_name'] ?? '');
+    $hemail = trim($_POST['holder_email'] ?? '');
+    $role = in_array($_POST['role'] ?? '', ['admin', 'editor', 'viewer'], true) ? $_POST['role'] : 'viewer';
+    $mode = ($_POST['key_mode'] ?? 'random') === 'manual' ? 'manual' : 'random';
+    $manual = trim($_POST['manual_key'] ?? '');
+    $expires = trim($_POST['expires_at'] ?? '');
+    try {
+        $created = AccessKeys::createKey($wid, (int)$user['id'], $holder, $hemail, $role, $mode,
+            $mode === 'manual' ? $manual : null, $expires === '' ? null : $expires);
+    } catch (Throwable $e) {
+        View::render('admin/keys', ['keys' => AccessKeys::listKeys($wid), 'active' => 'settings', 'error' => $e->getMessage()], 'Access keys');
+        exit;
+    }
+    Audit::log($wid, (int)$user['id'], 'key.create', 'access_key', $created['id'],
+        'key created for ' . $holder . ' (prefix ' . $created['prefix'] . ', role ' . $role . ')');
+    // Show the plaintext key ONCE — never stored, never listed again.
+    View::render('auth/key_created', [
+        'key' => $created['key'], 'holder_name' => $holder, 'holder_email' => $hemail,
+        'role' => $role, 'continue_url' => '/admin/keys', 'continue_label' => 'Back to Access keys',
+    ], 'Access key created');
+    exit;
+}
+if (preg_match('#^/admin/keys/(\d+)/(revoke|reactivate|delete)$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    $kid = (int)$m[1];
+    $action = $m[2];
+    $k = AccessKeys::find($wid, $kid);
+    if (!$k) not_found();
+    $detail = 'key ' . $action . 'd for ' . $k['holder_name'] . ' (prefix ' . $k['key_prefix'] . ')';
+    if ($action === 'delete') {
+        AccessKeys::deleteKey($wid, $kid);
+        Audit::log($wid, (int)$user['id'], 'key.delete', 'access_key', $kid, $detail);
+        flash('ok', 'Access key deleted.');
+    } else {
+        AccessKeys::setStatus($wid, $kid, $action === 'revoke' ? 'revoked' : 'active');
+        Audit::log($wid, (int)$user['id'], $action === 'revoke' ? 'key.revoke' : 'key.reactivate', 'access_key', $kid, $detail);
+        flash('ok', $action === 'revoke' ? 'Access key revoked.' : 'Access key reactivated.');
+    }
+    redirect('/admin/keys');
+}
+
+if ($path === '/settings' && $method === 'GET') {
+    View::render('settings', ['workspace' => $ws, 'active' => 'settings',
+        'myKeys' => AccessKeys::myKeys($wid, (int)$user['id'])], 'Settings');
+    exit;
 }
 if ($path === '/settings/profile' && $method === 'POST') {
     Csrf::requireValid();

@@ -6,6 +6,10 @@ SQLite: `migrations/schema.sql`. MySQL/MariaDB: `migrations/mysql_schema.sql`
 ```
 users (id, email UNIQUE, password_hash, display_name, created_at, updated_at)
   1───* workspace_members (workspace_id, user_id, role owner|admin|editor|viewer)
+  1───* access_keys (workspace_id, user_id, holder_name, holder_email,
+        key_hash UNIQUE (SHA-256, plaintext never stored), key_prefix,
+        role owner|admin|editor|viewer, status active|revoked,
+        expires_at NULL=never, last_used_at, created_by)
 workspaces (id, name, slug UNIQUE, timezone, ...)
   1───* workspace_members
   1───* workspace_invitations (email, role, token_hash UNIQUE, status, expires_at, used_at)
@@ -28,7 +32,11 @@ users 1───* password_reset_tokens (token_hash, expires_at, used_at)
 Design notes:
 - Boards are scoped to a workspace; every query filters by
   `workspace_id`, preventing IDOR across workspaces.
-- Deletes are soft (`deleted_at`) and audited.
+- Sign-in is by access key only (`access_keys`): a key's plaintext is
+  shown once at creation and never stored — only its SHA-256 hash +
+  first-8-char prefix are kept. User rows carry a random unusable
+  `password_hash`; it is never checked. Email is record-only, never a
+  login credential.
 - Raw imported values are stored as-is in `board_metrics` /
   `time_series` / `audience_breakdown`; display formatting happens in
   `src/Helpers.php` only.

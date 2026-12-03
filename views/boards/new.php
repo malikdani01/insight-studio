@@ -1,8 +1,59 @@
-<?php // Screen D — Create: "Auto-generate TikTok analytics" (reference create screenshots). ?>
+<?php // Screen D — Create: full manual entry + Generate AI starter.
+// Every field of a real TikTok Studio board can be entered here from the
+// user's own record (second phone), then Generate saves exactly what was
+// entered — blank stays Not available, nothing invented. Generate AI
+// additionally fills ONLY starter retention/likes curves from the summary
+// values already entered (see BoardService::starterRetention /
+// starterLikes); those points stay fully editable in Editor Mode.
+// Row tables reuse the Editor Mode markup/classes so the add/delete-row
+// script in app.js works here too.
+$errors = $errors ?? [];
+$old = $oldInput ?? null;
+$ov = function (string $path, $fallback = '') use ($old) {
+    if ($old === null) return $fallback;
+    $parts = explode('.', $path);
+    $v = $old;
+    foreach ($parts as $p) { if (!is_array($v) || !array_key_exists($p, $v)) return $fallback; $v = $v[$p]; }
+    return $v === null ? '' : (string)$v;
+};
+$fmtN = fn($v) => $v === null || $v === '' ? '' : (string)$v;
+// One editable data-points table (label/value or time/pct rows, X per row).
+$dpTable = function (string $kind, string $c1, string $c2, string $n1, string $n2, array $defaults = []) use ($old, $fmtN) {
+    $rows = $old ? ($old[$kind] ?? []) : [];
+    if (!$rows) $rows = $defaults;
+    if (!$rows) $rows = [[$n1 => '', $n2 => '']];
+    $out = '<div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="' . e($kind) . '"><thead><tr><th>' . e($c1) . '</th><th>' . e($c2) . '</th><th></th></tr></thead><tbody>';
+    foreach ($rows as $r) {
+        $out .= '<tr><td><input class="in" name="' . e($kind) . '[' . e($n1) . '][]" value="' . e((string)($r[$n1] ?? '')) . '"></td>'
+            . '<td><input class="in" name="' . e($kind) . '[' . e($n2) . '][]" type="text" inputmode="decimal" value="' . e($fmtN($r[$n2] ?? null)) . '"></td>'
+            . '<td><button type="button" class="btn-icon dp-del" title="Delete point">✕</button></td></tr>';
+    }
+    return $out . '</tbody></table></div>';
+};
+// One editable audience row group (red X, label + % inputs, blue bar).
+$audGroup = function (string $kind, array $defaults = []) use ($old, $fmtN) {
+    $rows = $old ? ($old['audience'][$kind] ?? []) : [];
+    if (!$rows) $rows = $defaults;
+    if (!$rows) $rows = [['label' => '', 'pct' => '']];
+    $out = '<div class="ed-rows dp-group" data-kind="' . e($kind) . '">';
+    foreach ($rows as $r) {
+        $pct = ($r['pct'] ?? '') === '' ? '' : (float)$r['pct'];
+        $w = $pct === '' ? 0 : max(0, min(100, $pct));
+        $out .= '<div class="ed-row"><button type="button" class="ed-del" title="Delete row">✕</button>'
+            . '<input class="in ed-label" name="audience[' . e($kind) . '][label][]" value="' . e((string)($r['label'] ?? '')) . '" placeholder="Label">'
+            . '<input class="in ed-val" name="audience[' . e($kind) . '][pct][]" type="text" inputmode="decimal" value="' . e($fmtN($r['pct'] ?? null)) . '" placeholder="0">'
+            . '<div class="ed-bar"><div class="ed-bar-fill" style="width:' . e((string)$w) . '%"></div></div></div>';
+    }
+    $out .= '<button type="button" class="btn btn-addrow dp-add" data-table="' . e($kind) . '">+ Add row</button></div>';
+    return $out;
+};
+$crows = $old ? ($old['children'] ?? []) : [];
+if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
+?>
 <p><a href="/boards">← Back to archive</a></p>
 <p class="eyebrow">New Board</p>
 <h1 class="display">Auto-generate <span class="grad">TikTok analytics</span></h1>
-<p class="lede">Charts are generated only from data your source actually provides. Anything missing shows as “Not available from this data source” — nothing is invented.</p>
+<p class="lede">Enter the full record from your own TikTok Studio — every section below. Charts are generated only from data you actually enter. Anything missing shows as “Not available from this data source” — nothing is invented.</p>
 
 <div class="seg" role="tablist">
   <button type="button" class="on" data-mode="form">Form</button>
@@ -13,9 +64,12 @@
   <form method="post" action="/boards" enctype="multipart/form-data">
     <?= Csrf::field() ?>
     <input type="hidden" name="mode" value="form">
+    <?php if ($errors): ?>
+      <div class="flash err"><b>Could not save — please fix these (nothing was saved):</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
+    <?php endif; ?>
     <div class="card">
       <label class="fl" for="title">Video Title</label>
-      <input class="in" id="title" name="title" required placeholder="e.g. Morning routine POV" maxlength="255">
+      <input class="in" id="title" name="title" required placeholder="e.g. Morning routine POV" maxlength="255" value="<?= e($ov('title')) ?>">
       <div class="grid2">
         <div>
           <label class="fl">Thumbnail</label>
@@ -32,53 +86,136 @@
 
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Performance</p>
-      <p class="small">Enter only values from your own records. Leave a field blank if you don’t have that value — it will show as Not available, never guessed.</p>
+      <p class="small">Enter only values from your own records. Leave a field blank if you don’t have that value — it will show as Not available, never guessed. You can type values the way TikTok Studio shows them — “5k”, “1.4M”, “21s”, “1d:5h:13m”, “0%”.</p>
       <div class="grid2">
-        <div><label class="fl" for="views">Views</label><input class="in" id="views" name="views" type="number" min="0" step="1"></div>
-        <div><label class="fl" for="avg_watch">Avg watch time (s)</label><input class="in" id="avg_watch" name="avg_watch_time_s" type="number" min="0" step="0.01"></div>
-        <div><label class="fl" for="duration">Video duration (s)</label><input class="in" id="duration" name="video_duration_s" type="number" min="0" step="0.01"></div>
-        <div><label class="fl" for="followers">New followers</label><input class="in" id="followers" name="new_followers" type="number" min="0" step="1"></div>
-        <div><label class="fl" for="likes">Likes</label><input class="in" id="likes" name="likes" type="number" min="0" step="1"></div>
-        <div><label class="fl" for="comments">Comments</label><input class="in" id="comments" name="comments" type="number" min="0" step="1"></div>
-        <div><label class="fl" for="shares">Shares</label><input class="in" id="shares" name="shares" type="number" min="0" step="1"></div>
-        <div><label class="fl" for="saves">Saves</label><input class="in" id="saves" name="saves" type="number" min="0" step="1"></div>
+        <div><label class="fl" for="views">Views</label><input class="in" id="views" name="views" type="text" inputmode="decimal" value="<?= e($ov('metrics.views')) ?>"></div>
+        <div><label class="fl" for="avg_watch">Avg watch time</label><input class="in" id="avg_watch" name="avg_watch_time_s" type="text" inputmode="decimal" placeholder="e.g. 21s" value="<?= e($ov('metrics.avg_watch_time_s')) ?>"></div>
+        <div><label class="fl" for="duration">Video duration (s)</label><input class="in" id="duration" name="video_duration_s" type="text" inputmode="decimal" value="<?= e($ov('metrics.video_duration_s')) ?>"></div>
+        <div><label class="fl" for="followers">New followers</label><input class="in" id="followers" name="new_followers" type="text" inputmode="decimal" value="<?= e($ov('metrics.new_followers')) ?>"></div>
+        <div><label class="fl" for="likes">Likes</label><input class="in" id="likes" name="likes" type="text" inputmode="decimal" value="<?= e($ov('metrics.likes')) ?>"></div>
+        <div><label class="fl" for="comments">Comments</label><input class="in" id="comments" name="comments" type="text" inputmode="decimal" value="<?= e($ov('metrics.comments')) ?>"></div>
+        <div><label class="fl" for="shares">Shares</label><input class="in" id="shares" name="shares" type="text" inputmode="decimal" value="<?= e($ov('metrics.shares')) ?>"></div>
+        <div><label class="fl" for="saves">Saves</label><input class="in" id="saves" name="saves" type="text" inputmode="decimal" value="<?= e($ov('metrics.saves')) ?>"></div>
+        <div><label class="fl" for="total_play">Total play time</label><input class="in" id="total_play" name="total_play_time_s" type="text" inputmode="decimal" placeholder="e.g. 1d:5h:13m" value="<?= e($ov('metrics.total_play_time_s')) ?>"></div>
+        <div><label class="fl" for="watched_full">Watched full video (%)</label><input class="in" id="watched_full" name="watched_full_pct" type="text" inputmode="decimal" placeholder="e.g. 0%" value="<?= e($ov('metrics.watched_full_pct')) ?>"></div>
+        <div><label class="fl" for="avg_watched">Avg watched (%)</label><input class="in" id="avg_watched" name="avg_watched_pct" type="text" inputmode="decimal" placeholder="e.g. 48%" value="<?= e($ov('metrics.avg_watched_pct')) ?>"></div>
+        <div><label class="fl" for="most_stopped">Most stopped at</label><input class="in" id="most_stopped" name="most_stopped_at" type="text" placeholder="e.g. 0:07" value="<?= e($ov('metrics.most_stopped_at')) ?>"></div>
+        <div><label class="fl" for="most_liked">Most liked at</label><input class="in" id="most_liked" name="most_liked_at" type="text" placeholder="e.g. 0:26" value="<?= e($ov('metrics.most_liked_at')) ?>"></div>
+        <div><label class="fl" for="total_viewers">Total viewers</label><input class="in" id="total_viewers" name="total_viewers" type="text" inputmode="decimal" value="<?= e($ov('metrics.total_viewers')) ?>"></div>
+        <div><label class="fl" for="total_viewers_delta">Total viewers change</label><input class="in" id="total_viewers_delta" name="total_viewers_delta" type="text" inputmode="decimal" placeholder="e.g. 928" value="<?= e($ov('metrics.total_viewers_delta')) ?>"></div>
+        <div><label class="fl" for="total_viewers_delta_label">Change label</label><input class="in" id="total_viewers_delta_label" name="total_viewers_delta_label" maxlength="40" placeholder="vs 1d ago" value="<?= e($ov('metrics.total_viewers_delta_label')) ?>"></div>
       </div>
+      <label class="fl" for="metrics_updated_on">Metrics updated on</label>
+      <input class="in" id="metrics_updated_on" name="metrics_updated_on" type="date" value="<?= e($ov('metrics_updated_on')) ?>">
       <label class="fl" for="uploaded_at">Uploaded at</label>
-      <input class="in" id="uploaded_at" name="uploaded_at" type="datetime-local" value="<?= e(gmdate('Y-m-d\TH:i')) ?>">
+      <input class="in" id="uploaded_at" name="uploaded_at" type="datetime-local" value="<?= e($ov('uploaded_at', gmdate('Y-m-d\TH:i'))) ?>">
       <label class="fl" for="video_url">Video URL</label>
-      <input class="in" id="video_url" name="video_url" type="url" placeholder="https://www.tiktok.com/@creator/video/…">
+      <input class="in" id="video_url" name="video_url" type="url" placeholder="https://www.tiktok.com/@creator/video/…" value="<?= e($ov('video_url')) ?>">
       <label class="fl" for="description">Description / notes</label>
-      <textarea class="in" id="description" name="description" rows="2" placeholder="Optional notes about this board."></textarea>
+      <textarea class="in" id="description" name="description" rows="2" placeholder="Optional notes about this board."><?= e($ov('description')) ?></textarea>
+    </div>
+
+    <div class="card">
+      <p class="eyebrow" style="margin-top:0">Views over time</p>
+      <p class="small">One row per point — label (date / hour) and views. Leave the table empty if you don’t have this series.</p>
+      <?= $dpTable('series', 'Label (date / hour)', 'Views', 'label', 'value') ?>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="series">+ Add point</button>
+    </div>
+
+    <div class="card">
+      <p class="eyebrow" style="margin-top:0">Retention rate</p>
+      <p class="small">One row per point — time in seconds and % still watching. Or leave empty and use Generate AI below: it builds a starter curve from the avg watched % and duration you entered above, which you can then correct point by point in Editor Mode.</p>
+      <?= $dpTable('retention', 'Time (s)', '% watching', 't', 'pct') ?>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="retention">+ Add point</button>
+    </div>
+
+    <div class="card">
+      <p class="eyebrow" style="margin-top:0">Traffic sources</p>
+      <p class="small">Each filled group must total 100%. Leave all rows empty if you don’t have this data.</p>
+      <?= $audGroup('traffic', [['label' => 'For You', 'pct' => ''], ['label' => 'Search', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Following', 'pct' => '']]) ?>
+    </div>
+
+    <div class="card">
+      <p class="eyebrow" style="margin-top:0">Search queries</p>
+      <p class="small">Top search queries that brought viewers, with their share.</p>
+      <?= $dpTable('search', 'Query', '%', 'label', 'pct') ?>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="search">+ Add query</button>
     </div>
 
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Audience</p>
       <label class="fl" for="country_preset">Country Preset</label>
       <select class="in" id="country_preset" name="country_preset">
-        <option>Tier 1 mostly</option>
-        <option>Pakistan</option>
-        <option>Tier 1 + Pakistan</option>
-        <option>Global mix</option>
+        <?php foreach (['Tier 1 mostly', 'Pakistan', 'Tier 1 + Pakistan', 'Global mix'] as $opt): ?>
+          <option <?= $ov('country_preset', 'Tier 1 mostly') === $opt ? 'selected' : '' ?>><?= e($opt) ?></option>
+        <?php endforeach; ?>
       </select>
       <div class="field-note">This preset only labels how you describe your own audience data below. It never generates demographics, traffic or locations.</div>
       <label class="fl" for="country_limit">Country Limit</label>
-      <input class="in" id="country_limit" name="country_limit" type="number" min="1" max="20" value="6" style="max-width:180px">
+      <input class="in" id="country_limit" name="country_limit" type="number" min="1" max="20" value="<?= e($ov('country_limit', '6')) ?>" style="max-width:180px">
       <div class="field-note">Maximum location rows stored from your own data (CSV import or the fields below).</div>
     </div>
 
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Viewer Split Overrides</p>
-      <p class="small">Optional — enter only values from your own records. Leave blank if you don’t have this data.</p>
+      <p class="small">Shortcuts — enter only values from your own records. If you fill the full Viewer types / Gender / Locations rows below instead, those win over these shortcuts.</p>
       <div class="grid2">
-        <div><label class="fl" for="ov_new">New viewers %</label><input class="in" id="ov_new" name="ov_new_viewers" type="number" min="0" max="100" step="0.1"></div>
-        <div><label class="fl" for="ov_fol">Followers %</label><input class="in" id="ov_fol" name="ov_followers" type="number" min="0" max="100" step="0.1"></div>
-        <div><label class="fl" for="ov_male">Male %</label><input class="in" id="ov_male" name="ov_male" type="number" min="0" max="100" step="0.1"></div>
+        <div><label class="fl" for="ov_new">New viewers %</label><input class="in" id="ov_new" name="ov_new_viewers" type="number" min="0" max="100" step="0.1" value="<?= e($ov('ov_new_viewers')) ?>"></div>
+        <div><label class="fl" for="ov_fol">Followers %</label><input class="in" id="ov_fol" name="ov_followers" type="number" min="0" max="100" step="0.1" value="<?= e($ov('ov_followers')) ?>"></div>
+        <div><label class="fl" for="ov_male">Male %</label><input class="in" id="ov_male" name="ov_male" type="number" min="0" max="100" step="0.1" value="<?= e($ov('ov_male')) ?>"></div>
       </div>
       <label class="fl" for="ov_locations">Locations (your own data, one per line: Country: pct)</label>
-      <textarea class="in" id="ov_locations" name="ov_locations" rows="3" placeholder="Pakistan: 100"></textarea>
+      <textarea class="in" id="ov_locations" name="ov_locations" rows="3" placeholder="Pakistan: 100"><?= e($ov('ov_locations')) ?></textarea>
     </div>
 
-    <button class="btn btn-block" type="submit">✦ &nbsp;Generate analytics</button>
+    <div class="card">
+      <p class="eyebrow" style="margin-top:0">Viewers — full detail</p>
+      <h3>Viewer types</h3>
+      <?= $audGroup('viewer_type', [['label' => 'New viewers', 'pct' => ''], ['label' => 'Returning viewers', 'pct' => ''], ['label' => 'Non-followers', 'pct' => ''], ['label' => 'Followers', 'pct' => '']]) ?>
+      <h3 style="margin-top:18px">Gender</h3>
+      <?= $audGroup('gender', [['label' => 'Male', 'pct' => ''], ['label' => 'Female', 'pct' => ''], ['label' => 'Other', 'pct' => '']]) ?>
+      <h3 style="margin-top:18px">Age</h3>
+      <?= $audGroup('age', [['label' => '18-24', 'pct' => ''], ['label' => '25-34', 'pct' => ''], ['label' => '35-44', 'pct' => ''], ['label' => '45-54', 'pct' => ''], ['label' => '55+', 'pct' => '']]) ?>
+      <h3 style="margin-top:18px">Top locations</h3>
+      <?= $audGroup('location', []) ?>
+      <h3 style="margin-top:18px">City drill-down (country → cities)</h3>
+      <div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="children"><thead><tr><th>Country</th><th>City</th><th>%</th><th></th></tr></thead><tbody>
+        <?php foreach ($crows as $c): ?><tr>
+          <td><input class="in" name="children[parent][]" value="<?= e((string)($c['parent'] ?? '')) ?>"></td>
+          <td><input class="in" name="children[label][]" value="<?= e((string)($c['label'] ?? '')) ?>"></td>
+          <td><input class="in" name="children[pct][]" type="text" inputmode="decimal" value="<?= e($fmtN($c['pct'] ?? null)) ?>"></td>
+          <td><button type="button" class="btn-icon dp-del" title="Delete row">✕</button></td>
+        </tr><?php endforeach; ?>
+      </tbody></table></div>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="children">+ Add city</button>
+    </div>
+
+    <div class="card">
+      <p class="eyebrow" style="margin-top:0">Engagement</p>
+      <h3>Top words used in comments</h3>
+      <?= $dpTable('words', 'Word', 'Count', 'word', 'cnt') ?>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="words">+ Add word</button>
+      <h3 style="margin-top:18px">Likes timing</h3>
+      <p class="small">When likes happened — time in seconds and % of total likes by then. Leave empty and Generate AI will build a starter curve peaking at the “Most liked at” time above, if you entered one.</p>
+      <?= $dpTable('likes_series', 'Time (s)', '% of likes', 't', 'pct') ?>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="likes_series">+ Add point</button>
+      <h3 style="margin-top:18px">Shares timing</h3>
+      <?= $dpTable('shares_series', 'Time (s)', '% of shares', 't', 'pct') ?>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="shares_series">+ Add point</button>
+    </div>
+
+    <div class="card">
+      <p class="eyebrow" style="margin-top:0">Notes</p>
+      <label class="fl" for="notice">Eligibility notice (only if your source shows one)</label>
+      <textarea class="in" id="notice" name="notice" rows="2" maxlength="500" placeholder="Leave blank if there is no notice"><?= e($ov('notice')) ?></textarea>
+      <label class="fl" for="custom_text">Custom text (optional)</label>
+      <input class="in" id="custom_text" name="custom_text" maxlength="500" value="<?= e($ov('custom_text')) ?>" placeholder="Custom text (optional)">
+    </div>
+
+    <button class="btn btn-block" type="submit" name="generate" value="exact">✦ &nbsp;Generate analytics</button>
+    <div style="height:10px"></div>
+    <button class="btn btn-block btn-ghost" type="submit" name="generate" value="ai">✦ &nbsp;Generate AI — starter curves from my numbers</button>
+    <p class="small" style="text-align:center">Generate analytics saves exactly what you entered — blank stays Not available. Generate AI additionally fills <b>only</b> a starter retention curve (from avg watched % + duration) and a starter likes curve (from most-liked time) when you left those tables empty. It never fills traffic, gender, age, locations, search queries, top words or views over time. Every starter point stays editable in Editor Mode — check it against your real record and correct it there.</p>
     <p class="small" style="text-align:center">Saved as: <b>Manual entry — your own record, not verified by TikTok</b>.</p>
   </form>
 
@@ -108,6 +245,7 @@
       <?php else: ?>
         <div class="flash ok">Apify is configured. A fetch provides public fields only; detailed data will show as Not available unless you import your own TikTok Studio export (CSV).</div>
       <?php endif; ?>
+      <p class="small">After a fetch, open the board and use Editor Mode (TikTok Studio button) to correct any wrong value or fill in the missing detail from your own TikTok Studio record.</p>
     </div>
   </form>
 </div>

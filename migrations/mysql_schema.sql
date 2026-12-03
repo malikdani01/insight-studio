@@ -40,6 +40,26 @@ CREATE TABLE IF NOT EXISTS workspace_invitations (
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
   FOREIGN KEY (invited_by) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS access_keys (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  holder_name VARCHAR(120) NOT NULL,
+  holder_email VARCHAR(255) NOT NULL DEFAULT '',
+  key_hash CHAR(64) NOT NULL UNIQUE,
+  key_prefix VARCHAR(8) NOT NULL,
+  role ENUM('owner','admin','editor','viewer') NOT NULL,
+  status ENUM('active','revoked') NOT NULL DEFAULT 'active',
+  expires_at TIMESTAMP NULL,
+  last_used_at TIMESTAMP NULL,
+  created_by BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_access_keys_ws (workspace_id, created_at),
+  INDEX idx_access_keys_hash (key_hash),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (created_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 CREATE TABLE IF NOT EXISTS analytics_boards (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   workspace_id BIGINT UNSIGNED NOT NULL,

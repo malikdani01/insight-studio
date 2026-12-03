@@ -19,6 +19,7 @@ require __DIR__ . '/../src/Database.php';
 require __DIR__ . '/../src/Helpers.php';
 require __DIR__ . '/../src/Csrf.php';
 require __DIR__ . '/../src/Auth.php';
+require __DIR__ . '/../src/AccessKeys.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/CsvImport.php';
 require __DIR__ . '/../src/Chart.php';
@@ -32,23 +33,61 @@ Database::migrate();
 check('migrations create users table', Database::tableExists('users'));
 check('migrations create analytics_boards table', Database::tableExists('analytics_boards'));
 
-// --- Auth: hashing, login, wrong password rejected ---
-$uid = Auth::createUser('owner@example.com', 'correct-horse-1', 'Swati');
+// --- Auth: key-only login. User rows carry a random unusable
+// password_hash (never verified); sign-in is by access key alone. ---
+$uid = Auth::createUser('owner@example.com', 'Swati');
 $pdo = Database::pdo();
 $row = $pdo->query("SELECT password_hash FROM users WHERE id={$uid}")->fetch();
-check('password is hashed, not plaintext', $row['password_hash'] !== 'correct-horse-1' && password_verify('correct-horse-1', $row['password_hash']));
+check('user password_hash is random, not a known password', $row['password_hash'] !== '' && !password_verify('correct-horse-1', $row['password_hash']));
 $pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Studio','studio')")->execute();
 $wid = (int)$pdo->lastInsertId();
 $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$wid, $uid, 'owner']);
-check('login succeeds with correct passkey', Auth::login('owner@example.com', 'correct-horse-1') === null);
-check('login fails with wrong passkey', Auth::login('owner@example.com', 'wrong-passkey') !== null);
+// Owner key (random format IS-XXXX-XXXX-XXXX-XXXX).
+$ownerKey = AccessKeys::createKey($wid, $uid, 'Swati', 'owner@example.com', 'owner', 'random');
+check('random key format IS-XXXX-XXXX-XXXX-XXXX', (bool)preg_match('/^IS-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/', $ownerKey['key']));
+check('random key login succeeds', Auth::loginByKey($ownerKey['key']) === null);
+check('login sets session user + workspace', ($_SESSION['uid'] ?? null) === $uid && ($_SESSION['wid'] ?? null) === $wid);
+check('login fails with wrong key', Auth::loginByKey('IS-XXXX-XXXX-XXXX-XXXX') !== null);
+check('wrong key error is generic', Auth::loginByKey('IS-YYYY-YYYY-YYYY-YYYY') === 'Invalid access key. Please try again.');
 check('role is owner', Auth::role() === 'owner');
 check('owner can edit', Auth::canEdit());
 check('owner is admin', Auth::isAdmin());
+// Plaintext key is NOT stored: only SHA-256 hash + prefix live in the DB.
+$hash = hash('sha256', $ownerKey['key']);
+$stored = $pdo->query("SELECT key_hash, key_prefix FROM access_keys WHERE id={$ownerKey['id']}")->fetch();
+check('plaintext key is not stored, only hash + prefix', $stored['key_hash'] === $hash && $stored['key_prefix'] === substr($ownerKey['key'], 0, 8) && $stored['key_hash'] !== $ownerKey['key']);
+// Manual key: create + login.
+$manual = AccessKeys::createKey($wid, $uid, 'Manual Person', 'manual@example.com', 'editor', 'manual', 'Manual-Key-123');
+check('manual key login succeeds', Auth::loginByKey('Manual-Key-123') === null);
+$dup = false;
+try { AccessKeys::createKey($wid, $uid, 'Dup Person', 'dup@example.com', 'editor', 'manual', 'Manual-Key-123'); } catch (Throwable $e) { $dup = true; }
+check('duplicate manual key rejected', $dup);
+$badManual = false;
+try { AccessKeys::createKey($wid, $uid, 'Bad Person', '', 'viewer', 'manual', 'short'); } catch (Throwable $e) { $badManual = true; }
+check('manual key under 8 chars rejected', $badManual);
+// Revoked key fails.
+$rev = AccessKeys::createKey($wid, $uid, 'Revoked Person', '', 'viewer', 'random');
+AccessKeys::setStatus($wid, $rev['id'], 'revoked');
+check('revoked key fails login', Auth::loginByKey($rev['key']) === 'Invalid access key. Please try again.');
+check('reactivated key logs in again', AccessKeys::setStatus($wid, $rev['id'], 'active') && Auth::loginByKey($rev['key']) === null);
+// Expired key fails.
+$exp = AccessKeys::createKey($wid, $uid, 'Expired Person', '', 'viewer', 'random', null, '2020-01-01');
+check('expired key fails login', Auth::loginByKey($exp['key']) === 'Invalid access key. Please try again.');
+// Deleted key fails.
+$del = AccessKeys::createKey($wid, $uid, 'Deleted Person', '', 'viewer', 'random');
+AccessKeys::deleteKey($wid, $del['id']);
+check('deleted key fails login', Auth::loginByKey($del['key']) !== null);
+// Rate limit: 5 failed attempts on one prefix+IP, then blocked.
+for ($i = 0; $i < 5; $i++) Auth::loginByKey('IS-RATE99-AAAA-BBBB-CCCC');
+check('rate limit blocks after 5 fails', Auth::loginByKey('IS-RATE99-AAAA-BBBB-CCCC') === 'Too many failed sign-in attempts. Please wait 15 minutes.');
+check('other keys still work after one prefix is rate-limited', Auth::loginByKey($ownerKey['key']) === null);
+$_SESSION['uid'] = $uid; $_SESSION['wid'] = $wid;
 
 // Viewer cannot edit (server-side role check).
-$viewerId = Auth::createUser('viewer@example.com', 'viewer-pass-1', 'Viewer');
+$viewerId = Auth::createUser('viewer@example.com', 'Viewer');
 $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$wid, $viewerId, 'viewer']);
+$viewerKey = AccessKeys::createKey($wid, $uid, 'Viewer', 'viewer@example.com', 'viewer', 'random');
+check('viewer key login succeeds and role is viewer', Auth::loginByKey($viewerKey['key']) === null && Auth::role() === 'viewer');
 $_SESSION['uid'] = $viewerId; $_SESSION['wid'] = $wid;
 check('viewer role read back', Auth::role() === 'viewer');
 check('viewer cannot edit', !Auth::canEdit());
@@ -289,6 +328,111 @@ check('failed saves change nothing (discard)', ($unchanged['metrics']['views'] ?
 check('pct curve renders SVG with data points', str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention'), 'data-t="0"'));
 check('donut renders SVG', str_contains(Chart::donut([['label' => 'Male', 'pct' => 54.3], ['label' => 'Female', 'pct' => 45.7]]), '<svg'));
 check('pct curve with no duration renders nothing', Chart::pctCurve([['t' => 0, 'pct' => 100]], 0, 'retention') === '');
+
+// --- Generate AI starter curves: derived only from entered summary values ---
+$sr = BoardService::starterRetention(25.7, 48.0, '0:07');
+$srNo = BoardService::starterRetention(25.7, 48.0, null);
+check('starter retention has 9 points', count($sr) === 9);
+check('starter retention starts at 100% and ends at 0%', $sr[0]['pct'] == 100 && $sr[8]['pct'] == 0);
+check('starter retention times within duration', $sr[0]['t'] == 0 && $sr[8]['t'] == 25.7);
+check('starter retention decreases', $sr[1]['pct'] > $sr[4]['pct'] && $sr[4]['pct'] > $sr[7]['pct']);
+check('starter retention drops after most-stopped time', abs($sr[3]['pct'] - $srNo[3]['pct'] * 0.6) < 0.15 && abs($sr[2]['pct'] - $srNo[2]['pct']) < 0.01);
+$sl = BoardService::starterLikes(25.7, '0:13');
+check('starter likes has 8 points', count($sl) === 8);
+check('starter likes starts at 20% and ends at 0%', $sl[0]['pct'] == 20 && $sl[7]['pct'] == 0);
+check('starter likes rises to most-liked time then falls', $sl[3]['pct'] > $sl[2]['pct'] && $sl[3]['pct'] > $sl[4]['pct']);
+check('starter likes stays within 0-100 and duration', min(array_column($sl, 'pct')) >= 0 && max(array_column($sl, 'pct')) <= 100 && $sl[7]['t'] == 25.7);
+$slLate = BoardService::starterLikes(25.7, '0:26');
+check('starter likes with late peak keeps rising', $slLate[7]['pct'] > 90 && $slLate[7]['pct'] > $slLate[0]['pct']);
+
+// --- Full manual Create form: every Phase 2 field stores through ---
+$formPost = [
+    'title' => 'Full manual board', 'description' => 'Copied from my TikTok Studio.',
+    'video_url' => 'https://www.tiktok.com/@creator/video/123',
+    'uploaded_at' => '2026-11-29T10:00', 'metrics_updated_on' => '2026-11-30',
+    'custom_text' => 'Custom note', 'notice' => 'Test notice',
+    'views' => '5010', 'likes' => '7', 'comments' => '0', 'shares' => '27', 'saves' => '42',
+    'avg_watch_time_s' => '21s', 'video_duration_s' => '25.7', 'new_followers' => '2',
+    'total_play_time_s' => '1d:5h:13m', 'watched_full_pct' => '0%', 'avg_watched_pct' => '48%',
+    'most_stopped_at' => '0:07', 'most_liked_at' => '0:26',
+    'total_viewers' => '4820', 'total_viewers_delta' => '928', 'total_viewers_delta_label' => 'vs 1d ago',
+    'series' => ['label' => ['5h', '8h'], 'value' => ['859', '1283']],
+    'retention' => ['t' => ['0', '7'], 'pct' => ['100', '70']],
+    'likes_series' => ['t' => ['0', '13'], 'pct' => ['10', '55']],
+    'shares_series' => ['t' => ['0', '25'], 'pct' => ['0', '100']],
+    'search' => ['label' => ['reaction videos'], 'pct' => ['12.5']],
+    'children' => ['parent' => ['United States'], 'label' => ['Austin'], 'pct' => ['8.0']],
+    'words' => ['word' => ['ready'], 'cnt' => ['3']],
+    'audience' => [
+        'gender' => ['label' => ['Male', 'Female'], 'pct' => ['54.3', '45.7']],
+        'age' => ['label' => ['55+', '45-54'], 'pct' => ['60.0', '40.0']],
+        'location' => ['label' => ['United States', 'United Kingdom'], 'pct' => ['60', '40']],
+        'traffic' => ['label' => ['For You', 'Search'], 'pct' => ['85.5', '14.5']],
+        'viewer_type' => ['label' => ['New viewers', 'Returning viewers'], 'pct' => ['71.6', '28.4']],
+    ],
+    'country_preset' => 'Tier 1 mostly', 'country_limit' => '6',
+];
+$parsed = BoardService::parseCreateForm($formPost);
+check('full form parses without validation errors', BoardService::validateAnalysis($parsed, null) === [], json_encode(BoardService::validateAnalysis($parsed, null)));
+$normed = BoardService::normalizeForCreate($parsed);
+check('full form human formats normalize', ($normed['metrics']['views'] ?? null) == 5010 && ($normed['metrics']['total_play_time_s'] ?? null) == 105180 && ($normed['metrics']['avg_watch_time_s'] ?? null) == 21.0);
+$created = BoardService::createFromForm($wid, $uid, $normed, false);
+check('full form creates a board', $created['id'] > 0 && $created['ai_notes'] === []);
+$full = BoardService::find($wid, $created['id']);
+check('full form stores retention + likes + shares series', count($full['retention']) === 2 && count($full['engagement']['likes']) === 2 && count($full['engagement']['shares']) === 2);
+check('full form stores views series', count($full['series']) === 2 && $full['series'][1]['value'] == 1283);
+check('full form stores traffic + search + words', count($full['audience']['traffic']) === 2 && count($full['search']) === 1 && $full['search'][0]['label'] === 'reaction videos' && count($full['words']) === 1);
+check('full form stores gender/age/locations + city child', count($full['audience']['gender']) === 2 && count($full['audience']['location']) === 2 && ($full['children']['United States'][0]['label'] ?? '') === 'Austin');
+check('full form stores notice + custom text + updated date', $full['notice'] === 'Test notice' && ($full['custom_text'] ?? '') === 'Custom note' && ($full['metrics_updated_on'] ?? '') === '2026-11-30');
+check('full form stores total viewers + delta', ($full['metrics']['total_viewers'] ?? null) == 4820 && ($full['metrics']['total_viewers_delta'] ?? null) == 928);
+// Legacy Viewer Split Overrides still work as shortcuts.
+$ovParsed = BoardService::parseCreateForm(['title' => 'Ov board', 'ov_new_viewers' => '70', 'ov_male' => '60']);
+check('legacy ov shortcuts still build viewer splits', ($ovParsed['audience']['viewer_type'][0]['pct'] ?? null) == 70.0 && ($ovParsed['audience']['gender'][0]['pct'] ?? null) == 60.0);
+
+// --- Generate AI: starter curves only from entered summary values ---
+$aiPost = [
+    'title' => 'AI starter board', 'uploaded_at' => '2026-11-29T10:00',
+    'views' => '5010', 'likes' => '7', 'video_duration_s' => '25.7',
+    'avg_watched_pct' => '48%', 'most_stopped_at' => '0:07', 'most_liked_at' => '0:13',
+];
+$aiParsed = BoardService::parseCreateForm($aiPost);
+check('AI form validates', BoardService::validateAnalysis($aiParsed, null) === [], json_encode(BoardService::validateAnalysis($aiParsed, null)));
+$aiCreated = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate($aiParsed), true);
+check('Generate AI notes starter curves', $aiCreated['ai_notes'] === ['starter retention curve', 'starter likes curve']);
+$aiBoard = BoardService::find($wid, $aiCreated['id']);
+check('Generate AI builds retention curve from avg watched', count($aiBoard['retention']) === 9 && $aiBoard['retention'][0]['pct'] == 100);
+check('Generate AI builds likes curve peaking at most-liked time', count($aiBoard['engagement']['likes']) === 8);
+check('Generate AI leaves traffic/gender/search empty', empty($aiBoard['audience']['traffic'] ?? []) && empty($aiBoard['audience']['gender'] ?? []) && empty($aiBoard['search']));
+check('Generate AI leaves views series empty (never invented)', empty($aiBoard['series']));
+// Generate AI does not overwrite curves the user entered.
+$keepParsed = BoardService::parseCreateForm(array_merge($aiPost, ['title' => 'AI keeps my curves', 'retention' => ['t' => ['0', '7'], 'pct' => ['100', '70']]]));
+$keepCreated = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate($keepParsed), true);
+$keepBoard = BoardService::find($wid, $keepCreated['id']);
+check('Generate AI keeps user-entered retention', count($keepBoard['retention']) === 2 && $keepBoard['retention'][1]['pct'] == 70 && $keepCreated['ai_notes'] === ['starter likes curve']);
+
+// --- Create validation: bad data saves nothing ---
+$countBefore = BoardService::counts($wid)['total'];
+$badParsed = BoardService::parseCreateForm(['title' => 'Bad board must not save', 'views' => '100', 'video_duration_s' => '25.7',
+    'retention' => ['t' => ['0'], 'pct' => ['150']]]);
+check('create validation rejects retention 150%', !empty(BoardService::validateAnalysis($badParsed, null)));
+check('rejected create saves nothing', BoardService::counts($wid)['total'] === $countBefore);
+
+// --- Optional sections: hidden when empty, shown when present ---
+$secFull = BoardService::visibleSections($full);
+check('full board shows search + words + traffic sections', $secFull['search'] && $secFull['words'] && $secFull['traffic'] && $secFull['retention']);
+$minId = BoardService::create($wid, $uid, ['title' => 'Minimal board', 'source_type' => 'manual', 'status' => 'published'], ['views' => 100, 'likes' => 5], [], [], []);
+$minBoard = BoardService::find($wid, $minId);
+$secMin = BoardService::visibleSections($minBoard);
+check('minimal board hides search + words + traffic + retention', !$secMin['search'] && !$secMin['words'] && !$secMin['traffic'] && !$secMin['retention'] && !$secMin['series'] && !$secMin['gender']);
+check('minimal board hides viewers + engagement sections', !$secMin['total_viewers'] && !$secMin['viewer_types'] && !$secMin['likes'] && !$secMin['shares']);
+
+// --- Link fetch still provides public fields only (no detail invented) ---
+$fetchedBoard = BoardService::create($wid, $uid, ['title' => 'Fetched board', 'source_type' => 'integration', 'status' => 'published', 'period_start' => '2026-11-29'],
+    ['views' => 6000, 'likes' => 7, 'comments' => 0, 'shares' => 27, 'saves' => 42, 'video_duration_s' => 25.7], [], [], []);
+$fb = BoardService::find($wid, $fetchedBoard);
+$secFb = BoardService::visibleSections($fb);
+check('fetched board hides all detail sections', !$secFb['search'] && !$secFb['retention'] && !$secFb['traffic'] && !$secFb['gender'] && !$secFb['words']);
+check('fetched board keeps public metrics', ($fb['metrics']['views'] ?? null) == 6000);
 
 // --- CSV: Phase 2 columns parse (retention, likes timing, search, children) ---
 check('CSV timed series parses', CsvImport::parseTimed('0:100;7:18;11:10') !== null && count(CsvImport::parseTimed('0:100;7:18;11:10')) === 3);

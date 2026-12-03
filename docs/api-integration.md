@@ -31,9 +31,10 @@ controls and does not scrape private data.
 - Manual entry: your own records, labelled "Manual entry — your own
   record, not verified by TikTok".
 
-## WebAuthn passkeys (optional upgrade)
-Phase 1 uses email + a hashed password, labelled "Passkey" in the UI
-to match the reference. A WebAuthn upgrade would replace the password
-check with a server-side WebAuthn ceremony; it is not implemented
-because it needs a WebAuthn library and HTTPS origin testing. The
-current form never accepts an arbitrary value — it verifies the hash.
+## Sign-in keys (not WebAuthn)
+Sign-in is by access key only (see `src/AccessKeys.php`, `src/Auth.php`):
+an owner/admin creates a key per person in the Admin Panel; the key is
+shown once and only its SHA-256 hash + prefix are stored. A WebAuthn
+upgrade would replace the key check with a server-side WebAuthn
+ceremony; it is not implemented because it needs a WebAuthn library
+and HTTPS origin testing.
