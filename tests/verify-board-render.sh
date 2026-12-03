@@ -50,6 +50,11 @@ mkdir -p /tmp/insight-verify
 mkdir -p "$TMP/app/storage/uploads"
 python3 -c "import base64; open('$TMP/app/storage/uploads/demo.png','wb').write(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))"
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/demo.png' WHERE id=4;"
+# BUG 10 fixture: boards 2 and 5 share the SAME thumbnail as board 4 —
+# the sibling list must show demo.png exactly once (dedup), never twice.
+# (Board 1 is left thumbnail-free: its editor must not render the
+# "Current thumbnail" alt text the old check asserts absent.)
+sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/demo.png' WHERE id IN (2,5);"
 # Theme toggle (Settings → Appearance): Light is the default; Dark must
 # switch the board too, and the choice must persist.
 curl -s -b "$JAR" -c "$JAR" "$B/settings" -o /tmp/insight-verify/settings-light.html
@@ -104,6 +109,17 @@ curl -s -b "$JAR" "$B/boards/5?tab=engagement" -o /tmp/insight-verify/min-engage
 curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/gen1-overview.html
 curl -s -b "$JAR" "$B/boards/1?mode=edit" -o /tmp/insight-verify/min-editor.html
 curl -s -b "$JAR" "$B/boards/5?mode=edit" -o /tmp/insight-verify/min5-editor.html
+curl -s -b "$JAR" "$B/boards/2?tab=overview" -o /tmp/insight-verify/demo2-overview.html
+curl -s -b "$JAR" "$B/boards/4?mode=edit" -o /tmp/insight-verify/demo4-editor.html
+# BUG 5: a FAILING editor save (retention t=99, past the duration) must
+# re-render the total-play input as the typed "2107h:42m" — never the
+# mangled "35m:07s" (2107 parsed as raw seconds).
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "$B/boards/1?mode=edit" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /tmp/insight-verify/editor-fail.html -X POST \
+  --data-urlencode "csrf=$CSRF" \
+  --data-urlencode "metrics[total_play_time_s]=2107h:42m" \
+  --data-urlencode "retention[t][]=99" --data-urlencode "retention[pct][]=50" \
+  "$B/boards/1/analysis"
 # Stored uploads must actually SERVE: the live board's broken thumbnail
 # was a file on disk whose URL 404'd (no /storage route). Authenticated
 # fetch must be 200 + image/png; logged-out must be 404.
@@ -149,22 +165,23 @@ fails = 0
 ov = load('/tmp/insight-verify/demo-overview.html')
 # Reference order on Overview
 order = ['Video analysis', 'bp-thumb', 'Posted on Aug 4, 2026', 'bp-counts', 'bp-tabs',
-         'bp-notice', 'Key metrics', 'Video views', '2107h:42m', 'chart-grid',
+         'Key metrics', 'Video views', '2107h:42m', 'chart-grid',
          'Chart shows the data trend', 'Retention rate', 'On average, viewers watched',
          'Traffic sources', 'Search queries', 'Want more traffic?', 'View data for other posts']
 fails += not check('overview sections in reference order', in_order(ov, order))
 fails += not check('overview headline 1.4M/11K/66/1,233/738 (compact, like TikTok)', all(x in ov for x in ['1.4M', '11K', '1,233', '738']) and '11,000' not in ov)
 fails += not check('overview key metrics grid (first card blue)', 'bp-km-cell first' in ov and '0.63%' in ov and '707' in ov)
 fails += not check('overview avg watch shows one decimal (4.2s, not 4s)', '4.2s' in ov)
-fails += not check('overview bottom summary cards, no Profile views card', 'Watched full video' in ov and 'Average watch time' in ov and 'Profile views' not in ov)
-fails += not check('overview retention filmstrip under the graph', 'bp-filmstrip' in ov)
+fails += not check('bug9: overview has NO bottom summary cards (real TikTok has none)', 'bp-sumrow' not in ov and 'of viewers watched the full video' not in ov and 'of 47.97s total duration' not in ov and 'Profile views' not in ov)
+fails += not check('bug9: retention filmstrip removed', 'bp-filmstrip' not in ov)
 fails += not check('overview chart right labels 24.3K/16.2K/8.1K', all(x in ov for x in ['24.3K', '16.2K', '8.1K']))
-fails += not check('overview notice text', 'not eligible for recommendation in the For You feed' in ov)
+fails += not check('bug16: eligibility notice never shown on Overview', 'not eligible for recommendation in the For You feed' not in ov and 'bp-notice' not in ov)
+fails += not check('bug2: typed retention summaries win on display', 'On average, viewers watched <b>9%</b>' in ov and 'Most viewers stopped watching at <b>0:01</b>' in ov)
 fails += not check('overview retention scrubber 00:00 (100%) / 00:48', '00:00 (100%)' in ov and '00:48' in ov)
 fails += not check('overview no giant title element', '<h2' not in ov.split('bp-hero')[1].split('bp-tabs')[0] if 'bp-hero' in ov else False)
 fails += not check('overview no Stored metrics / Edit board details', 'Stored metrics' not in ov and 'Edit board details' not in ov)
 fails += not check('overview board wrapper', 'class="board-page"' in ov)
-fails += not check('overview source line kept', 'Source: DEMO DATA' in ov)
+fails += not check('bug11: no Source footer on Overview', 'bp-source' not in ov and 'Source:' not in ov)
 fails += not check('overview date-only posted shows no time', 'Posted on Aug 4, 2026</p>' in ov)
 fails += not check('board page has no floating bottom nav', 'class="bottomnav"' not in ov)
 fails += not check('board page has no big disclaimer paragraph', 'independent analytics workspace' not in ov)
@@ -206,8 +223,9 @@ rbh = load('/tmp/insight-verify/review-board-hint.html')
 fails += not check('hint lists missing sections', 'views chart' in rbh and 'retention' in rbh and 'traffic' in rbh)
 rbd = load('/tmp/insight-verify/review-board-dismissed.html')
 fails += not check('hint dismiss hides the hint', 'Complete your board' not in rbd)
-fails += not check('review board avg-watch summary card, no Profile views card', 'Average watch time' in rb and 'Profile views' not in rb)
+fails += not check('review board avg-watch summary card, no Profile views card', 'bp-sumrow' not in rb and 'of viewers watched the full video' not in rb and 'of 47.97s total duration' not in rb and 'Profile views' not in rb)
 rbi = load('/tmp/insight-verify/review-board-insp.html')
+fails += not check('bug11: provenance kept ONLY in Inspiration', 'Source:' in rbi)
 fails += not check('review board keeps fetched author', '@creator1' in rbi)
 fails += not check('hero thumbnail is reference size (~21% width, 5:6)', 'width:88px' in css and 'max-width:22vw' in css and 'aspect-ratio:5/6' in css)
 fails += not check('duration badge fits the small thumbnail', 'font-size:13px' in css)
@@ -221,9 +239,16 @@ fails += not check('viewers US row has chevron, Egypt has none', 'data-sheet-ope
 fails += not check('viewers Others sheet text present', "didn't rank within the top 10" in vw)
 fails += not check('viewers cities sheet has Austin + Sauk Rapids', 'Austin' in vw and 'Sauk Rapids' in vw)
 fails += not check('viewers segmented bars', 'bp-seg-a' in vw and 'bp-seg-b' in vw)
+fails += not check('bug12: viewers use royal + light blue, never slate/black', '#0d6efd' in vw and '#5b7ba6' not in vw and '#3a3a3c' not in vw and '--bp-royal:#0d6efd' in css)
+fails += not check('bug13: cities Other row opens an Others sheet (top 5)', 'data-sheet-open="others-cities"' in vw and "didn't rank within the top 5" in vw)
+fails += not check('bug13: age rows are whole numbers (6%, not 6.0%)', '6.0%' not in vw and '14.0%' not in vw)
+fails += not check('bug16: eligibility notice never shown on Viewers', 'not eligible for recommendation' not in vw and 'bp-source' not in vw)
 en = load('/tmp/insight-verify/demo-engagement.html')
 fails += not check('engagement top words always shows', 'Top words used in comments' in en and 'Top word insights are not ready yet' in en)
 fails += not check('engagement likes card + scrubber', 'Most viewers liked this video at' in en and '00:00 (82%)' in en)
+fails += not check('bug14: NO Shares card on Engagement (real TikTok has none)', '<h2>Shares</h2>' not in en and 'bp-source' not in en)
+fails += not check('bug14: scrubber time labels are grey, not bold black', '.bp-scrub-labels span:first-child{font-weight:400; color:var(--muted)}' in css)
+fails += not check('bug16: eligibility notice never shown on Engagement', 'not eligible for recommendation' not in en)
 mn = load('/tmp/insight-verify/min-overview.html')
 fails += not check('minimal board headline 248/40/3/2/1', all(x in mn for x in ['>248<', '>40<', '>3<', '>2<', '>1<']))
 fails += not check('minimal board hides traffic/search/retention', all(x not in mn for x in ['Traffic sources', 'Search queries', 'Retention rate']))
@@ -257,12 +282,14 @@ fails += not check('empty Viewers tab shows No data yet + Open Editor Mode', 'No
 me = load('/tmp/insight-verify/min-engagement.html')
 fails += not check('empty Engagement tab shows No data yet + Top words always', 'No data yet.' in me and 'Top words used in comments' in me and 'Top word insights are not ready yet' in me)
 # Typography match (side-by-side vs the real TikTok screenshots):
-# title 18/600, posted 15/400, counts 15/600 with 20px icons, tabs
+# title 20/700, posted 15/400, counts 15/600 with 20px icons, tabs
 # 15px (inactive 400, active 600), card heading 19/600, Updated 13px,
 # tile label 13/500 nowrap, tile value 26/700, tiles white, pill
 # 13/500 with 7px vertical padding + 14px icon, back arrow a thick
 # black 24px SVG (not a thin blue text arrow).
-fails += not check('typography: title 18px/600', 'font-size:18px; font-weight:600' in css)
+fails += not check('typography: title 20px/700', 'font-size:20px; font-weight:700' in css)
+fails += not check('bug15: header is a black straight arrow, black pill, grey strip', 'M19 12H5' in ov and '.board-page a.bp-studio' in css and '.board-page a.bp-back' in css and 'background:#f2f2f7' in css)
+fails += not check('bug15: no Draft pill in the header on a fully corrected board', 'bp-draft' not in ov)
 fails += not check('typography: posted 15px', '.bp-posted{color:var(--text); font-size:15px' in css)
 fails += not check('typography: counts 15px/600, icons 20px', 'font-weight:600; font-size:15px' in css and '.bp-count-ic{color:var(--muted2); width:20px; height:20px}' in css)
 fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-weight:400;\n  font-size:15px' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
@@ -302,7 +329,20 @@ fails += not check('minimal board editor shows no Draft pill', 'bp-draft' not in
 # end-anchored curve labels, review loading state + sticky Generate bar.
 fails += not check('editor carries the touched tracker (Draft lifecycle)', 'id="editor-touched"' in ed2)
 fails += not check('editor posted date is typeable text + picker button', 'name="posted_date" type="text"' in ed2 and 'date-pick-btn' in ed2)
+fails += not check('bug7: editor has a typeable posted_time input', 'name="posted_time"' in ed2)
+fails += not check('bug3: editor has Add point buttons for retention + likes', 'data-table="retention"' in ed2 and 'data-table="likes_series"' in ed2)
 fails += not check('editor Updated-on is typeable text (not pre-filled with posted date)', 'name="metrics_updated_on" type="text"' in ed2)
+ef = load('/tmp/insight-verify/editor-fail.html')
+fails += not check('bug5: failing save re-renders total play as typed 2107h:42m, never 35m:07s', 'value="2107h:42m"' in ef and '35m:07s' not in ef)
+ed4 = load('/tmp/insight-verify/demo4-editor.html')
+_si = ed4.find('value="Sound"')
+fails += not check('bug8: stored 0.0% traffic row shows a visible 0 in the editor', _si >= 0 and 'value="0"' in ed4[_si:_si+300])
+d2 = load('/tmp/insight-verify/demo2-overview.html')
+fails += not check('fmt_play_time: small total keeps seconds (29h:10m:00s)', '29h:10m:00s' in d2)
+_sec = ov.split('View data for other posts')[1] if 'View data for other posts' in ov else ''
+fails += not check('bug10: sibling list shows the shared thumbnail exactly once', _sec.count('demo.png') == 1)
+fails += not check('retention preview is centred + narrow + uncropped', 'width:46%' in css and 'object-fit:contain' in css)
+fails += not check('retention curve dots hidden in view mode, scrubber inset', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point{display:none}' in css and 'width:calc(100% - 28px)' in css)
 fails += not check('likes curve right labels are end-anchored (not clipped)', 'text-anchor="end">100%' in en and 'text-anchor="end">50%' in en)
 fails += not check('review screen has the fetch loading state element', 'id="fetch-status"' in rv and 'Fetching video' in rv)
 fails += not check('review Generate sits in the sticky bar and is primary', 'review-generate-bar' in rv and 'btn btn-block btn-primary' in rv)

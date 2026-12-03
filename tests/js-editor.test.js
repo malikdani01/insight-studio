@@ -122,8 +122,14 @@ class El {
     if (n === 'class') String(v).split(/\s+/).filter(Boolean).forEach((c) => this.classList.add(c));
     if (n === 'id') this.attributes.id = String(v);
   }
-  appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  appendChild(c) {
+    // Real DOM move semantics: appending a node that already has a
+    // parent moves it (no duplicates) — sortTableRows relies on this.
+    if (c.parentNode) { const i = c.parentNode.children.indexOf(c); if (i >= 0) c.parentNode.children.splice(i, 1); }
+    c.parentNode = this; this.children.push(c); return c;
+  }
   insertBefore(c, ref) {
+    if (c.parentNode) { const i = c.parentNode.children.indexOf(c); if (i >= 0) c.parentNode.children.splice(i, 1); }
     c.parentNode = this;
     const i = ref ? this.children.indexOf(ref) : -1;
     if (i >= 0) this.children.splice(i, 0, c); else this.children.push(c);
@@ -151,12 +157,17 @@ class El {
   dispatchEvent(ev) {
     ev.target = ev.target || this;
     let node = this;
+    let docFired = false;
     while (node) {
       const ls = node._listeners[ev.type] || [];
       for (const fn of [...ls]) fn.call(node, ev);
+      if (node === globalThis.__doc) docFired = true;
       node = node.parentNode;
     }
-    if (globalThis.__doc && globalThis.__doc !== this) {
+    // The parent walk already reaches the document for attached nodes;
+    // only fire its listeners here for detached subtrees (real DOM
+    // bubbles to document exactly once).
+    if (!docFired && globalThis.__doc && globalThis.__doc !== this) {
       const ls = globalThis.__doc._listeners[ev.type] || [];
       for (const fn of [...ls]) fn.call(globalThis.__doc, ev);
     }
@@ -466,6 +477,202 @@ function buildEditor() {
   avg.dispatchEvent(makeEvent('input', { target: avg }));
   check('bug4e-js: Generate stays disabled until avg watch, then enables',
     disabledEmpty && gen.disabled === false, 'disabledEmpty=' + disabledEmpty + ' disabledAfter=' + gen.disabled);
+}
+
+// ---- Test 3: typing a series time must NOT re-sort or mangle rows ----
+// (BUG 4: the old redrawChart wrote sorted rows back into the inputs
+// on every keystroke — "11" became "1", "18" became "35.3258".)
+{
+  const f = buildEditor();
+  loadApp(f.doc);
+  const times = f.rRows.map((tr) => tr.querySelectorAll('input')[0]);
+  const pcts = f.rRows.map((tr) => tr.querySelectorAll('input')[1]);
+  // Type "11" one keystroke at a time into the middle row's time.
+  times[1].value = '1'; fireInput(times[1]);
+  times[1].value = '11'; fireInput(times[1]);
+  check('bug4-js: typing a retention time does not re-sort or mangle rows',
+    times.map((t) => t.value).join(',') === '0,11,27' &&
+    pcts.map((p) => p.value).join(',') === '100,18,2',
+    'times=' + times.map((t) => t.value).join(',') + ' pcts=' + pcts.map((p) => p.value).join(','));
+  // Sorting happens on blur only: scramble the times, then focusout.
+  times[0].value = '27'; times[1].value = '7'; times[2].value = '0';
+  times[1].dispatchEvent(makeEvent('focusout', { target: times[1] }));
+  const ordered = f.rRows[0].parentNode.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
+  check('bug4-js: blur sorts the retention table by time',
+    ordered.join(',') === '0,7,27', 'ordered=' + ordered.join(','));
+  // A change event (paste path) also marks the field touched.
+  f.avgW.value = '9%';
+  f.avgW.dispatchEvent(makeEvent('change', { target: f.avgW }));
+  check('bug1-js: change event marks a pasted summary touched',
+    (f.touched.value || '').includes('metrics.avg_watched_pct'), 'touched=' + f.touched.value);
+}
+
+// ---- Test 4: "+ Add point" buttons exist for retention + likes ----
+function buildEditor2() {
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const touched = new El('input');
+  touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+  form.appendChild(touched);
+  const mkTable = (kind, rows) => {
+    const g = new El('table');
+    g.setAttribute('class', 'tbl dp-table dp-group');
+    g.setAttribute('data-kind', kind);
+    const body = new El('tbody'); g.appendChild(body);
+    const out = [];
+    rows.forEach(([a, b]) => {
+      const tr = new El('tr');
+      tr.appendChild(inputEl(kind + '[t][]', a));
+      tr.appendChild(inputEl(kind + '[pct][]', b));
+      body.appendChild(tr); out.push(tr);
+    });
+    form.appendChild(g);
+    const btn = new El('button');
+    btn.setAttribute('class', 'btn btn-ghost btn-sm dp-add');
+    btn.setAttribute('data-table', kind);
+    btn.setAttribute('type', 'button');
+    form.appendChild(btn);
+    return { g, body, rows: out, btn };
+  };
+  const mkPctSvg = (kind) => {
+    const svg = new El('svg');
+    svg.setAttribute('data-chart', 'pct');
+    svg.setAttribute('data-curve', kind);
+    svg.setAttribute('data-duration', '47.97');
+    svg.viewBox = { baseVal: { width: 640, height: 200 } };
+    const line = new El('polyline'); line.setAttribute('class', 'chart-line'); svg.appendChild(line);
+    const area = new El('polygon'); area.setAttribute('class', 'chart-area'); svg.appendChild(area);
+    editor.appendChild(svg);
+    return svg;
+  };
+  const ret = mkTable('retention', [['0', '100'], ['7', '18']]);
+  mkPctSvg('retention');
+  const likes = mkTable('likes_series', [['0', '82'], ['9', '0']]);
+  mkPctSvg('likes_series');
+  return { doc, editor, form, ret, likes };
+}
+{
+  const f = buildEditor2();
+  loadApp(f.doc);
+  f.ret.btn.dispatchEvent(makeEvent('click', { target: f.ret.btn }));
+  check('bug3-js: retention "+ Add point" adds a blank row',
+    f.ret.body.querySelectorAll('tr').length === 3, 'rows=' + f.ret.body.querySelectorAll('tr').length);
+  f.likes.btn.dispatchEvent(makeEvent('click', { target: f.likes.btn }));
+  check('bug3-js: likes "+ Add point" adds a blank row',
+    f.likes.body.querySelectorAll('tr').length === 3, 'rows=' + f.likes.body.querySelectorAll('tr').length);
+}
+
+// ---- Test 5: editor previews cover Locations, Total viewers, Top words ----
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const touched = new El('input');
+  touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+  form.appendChild(touched);
+  // Locations card: view rows (.bp-loc) + editor group data-kind="location".
+  const locCard = new El('div'); locCard.setAttribute('class', 'bp-card'); form.appendChild(locCard);
+  const locRows = [];
+  [['Egypt', '8.6'], ['United States', '5.8']].forEach(([label, pct]) => {
+    const row = new El('div'); row.setAttribute('class', 'bp-loc');
+    const head = new El('div'); head.setAttribute('class', 'bp-loc-head');
+    const sp = new El('span'); sp.textContent = label; head.appendChild(sp);
+    const b = new El('b'); b.textContent = pct + '%'; head.appendChild(b);
+    row.appendChild(head);
+    const track = new El('div'); track.setAttribute('class', 'bar-track');
+    const fill = new El('div'); fill.setAttribute('class', 'bar-fill'); fill.style.width = pct + '%';
+    track.appendChild(fill); row.appendChild(track);
+    locCard.appendChild(row); locRows.push(row);
+  });
+  const locGroup = new El('div');
+  locGroup.setAttribute('class', 'ed-rows dp-group');
+  locGroup.setAttribute('data-kind', 'location');
+  const locInputs = [];
+  [['Egypt', '8.6'], ['United States', '5.8']].forEach(([label, pct]) => {
+    const row = new El('div'); row.setAttribute('class', 'ed-row');
+    row.appendChild(inputEl('audience[location][label][]', label, 'in ed-label'));
+    const val = inputEl('audience[location][pct][]', pct, 'in ed-val'); row.appendChild(val);
+    locGroup.appendChild(row); locInputs.push(val);
+  });
+  locCard.appendChild(locGroup);
+  // Total viewers card: view numbers + the summary inputs in the same card.
+  const tvCard = new El('div'); tvCard.setAttribute('class', 'bp-card'); form.appendChild(tvCard);
+  const big = new El('div'); big.setAttribute('class', 'bp-big'); big.textContent = '1.2M'; tvCard.appendChild(big);
+  const delta = new El('div'); delta.setAttribute('class', 'bp-delta');
+  const deltaB = new El('b'); deltaB.textContent = '+1.5K'; delta.appendChild(deltaB);
+  const deltaMuted = new El('span'); deltaMuted.setAttribute('class', 'bp-muted'); deltaMuted.textContent = '(vs 1d ago)'; delta.appendChild(deltaMuted);
+  tvCard.appendChild(delta);
+  const tvInput = inputEl('metrics[total_viewers]', '1200000'); tvCard.appendChild(tvInput);
+  const tvDelta = inputEl('metrics[total_viewers_delta]', '1500'); tvCard.appendChild(tvDelta);
+  const tvLabel = inputEl('metrics[total_viewers_delta_label]', 'vs 1d ago'); tvCard.appendChild(tvLabel);
+  // Top words card: view table (1 row) + editor group with 2 rows.
+  const wCard = new El('div'); wCard.setAttribute('class', 'bp-card'); form.appendChild(wCard);
+  const wView = new El('table'); wView.setAttribute('class', 'bp-words-view');
+  const wBody = new El('tbody'); wView.appendChild(wBody);
+  const wTr = new El('tr');
+  const wTd1 = new El('td'); wTd1.textContent = 'love'; wTr.appendChild(wTd1);
+  const wTd2 = new El('td'); wTd2.textContent = '12'; wTr.appendChild(wTd2);
+  wBody.appendChild(wTr);
+  wCard.appendChild(wView);
+  const wGroup = new El('div');
+  wGroup.setAttribute('class', 'ed-rows dp-group');
+  wGroup.setAttribute('data-kind', 'words');
+  const wInputs = [];
+  [['love', '12'], ['great', '8']].forEach(([w, c]) => {
+    const row = new El('div'); row.setAttribute('class', 'ed-row');
+    row.appendChild(inputEl('words[word][]', w, 'in ed-label'));
+    const val = inputEl('words[cnt][]', c, 'in ed-val'); row.appendChild(val);
+    wGroup.appendChild(row); wInputs.push(val);
+  });
+  wCard.appendChild(wGroup);
+  loadApp(doc);
+  locInputs[0].value = '9.6';
+  fireInput(locInputs[0]);
+  check('bug8-js: locations preview updates from the editor row',
+    locRows[0].querySelector('b').textContent === '9.6%' &&
+    locRows[0].querySelector('.bar-fill').style.width === '9.6%',
+    'b=' + locRows[0].querySelector('b').textContent);
+  tvInput.value = '1300000';
+  fireInput(tvInput);
+  tvDelta.value = '2000';
+  fireInput(tvDelta);
+  check('bug8-js: total viewers preview mirrors the summary inputs',
+    big.textContent === '1.3M' && deltaB.textContent === '+2K',
+    'big=' + big.textContent + ' delta=' + deltaB.textContent);
+  wInputs[1].value = '9';
+  fireInput(wInputs[1]);
+  const wViewRows = wBody.querySelectorAll('tr');
+  check('bug8-js: top words view rebuilds when editor rows outnumber it',
+    wViewRows.length === 2 &&
+    wViewRows[1].querySelectorAll('td')[0].textContent === 'great' &&
+    wViewRows[1].querySelectorAll('td')[1].textContent === '9',
+    'rows=' + wViewRows.length);
+}
+
+// ---- Test 6: fetch loading state appears on submit ----
+{
+  const doc = makeDocument();
+  const fetchForm = new El('form');
+  fetchForm.setAttribute('action', '/boards/fetch');
+  const btn = new El('button'); btn.setAttribute('type', 'submit'); btn.textContent = 'Fetch video';
+  fetchForm.appendChild(btn);
+  const st = new El('p'); st.setAttribute('id', 'fetch-status'); st.hidden = true;
+  fetchForm.appendChild(st);
+  doc.body.appendChild(fetchForm);
+  loadApp(doc);
+  fetchForm.dispatchEvent(makeEvent('submit', { target: fetchForm }));
+  check('bug6-js: fetch submit shows loading state',
+    btn.disabled === true && btn.textContent === 'Fetching video…' && st.hidden === false,
+    'disabled=' + btn.disabled + ' text=' + btn.textContent + ' hidden=' + st.hidden);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');

@@ -102,12 +102,19 @@ function fmt_duration($s): string {
 }
 /** Total play time the way TikTok Studio shows it: total hours and
  * minutes, no day breakdown — 7587720s -> "2107h:42m". */
+/** Total play time, matching real TikTok Studio: small totals carry
+ *  seconds ("1h:35m:29s"), large totals drop them ("2107h:42m").
+ *  The two real examples bound the rule — under 100h shows seconds,
+ *  100h and over does not. Sub-hour totals always show seconds. */
 function fmt_play_time($s): string {
     if ($s === null || $s === '') return '—';
     $s = (int)$s;
     $h = intdiv($s, 3600);
     $m = intdiv($s % 3600, 60);
-    if ($h > 0) return "{$h}h:" . str_pad((string)$m, 2, '0', STR_PAD_LEFT) . 'm';
+    if ($h > 0) {
+        if ($h < 100) return "{$h}h:" . str_pad((string)$m, 2, '0', STR_PAD_LEFT) . 'm:' . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT) . 's';
+        return "{$h}h:" . str_pad((string)$m, 2, '0', STR_PAD_LEFT) . 'm';
+    }
     return "{$m}m:" . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT) . 's';
 }
 /** Human-readable source label. Never claim manual/demo data is TikTok-verified. */

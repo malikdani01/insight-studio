@@ -82,7 +82,16 @@ final class ApifyClient {
         if (!$items['ok']) return $items;
         $item = $items['data'][0] ?? null;
         if (!$item) return ['ok' => false, 'error' => 'apify_no_data'];
-        return ['ok' => true, 'data' => self::mapItem($item, $url)];
+        $mapped = self::mapItem($item, $url);
+        // When the actor returns no playable URL, say why in the server
+        // log (item top-level keys only — never values, never the key)
+        // so a missing preview can be diagnosed without guessing; the
+        // review screen keeps the thumbnail fallback.
+        if (($mapped['video_preview_url'] ?? '') === '') {
+            error_log('Insight Studio fetch: no playable video URL in Apify item for ' . $url
+                . ' (item keys: ' . implode(',', array_keys($item)) . ')');
+        }
+        return ['ok' => true, 'data' => $mapped];
     }
 
     /**
@@ -91,8 +100,9 @@ final class ApifyClient {
      * varies: author lives under authorMeta.name / author.uniqueId /
      * authorMeta.nickName depending on the actor version, duration under
      * videoMeta.duration or video.duration, the cover under
-     * videoMeta.coverUrl / covers.default / video.cover, and the playable
-     * video under video.playAddr / videoMeta.playAddr (an expiring CDN
+     * videoMeta.coverUrl / covers.default / video.cover / top-level
+     * cover, and the playable video under video.playAddr /
+     * videoMeta.playAddr / top-level playAddr (an expiring CDN
      * link — shown on the review screen only, never stored as the
      * board's video). Anything the actor does not give stays null/'' —
      * never invented.
@@ -118,12 +128,16 @@ final class ApifyClient {
             if (is_numeric($c) && fmod((float)$c, 1.0) != 0.0) { $duration = $c; break; }
         }
         $thumb = $videoMeta['coverUrl'] ?? $covers['default'] ?? $item['coverUrl'] ?? $video['cover']
-            ?? $videoMeta['cover'] ?? $video['originCover'] ?? $video['dynamicCover'] ?? '';
+            ?? $videoMeta['cover'] ?? $video['originCover'] ?? $video['dynamicCover'] ?? $item['cover'] ?? '';
         // Some actor versions return URLs as single-element arrays.
         if (is_array($thumb)) $thumb = (string)($thumb[0] ?? '');
         if (!is_string($thumb)) $thumb = '';
+        // Playable preview: the actor usually nests it under video /
+        // videoMeta, but some versions put playAddr / downloadAddr at
+        // the item's top level — check those too, or the review screen
+        // falls back to a still thumbnail for no reason.
         $preview = $video['playAddr'] ?? $videoMeta['playAddr'] ?? $video['downloadAddr']
-            ?? $videoMeta['downloadAddr'] ?? '';
+            ?? $videoMeta['downloadAddr'] ?? $item['playAddr'] ?? $item['downloadAddr'] ?? '';
         if (is_array($preview)) $preview = (string)($preview[0] ?? '');
         if (!is_string($preview)) $preview = '';
         return [

@@ -5,7 +5,10 @@
 // page, #1c1c1e cards, #5aa9ff bars). The theme comes from the
 // data-theme attribute on <html>; the board CSS switches on it.
 // Insight Studio branding only (no TikTok logo, never an official
-// TikTok record — the source line is always shown at the bottom).
+// TikTok record — provenance stays visible only in the Inspiration
+// tab's "Inspiration & notes" card, never as a footer on the
+// Overview / Viewers / Engagement tabs, which real TikTok does not
+// have).
 // Board pages are CHROME-FREE (layout hides the top bar, bottom nav,
 // footer and flashes when hideChrome is set) so the user can
 // screen-record the analytics cleanly; the board's OWN header (back
@@ -40,6 +43,15 @@ $saved = $saved ?? false;
 $previewUrl = $previewUrl ?? '';
 $duration = isset($m['video_duration_s']) && $m['video_duration_s'] !== null ? (float)$m['video_duration_s'] : null;
 $posted = $board['period_start'] ?? substr((string)$board['created_at'], 0, 10);
+// Time part of the posted date ('' when none stored — never fabricated).
+$postedTime = '';
+if ($posted !== '' && ($pts = strtotime((string)$posted)) !== false && date('H:i:s', $pts) !== '00:00:00') $postedTime = date('H:i', $pts);
+// Theme-aware chart colours: the reference palette is royal blue +
+// light blue (+ pale blue for the gender Other sliver) in Light theme,
+// bright blue in Dark theme. The legend dots use the same constants
+// as Chart::donut so they can never drift apart.
+$darkTheme = app_theme() === 'dark';
+$genderColors = $darkTheme ? Chart::GENDER_DARK : Chart::GENDER_LIGHT;
 // "Updated on" is the date the analytics were last refreshed — the
 // board's own updated_at (or the explicit metrics_updated_on date the
 // user set in Editor Mode). It is NEVER the posted date: a board posted
@@ -93,11 +105,20 @@ $ev = function (string $path, $fallback) use ($old) {
 $fmtN = fn($v) => fmt_ed_num($v);
 // Editor display values: exact stored numbers (no rounding loss), human
 // durations ("1d:5h:13m", "21s") — the editor accepts those formats back.
+// On a validation-failure re-render the value is the RAW submitted text
+// ("2107h:42m"), not seconds — parse the human format first, or
+// (int)"2107h:42m" = 2107 would render as "35m:07s".
 $edVal = function (string $field) use ($m, $ev) {
     $v = $ev('metrics.' . $field, $m[$field] ?? null);
     if ($v === null || $v === '') return '';
-    if ($field === 'total_play_time_s') return fmt_play_time($v);
-    if ($field === 'avg_watch_time_s') return fmt_duration($v);
+    if ($field === 'total_play_time_s') {
+        $secs = parse_human($v);
+        return $secs !== null ? fmt_play_time($secs) : (string)$v;
+    }
+    if ($field === 'avg_watch_time_s') {
+        $secs = parse_human($v);
+        return $secs !== null ? fmt_duration($secs) : (string)$v;
+    }
     if (in_array($field, ['watched_full_pct', 'avg_watched_pct'], true)) return rtrim(rtrim(number_format((float)$v, 2), '0'), '.') . '%';
     return (string)$v;
 };
@@ -206,7 +227,7 @@ $hic = [
 <?php endif; ?>
 
 <div class="bp-head">
-  <a href="/boards" class="bp-back" aria-label="Back to saved analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <a href="/boards" class="bp-back" aria-label="Back to saved analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5 M12 19l-7-7 7-7"/></svg></a>
   <h1 class="bp-title">Video analysis<?php if (BoardService::hasTemporary($board)): ?> <span class="bp-draft" title="Draft — some values are placeholders. Correct them in Editor Mode from your real TikTok Studio record.">Draft</span><?php endif; ?></h1>
   <div class="bp-head-actions">
     <?php if ($edit): ?>
@@ -241,7 +262,7 @@ $hic = [
       <input type="file" id="ed-thumb" name="thumbnail" accept="image/*" hidden>
     </label>
     <input class="in bp-title-in" name="title" required maxlength="255" value="<?= e((string)$ev('title', $board['title'])) ?>" placeholder="Video title" aria-label="Video title">
-    <p class="bp-posted">Posted on <input class="in in-inline" name="posted_date" type="text" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" value="<?= e((string)$ev('posted_date', substr((string)$posted, 0, 10))) ?>" aria-label="Posted on"> <button type="button" class="date-pick-btn" data-date-target="posted_date" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="posted_date" tabindex="-1" aria-hidden="true"></p>
+    <p class="bp-posted">Posted on <input class="in in-inline" name="posted_date" type="text" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" value="<?= e((string)$ev('posted_date', substr((string)$posted, 0, 10))) ?>" aria-label="Posted on"> <input class="in in-inline" name="posted_time" type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM" pattern="([01]?\d|2[0-3]):[0-5]\d" style="width:74px" value="<?= e((string)$ev('posted_time', $postedTime)) ?>" aria-label="Posted time"> <button type="button" class="date-pick-btn" data-date-target="posted_date" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="posted_date" tabindex="-1" aria-hidden="true"></p>
     <div class="bp-counts">
       <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
         <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><input class="in ed-count<?= $t('metrics.' . $f) ?>" name="metrics[<?= $f ?>]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.' . $f, $m[$f] ?? null))) ?>" placeholder="0" aria-label="<?= $label ?>"></div>
@@ -317,12 +338,10 @@ $emptyTab = function (string $what) use ($board): string {
 
 <?php if ($tab === 'overview' || $edit): ?>
 <section id="sec-overview">
-<?php if (!empty($board['notice'])): ?>
-  <div class="bp-notice"><span class="bp-notice-text"><?= e($board['notice']) ?></span><span class="bp-notice-chev" aria-hidden="true">›</span></div>
-<?php elseif ($edit): ?>
-  <label class="fl" for="ed-notice">Eligibility notice (only if your source shows one)</label>
-  <textarea class="in" id="ed-notice" name="notice" rows="2" maxlength="500" placeholder="Leave blank if there is no notice"><?= e((string)$ev('notice', '')) ?></textarea>
-<?php endif; ?>
+<?php /* No eligibility notice anywhere: the orange "not eligible for
+   recommendation" box is NOT analytics — it only appears on some
+   videos (copyright / not-eligible cases) and is useless, so it is
+   never rendered on any board (user reversal, 2026-12-03). */ ?>
 
 <div class="bp-card">
   <div class="bp-card-head"><h2>Key metrics</h2><span class="bp-info" title="Key metrics">ⓘ</span><?= $edit ? $provBadge(['metrics.views','metrics.likes','metrics.comments','metrics.shares','metrics.saves','metrics.total_play_time_s','metrics.avg_watch_time_s','metrics.watched_full_pct','metrics.new_followers']) : '' ?></div>
@@ -358,7 +377,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if ($sec['series'] || $edit): ?>
     <?php if ($edit): ?><h3 class="bp-chart-title">Views over time <?= $provBadge(['series.views']) ?></h3><?php endif; ?>
     <?php if (!empty($board['series'])): ?>
-      <?= Chart::area($board['series']) ?>
+      <?= Chart::area($board['series'], 640, 180, $darkTheme) ?>
       <?php if (!$edit): ?><div class="bp-note">Chart shows the data trend during the first 7 days after posting.</div><?php endif; ?>
     <?php elseif (!$edit): ?>
       <p><span class="na"><?= e(na()) ?></span> — no views-over-time series was provided for this board.</p>
@@ -391,22 +410,13 @@ $emptyTab = function (string $what) use ($board): string {
   <?php endif; ?>
   <?= $preview() ?>
   <?php if (!empty($board['retention']) && $duration !== null): ?>
-    <?= Chart::pctCurve($board['retention'], $duration, 'retention') ?>
+    <?= Chart::pctCurve($board['retention'], $duration, 'retention', 640, 200, $darkTheme) ?>
     <?php if (!$edit): ?>
     <div class="bp-scrub">
       <input type="range" class="bp-range" data-scrub="retention" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
         data-points='<?= e(json_encode($board['retention'])) ?>' aria-label="Scrub retention">
       <div class="bp-scrub-labels"><span data-scrub-read="retention"><?= e(fmt_mmss2(0)) ?> (<?= e($trimPct($board['retention'][0]['pct'])) ?>)</span><span><?= e(fmt_mmss2($duration)) ?></span></div>
     </div>
-    <?php /* Filmstrip under the retention graph (reference): the video's
-         own thumbnail frame + start/end times. One frame only — we never
-         invent frames we don't have. */ ?>
-    <?php if (!empty($board['thumbnail_path'])): ?>
-    <?php $filmThumb = thumb_src($board['thumbnail_path']); ?>
-    <?php if ($filmThumb !== ''): ?>
-    <div class="bp-filmstrip"><img src="<?= e($filmThumb) ?>"<?= $heroDimAttrs ?> loading="lazy" decoding="async" alt="Video frame"><span class="bp-film-time"><?= e(fmt_mmss2(0)) ?></span><span class="bp-film-time"><?= e(fmt_mmss2($duration)) ?></span></div>
-    <?php endif; ?>
-    <?php endif; ?>
     <?php endif; ?>
   <?php elseif (!$edit): ?>
     <p><span class="na"><?= e(na()) ?></span> — no retention curve was provided for this board.</p>
@@ -416,6 +426,7 @@ $emptyTab = function (string $what) use ($board): string {
     <button type="button" class="btn btn-ghost btn-sm" data-autograph="retention">Auto graph</button></div>
     <p class="small">Drag dots to reshape. Double-tap chart to add a point, double-tap a dot to delete. Auto graph builds a starter curve from the average-watched % you entered above — drag it to match your real curve.</p>
     <?= $dpTable('retention', $board['retention'], 'Time (s)', '% watching', 't', 'pct', 'text', BoardService::sectionIsTemporary($src, ['retention'])) ?>
+    <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="retention">+ Add point</button>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -443,32 +454,11 @@ $emptyTab = function (string $what) use ($board): string {
 </div>
 <?php endif; ?>
 
+<?php /* No bottom summary cards: real TikTok goes straight from Search
+   queries to "Want more traffic?" — Watched-full / Average-watch-time
+   already live inside the Key metrics card. The two cards here were
+   copied from the friend's board, not from real TikTok. */ ?>
 <?php if (!$edit): ?>
-<?php /* Bottom summary cards (friend's Overview): Watched full video +
-   Average watch time. Shown only when the value actually exists — and
-   NO "Profile views" card: the friend's site mislabels the saves count
-   as profile views; we only show profile views if the board really has
-   that metric (it never does today). Average watch time shows the real
-   entered value with one decimal (4.2s), and Total play time elsewhere
-   is the stored value — never recomputed as views × avg watch. */ ?>
-<?php if (($m['watched_full_pct'] ?? null) !== null || ($m['avg_watch_time_s'] ?? null) !== null): ?>
-<div class="bp-sumrow">
-  <?php if (($m['watched_full_pct'] ?? null) !== null && ($m['watched_full_pct'] ?? '') !== ''): ?>
-  <div class="bp-card bp-sumcard"><h3>Watched full video</h3>
-    <div class="bp-big"><?= e(rtrim(rtrim(number_format((float)$m['watched_full_pct'], 2), '0'), '.')) ?>%</div>
-    <div class="bar-track"><div class="bar-fill" style="width:<?= e((string)max(0, min(100, (float)$m['watched_full_pct']))) ?>%"></div></div>
-    <p class="bp-sub"><?= e(rtrim(rtrim(number_format((float)$m['watched_full_pct'], 2), '0'), '.')) ?>% of viewers watched the full video</p>
-  </div>
-  <?php endif; ?>
-  <?php if (($m['avg_watch_time_s'] ?? null) !== null && ($m['avg_watch_time_s'] ?? '') !== ''): ?>
-  <div class="bp-card bp-sumcard"><h3>Average watch time</h3>
-    <div class="bp-big"><?= e(fmt_duration($m['avg_watch_time_s'])) ?></div>
-    <?php if ($duration !== null && $duration > 0): ?><div class="bar-track"><div class="bar-fill" style="width:<?= e((string)max(0, min(100, (float)$m['avg_watch_time_s'] / $duration * 100))) ?>%"></div></div><?php endif; ?>
-    <p class="bp-sub"><?= e(fmt_duration($m['avg_watch_time_s'])) ?><?php if ($duration !== null): ?> of <?= e(fmt_duration($duration)) ?> total duration<?php endif; ?></p>
-  </div>
-  <?php endif; ?>
-</div>
-<?php endif; ?>
 <div class="bp-card bp-link-card">
   <div><h2>Want more traffic?</h2><p class="bp-sub">Use Promote to grow your audience.</p></div><span class="bp-chev" aria-hidden="true">›</span>
 </div>
@@ -536,12 +526,12 @@ $emptyTab = function (string $what) use ($board): string {
 <div class="bp-card">
   <div class="bp-card-head"><h2>Gender</h2><?= $edit ? $provBadge(['audience.gender']) : '' ?></div>
   <?php if (!empty($aud['gender'])): ?>
-    <div class="bp-donut-wrap"><?= Chart::donut($aud['gender']) ?></div>
+    <div class="bp-donut-wrap"><?= Chart::donut($aud['gender'], $darkTheme) ?></div>
     <?php foreach ($aud['gender'] as $i => $r): ?>
       <?php if ($r['label'] === 'Other'): ?>
-        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Other"><span><span class="dot" style="background:#3a3a3c"></span> <?= e($r['label']) ?></span><span><b><?= e($trimPct($r['pct'])) ?></b> <span class="bp-chev" aria-hidden="true">›</span></span></button>
+        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Other"><span><span class="dot" style="background:<?= e($genderColors[2]) ?>"></span> <?= e($r['label']) ?></span><span><b><?= e($trimPct($r['pct'])) ?></b> <span class="bp-chev" aria-hidden="true">›</span></span></button>
       <?php else: ?>
-        <div class="bp-legend-row"><span><span class="dot" style="background:<?= ['#7fb3f5','#5b7ba6','#3a3a3c','#6b7280'][$i % 4] ?>"></span> <?= e($r['label']) ?></span><b><?= e($trimPct($r['pct'])) ?></b></div>
+        <div class="bp-legend-row"><span><span class="dot" style="background:<?= e($genderColors[$i % 4]) ?>"></span> <?= e($r['label']) ?></span><b><?= e($trimPct($r['pct'])) ?></b></div>
       <?php endif; ?>
     <?php endforeach; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
@@ -554,7 +544,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php if ($sec['age'] || $edit): ?>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Age</h2><?= $edit ? $provBadge(['audience.age']) : '' ?></div>
-  <?php if (!empty($aud['age'])): ?><?= Chart::bars(array_map(fn($r) => ['label' => str_replace('-', ' - ', (string)$r['label']), 'pct' => $r['pct']], $aud['age'])) ?>
+  <?php if (!empty($aud['age'])): ?><?= Chart::bars(array_map(fn($r) => ['label' => str_replace('-', ' - ', (string)$r['label']), 'pct' => $r['pct']], $aud['age']), true) ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $audEditor('age', $aud['age'] ?? [], [['label' => '18-24', 'pct' => ''], ['label' => '25-34', 'pct' => ''], ['label' => '35-44', 'pct' => ''], ['label' => '45-54', 'pct' => ''], ['label' => '55+', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.age'])) ?>
@@ -626,7 +616,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php endif; ?>
   <?= $preview() ?>
   <?php if (!empty($board['engagement']['likes']) && $duration !== null): ?>
-    <?= Chart::pctCurve($board['engagement']['likes'], $duration, 'likes') ?>
+    <?= Chart::pctCurve($board['engagement']['likes'], $duration, 'likes', 640, 200, $darkTheme) ?>
     <?php if (!$edit): ?>
     <div class="bp-scrub">
       <input type="range" class="bp-range" data-scrub="likes" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
@@ -640,15 +630,20 @@ $emptyTab = function (string $what) use ($board): string {
     <button type="button" class="btn btn-ghost btn-sm" data-autograph="likes">Auto graph</button></div>
     <p class="small">Drag dots to reshape. Double-tap chart to add a point, double-tap a dot to delete. Auto graph builds a starter curve peaking at the “most liked” time you entered above.</p>
     <?= $dpTable('likes_series', $board['engagement']['likes'], 'Time (s)', '% of likes', 't', 'pct', 'text', BoardService::sectionIsTemporary($src, ['engagement.likes'])) ?>
+    <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="likes_series">+ Add point</button>
   <?php endif; ?>
 </div>
 <?php endif; ?>
 
-<?php if (!empty($board['engagement']['shares']) || $edit): ?>
+<?php /* No Shares card in view mode: real TikTok's Engagement tab has
+   only Top words + Likes. Shares timing stays editable/stored in
+   Editor Mode when the user enters real values, but never renders a
+   card on the board. */ ?>
+<?php if ($edit): ?>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Shares</h2><?= $edit ? $provBadge(['engagement.shares']) : '' ?></div>
   <?php if (!empty($board['engagement']['shares']) && $duration !== null): ?>
-    <?= Chart::pctCurve($board['engagement']['shares'], $duration, 'shares') ?>
+    <?= Chart::pctCurve($board['engagement']['shares'], $duration, 'shares', 640, 200, $darkTheme) ?>
     <?php if (!$edit): ?><div class="bp-scrub-labels"><span><?= e(fmt_mmss2(0)) ?></span><span><?= e(fmt_mmss2($duration)) ?></span></div><?php endif; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
@@ -683,18 +678,36 @@ $emptyTab = function (string $what) use ($board): string {
 </form>
 <?php endif; ?>
 
-<?php if (!$edit): ?>
-<p class="bp-source">Source: <?= e(source_label($board['source_type'], $board['source_label'])) ?> · Updated <?= e($board['updated_at']) ?></p>
-<?php endif; ?>
+<?php /* No source footer on the board: real TikTok has no such line.
+   Provenance stays visible only in the Inspiration tab's
+   "Inspiration & notes" card. */ ?>
 
 <?php
 // Bottom sheets (locations drill-down, Others, gender Other). Panels are
 // pre-rendered; JS only shows the right one. Only rendered when used.
 $sheetPanels = '';
+$hasCitiesOther = false;
 foreach ($locRows as $loc) {
     if (!empty($board['children'][$loc['label']])) {
-        $sheetPanels .= '<div class="bp-sheet-panel" data-panel="loc-' . e($slug($loc['label'])) . '" hidden>' . Chart::bars($board['children'][$loc['label']]) . '</div>';
+        // City rows: the "Other" row inside a country sheet opens the
+        // cities-level Others sheet ("didn't rank within the top 5"),
+        // exactly like the countries-level Other opens the top-10 one.
+        $cityRows = '';
+        foreach ($board['children'][$loc['label']] as $c) {
+            $pct = max(0, min(100, (float)($c['pct'] ?? 0)));
+            $isCityOther = strtolower(trim((string)($c['label'] ?? ''))) === 'other';
+            if ($isCityOther) $hasCitiesOther = true;
+            $head = $isCityOther
+                ? '<button type="button" class="bp-loc-open" data-sheet-open="others-cities" data-sheet-title="Others"><b>' . e(number_format($pct, 1)) . '%</b> <span class="bp-chev" aria-hidden="true">›</span></button>'
+                : '<b>' . e(number_format($pct, 1)) . '%</b>';
+            $cityRows .= '<div class="bar-row"><div class="bar-head"><span>' . e($c['label']) . '</span>' . $head . '</div>'
+                . '<div class="bar-track"><div class="bar-fill" style="width:' . $pct . '%"></div></div></div>';
+        }
+        $sheetPanels .= '<div class="bp-sheet-panel" data-panel="loc-' . e($slug($loc['label'])) . '" hidden>' . $cityRows . '</div>';
     }
+}
+if ($hasCitiesOther) {
+    $sheetPanels .= '<div class="bp-sheet-panel" data-panel="others-cities" hidden><p class="bp-sheet-text">Others refer to viewers whose locations weren\'t accessible or didn\'t rank within the top 5.</p></div>';
 }
 if (!empty($locRows)) {
     $sheetPanels .= '<div class="bp-sheet-panel" data-panel="others" hidden><p class="bp-sheet-text">Others refer to viewers whose locations weren\'t accessible or didn\'t rank within the top 10.</p></div>';

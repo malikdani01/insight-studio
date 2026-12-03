@@ -213,8 +213,8 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
 
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Notes</p>
-      <label class="fl" for="notice">Eligibility notice (only if your source shows one)</label>
-      <textarea class="in" id="notice" name="notice" rows="2" maxlength="500" placeholder="Leave blank if there is no notice"><?= e($ov('notice')) ?></textarea>
+      <?php /* No eligibility-notice field: the notice is not analytics
+         and must never be entered or shown (user reversal, 2026-12-03). */ ?>
       <label class="fl" for="custom_text">Custom text (optional)</label>
       <input class="in" id="custom_text" name="custom_text" maxlength="500" value="<?= e($ov('custom_text')) ?>" placeholder="Custom text (optional)">
     </div>

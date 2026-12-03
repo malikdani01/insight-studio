@@ -139,7 +139,7 @@ check('chart with <2 points renders nothing', Chart::area([['label' => 'a', 'val
 
 // --- Dark board charts: 0-based area scale, thirds gridlines, #5aa9ff ---
 check('axis label compacts like the reference', fmt_axis(27800) === '27.8K' && fmt_axis(1400000) === '1.4M' && fmt_axis(500) === '500');
-check('total play time is hours-based like the reference', fmt_play_time(7587720) === '2107h:42m' && fmt_play_time(105180) === '29h:13m');
+check('total play time is hours-based like the reference', fmt_play_time(7587720) === '2107h:42m' && fmt_play_time(105180) === '29h:13m:00s');
 // --- Phone fix round: posted time, short tile "Not available" ---
 check('posted label shows date + time when a time is stored', posted_label('2026-12-03 07:49:00') === 'Dec 3, 2026, 7:49 AM');
 check('posted label shows date only for date-only values', posted_label('2026-08-04') === 'Aug 4, 2026');
@@ -152,12 +152,17 @@ check('scrubber time pads minutes', fmt_mmss2(48) === '00:48' && fmt_mmss2(0) ==
 $demoArea = Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 5', 'value' => 24300], ['label' => 'Aug 7', 'value' => 10400], ['label' => 'Aug 10', 'value' => 10200]]);
 check('area chart gridlines at max thirds', str_contains($demoArea, '24.3K') && str_contains($demoArea, '16.2K') && str_contains($demoArea, '8.1K'));
 check('area chart gridlines are dashed', substr_count($demoArea, 'class="chart-grid"') === 3);
-check('area chart line is reference blue', str_contains($demoArea, 'stroke="#5aa9ff"'));
+check('area chart line is royal blue in light, bright blue in dark', str_contains($demoArea, 'stroke="#0d6efd"') && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 5', 'value' => 24300]], 640, 180, true), 'stroke="#5aa9ff"'));
 check('area chart is 0-based: max point sits on the top gridline', str_contains($demoArea, '24.3K') && str_contains($demoArea, 'cy="16.0"'));
 $pct = Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention');
 check('pct curve keeps 100/50 labels, no bottom time labels (scrubber shows them)', str_contains($pct, '100%') && str_contains($pct, '50%') && !str_contains($pct, '0:00 (100%)'));
-check('pct curve line is reference blue', str_contains($pct, 'stroke="#5aa9ff"'));
-check('donut uses dark reference palette', str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61]]), '#7fb3f5') && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61]]), '#5b7ba6'));
+check('pct curve line is royal blue in light, bright blue in dark', str_contains($pct, 'stroke="#0d6efd"') && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention', 640, 200, true), 'stroke="#5aa9ff"'));
+check('donut uses royal + light + pale palette, never slate or black', str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#0d6efd')
+    && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#8db8f5')
+    && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#c3d9f9')
+    && !str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#5b7ba6')
+    && !str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#3a3a3c')
+    && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61]], true), '#5aa9ff'));
 
 // --- Apify placeholder: unconfigured returns not_configured, never invents data ---
 check('Apify unconfigured is reported, not faked', ApifyClient::fetchVideo('https://www.tiktok.com/@x/video/1')['error'] === 'not_configured');
@@ -559,7 +564,7 @@ $formPost = [
     'title' => 'Full manual board', 'description' => 'Copied from my TikTok Studio.',
     'video_url' => 'https://www.tiktok.com/@creator/video/123',
     'uploaded_at' => '2026-11-29T10:00', 'metrics_updated_on' => '2026-11-30',
-    'custom_text' => 'Custom note', 'notice' => 'Test notice',
+    'custom_text' => 'Custom note',
     'views' => '5010', 'likes' => '7', 'comments' => '0', 'shares' => '27', 'saves' => '42',
     'avg_watch_time_s' => '21s', 'video_duration_s' => '25.7', 'new_followers' => '2',
     'total_play_time_s' => '1d:5h:13m', 'watched_full_pct' => '0%', 'avg_watched_pct' => '48%',
@@ -592,7 +597,7 @@ check('full form stores retention + likes + shares series', count($full['retenti
 check('full form stores views series', count($full['series']) === 2 && $full['series'][1]['value'] == 1283);
 check('full form stores traffic + search + words', count($full['audience']['traffic']) === 2 && count($full['search']) === 1 && $full['search'][0]['label'] === 'reaction videos' && count($full['words']) === 1);
 check('full form stores gender/age/locations + city child', count($full['audience']['gender']) === 2 && count($full['audience']['location']) === 2 && ($full['children']['United States'][0]['label'] ?? '') === 'Austin');
-check('full form stores notice + custom text + updated date', $full['notice'] === 'Test notice' && ($full['custom_text'] ?? '') === 'Custom note' && ($full['metrics_updated_on'] ?? '') === '2026-11-30');
+check('full form stores custom text + updated date, and never a notice', ($full['notice'] ?? '') === '' && ($full['custom_text'] ?? '') === 'Custom note' && ($full['metrics_updated_on'] ?? '') === '2026-11-30');
 check('full form stores total viewers + delta', ($full['metrics']['total_viewers'] ?? null) == 4820 && ($full['metrics']['total_viewers_delta'] ?? null) == 928);
 // Legacy Viewer Split Overrides still work as shortcuts.
 $ovParsed = BoardService::parseCreateForm(['title' => 'Ov board', 'ov_new_viewers' => '70', 'ov_male' => '60']);
@@ -904,6 +909,86 @@ BoardService::updateAnalysis($wid, $uid, $ps, [
 ]);
 $ps2 = BoardService::find($wid, $psId);
 check('persistence: saved board survives a fresh read', ($ps2['metrics']['views'] ?? null) == 1500000 && !empty($ps2['series']));
+
+// --- Bugs 1–8 + 12–16 fix round (real 1.4M video, ZN8xjybe1) ---
+// Full correction pass, pasted (touched=''): every placeholder is
+// replaced with the real TikTok Studio numbers, then saved. The Draft
+// pill must clear — including values that arrive by paste, which fire
+// no keyboard input events.
+$r1 = BoardService::createFromReview($wid, $uid, $review, 4.2, 707);
+$rb1 = BoardService::find($wid, $r1);
+check('bug1: generated board starts as Draft', BoardService::hasTemporary($rb1));
+$flatChildren = [];
+foreach (($rb1['children'] ?? []) as $parent => $rows) foreach ($rows as $r) $flatChildren[] = ['parent' => $parent, 'label' => $r['label'], 'pct' => (string)$r['pct']];
+$toStrRows = fn(array $rows, string $a, string $b) => array_map(fn($r) => [$a => (string)($r[$a] ?? ''), $b => (string)($r[$b] ?? '')], $rows);
+$paste = BoardService::updateAnalysis($wid, $uid, $rb1, [
+    'touched' => '',
+    'metrics' => array_merge($rb1['metrics'], [
+        'total_play_time_s' => '2107h:42m', 'avg_watched_pct' => '9', 'most_stopped_at' => '0:01',
+        'watched_full_pct' => '0.63', 'most_liked_at' => '0:00',
+        'total_viewers' => '1200000', 'total_viewers_delta' => '1500', 'total_viewers_delta_label' => 'vs 1d ago',
+    ]),
+    'retention' => [['t' => '0:00', 'pct' => '100'], ['t' => '0:07', 'pct' => '18'], ['t' => '0:11', 'pct' => '10'], ['t' => '0:27', 'pct' => '2'], ['t' => '0:43', 'pct' => '1'], ['t' => '0:48', 'pct' => '0']],
+    'likes_series' => [['t' => '0:00', 'pct' => '82'], ['t' => '0:09', 'pct' => '0']],
+    'shares_series' => $toStrRows($rb1['engagement']['shares'] ?? [], 't', 'pct'),
+    'series' => $toStrRows($rb1['series'] ?? [], 'label', 'value'),
+    'search' => $toStrRows($rb1['search'] ?? [], 'label', 'pct'),
+    'audience' => array_map(fn($rows) => $toStrRows($rows, 'label', 'pct'), $rb1['audience'] ?? []),
+    'children' => $flatChildren,
+    'words' => $toStrRows($rb1['words'] ?? [], 'word', 'cnt'),
+]);
+check('bug1: full paste correction save succeeds', $paste['ok'] === true, json_encode($paste['errors'] ?? []));
+$rb1a = BoardService::find($wid, $r1);
+check('bug1: Draft pill clears after a full paste correction + save', !BoardService::hasTemporary($rb1a));
+check('bug2: typed avg-watched 9% wins over curve derive', ($rb1a['metrics']['avg_watched_pct'] ?? null) == 9.0);
+check('bug2: typed most-stopped 0:01 wins over curve derive', ($rb1a['metrics']['most_stopped_at'] ?? null) === '0:01');
+check('bug2: typed watched-full 0.63% wins over curve derive', ($rb1a['metrics']['watched_full_pct'] ?? null) == 0.63);
+check('bug2: typed most-liked 0:00 wins over curve derive', ($rb1a['metrics']['most_liked_at'] ?? null) === '0:00');
+check('bug3b: real 0:48 tail point stored (rounded-up duration)', count($rb1a['retention']) === 6 && ($rb1a['retention'][5]['t'] ?? null) == 48.0 && ($rb1a['retention'][5]['pct'] ?? null) == 0.0);
+check('bug5: total play 2107h:42m stored as 7587720s', ($rb1a['metrics']['total_play_time_s'] ?? null) == 7587720);
+check('bug5: fmt round-trip 2107h:42m', fmt_play_time(7587720) === '2107h:42m' && parse_human('2107h:42m') == 7587720.0);
+// BUG 3b validation boundary: a series time at the rounded-up duration
+// (48s for a 47.97s video) is allowed; 49s is not.
+check('bug3b: validation allows series time at ceil(duration)', BoardService::validateAnalysis(['metrics' => ['video_duration_s' => 47.97], 'retention' => [['t' => '48', 'pct' => '0']]], 47.97) === []);
+check('bug3b: validation still rejects series time past ceil(duration)', BoardService::validateAnalysis(['metrics' => ['video_duration_s' => 47.97], 'retention' => [['t' => '49', 'pct' => '0']]], 47.97) !== []);
+// BUG 6: mapItem returns top-level playAddr / cover (fixture data only —
+// no real Apify call). BUG 7: posted time survives the Create form.
+$mappedTop = ApifyClient::mapItem(['playAddr' => 'https://cdn.example.com/play.mp4', 'cover' => 'https://cdn.example.com/cover.jpg', 'text' => 'x', 'authorMeta' => ['name' => 'creator1']], 'https://vm.tiktok.com/x');
+check('bug6: mapItem returns top-level playAddr', ($mappedTop['video_preview_url'] ?? '') === 'https://cdn.example.com/play.mp4');
+check('bug6: mapItem returns top-level cover', ($mappedTop['thumbnail_url'] ?? '') === 'https://cdn.example.com/cover.jpg');
+$postedParsed = BoardService::parseCreateForm(['title' => 'Timed', 'uploaded_at' => '2026-08-04T14:55']);
+check('bug7: parseCreateForm keeps posted_time', ($postedParsed['posted_time'] ?? '') === '14:55' && str_starts_with((string)($postedParsed['posted_date'] ?? ''), '2026-08-04'));
+check('bug7: posted label shows time', posted_label('2026-08-04 14:55:00') === 'Aug 4, 2026, 2:55 PM');
+check('bug7: posted label stays date-only without a time', posted_label('2026-08-04') === 'Aug 4, 2026');
+// BUG 13: age bars render whole numbers, locations keep one decimal.
+$ageBars = Chart::bars([['label' => '45-54', 'pct' => 6.0], ['label' => '55+', 'pct' => 6.0]], true);
+check('bug13: age bars render whole numbers', str_contains($ageBars, '6%') && !str_contains($ageBars, '6.0%'));
+$locBars = Chart::bars([['label' => 'Egypt', 'pct' => 8.6]]);
+check('bug13: location bars keep one decimal', str_contains($locBars, '8.6%'));
+// BUG 16: the eligibility notice is never stored or shown.
+$nnParsed = BoardService::parseCreateForm(['title' => 'No notice board', 'notice' => 'Your video is not eligible for recommendation in the For You feed.']);
+check('bug16: parseCreateForm drops the notice field', !array_key_exists('notice', $nnParsed));
+$nnCreated = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate($nnParsed), false);
+$nnBoard = BoardService::find($wid, $nnCreated['id']);
+check('bug16: notice is never stored on the board', ($nnBoard['notice'] ?? '') === '');
+check('bug16: editor save ignores a notice key', BoardService::updateAnalysis($wid, $uid, $nnBoard, ['notice' => 'Your video is not eligible.'])['ok'] === true && (BoardService::find($wid, $nnCreated['id'])['notice'] ?? '') === '');
+// Total play time format: small totals keep seconds, large totals drop
+// them (the two real TikTok examples: 1h:35m:29s vs 2107h:42m).
+check('fmt_play_time small total keeps seconds', fmt_play_time(5729) === '1h:35m:29s');
+check('fmt_play_time large total drops seconds', fmt_play_time(7587720) === '2107h:42m');
+check('fmt_play_time 100h boundary drops seconds', fmt_play_time(360000) === '100h:00m');
+check('fmt_play_time sub-hour keeps seconds', fmt_play_time(125) === '2m:05s');
+check('fmt_play_time seconds form round-trips', parse_human(fmt_play_time(5729)) == 5729.0);
+// Derived summaries are computed, not entered: a curve-only edit must
+// keep re-deriving them on every edit (never frozen as 'corrected').
+$dk = BoardService::updateAnalysis($wid, $uid, $g3, [
+    'retention' => [['t' => '0', 'pct' => '100'], ['t' => '7', 'pct' => '60'], ['t' => '25', 'pct' => '40']],
+]);
+$g5 = BoardService::find($wid, $fetched);
+check('derived summaries re-derive on a later curve-only edit', $dk['ok'] === true
+    && ($g5['metrics']['avg_watched_pct'] ?? null) == 57.9
+    && ($g5['metrics']['most_stopped_at'] ?? null) === '0:07'
+    && ($g5['metrics']['watched_full_pct'] ?? null) == 40);
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

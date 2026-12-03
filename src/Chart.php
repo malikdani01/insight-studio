@@ -7,9 +7,12 @@ final class Chart {
     /** Area chart. $points = [['label'=>..,'value'=>..], ...]
      * 0-based scale like the reference: three dashed gridlines at max,
      * 2/3 max and 1/3 max, right-side compact labels (27.8K / 18.5K /
-     * 9.3K style), x labels first/last point only. */
-    public static function area(array $points, int $w = 640, int $h = 180): string {
+     * 9.3K style), x labels first/last point only. The line/area use
+     * the reference royal blue in Light theme, the bright blue in
+     * Dark theme. */
+    public static function area(array $points, int $w = 640, int $h = 180, bool $dark = false): string {
         if (count($points) < 2) return '';
+        $accent = $dark ? '#5aa9ff' : '#0d6efd';
         $vals = array_column($points, 'value');
         $max = max($vals);
         $max = $max > 0 ? $max : 1;
@@ -37,11 +40,11 @@ final class Chart {
             . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e(end($points)['label']));
         return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\">"
             . "<defs><linearGradient id=\"ag\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
-            . "<stop offset=\"0\" stop-color=\"#5aa9ff\" stop-opacity=\".35\"/>"
-            . "<stop offset=\"1\" stop-color=\"#5aa9ff\" stop-opacity=\"0\"/></linearGradient></defs>"
+            . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".35\"/>"
+            . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid
             . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag)\"/>"
-            . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"#5aa9ff\" stroke-width=\"2\"/>"
+            . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"{$accent}\" stroke-width=\"2\"/>"
             . $dots . $labels . '</svg>';
     }
 
@@ -51,8 +54,9 @@ final class Chart {
      * Dots carry data-t / data-pct so Editor Mode can drag them; the scrub
      * slider in the view reads the same points from a data attribute.
      */
-    public static function pctCurve(array $points, float $duration, string $id, int $w = 640, int $h = 200): string {
+    public static function pctCurve(array $points, float $duration, string $id, int $w = 640, int $h = 200, bool $dark = false): string {
         if (count($points) < 1 || $duration <= 0) return '';
+        $accent = $dark ? '#5aa9ff' : '#0d6efd';
         $pad = 10;
         $x = fn(float $t) => $pad + min(1, max(0, $t / $duration)) * ($w - 2 * $pad);
         $y = fn(float $pct) => $h - 30 - (min(100, max(0, $pct)) / 100) * ($h - 56);
@@ -71,17 +75,23 @@ final class Chart {
         // curve shows "00:00 (100%)" / duration, as in the reference.
         return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\">"
             . "<defs><linearGradient id=\"ag-{$id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
-            . "<stop offset=\"0\" stop-color=\"#5aa9ff\" stop-opacity=\".35\"/>"
-            . "<stop offset=\"1\" stop-color=\"#5aa9ff\" stop-opacity=\"0\"/></linearGradient></defs>"
+            . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".35\"/>"
+            . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$id})\"/>"
-            . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"#5aa9ff\" stroke-width=\"2\"/>"
+            . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"{$accent}\" stroke-width=\"2\"/>"
             . $dots . $labels . '</svg>';
     }
 
-    /** Half-donut for gender. $rows = [['label'=>..,'pct'=>..], ...]
-     * Dark reference palette: light blue, slate blue, dark grey. */
-    public static function donut(array $rows): string {
-        $colors = ['#7fb3f5', '#5b7ba6', '#3a3a3c', '#6b7280'];
+    /**
+     * Half-donut for gender. $rows = [['label'=>..,'pct'=>..], ...]
+     * Reference palette — exactly two blues plus a pale third: royal
+     * blue, light blue, pale blue. No slate, no grey-blue, no black.
+     * The legend dots in views/boards/show.php use the same constants.
+     */
+    public const GENDER_LIGHT = ['#0d6efd', '#8db8f5', '#c3d9f9', '#93c5fd'];
+    public const GENDER_DARK = ['#5aa9ff', '#8db8f5', '#c3d9f9', '#93c5fd'];
+    public static function donut(array $rows, bool $dark = false): string {
+        $colors = $dark ? self::GENDER_DARK : self::GENDER_LIGHT;
         $r = 62; $cx = 90; $cy = 92; $c = M_PI * $r; // half circumference
         $offset = 0; $segs = '';
         foreach ($rows as $i => $row) {
@@ -93,12 +103,18 @@ final class Chart {
         return '<svg class="donut" viewBox="0 0 180 100" role="img" aria-label="Gender split chart">' . $segs . '</svg>';
     }
 
-    /** Horizontal percentage bars. $rows = [['label'=>..,'pct'=>..], ...] */
-    public static function bars(array $rows): string {
+    /** Horizontal percentage bars. $rows = [['label'=>..,'pct'=>..], ...]
+     * $whole = true renders whole numbers ("6%", not "6.0%") — the
+     * reference shows Age percentages whole, while Locations keep one
+     * decimal. A non-whole value (33.7%) keeps its decimal. */
+    public static function bars(array $rows, bool $whole = false): string {
         $out = '';
         foreach ($rows as $r) {
             $pct = max(0, min(100, (float)$r['pct']));
-            $out .= '<div class="bar-row"><div class="bar-head"><span>' . e($r['label']) . '</span><b>' . e(number_format($pct, 1)) . '%</b></div>'
+            $txt = $whole
+                ? rtrim(rtrim(number_format($pct, 1), '0'), '.')
+                : number_format($pct, 1);
+            $out .= '<div class="bar-row"><div class="bar-head"><span>' . e($r['label']) . '</span><b>' . e($txt) . '%</b></div>'
                 . '<div class="bar-track"><div class="bar-fill" style="width:' . $pct . '%"></div></div></div>';
         }
         return $out;

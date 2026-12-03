@@ -11,8 +11,7 @@ final class BoardService {
     /**
      * $extra (Phase 2, all optional, stored only when the source provides them):
      *  retention: [['t'=>s,'pct'=>%],...], engagement: ['likes'=>[...],'shares'=>[...]],
-     *  search: [['label'=>query,'pct'=>%],...], children: [['parent'=>..,'label'=>..,'pct'=>..],...],
-     *  notice: string (eligibility notice text from the source, or '').
+     *  search: [['label'=>query,'pct'=>%],...], children: [['parent'=>..,'label'=>..,'pct'=>..],...].
      */
     public static function create(int $wsId, int $userId, array $board, ?array $metrics, array $series = [], array $audience = [], array $words = [], array $extra = []): int {
         $pdo = Database::pdo();
@@ -42,7 +41,6 @@ final class BoardService {
             }
             if (!empty($extra['search'])) self::saveSearch($id, $extra['search']);
             if (!empty($extra['children'])) self::saveChildren($id, $extra['children']);
-            if (!empty($extra['notice'])) self::saveNotice($id, 'eligibility', $extra['notice']);
             // Per-field provenance at creation: fetched / csv / manual / demo.
             $prov = source_to_provenance($board['source_type']);
             $keys = [];
@@ -54,7 +52,6 @@ final class BoardService {
             foreach (['likes', 'shares'] as $k) if (!empty($extra['engagement'][$k])) $keys[] = 'engagement.' . $k;
             if (!empty($extra['search'])) $keys[] = 'search';
             if (!empty($extra['children'])) $keys[] = 'locations.children';
-            if (!empty($extra['notice'])) $keys[] = 'notice';
             if ($keys) self::markProvenanceMany($id, $keys, $prov);
             Audit::log($wsId, $userId, 'board.create', 'board', $id, $board['title'] . ' (' . $board['source_type'] . ')');
             $pdo->commit();
@@ -69,7 +66,7 @@ final class BoardService {
      * Parse a Create-form POST into the analysis shape validateAnalysis()
      * takes (metrics / series / retention / likes_series / shares_series /
      * search / children / words / audience + title / description /
-     * posted_date / metrics_updated_on / custom_text / notice). Raw values
+     * posted_date / metrics_updated_on / custom_text). Raw values
      * are kept as typed (human formats like "5k", "1d:5h:13m", "0:07"
      * pass through — normalizeForCreate() converts them after validation).
      * Flat legacy field names (views, likes, ...) are read for the basic
@@ -96,19 +93,23 @@ final class BoardService {
             return $out;
         };
         $uploadedAt = trim((string)($p['uploaded_at'] ?? ''));
-        $posted = '';
-        if ($uploadedAt !== '' && preg_match('/^(\d{4}-\d{2}-\d{2})/', str_replace('T', ' ', $uploadedAt), $mm)) {
+        $posted = ''; $postedTime = '';
+        if ($uploadedAt !== '' && preg_match('/^(\d{4}-\d{2}-\d{2})(?: (\d{1,2}):(\d{2}))?/', str_replace('T', ' ', $uploadedAt), $mm)) {
             $posted = $mm[1];
+            // Keep the time the user picked (or the fetch stored) — the
+            // board shows "Posted on Aug 4, 2026, 2:55 PM" when a time
+            // exists, date-only when it does not. Never fabricated.
+            if (isset($mm[2], $mm[3])) $postedTime = sprintf('%02d:%02d', (int)$mm[2], (int)$mm[3]);
         }
         $input = [
             'title' => trim((string)($p['title'] ?? '')),
             'description' => trim((string)($p['description'] ?? '')),
             'video_url' => trim((string)($p['video_url'] ?? '')),
             'posted_date' => $posted,
+            'posted_time' => $postedTime,
             'uploaded_at' => $uploadedAt,
             'metrics_updated_on' => trim((string)($p['metrics_updated_on'] ?? '')),
             'custom_text' => trim((string)($p['custom_text'] ?? '')),
-            'notice' => trim((string)($p['notice'] ?? '')),
             'metrics' => [
                 'views' => $p['views'] ?? '', 'likes' => $p['likes'] ?? '',
                 'comments' => $p['comments'] ?? '', 'shares' => $p['shares'] ?? '',
@@ -315,9 +316,12 @@ final class BoardService {
             'engagement' => array_filter(['likes' => $likes, 'shares' => $shares]),
             'search' => $search,
             'children' => $children,
-            'notice' => trim((string)($input['notice'] ?? '')),
         ]);
         $posted = trim((string)($input['posted_date'] ?? ''));
+        $postedTime = trim((string)($input['posted_time'] ?? ''));
+        if ($posted !== '' && $postedTime !== '' && preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $postedTime)) {
+            $posted .= ' ' . $postedTime . ':00';
+        }
         $updatedOn = trim((string)($input['metrics_updated_on'] ?? ''));
         $custom = trim((string)($input['custom_text'] ?? ''));
         $id = self::create($wsId, $userId, [
@@ -402,16 +406,6 @@ final class BoardService {
         $st = $pdo->prepare('INSERT INTO location_children (board_id, parent_label, label, pct, sort_order) VALUES (?,?,?,?,?)');
         foreach ($rows as $i => $r) $st->execute([$boardId, $r['parent'], $r['label'], $r['pct'], $i]);
     }
-    public static function saveNotice(int $boardId, string $kind, string $text): void {
-        $pdo = Database::pdo();
-        if (trim($text) === '') {
-            $pdo->prepare('DELETE FROM board_notices WHERE board_id=? AND kind=?')->execute([$boardId, $kind]);
-            return;
-        }
-        $pdo->prepare("INSERT INTO board_notices (board_id, kind, text) VALUES (?,?,?)
-            ON CONFLICT(board_id, kind) DO UPDATE SET text=excluded.text")
-            ->execute([$boardId, $kind, $text]);
-    }
     /** Record where a field's value came from (per-field provenance). */
     public static function markProvenance(int $boardId, string $fieldKey, string $source): void {
         Database::pdo()->prepare(
@@ -493,7 +487,6 @@ final class BoardService {
         $b['engagement'] = ['likes' => self::engagement($id, 'likes'), 'shares' => self::engagement($id, 'shares')];
         $b['search'] = self::search($id);
         $b['children'] = self::children($id);
-        $b['notice'] = self::notice($id, 'eligibility');
         $b['field_sources'] = self::fieldSources($id);
         return $b;
     }
@@ -519,12 +512,6 @@ final class BoardService {
         foreach ($st->fetchAll() as $r) $out[$r['parent']][] = ['label' => $r['label'], 'pct' => (float)$r['pct']];
         return $out;
     }
-    public static function notice(int $boardId, string $kind): string {
-        $st = Database::pdo()->prepare('SELECT text FROM board_notices WHERE board_id=? AND kind=?');
-        $st->execute([$boardId, $kind]);
-        return (string)($st->fetchColumn() ?: '');
-    }
-
     public static function metrics(int $boardId): array {
         $st = Database::pdo()->prepare('SELECT * FROM board_metrics WHERE board_id=?');
         $st->execute([$boardId]);
@@ -694,12 +681,16 @@ final class BoardService {
         $dur = $num($m['video_duration_s'] ?? null);
         if ($dur === false) $dur = null;
         $effDur = ($dur !== null && $dur > 0) ? $dur : $duration;
+        // Series times may run to the rounded-up duration: a 47.97s
+        // video shows its last point at 0:48, and the placeholder
+        // shares curve itself ends at round(duration, 1) = 48.0.
+        $effDurCeil = $effDur !== null ? (float)ceil($effDur) : null;
         foreach (['retention','likes_series','shares_series'] as $kind) {
             foreach (($input[$kind] ?? []) as $p) {
                 if (($p['t'] ?? '') === '' || ($p['pct'] ?? '') === '') continue;
                 if (!is_numeric($p['t']) || !is_numeric($p['pct'])) { $errs[] = ucfirst($kind) . ' points must be numbers.'; break; }
                 if ((float)$p['t'] < 0) { $errs[] = ucfirst($kind) . ' time cannot be negative.'; break; }
-                if ($effDur !== null && (float)$p['t'] > $effDur) { $errs[] = ucfirst($kind) . ' time is beyond the video duration.'; break; }
+                if ($effDurCeil !== null && (float)$p['t'] > $effDurCeil) { $errs[] = ucfirst($kind) . ' time is beyond the video duration.'; break; }
                 if ((float)$p['pct'] < 0 || (float)$p['pct'] > 100) { $errs[] = ucfirst($kind) . ' % must be 0–100.'; break; }
             }
         }
@@ -745,8 +736,9 @@ final class BoardService {
             && !preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string)$input['posted_date']))) {
             $errs[] = 'Posted date must be YYYY-MM-DD.';
         }
-        if (isset($input['notice']) && strlen((string)$input['notice']) > 500) {
-            $errs[] = 'Eligibility notice must be 500 characters or fewer.';
+        if (isset($input['posted_time']) && trim((string)$input['posted_time']) !== ''
+            && !preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', trim((string)$input['posted_time']))) {
+            $errs[] = 'Posted time must be HH:MM (24-hour).';
         }
         if (trim((string)($input['title'] ?? '')) === '' && array_key_exists('title', $input)) {
             $errs[] = 'Title is required.';
@@ -1179,6 +1171,22 @@ final class BoardService {
         $touched = self::touchedKeys($input['touched'] ?? '');
         $skipMetrics = [];
         foreach ($touched as $t) if (str_starts_with($t, 'metrics.')) $skipMetrics[] = substr($t, 8);
+        // Paste path: the touched tracker only fires on keyboard input
+        // events, so a pasted value arrives with an empty touched list.
+        // A submitted summary that differs from the stored one was
+        // typed by the user — it wins over the curve recompute, same
+        // as a touched one. A summary the user already stands behind
+        // (provenance 'corrected') is never overwritten by a later
+        // curve recompute either; blank it in the editor to let the
+        // curve derive it again.
+        $storedMetrics = $board['metrics'] ?? [];
+        $storedSources = $board['field_sources'] ?? [];
+        foreach (['avg_watched_pct', 'most_stopped_at', 'watched_full_pct', 'most_liked_at'] as $k) {
+            if (in_array($k, $skipMetrics, true)) continue;
+            $sub = $input['metrics'][$k] ?? null;
+            if ($sub !== null && $sub !== '' && (string)$sub !== (string)($storedMetrics[$k] ?? null)) { $skipMetrics[] = $k; continue; }
+            if (($storedSources['metrics.' . $k] ?? '') === 'corrected') $skipMetrics[] = $k;
+        }
         // Derived values (reference editor): when the submitted retention
         // or likes curve DIFFERS from the stored one, the curve is the
         // source of truth and its summary numbers are recomputed from it.
@@ -1193,6 +1201,12 @@ final class BoardService {
         if (!isset($input['metrics']['video_duration_s']) || $input['metrics']['video_duration_s'] === '' || $input['metrics']['video_duration_s'] === null) {
             $input['metrics']['video_duration_s'] = $board['metrics']['video_duration_s'] ?? null;
         }
+        // Snapshot the user-submitted summaries BEFORE derivation, so
+        // we can tell a computed value from an entered one afterwards.
+        $preDeriveSummaries = [];
+        foreach (['avg_watched_pct', 'most_stopped_at', 'watched_full_pct', 'most_liked_at'] as $k) {
+            $preDeriveSummaries[$k] = $input['metrics'][$k] ?? null;
+        }
         if (array_key_exists('retention', $input)) {
             $newRet = self::timedRows($input['retention']);
             $oldRet = self::timedRows($board['retention'] ?? []);
@@ -1202,6 +1216,20 @@ final class BoardService {
             $newLk = self::timedRows($input['likes_series']);
             $oldLk = self::timedRows($board['engagement']['likes'] ?? []);
             if ($newLk && json_encode($newLk) !== json_encode($oldLk)) $input = self::deriveLikes($input, $skipMetrics);
+        }
+        // Keys derivation itself rewrote: computed, not user-entered.
+        // Their provenance must stay as stored — a curve-derived number
+        // is not a manual entry, so it must never be marked 'corrected'
+        // by the change tracker or the save-confirm flip below, or the
+        // NEXT curve edit would be blocked from recomputing them by
+        // the 'corrected' skip above (a curve-only edit must keep
+        // deriving its summaries).
+        $derivedKeys = [];
+        foreach (['avg_watched_pct', 'most_stopped_at', 'watched_full_pct', 'most_liked_at'] as $k) {
+            if (!in_array($k, $skipMetrics, true)
+                && (string)($input['metrics'][$k] ?? '') !== (string)($preDeriveSummaries[$k] ?? '')) {
+                $derivedKeys[] = $k;
+            }
         }
         $oldDur = isset($board['metrics']['video_duration_s']) && $board['metrics']['video_duration_s'] !== null
             ? (float)$board['metrics']['video_duration_s'] : null;
@@ -1250,10 +1278,15 @@ final class BoardService {
                     $new = ($m[$c] === null || $m[$c] === '') ? null : $m[$c];
                     $vals[] = $new;
                     $oldV = $old[$c] ?? null;
-                    $noteChange('metrics.' . $c,
-                        (string)($oldV ?? '') !== (string)($new ?? ''),
-                        $oldV !== null && $oldV !== '',
-                        'metrics.' . $c . ': ' . $show($oldV) . ' → ' . $show($new));
+                    // A summary derivation rewrote is computed, not
+                    // entered: write the value but do not mark it
+                    // 'corrected'/'manual' (see $derivedKeys above).
+                    if (!in_array($c, $derivedKeys, true)) {
+                        $noteChange('metrics.' . $c,
+                            (string)($oldV ?? '') !== (string)($new ?? ''),
+                            $oldV !== null && $oldV !== '',
+                            'metrics.' . $c . ': ' . $show($oldV) . ' → ' . $show($new));
+                    }
                 } else {
                     $vals[] = $old[$c] ?? null;
                 }
@@ -1362,14 +1395,10 @@ final class BoardService {
                     'top_words: ' . count($oldRows) . ' words → ' . count($rows) . ' words');
                 self::saveWords($id, $rows);
             }
-            // --- Notice / posted date / title / notes ---
-            if (array_key_exists('notice', $input)) {
-                $newNotice = trim((string)$input['notice']);
-                $oldNotice = $board['notice'] ?? '';
-                $noteChange('notice', $oldNotice !== $newNotice, $oldNotice !== '',
-                    'notice: ' . $show($oldNotice) . ' → ' . $show($newNotice));
-                self::saveNotice($id, 'eligibility', $newNotice);
-            }
+            // --- Posted date / title / notes ---
+            // (No eligibility notice: it is not analytics and is never
+            // stored or shown — user reversal, 2026-12-03. A notice
+            // key in the input is ignored entirely.)
             $meta = [];
             $metaKeys = [
                 'title' => 'board.title', 'description' => 'board.description',
@@ -1380,7 +1409,16 @@ final class BoardService {
             $metaVals = [];
             if (array_key_exists('title', $input) && trim((string)$input['title']) !== '') $metaVals['title'] = trim((string)$input['title']);
             if (array_key_exists('description', $input)) $metaVals['description'] = trim((string)$input['description']);
-            if (array_key_exists('posted_date', $input)) $metaVals['period_start'] = trim((string)$input['posted_date']) !== '' ? trim((string)$input['posted_date']) : null;
+            if (array_key_exists('posted_date', $input)) {
+                // Posted time rides with the posted date (never
+                // fabricated: a date with no time stays date-only).
+                $posted = trim((string)$input['posted_date']);
+                $postedTime = trim((string)($input['posted_time'] ?? ''));
+                if ($posted !== '' && $postedTime !== '' && preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $postedTime)) {
+                    $posted .= ' ' . $postedTime . ':00';
+                }
+                $metaVals['period_start'] = $posted !== '' ? $posted : null;
+            }
             if (array_key_exists('metrics_updated_on', $input)) $metaVals['metrics_updated_on'] = trim((string)$input['metrics_updated_on']) !== '' ? trim((string)$input['metrics_updated_on']) : null;
             if (array_key_exists('custom_text', $input)) $metaVals['custom_text'] = trim((string)$input['custom_text']) !== '' ? trim((string)$input['custom_text']) : null;
             if (array_key_exists('thumbnail_path', $input)) $metaVals['thumbnail_path'] = (string)$input['thumbnail_path'];
@@ -1415,6 +1453,39 @@ final class BoardService {
                     $provMap[$k] = 'corrected';
                     $changed[] = $k;
                     $diffs[] = $k . ': confirmed (value unchanged)';
+                }
+            }
+            // Paste path: the editor form submits the FULL board, so a
+            // successful save means the user stands behind every
+            // submitted value — even ones that arrived without any
+            // input event (paste) and even ones whose value happens to
+            // equal the placeholder. Any provenance still 'temporary'
+            // after the change tracking above flips to 'corrected',
+            // so the Draft pill clears on a full correction pass
+            // instead of sticking forever. Only keys the save actually
+            // submitted are flipped; a partial programmatic save
+            // leaves the rest temporary.
+            $submittedProv = [];
+            if (array_key_exists('series', $input)) $submittedProv[] = 'series.views';
+            if (array_key_exists('retention', $input)) $submittedProv[] = 'retention';
+            if (array_key_exists('likes_series', $input)) $submittedProv[] = 'engagement.likes';
+            if (array_key_exists('shares_series', $input)) $submittedProv[] = 'engagement.shares';
+            if (array_key_exists('search', $input)) $submittedProv[] = 'search';
+            if (array_key_exists('children', $input)) $submittedProv[] = 'locations.children';
+            if (array_key_exists('words', $input)) $submittedProv[] = 'top_words';
+            foreach (['gender', 'age', 'location', 'traffic', 'viewer_type'] as $k) {
+                if (isset($input['audience'][$k])) $submittedProv[] = 'audience.' . $k;
+            }
+            foreach (array_keys($input['metrics'] ?? []) as $f) $submittedProv[] = 'metrics.' . $f;
+            // A summary derivation rewrote is computed, not confirmed
+            // by the user — it must not flip to 'corrected' here either,
+            // or the next curve edit could not recompute it (rule (c)).
+            $derivedProvKeys = array_map(fn($d) => 'metrics.' . $d, $derivedKeys);
+            foreach ($submittedProv as $k) {
+                if (($oldSources[$k] ?? '') === 'temporary' && !isset($provMap[$k]) && !in_array($k, $derivedProvKeys, true)) {
+                    $provMap[$k] = 'corrected';
+                    $changed[] = $k;
+                    $diffs[] = $k . ': confirmed on save (value as submitted)';
                 }
             }
             if ($changed) {
@@ -1491,8 +1562,7 @@ final class BoardService {
              'extra' => ['retention' => [['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18], ['t' => 11, 'pct' => 10], ['t' => 27, 'pct' => 2], ['t' => 43, 'pct' => 1], ['t' => 47, 'pct' => 0]],
                          'engagement' => ['likes' => [['t' => 0, 'pct' => 82], ['t' => 9, 'pct' => 0]]],
                          'search' => [['label' => 'romantic videos best romance', 'pct' => 6.6], ['label' => 'Best romantic videos', 'pct' => 1.7], ['label' => 'love', 'pct' => 1.1], ['label' => 'Çok Romantik Aşk Videoları', 'pct' => 1.1], ['label' => 'yêu nhau', 'pct' => 0.7]],
-                         'children' => [['parent' => 'United States', 'label' => 'Austin', 'pct' => 8.0], ['parent' => 'United States', 'label' => 'Sauk Rapids', 'pct' => 5.0], ['parent' => 'United States', 'label' => 'Atlanta', 'pct' => 2.3], ['parent' => 'United States', 'label' => 'Cleveland', 'pct' => 2.3], ['parent' => 'United States', 'label' => 'New York', 'pct' => 1.4], ['parent' => 'United States', 'label' => 'Other', 'pct' => 81.0]],
-                         'notice' => 'Your video is not eligible for recommendation in the For You feed. If you disagree with the content restriction, you can appeal.']],
+                         'children' => [['parent' => 'United States', 'label' => 'Austin', 'pct' => 8.0], ['parent' => 'United States', 'label' => 'Sauk Rapids', 'pct' => 5.0], ['parent' => 'United States', 'label' => 'Atlanta', 'pct' => 2.3], ['parent' => 'United States', 'label' => 'Cleveland', 'pct' => 2.3], ['parent' => 'United States', 'label' => 'New York', 'pct' => 1.4], ['parent' => 'United States', 'label' => 'Other', 'pct' => 81.0]]]],
         ];
         foreach ($demo as $d) {
             self::create($wsId, $userId, [

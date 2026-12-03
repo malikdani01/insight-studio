@@ -485,7 +485,6 @@ if ($path === '/boards/csv/confirm' && $method === 'POST') {
                 ]),
                 'search' => ($r['search_queries'] ?? '') !== '' ? (CsvImport::parsePairs($r['search_queries']) ?? []) : [],
                 'children' => ($r['location_children'] ?? '') !== '' ? (CsvImport::parseLocationChildren($r['location_children']) ?? []) : [],
-                'notice' => ($r['eligibility_notice'] ?? '') !== '' ? $r['eligibility_notice'] : '',
             ]));
         $n++;
     }
@@ -505,8 +504,21 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
         redirect('/boards/' . $m[1]);
     }
     // Siblings for the "View data for other posts" card (thumbnails).
-    $list = BoardService::list($wid, '', '', 1, 4);
-    $siblings = array_slice(array_values(array_filter($list['rows'], fn($r) => (int)$r['id'] !== (int)$m[1])), 0, 3);
+    // Exclude the current board, and never show the same thumbnail
+    // twice: two boards of the same video share one cover, so dedup
+    // by thumbnail_path (boards without one dedup by id). Fetch more
+    // rows than needed so dedup still leaves up to 3 unique thumbs.
+    $list = BoardService::list($wid, '', '', 1, 6);
+    $siblings = [];
+    $seenThumbs = [];
+    foreach ($list['rows'] as $r) {
+        if ((int)$r['id'] === (int)$m[1]) continue;
+        $thumbKey = trim((string)($r['thumbnail_path'] ?? '')) !== '' ? 't:' . $r['thumbnail_path'] : 'id:' . $r['id'];
+        if (isset($seenThumbs[$thumbKey])) continue;
+        $seenThumbs[$thumbKey] = true;
+        $siblings[] = $r;
+        if (count($siblings) >= 3) break;
+    }
     View::render('boards/show', ['board' => $board, 'siblings' => $siblings, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode, 'hideChrome' => true,
         'saved' => isset($_GET['saved']), 'previewUrl' => $_SESSION['board_preview'][(int)$m[1]] ?? ''], $board['title']);
     exit;
@@ -540,9 +552,9 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
         'title' => trim($_POST['title'] ?? ''),
         'description' => trim($_POST['description'] ?? ''),
         'posted_date' => trim($_POST['posted_date'] ?? ''),
+        'posted_time' => trim($_POST['posted_time'] ?? ''),
         'metrics_updated_on' => trim($_POST['metrics_updated_on'] ?? ''),
         'custom_text' => trim($_POST['custom_text'] ?? ''),
-        'notice' => trim($_POST['notice'] ?? ''),
         'metrics' => $_POST['metrics'] ?? [],
         'series' => $zip2($_POST['series'] ?? [], 'label', 'value'),
         'retention' => $zip2($_POST['retention'] ?? [], 't', 'pct'),

@@ -296,6 +296,13 @@ document.addEventListener('DOMContentLoaded', () => {
           ['retention', 'likes_series', 'shares_series'].forEach(redrawChart);
         }
       });
+      // Paste-path backup: some automation sets .value without firing
+      // 'input' — a 'change' (blur after an edit) still marks the
+      // field touched, so a pasted summary still wins over a curve
+      // recompute. The server-side diff check is the final safety net.
+      form.addEventListener('change', (ev) => {
+        if (ev.target && ev.target.name) markTouched(ev.target);
+      });
     }
 
     // Date fields are plain text inputs (typeable on a phone) with a
@@ -388,7 +395,33 @@ document.addEventListener('DOMContentLoaded', () => {
     // gender legend + donut, top-words table) as the user types.
     const clampPct = (v) => Math.max(0, Math.min(100, parseFloat(v) || 0));
     const trimPct = (v) => (Math.round(clampPct(v) * 10) / 10) + '%';
+    // Compact counts for the Total viewers mirror (1.2M / 1.5K), like
+    // the server's fmt_num / fmt_axis.
+    const fmtCompact = (v) => {
+      const n = parseFloat(v);
+      if (isNaN(n)) return v;
+      if (n >= 1e6) return (Math.round(n / 1e5) / 10) + 'M';
+      if (n >= 1e3) return (Math.round(n / 100) / 10) + 'K';
+      return String(Math.round(n));
+    };
     const refreshPreviews = () => {
+      // Total viewers: the summary inputs are NOT in a dp-group, so
+      // the loop below never sees them — mirror them into the card's
+      // view numbers directly.
+      const tvInput = editor.querySelector('[name="metrics[total_viewers]"]');
+      if (tvInput) {
+        const tvCard = tvInput.closest('.bp-card');
+        if (tvCard) {
+          const big = tvCard.querySelector('.bp-big');
+          if (big) big.textContent = fmtCompact(tvInput.value);
+          const deltaInput = editor.querySelector('[name="metrics[total_viewers_delta]"]');
+          const deltaB = tvCard.querySelector('.bp-delta b');
+          if (deltaInput && deltaB) deltaB.textContent = '+' + fmtCompact(deltaInput.value);
+          const labelInput = editor.querySelector('[name="metrics[total_viewers_delta_label]"]');
+          const muted = tvCard.querySelector('.bp-delta .bp-muted');
+          if (labelInput && muted) muted.textContent = '(' + labelInput.value + ')';
+        }
+      }
       editor.querySelectorAll('.dp-group').forEach((g) => {
         const kind = g.dataset.kind;
         const card = g.closest('.bp-card');
@@ -432,16 +465,36 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         if (kind === 'words') {
-          const viewRows = card.querySelectorAll('.bp-words-view tbody tr');
-          rows.forEach((r, i) => {
-            const vr = viewRows[i]; if (!vr) return;
-            const cells = vr.querySelectorAll('td');
-            if (cells[0]) cells[0].textContent = r.label;
-            if (cells[1]) cells[1].textContent = r.raw;
-          });
+          const tbody = card.querySelector('.bp-words-view tbody');
+          if (tbody) {
+            const viewRows = tbody.querySelectorAll('tr');
+            if (viewRows.length !== rows.length) {
+              // Added/deleted editor rows have no view row to mirror
+              // into — rebuild the view table from the editor rows.
+              viewRows.forEach(r => r.remove());
+              rows.forEach((r) => {
+                const tr = document.createElement('tr');
+                const tdW = document.createElement('td'); tdW.textContent = r.label;
+                const tdC = document.createElement('td'); tdC.textContent = r.raw;
+                tr.appendChild(tdW); tr.appendChild(tdC);
+                tbody.appendChild(tr);
+              });
+            } else {
+              rows.forEach((r, i) => {
+                const vr = viewRows[i]; if (!vr) return;
+                const cells = vr.querySelectorAll('td');
+                if (cells[0]) cells[0].textContent = r.label;
+                if (cells[1]) cells[1].textContent = r.raw;
+              });
+            }
+          }
           return;
         }
-        if (kind === 'locations') {
+        // The locations editor group is data-kind="location" (not
+        // "locations") — the old check never matched, so the Locations
+        // summary kept showing placeholder values while the inputs
+        // were correct.
+        if (kind === 'location' || kind === 'locations') {
           card.querySelectorAll('.bp-loc').forEach((loc, i) => {
             const r = rows[i]; if (!r) return;
             const head = loc.querySelector('.bp-loc-head');
@@ -547,19 +600,12 @@ document.addEventListener('DOMContentLoaded', () => {
         .filter(r => r.t !== null && !isNaN(r.t) && !isNaN(r.pct));
       rows.sort((a, b) => a.t - b.t);
       if (!rows.length) return;
-      // Keep the table in the same (time) order as the curve.
-      const g = groupFor(kind);
-      if (g) {
-        const inputs = g.querySelectorAll('tbody tr, .ed-row');
-        rows.forEach((r, i) => {
-          const row = inputs[i];
-          if (row) {
-            const ins = row.querySelectorAll('input');
-            if (ins[0]) ins[0].value = r.t;
-            if (ins[1]) ins[1].value = r.pct;
-          }
-        });
-      }
+      // The table is NOT rewritten here: sorting the DOM rows back
+      // into the inputs on every keystroke mangled multi-digit values
+      // ("11" -> "1", "18" -> "35.3258") because the sorted order
+      // maps to different rows than the user is editing. The curve
+      // sorts its own copy above; the table is sorted on blur and on
+      // drag end only (sortTableRows).
       const W = 640, H = 200, pad = 10;
       const X = (t) => pad + Math.min(1, Math.max(0, t / duration)) * (W - 2 * pad);
       const Y = (p) => H - 30 - (Math.min(100, Math.max(0, p)) / 100) * (H - 56);
@@ -613,6 +659,29 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
     };
+
+    // Sort a curve's data-points table by time — on blur only, never
+    // while typing (see the redrawChart note above). Keeps the DOM rows
+    // in time order so drag-dot data-i indexes stay aligned with the
+    // rows they edit. Blank times sort last.
+    const sortTableRows = (kind) => {
+      if (kind !== 'retention' && kind !== 'likes_series' && kind !== 'shares_series') return;
+      const g = groupFor(kind);
+      if (!g) return;
+      const body = g.querySelector('tbody') || g;
+      const rows = [...body.querySelectorAll('tr')];
+      if (rows.length < 2) return;
+      const tOf = (row) => {
+        const ins = row.querySelectorAll('input');
+        const t = ins[0] ? parseMmss(ins[0].value) : null;
+        return t === null || isNaN(t) ? Infinity : t;
+      };
+      rows.sort((a, b) => tOf(a) - tOf(b)).forEach(r => body.appendChild(r));
+    };
+    editor.addEventListener('focusout', (ev) => {
+      const g = ev.target.closest ? ev.target.closest('.dp-group') : null;
+      if (g && g.dataset.kind) sortTableRows(g.dataset.kind);
+    });
 
     // --- Drag dots ---
     // During a drag we move the dot + line in place (no full redraw, which
@@ -690,6 +759,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!drag) return;
       const kind = drag.kind;
       drag = null;
+      // Re-sort the table now that the drag is over, so the DOM rows
+      // are back in time order and the drag-dot data-i indexes match
+      // their rows again.
+      sortTableRows(kind);
       redrawChart(kind);
     };
     editor.addEventListener('pointerup', endDrag);

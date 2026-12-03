@@ -253,17 +253,20 @@ html[data-theme="dark"] .bottomnav{background:rgba(10,14,24,.82); box-shadow:0 1
   --text:#111111; --muted:#6e6e73; --muted2:#8e8e93;
   --border:rgba(0,0,0,.09); --card:#ffffff; --card2:#f2f2f7;
   --bp-accent:#2563eb; --bp-accent-soft:rgba(37,99,235,.07);
+  /* Reference palette (exactly two blues): vivid royal blue for every
+     filled portion, light blue as the secondary segment, pale blue for
+     the gender Other sliver. Never slate, never black. */
+  --bp-royal:#0d6efd; --bp-accent-light:#8db8f5; --bp-accent-pale:#c3d9f9;
   --bp-track:#e5e5ea;
-  --bp-notice-bg:#fff8e1; --bp-notice-border:#f0d48a; --bp-notice-text:#6d4c00;
-  background:#ffffff; margin:16px -20px 0; padding:18px 14px 24px;
+  background:#f2f2f7; margin:16px -20px 0; padding:18px 14px 24px;
   color:var(--text);
 }
 html[data-theme="dark"] .board-page{
   --text:#fff; --muted:#a1a1a6; --muted2:#8e8e93;
   --border:rgba(255,255,255,.09); --card:#1c1c1e; --card2:#2c2c2e;
   --bp-accent:#5aa9ff; --bp-accent-soft:rgba(90,169,255,.10);
+  --bp-royal:#5aa9ff;
   --bp-track:#3a3a3c;
-  --bp-notice-bg:#3d2205; --bp-notice-border:#6b4423; --bp-notice-text:#f5d7ae;
   background:#000;
 }
 /* Error flash on a board page: deep red text on light, pale on dark. */
@@ -279,23 +282,24 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .board-page .flash.err{background:rgba(248,113,113,.14); color:#fecaca; border-color:rgba(248,113,113,.4)}
 .t-num{font-size:34px; font-weight:700; line-height:1.1}
 .bp-head{display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:8px; margin:2px 0 16px}
-/* Board header — measured side-by-side against the real TikTok Studio
-   board (same phone, both screenshots 899px wide). Real: title 18px/600,
-   back arrow a thick black 24px SVG (not a thin blue text arrow), pill
-   13px/500 with 7px vertical padding and a small 14px icon. */
-.bp-back{width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
+/* Board header — measured against the real TikTok Studio recording
+   (1080px frames): title ~20px bold, back arrow a thick BLACK straight
+   arrow (not a thin blue chevron), pill black text + black icon.
+   NOTE: .board-page a (specificity 0,1,1) beats plain class rules, so
+   the header links need the qualified selectors below. */
+.board-page a.bp-back{width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
   text-decoration:none; color:var(--text)}
 .bp-back svg{width:24px; height:24px; display:block}
-.bp-title{margin:0; text-align:center; font-size:18px; font-weight:600; color:var(--text)}
+.bp-title{margin:0; text-align:center; font-size:20px; font-weight:700; color:var(--text)}
 .bp-head-actions{display:flex; gap:8px; align-items:center}
-.bp-studio{display:inline-flex; align-items:center; gap:5px; background:var(--card); color:var(--text);
+.board-page a.bp-studio{display:inline-flex; align-items:center; gap:5px; background:var(--card); color:var(--text);
   border:1px solid var(--border); border-radius:999px; padding:7px 12px;
   font-weight:500; font-size:13px; text-decoration:none; white-space:nowrap}
 .bp-studio svg{width:14px; height:14px}
 .bp-save{display:inline-flex; align-items:center; gap:6px; background:#f43f5e; color:#fff; border:1px solid transparent; border-radius:999px;
   padding:8px 16px; font-weight:600; font-size:14px}
 .bp-save svg{width:15px; height:15px}
-.bp-cancel{color:var(--muted); text-decoration:none; font-weight:600; font-size:14px; padding:10px 6px}
+.board-page a.bp-cancel{color:var(--muted); text-decoration:none; font-weight:600; font-size:14px; padding:10px 6px}
 .btn-addrow{background:#e8eaf0; color:#111; border:1px solid transparent; padding:10px 18px}
 .btn-addword{background:var(--bp-accent); color:#fff; border:1px solid transparent;
   border-radius:50%; width:38px; height:38px; padding:0; font-size:22px; line-height:1}
@@ -359,11 +363,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-updated{font-size:13px}
 .bp-lead{color:var(--text); font-size:15px; line-height:1.5; font-weight:600}
 .bp-sub b, .bp-lead b{color:var(--text)}
-.bp-notice{background:var(--bp-notice-bg); border:1px solid var(--bp-notice-border); color:var(--bp-notice-text); border-radius:16px;
-  padding:14px 16px; margin:0 0 16px; font-size:15px; line-height:1.5;
-  display:flex; gap:12px; align-items:center}
-.bp-notice-text{flex:1}
-.bp-notice-chev{font-size:22px; color:var(--bp-notice-text); line-height:1}
+.bp-notice{display:none}
 /* Key metrics tiles — measured against the real board: all tiles WHITE
    (var(--card)) with a thin border, first tile blue-tinted + blue border
    only; label 13px/500 on ONE line, value 26px/700. Tiles ~76px tall,
@@ -402,7 +402,13 @@ html[data-theme="dark"] .bp-draft{background:#451a03; border-color:#b45309; colo
 html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b45309; color:#fde68a}
 .bp-chart-title{margin:18px 0 4px}
 .chart{width:100%; height:auto; display:block; margin-top:10px}
-.chart-point{fill:var(--bp-accent); stroke:#fff; stroke-width:1.5}
+/* Data-point dots: hollow white with a royal ring, like the reference
+   views chart. In VIEW mode the percentage curves (retention/likes)
+   show a smooth line only — no dots at every point, only the scrub
+   dot (the range thumb). Dots stay visible in Editor Mode, where they
+   are the drag handles. */
+.chart-point{fill:#fff; stroke:var(--bp-royal); stroke-width:1.5}
+.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point{display:none}
 .chart-axis{fill:var(--muted2); font-size:11px}
 .chart-grid{stroke:var(--bp-track); stroke-width:1; stroke-dasharray:4 4}
 .donut{width:180px; height:auto}
@@ -410,18 +416,25 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bar-head{display:flex; justify-content:space-between; gap:10px; font-size:15px; margin-bottom:8px; color:var(--text)}
 .bar-head b{font-weight:700}
 .bar-track{height:9px; background:var(--bp-track); border-radius:999px; overflow:hidden}
-.bar-fill{height:100%; background:var(--bp-accent); border-radius:999px}
-.bp-video{width:100%; max-width:300px; aspect-ratio:9/16; margin:14px auto 4px; border-radius:12px;
+.bar-fill{height:100%; background:var(--bp-royal); border-radius:999px}
+/* Retention/Likes video preview — measured from the real recording:
+   centred, ~46% of the card width (not full-width), compact. The
+   video fits WITHOUT side-cropping (contain on a black background),
+   so on-video captions are never cut off at the edges. */
+.bp-video{width:46%; max-width:300px; aspect-ratio:9/16; margin:14px auto 4px; border-radius:12px;
   overflow:hidden; position:relative; background:#000}
-.bp-video video, .bp-video img{width:100%; height:100%; object-fit:cover; display:block}
+.bp-video video, .bp-video img{width:100%; height:100%; object-fit:contain; display:block}
 .bp-play{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:none;
-  border:none; padding:20px; font-size:44px; color:#000; text-decoration:none; cursor:pointer; line-height:1}
+  border:none; padding:20px; font-size:44px; color:#fff; text-shadow:0 1px 6px rgba(0,0,0,.6); text-decoration:none; cursor:pointer; line-height:1}
+.board-page a.bp-play{color:#fff}
 .bp-video.playing .bp-play{display:none}
-.bp-video-ph{width:100%; max-width:300px; min-height:300px; margin:14px auto 4px; border-radius:12px;
+.bp-video-ph{width:46%; max-width:300px; aspect-ratio:9/16; min-height:240px; margin:14px auto 4px; border-radius:12px;
   background:var(--card); color:var(--muted2); display:grid; place-items:center; align-content:center; gap:8px}
 .bp-scrub{margin-top:12px}
-.bp-range{-webkit-appearance:none; appearance:none; width:100%; height:8px; border-radius:999px;
-  background:var(--bp-track); outline:none; margin:10px 0 0; accent-color:var(--text)}
+/* The range is inset by half a thumb (14px each side) so the white
+   thumb never sits half-cut at the card edge. */
+.bp-range{-webkit-appearance:none; appearance:none; width:calc(100% - 28px); height:8px; border-radius:999px;
+  background:var(--bp-track); outline:none; margin:10px 14px 0; accent-color:var(--text)}
 .bp-range::-webkit-slider-runnable-track{height:8px; border-radius:999px; background:var(--bp-track)}
 .bp-range::-webkit-slider-thumb{-webkit-appearance:none; width:28px; height:28px; border-radius:50%;
   background:#fff; margin-top:-10px; border:none; box-shadow:0 2px 8px rgba(0,0,0,.5)}
@@ -429,7 +442,9 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-range::-moz-range-thumb{width:28px; height:28px; border-radius:50%; background:#fff; border:none}
 .bp-scrub-labels{display:flex; justify-content:space-between; gap:10px; margin-top:10px;
   font-size:14px; color:var(--muted)}
-.bp-scrub-labels span:first-child{font-weight:600; color:var(--text)}
+/* Scrub time labels are grey, not bold black — "00:00 (100%)" reads
+   grey in the reference, on both the Retention and Likes scrubbers. */
+.bp-scrub-labels span:first-child{font-weight:400; color:var(--muted)}
 .bp-big{font-size:32px; font-weight:700; color:var(--text); line-height:1.1; margin-top:8px}
 .bp-delta{margin-top:8px}
 .bp-delta-ic{display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%;
@@ -439,8 +454,11 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-seg{margin:16px 0}
 .bp-seg-head{display:flex; justify-content:space-between; font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px}
 .bp-seg-bar{display:flex; height:10px; border-radius:999px; overflow:hidden}
-.bp-seg-a{background:#7fb3f5}
-.bp-seg-b{background:#5b7ba6}
+/* Viewer types: first/primary segment royal, second light — the
+   reference has New 83% royal / Returning 17% light, and the
+   Non-followers 100% bar full royal. */
+.bp-seg-a{background:var(--bp-royal)}
+.bp-seg-b{background:var(--bp-accent-light)}
 .bp-seg-labels{display:flex; justify-content:space-between; font-size:15px; color:var(--muted); margin-top:8px}
 .bp-donut-wrap{text-align:center; margin:8px 0 4px}
 .bp-legend-row{display:flex; justify-content:space-between; align-items:center; gap:10px;
@@ -466,7 +484,6 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-others{display:flex; gap:8px; align-items:center}
 .bp-other-thumb{width:56px; height:76px; border-radius:10px; object-fit:cover; display:block}
 .bp-other-ph{display:grid; place-items:center; background:var(--card2); color:var(--muted2); font-size:20px}
-.bp-source{color:var(--muted2); font-size:13px; line-height:1.5; text-align:center; margin:18px 0 4px}
 .bp-sheet{position:fixed; inset:0; z-index:50}
 .bp-sheet-backdrop{position:absolute; inset:0; background:rgba(0,0,0,.65)}
 .bp-sheet-card{position:absolute; left:0; right:0; bottom:0; max-width:720px; margin:0 auto;
@@ -502,20 +519,6 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .review-thumb{width:100%; max-width:300px; display:block; margin:14px auto 4px; border-radius:12px}
 .review-disclaimer{margin-top:16px}
 #fetch-review .kv{margin-top:14px}
-
-/* ---------- Bottom summary cards (Overview) ---------- */
-.bp-sumrow{display:grid; grid-template-columns:1fr 1fr; gap:12px}
-@media (max-width:480px){ .bp-sumrow{grid-template-columns:1fr} }
-.bp-sumcard{margin-bottom:16px}
-.bp-sumcard .bar-track{margin-top:14px}
-.bp-sumcard .bp-sub{margin-top:10px}
-
-/* ---------- Retention filmstrip ---------- */
-.bp-filmstrip{display:flex; align-items:center; gap:10px; margin-top:14px;
-  padding:10px; background:var(--card2); border:1px solid var(--border); border-radius:14px}
-.bp-filmstrip img{width:44px; height:58px; object-fit:cover; border-radius:8px; display:block}
-.bp-film-time{font-size:13px; font-weight:600; color:var(--muted)}
-.bp-film-time:last-child{margin-left:auto}
 
 /* ---------- Collapsed Viewer Split Overrides (Create form) ---------- */
 details.card summary{cursor:pointer; font-weight:700; font-size:16px; list-style:none}

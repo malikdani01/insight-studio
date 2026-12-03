@@ -64,8 +64,8 @@ final class GeminiClient {
     /**
      * The ONLY data Gemini ever sees: the user's entered summary metrics
      * and the curve points they already entered. Audience breakdowns,
-     * search queries, top words, location children and the notice are
-     * NEVER included — Gemini is never asked about them at all.
+     * search queries, top words and location children are NEVER
+     * included — Gemini is never asked about them at all.
      */
     public static function buildEnteredPayload(array $input): array {
         $m = $input['metrics'] ?? [];
