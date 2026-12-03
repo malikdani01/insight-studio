@@ -527,6 +527,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const head = document.createElement('div');
             head.setAttribute('class', 'bp-seg-head');
             head.appendChild(document.createElement('span'));
+            head.appendChild(document.createTextNode(' '));
             head.appendChild(document.createElement('span'));
             const bar = document.createElement('div');
             bar.setAttribute('class', 'bp-seg-bar');
@@ -536,8 +537,15 @@ document.addEventListener('DOMContentLoaded', () => {
             const labs = document.createElement('div');
             labs.setAttribute('class', 'bp-seg-labels');
             labs.appendChild(document.createElement('span'));
+            labs.appendChild(document.createTextNode(' '));
             labs.appendChild(document.createElement('span'));
             seg.appendChild(head); seg.appendChild(bar); seg.appendChild(labs);
+            // Visually-hidden label/value pairing, mirroring the
+            // server markup: the pcts live in the head row above their
+            // labels, so the page text needs the pairing here too.
+            const sr = document.createElement('span');
+            sr.setAttribute('class', 'sr-only');
+            seg.appendChild(sr);
             card.insertBefore(seg, anchor);
             segs.push(seg);
           }
@@ -552,6 +560,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const labs = seg.querySelectorAll('.bp-seg-labels span');
             if (labs[0]) labs[0].textContent = a.label;
             if (labs[1] && b) labs[1].textContent = b.label;
+            const sr = seg.querySelector('.sr-only');
+            if (sr) sr.textContent = a.label + ' ' + trimPct(a.pct) + (b ? ', ' + b.label + ' ' + trimPct(b.pct) : '');
           });
           return;
         }
@@ -676,6 +686,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const head = document.createElement('div');
             head.setAttribute('class', 'bp-loc-head');
             head.appendChild(document.createElement('span'));
+            head.appendChild(document.createTextNode(' '));
             head.appendChild(document.createElement('b'));
             const track = document.createElement('div');
             track.setAttribute('class', 'bar-track');
@@ -708,6 +719,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const head = document.createElement('div');
             head.setAttribute('class', 'bar-head');
             head.appendChild(document.createElement('span'));
+            head.appendChild(document.createTextNode(' '));
             head.appendChild(document.createElement('b'));
             const track = document.createElement('div');
             track.setAttribute('class', 'bar-track');
@@ -1146,7 +1158,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (isTable) g.querySelector('tbody').appendChild(row);
         else g.insertBefore(row, addBtn);
-        if (kind) redrawChart(kind);
+        if (kind) {
+          // A fresh row has a blank time and sorts last; sorting here
+          // keeps the table ordered if an earlier edit left it unsorted
+          // (e.g. typed then + Add before blur).
+          sortTableRows(kind);
+          redrawChart(kind);
+        }
         refreshPreviews();
         return;
       }
@@ -1160,7 +1178,15 @@ document.addEventListener('DOMContentLoaded', () => {
         // yet") shows via refreshPreviews; + Add rebuilds a blank row
         // from the group's data-names.
         row.remove();
-        if (g.dataset.kind) redrawChart(g.dataset.kind);
+        if (g.dataset.kind) {
+          // The blur into this button skipped the sort by design (so
+          // the button would not move under the pointer) — re-sort
+          // NOW that the click has landed, or a time edit made just
+          // before the delete stays out of order until a further edit
+          // (live bug: 48 stayed 5th after deleting 47.9).
+          sortTableRows(g.dataset.kind);
+          redrawChart(g.dataset.kind);
+        }
         refreshPreviews();
       }
     });

@@ -9,14 +9,31 @@ declare(strict_types=1);
 final class ApifyClient {
     public const DEFAULT_ACTOR_ID = 'socialscrapers/tiktok-scraper';
     /**
-     * Second actor, run ONLY when actor 1 returns no playable video
-     * URL. Actor 1 (socialscrapers) returns the public counts + cover
-     * but often no video file at all; the friend's site runs two
-     * actors and gets its playable video from the second one. Actor 2
-     * is a preview source only — counts, title, author, duration and
-     * posted date always stay actor 1's.
+     * Second actor, run on EVERY fetch (not only when actor 1 returns
+     * no video URL). Actor 1 (socialscrapers) returns the public counts
+     * + cover and usually a video URL — but that URL may fail to
+     * download (live proof: playUrl from v16-webapp-prime got HTTP 403
+     * from the Render server), and the old trigger ("run actor 2 only
+     * when actor 1 yields NO candidate") meant actor 2 NEVER ran in
+     * that case, so there was no second chance. The friend's site runs
+     * both actors every time and so do we now; the review page already
+     * claimed that. Actor 2 is a preview source only — counts, title,
+     * author, duration and posted date always stay actor 1's.
      */
     public const SECOND_ACTOR_ID = 'clockworks/tiktok-scraper';
+
+    /**
+     * Test-only HTTP transport for api(): when set, api() calls it
+     * instead of curl (same shape as GeminiClient's $http seam). The
+     * transport receives ($method, $path, $body) and returns the
+     * api-shaped array ['ok'=>bool,'data'=>...] / ['ok'=>false,
+     * 'error'=>...]. Null restores the real curl transport.
+     */
+    private static $apiTransport = null;
+
+    public static function setApiTransport(?callable $transport): void {
+        self::$apiTransport = $transport;
+    }
 
     /**
      * Resolution order: Admin Panel form (settings table) first, then env
@@ -93,24 +110,23 @@ final class ApifyClient {
         $first = self::runActor(self::actorId(), $url);
         if (!$first['ok']) return ['ok' => false, 'error' => $first['error']];
         $mapped = self::mapItem($first['item'], $url);
-        // Second-actor fallback (REMAINING 1): actor 1 returns the
-        // public counts + cover but often NO playable video URL at
-        // all — then there is nothing to download and nothing to
-        // hotlink, and the review shows only a still. Run the second
-        // actor and take ONLY its preview URLs (+ cover when actor 1
-        // had none); every count stays actor 1's. A second-actor
-        // failure never fails the fetch — the counts are still good.
-        if (($mapped['video_preview_url'] ?? '') === '') {
-            $second = self::runActor(self::actor2Id(), $url, 12);
-            if ($second['ok'] && $second['item']) {
-                $mapped = self::mergeSecondActor($mapped, $second['item']);
-                error_log('Insight Studio fetch: second actor ' . self::actor2Id()
-                    . ' ran for ' . $url . ' — preview '
-                    . (($mapped['video_preview_url'] ?? '') !== '' ? 'supplied (' . ($mapped['video_preview_field'] ?? '?') . ')' : 'still missing'));
-            } else {
-                error_log('Insight Studio fetch: second actor ' . self::actor2Id()
-                    . ' failed for ' . $url . ' (' . ($second['error'] ?? 'no item') . ') — keeping actor 1 data only.');
-            }
+        // Both actors run on EVERY fetch (REMAINING 5-A): actor 1's
+        // preview URL may exist yet fail to download (live: playUrl
+        // from v16-webapp-prime got HTTP 403), and actor 2 is the
+        // second chance — a different URL, possibly a different host
+        // that does download. A second-actor failure never fails the
+        // fetch — the counts are still good.
+        $second = self::runActor(self::actor2Id(), $url, 12);
+        if ($second['ok'] && $second['item']) {
+            $before = count($mapped['video_preview_urls'] ?? []);
+            $mapped = self::mergeSecondActor($mapped, $second['item']);
+            $after = count($mapped['video_preview_urls'] ?? []);
+            error_log('Insight Studio fetch: second actor ' . self::actor2Id()
+                . ' ran for ' . $url . ' — preview candidates ' . $before . ' → ' . $after
+                . (($mapped['video_preview_url'] ?? '') !== '' ? ' (primary: ' . ($mapped['video_preview_field'] ?? '?') . ')' : ' (still none)'));
+        } else {
+            error_log('Insight Studio fetch: second actor ' . self::actor2Id()
+                . ' failed for ' . $url . ' (' . ($second['error'] ?? 'no item') . ') — keeping actor 1 data only.');
         }
         // When the actor returns no playable URL, say why in the server
         // log (field names + present/empty/absent only — never values,
@@ -137,8 +153,8 @@ final class ApifyClient {
     /**
      * Run ONE actor for a video URL and return its first dataset item.
      * $maxPolls bounds the wait (actor 1 gets the full ~60s, the
-     * second actor a shorter ~36s — it only runs when actor 1 gave no
-     * preview, and the fetch must not take forever).
+     * second actor a shorter ~36s — it runs on every fetch now, and
+     * the fetch must not take forever).
      * @return array{ok:bool,error?:string,item?:array}
      */
     private static function runActor(string $actorId, string $url, int $maxPolls = 20): array {
@@ -149,9 +165,11 @@ final class ApifyClient {
         $runId = $run['data']['data']['id'] ?? null;
         $datasetId = $run['data']['data']['defaultDatasetId'] ?? null;
         if (!$runId || !$datasetId) return ['ok' => false, 'error' => 'apify_unexpected_response'];
-        // Poll for completion (max ~3s per poll).
+        // Poll for completion (max ~3s per poll). In tests the transport
+        // answers immediately, so the sleep is skipped there — the poll
+        // still runs once and breaks on SUCCEEDED.
         for ($i = 0; $i < $maxPolls; $i++) {
-            sleep(3);
+            if (self::$apiTransport === null) sleep(3);
             $st = self::api('GET', '/v2/actor-runs/' . rawurlencode($runId));
             if (!$st['ok']) return ['ok' => false, 'error' => $st['error'] ?? 'apify_http_error'];
             if (($st['data']['data']['status'] ?? '') === 'SUCCEEDED') break;
@@ -168,18 +186,25 @@ final class ApifyClient {
 
     /**
      * Merge a second actor's item into actor 1's mapped data — preview
-     * source only. Fills the preview URL + candidate list + field
-     * (labelled 'actor2:<field>') and the cover ONLY when actor 1 had
-     * none. Counts, title, author, duration and posted date are never
-     * touched: actor 1 stays authoritative for everything except the
-     * playable video. Pure function (unit-tested with fixtures).
+     * source only. Actor 2's preview URLs are APPENDED to actor 1's
+     * candidate list (deduped, actor 1 first): the download loop tries
+     * them in order, so a second host gets its chance when actor 1's
+     * URL 403s. The primary stays actor 1's whenever it has one — it
+     * becomes actor 2's only when actor 1 gave none. The cover fills
+     * ONLY when actor 1 had none. Counts, title, author, duration and
+     * posted date are never touched: actor 1 stays authoritative for
+     * everything except the playable video. Pure function (unit-tested
+     * with fixtures).
      */
     public static function mergeSecondActor(array $mapped, array $item2): array {
-        $preview = self::previewUrl($item2);
-        if ($preview !== '') {
-            $mapped['video_preview_url'] = $preview;
-            $mapped['video_preview_urls'] = self::previewUrls($item2);
-            $mapped['video_preview_field'] = 'actor2:' . self::previewFieldUsed($item2);
+        $urls2 = self::previewUrls($item2);
+        if ($urls2 !== []) {
+            $merged = array_values(array_unique(array_merge($mapped['video_preview_urls'] ?? [], $urls2)));
+            $mapped['video_preview_urls'] = $merged;
+            if (($mapped['video_preview_url'] ?? '') === '') {
+                $mapped['video_preview_url'] = $merged[0];
+                $mapped['video_preview_field'] = 'actor2:' . self::previewFieldUsed($item2);
+            }
         }
         if (($mapped['thumbnail_url'] ?? '') === '') {
             $mapped['thumbnail_url'] = self::coverUrl($item2);
@@ -431,6 +456,12 @@ final class ApifyClient {
     }
 
     private static function api(string $method, string $path, ?array $body = null): array {
+        // Test seam (see setApiTransport): the injected transport
+        // answers instead of curl, so fetchVideo is testable without
+        // a real Apify account or network.
+        if (self::$apiTransport !== null) {
+            return (array)call_user_func(self::$apiTransport, $method, $path, $body);
+        }
         $ch = curl_init('https://api.apify.com' . $path . '?token=' . rawurlencode(self::apiKey()));
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,

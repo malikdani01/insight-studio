@@ -358,9 +358,14 @@ if ($path === '/boards' && $method === 'POST') {
         // (Without this, a board created via Review in form never got
         // the hotlink fallback at all.) A stored video always wins on
         // the board itself, so this only matters when there is none.
+        // Zero-bug loop round 5: ALSO persist it on the board (like
+        // createFromReview does) so the player survives a fresh load
+        // after the session is gone.
         $reviewForPreview = $_SESSION['fetch_review'] ?? null;
         if (is_array($reviewForPreview) && ($reviewForPreview['video_preview_url'] ?? '') !== '' && !$video) {
             $_SESSION['board_preview'][$id] = $reviewForPreview['video_preview_url'];
+            Database::pdo()->prepare('UPDATE analytics_boards SET video_preview_url=? WHERE id=?')
+                ->execute([(string)$reviewForPreview['video_preview_url'], $id]);
         }
         unset($_SESSION['fetch_review'], $_SESSION['fetch_review_errors']);
         $aiNote = '';
@@ -467,9 +472,10 @@ if ($path === '/boards/fetch/generate' && $method === 'POST') {
         (float)$_POST['avg_watch_time_s'], $_POST['new_followers'] ?? null);
     unset($_SESSION['fetch_review'], $_SESSION['fetch_review_errors']);
     // The expiring playable preview link is kept in the session for the
-    // board's Retention/Likes cards (review/board use only — never
-    // stored on the board; it falls back to the thumbnail still when
-    // the session is gone).
+    // board's Retention/Likes cards AND persisted on the board by
+    // createFromReview when no downloaded video exists (zero-bug loop
+    // round 5) — the session stash is only a fallback for boards made
+    // before the column existed.
     if (($review['video_preview_url'] ?? '') !== '') {
         $_SESSION['board_preview'][$id] = $review['video_preview_url'];
         error_log('Insight Studio fetch: preview stashed in session for board ' . $id
@@ -590,7 +596,10 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
         if (count($siblings) >= 3) break;
     }
     View::render('boards/show', ['board' => $board, 'siblings' => $siblings, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode, 'hideChrome' => true,
-        'saved' => isset($_GET['saved']), 'previewUrl' => $_SESSION['board_preview'][(int)$m[1]] ?? ''], $board['title']);
+        // The preview URL lives ON the board now (zero-bug loop round
+        // 5) so the player renders on every fresh load; the session
+        // stash is only a fallback for boards made before it existed.
+        'saved' => isset($_GET['saved']), 'previewUrl' => ($board['video_preview_url'] ?? '') !== '' ? (string)$board['video_preview_url'] : ($_SESSION['board_preview'][(int)$m[1]] ?? '')], $board['title']);
     exit;
 }
 // Phase 2 — Editor Mode save: POST /boards/{id}/analysis.

@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS analytics_boards (
   video_url TEXT DEFAULT '',
   thumbnail_path TEXT DEFAULT '',
   video_path TEXT DEFAULT '',
+  video_preview_url TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published')),
   period_start TEXT,
   period_end TEXT,

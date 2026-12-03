@@ -19,12 +19,84 @@ final class MediaDownload {
      * really a video before keeping them: MP4/MOV carries 'ftyp' at
      * offset 4, WebM starts with the EBML header — an error page or an
      * image served under a video name is rejected.
+     *
+     * TikTok's CDN refused the Render server outright (live: HTTP 403,
+     * size 524) with the first header set — so a failure is NOT the
+     * end: the same URL is retried with header variants before giving
+     * up (no Referer, then a Range request, then a mobile UA). Each
+     * variant logs host + HTTP code only, never the URL. The first
+     * variant that stores a real video wins.
      */
     public static function downloadVideo(string $url, int $boardId, ?string $dir = null, int $maxBytes = self::MAX_BYTES): ?string {
         if (!filter_var($url, FILTER_VALIDATE_URL)
             || (!preg_match('#^https?://#i', $url) && !str_starts_with($url, 'file://'))) {
             return null;
         }
+        $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+        // file:// fixtures (tests) have no headers to vary — one
+        // attempt, exactly as before.
+        if ($scheme === 'file') {
+            return self::attemptDownload($url, $boardId, $dir, $maxBytes, 1, self::variantHeaders(1));
+        }
+        $variants = [1, 2, 3, 4];
+        foreach ($variants as $v) {
+            $stored = self::attemptDownload($url, $boardId, $dir, $maxBytes, $v, self::variantHeaders($v));
+            if ($stored !== null) {
+                if ($v > 1) {
+                    $host = (string)(parse_url($url, PHP_URL_HOST) ?? '?');
+                    error_log('Insight Studio video download succeeded for board ' . $boardId
+                        . ' on header variant ' . $v . ' (host ' . $host . ').');
+                }
+                return $stored;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * One header set per variant. V1 is the original set (browser UA +
+     * TikTok Referer); V2 drops the Referer (some CDN edges 403 a
+     * foreign Referer); V3 adds a Range request + full browser Accept
+     * headers; V4 pretends to be an iPhone (a different client class
+     * entirely — some edges treat mobile and desktop differently).
+     */
+    private static function variantHeaders(int $variant): array {
+        $chromeUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+        $iphoneUa = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+        return match ($variant) {
+            2 => [
+                'User-Agent: ' . $chromeUa,
+                'Accept: video/*,*/*;q=0.8',
+            ],
+            3 => [
+                'User-Agent: ' . $chromeUa,
+                'Accept: */*',
+                'Accept-Language: en-US,en;q=0.9',
+                'Range: bytes=0-',
+                'Referer: https://www.tiktok.com/',
+            ],
+            4 => [
+                'User-Agent: ' . $iphoneUa,
+                'Accept: video/*,*/*;q=0.8',
+                'Referer: https://www.tiktok.com/',
+            ],
+            default => [
+                'User-Agent: ' . $chromeUa,
+                'Accept: video/*,*/*;q=0.8',
+                'Referer: https://www.tiktok.com/',
+            ],
+        };
+    }
+
+    /**
+     * One download attempt with one header set. Returns the stored path
+     * or null on ANY failure (bad URL, HTTP error, too big, not a
+     * video) — the caller then tries the next variant or falls back to
+     * the thumbnail still + the honest note, never a dead player. The
+     * URL itself is never logged (expiring CDN credentials); failures
+     * log only the variant, host, HTTP code and size.
+     */
+    private static function attemptDownload(string $url, int $boardId, ?string $dir, int $maxBytes, int $variant, array $headers): ?string {
         $dir = $dir ?? (APP_ROOT . '/storage/uploads');
         if (!is_dir($dir)) return null;
         $tmp = tempnam(sys_get_temp_dir(), 'isvid');
@@ -43,11 +115,7 @@ final class MediaDownload {
             CURLOPT_PROGRESSFUNCTION => function ($ch, $dlTotal, $dlNow) use ($maxBytes) {
                 return $dlNow > $maxBytes ? 1 : 0;
             },
-            CURLOPT_HTTPHEADER => [
-                'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                'Accept: video/*,*/*;q=0.8',
-                'Referer: https://www.tiktok.com/',
-            ],
+            CURLOPT_HTTPHEADER => $headers,
         ]);
         $ok = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
@@ -61,11 +129,11 @@ final class MediaDownload {
         $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
         $httpOk = $scheme === 'file' ? ($code === 0) : ($code === 200);
         if ($ok === false || !$httpOk || $size === false || $size < 1024 || $size > $maxBytes) {
-            // Host + HTTP code only, never the URL (expiring CDN
-            // credentials) — enough to tell "the CDN refused us" from
-            // "the link was dead" in the Render log.
+            // Host + HTTP code + variant only, never the URL (expiring
+            // CDN credentials) — enough to tell "the CDN refused us"
+            // from "the link was dead" in the Render log.
             $host = (string)(parse_url($url, PHP_URL_HOST) ?? '?');
-            error_log('Insight Studio video download failed for board ' . $boardId . ': host ' . $host . ' HTTP ' . $code
+            error_log('Insight Studio video download failed for board ' . $boardId . ' (variant ' . $variant . '): host ' . $host . ' HTTP ' . $code
                 . ' size ' . ($size === false ? '?' : (string)$size) . ($cerr !== '' ? ' (' . $cerr . ')' : ''));
             @unlink($tmp);
             return null;
@@ -76,7 +144,7 @@ final class MediaDownload {
         elseif (strlen($head) >= 4 && substr($head, 0, 4) === "\x1A\x45\xDF\xA3") $ext = 'webm';
         if ($ext === null) {
             $host = (string)(parse_url($url, PHP_URL_HOST) ?? '?');
-            error_log('Insight Studio video download failed for board ' . $boardId
+            error_log('Insight Studio video download failed for board ' . $boardId . ' (variant ' . $variant . ')'
                 . ': host ' . $host . ' response is not a video file (content-type ' . ($ctype !== '' ? $ctype : '?') . ').');
             @unlink($tmp);
             return null;

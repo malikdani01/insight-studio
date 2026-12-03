@@ -55,7 +55,11 @@ final class Database {
         // Phase 2 editor fields on analytics_boards (idempotent).
         $bcols = [];
         foreach (self::pdo()->query('PRAGMA table_info(analytics_boards)')->fetchAll() as $r) $bcols[] = $r['name'];
-        $badd = ['metrics_updated_on' => 'TEXT', 'custom_text' => 'TEXT'];
+        $badd = ['metrics_updated_on' => 'TEXT', 'custom_text' => 'TEXT',
+            // Zero-bug loop round 5: the hotlink preview URL is kept on
+            // the board so Retention/Likes render the <video> on every
+            // fresh load, not only while the fetch session lives.
+            'video_preview_url' => "TEXT DEFAULT ''"];
         foreach ($badd as $col => $type) {
             if (!in_array($col, $bcols, true)) {
                 self::pdo()->exec("ALTER TABLE analytics_boards ADD COLUMN {$col} {$type}");

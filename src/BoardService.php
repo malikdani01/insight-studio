@@ -900,7 +900,11 @@ final class BoardService {
             // every candidate failed, and the review then shows the
             // thumbnail still + the honest note instead of a dead player.
             'video_path' => $videoPath,
-            // Expiring CDN preview link: review screen only, never stored.
+            // Expiring CDN preview link: kept on the board by
+            // createFromReview when no downloaded video exists, so the
+            // Retention/Likes players can try it on every fresh load
+            // (the link may expire — the board then shows the
+            // thumbnail still instead of a dead player).
             'video_preview_url' => (string)($d['video_preview_url'] ?? ''),
             // Which actor field supplied it — for the server log only.
             'video_preview_field' => (string)($d['video_preview_field'] ?? ''),
@@ -977,6 +981,18 @@ final class BoardService {
         if (($review['video_path'] ?? '') !== '') {
             Database::pdo()->prepare('UPDATE analytics_boards SET video_path=? WHERE id=?')
                 ->execute([$review['video_path'], $id]);
+        }
+        // No download but a hotlink preview URL (zero-bug loop round 5):
+        // keep the URL ON the board so Retention/Likes render the
+        // <video> on every fresh load — not only while the fetch
+        // session lives (the session-only preview vanished on a fresh
+        // load, and the board fell back to a still). A stored video
+        // always wins, so the URL is kept only when there is none.
+        // The link may expire; the board's JS error fallback then swaps
+        // in the thumbnail still instead of a dead player.
+        if (($review['video_path'] ?? '') === '' && ($review['video_preview_url'] ?? '') !== '') {
+            Database::pdo()->prepare('UPDATE analytics_boards SET video_preview_url=? WHERE id=?')
+                ->execute([(string)$review['video_preview_url'], $id]);
         }
         // AUTO-FILL ON GENERATE: same as the form — every section the
         // fetch could not provide is filled with placeholder values

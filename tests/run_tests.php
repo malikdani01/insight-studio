@@ -558,6 +558,41 @@ check('validateWarnings is empty when totals are 100%', BoardService::validateWa
     'audience' => ['gender' => [['label' => 'Male', 'pct' => '60'], ['label' => 'Female', 'pct' => '40']]],
 ]) === []);
 
+// --- Zero-bug loop round 4, REMAINING 3: a stored 0 / 0.0 percentage
+// round-trips as 0.0 and renders as "0" in the editor — never an empty
+// box. Live report: Traffic Following + Sound and Followers showed
+// empty inputs after save+reload while other zeros (Likes 6->0,
+// Retention 48->0) persisted as "0". No server or JS path could be
+// made to reproduce it (every editor value goes through fmt_ed_num,
+// which returns "0" for 0/0.0 — see the HTTP repro in the round log),
+// so this pins the correct behaviour end to end: save the exact live
+// strings ("0.0" / "0") via updateAnalysis, read the board back, and
+// assert the editor format is "0" for each of them.
+$zero = BoardService::updateAnalysis($wid, $uid, $before, [
+    'audience' => [
+        'traffic' => [['label' => 'For You', 'pct' => '4.4'], ['label' => 'Search', 'pct' => '95.2'], ['label' => 'Personal profile', 'pct' => '0.1'], ['label' => 'Following', 'pct' => '0.0'], ['label' => 'Sound', 'pct' => '0.0']],
+        'viewer_type' => [['label' => 'New viewers', 'pct' => '83'], ['label' => 'Returning viewers', 'pct' => '17'], ['label' => 'Non-followers', 'pct' => '100'], ['label' => 'Followers', 'pct' => '0']],
+    ],
+    'likes_series' => [['t' => '0', 'pct' => '82'], ['t' => '25.7', 'pct' => '0']],
+    'retention' => [['t' => '0', 'pct' => '100'], ['t' => '25.7', 'pct' => '0']],
+]);
+$zeroed = BoardService::find($wid, $b1);
+$zpct = function (array $rows, string $label) { foreach ($rows as $r) if (($r['label'] ?? '') === $label) return $r['pct'] ?? null; return null; };
+check('r4-3: zero audience save ok', $zero['ok'] === true, json_encode($zero['errors'] ?? []));
+check('r4-3: stored Following/Sound/Followers pcts are 0.0, not empty',
+    $zpct($zeroed['audience']['traffic'] ?? [], 'Following') === 0.0
+    && $zpct($zeroed['audience']['traffic'] ?? [], 'Sound') === 0.0
+    && $zpct($zeroed['audience']['viewer_type'] ?? [], 'Followers') === 0.0,
+    json_encode($zeroed['audience'] ?? []));
+check('r4-3: editor format renders stored 0 / 0.0 as "0" (fmt_ed_num)',
+    fmt_ed_num($zpct($zeroed['audience']['traffic'] ?? [], 'Following')) === '0'
+    && fmt_ed_num($zpct($zeroed['audience']['traffic'] ?? [], 'Sound')) === '0'
+    && fmt_ed_num($zpct($zeroed['audience']['viewer_type'] ?? [], 'Followers')) === '0'
+    && fmt_ed_num(0) === '0' && fmt_ed_num(0.0) === '0' && fmt_ed_num('0.0') === '0'
+    && fmt_ed_num('') === '' && fmt_ed_num(null) === '');
+check('r4-3: other zero points persist as 0 too (likes 25.7s, retention 25.7s)',
+    ($zeroed['engagement']['likes'][1]['pct'] ?? null) == 0 && ($zeroed['retention'][1]['pct'] ?? null) == 0);
+
 // --- Derived values from curves (pure function; also mirrored in JS) ---
 $drv = BoardService::deriveFromCurves([
     'metrics' => ['video_duration_s' => 25.7],
@@ -1347,6 +1382,197 @@ $resLk2 = BoardService::updateAnalysis($wid, $uid, $ph2Board, [
 $lkAfter2 = BoardService::find($wid, $ph2Created['id']);
 check('r3-6: untouched most-liked-at still derives from the curve peak',
     ($resLk2['ok'] ?? false) && ($lkAfter2['metrics']['most_liked_at'] ?? '') === '0:12');
+
+// ---- Zero-bug loop round 5: the VIDEO preview still fails live.
+// Live-log ground truth (Render, fetch of ZN8xMtU87 at 2026-12-03
+// 20:26 UTC): (1) exactly ONE candidate was found, from playUrl,
+// host v16-webapp-prime.us.tiktok.com; (2) the server-side download
+// failed HTTP 403 (size 524) — the CDN rejects the Render server;
+// (3) the log says "review falls back to the CDN hotlink" but the
+// live review showed NO <video> — the browser ALSO fails to load the
+// CDN URL (403/expired) and the JS error downgrade hides the player,
+// and the session-only preview vanishes on a fresh load; (4) actor 2
+// NEVER RAN — the round-3 trigger only runs it when actor 1 yields NO
+// candidate, but actor 1 DID yield one (which then failed to
+// download). Fixes, fail-first below:
+//   A. Run BOTH actors on every fetch (the page already claims it);
+//      merge APPENDS actor 2 URLs to the candidate list, primary stays
+//      actor 1's when present.
+//   B. Downloader retries with header variants on 403 (no Referer /
+//      Range / mobile UA) before giving up.
+//   C. Hotlink fallback renders (pinned — it already did server-side;
+//      the live "no player" was the JS downgrade + session loss).
+//   D. Persist the hotlink preview URL on the board (new column
+//      video_preview_url) so Retention/Likes render the <video> on
+//      every fresh load, not only while the session lives.
+
+// r5-A: mergeSecondActor APPENDS actor 2 URLs when actor 1 already
+// has a preview — the primary stays actor 1's (it was replaced
+// before, so the download loop never saw actor 1's URL first and the
+// review's primary pointed at actor 2).
+$r5Item2 = ['videoMeta' => ['playAddr' => 'https://cdn2.example.com/play2.mp4', 'coverUrl' => 'https://cdn2.example.com/cover2.jpg']];
+$mergedA1 = ApifyClient::mergeSecondActor($mA, $r5Item2);
+check('r5-A: mergeSecondActor appends actor 2 URLs when actor 1 already has a preview',
+    ($mergedA1['video_preview_url'] ?? '') === 'https://cdn.example.com/play.mp4'
+    && ($mergedA1['video_preview_urls'] ?? []) === ['https://cdn.example.com/play.mp4', 'https://cdn2.example.com/play2.mp4']);
+$mergedDup = ApifyClient::mergeSecondActor($mA, ['videoMeta' => ['playAddr' => 'https://cdn.example.com/play.mp4']]);
+check('r5-A: mergeSecondActor dedups an actor 2 URL actor 1 already gave',
+    ($mergedDup['video_preview_urls'] ?? []) === ['https://cdn.example.com/play.mp4']);
+
+// r5-A: fetchVideo runs actor 2 even when actor 1 returned a preview.
+// Test-only HTTP transport (same pattern as GeminiClient's $http):
+// actor 1 returns the live playUrl shape (v16 host), actor 2 returns
+// a second candidate. The transport records which actors were called.
+Settings::set('apify_api_key', 'test-key-r5');
+$r5Item1 = ['text' => 'A1 video', 'authorMeta' => ['name' => 'creator1'],
+    'videoMeta' => ['duration' => 47.97, 'coverUrl' => 'https://cdn.example.com/cover.jpg',
+        'playUrl' => 'https://v16-webapp-prime.us.tiktok.com/video/tos/abc/play.mp4'],
+    'createTime' => 1785381300, 'playCount' => 1400000, 'diggCount' => 11600,
+    'commentCount' => 66, 'shareCount' => 1234, 'collectCount' => 738];
+$r5ActorsCalled = [];
+$r5Transport = function (string $method, string $path, ?array $body) use (&$r5ActorsCalled, $r5Item1, $r5Item2): array {
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path, $m)) {
+        $actor = rawurldecode($m[1]);
+        $r5ActorsCalled[] = $actor;
+        $tag = $actor === 'socialscrapers/tiktok-scraper' ? 'a1' : 'a2';
+        return ['ok' => true, 'data' => ['data' => ['id' => 'run-' . $tag, 'defaultDatasetId' => 'ds-' . $tag]]];
+    }
+    if ($method === 'GET' && preg_match('#^/v2/actor-runs/run-a\d+$#', $path)) {
+        return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    }
+    if ($method === 'GET' && preg_match('#^/v2/datasets/(ds-a\d+)/items$#', $path, $m)) {
+        return ['ok' => true, 'data' => [$m[1] === 'ds-a1' ? $r5Item1 : $r5Item2]];
+    }
+    return ['ok' => false, 'error' => 'r5_unexpected_call'];
+};
+$r5Fetch = null;
+if (method_exists(ApifyClient::class, 'setApiTransport')) {
+    ApifyClient::setApiTransport($r5Transport);
+    $r5Fetch = ApifyClient::fetchVideo('https://vm.tiktok.com/ZN8xMtU87/');
+    ApifyClient::setApiTransport(null);
+}
+check('r5-A: fetchVideo runs actor 2 even when actor 1 returned a preview',
+    $r5Fetch !== null && ($r5Fetch['ok'] ?? false)
+    && in_array('socialscrapers/tiktok-scraper', $r5ActorsCalled, true)
+    && in_array('clockworks/tiktok-scraper', $r5ActorsCalled, true));
+check('r5-A: merged candidates keep actor 1 primary first, actor 2 appended',
+    $r5Fetch !== null && ($r5Fetch['data']['video_preview_url'] ?? '') === 'https://v16-webapp-prime.us.tiktok.com/video/tos/abc/play.mp4'
+    && ($r5Fetch['data']['video_preview_urls'] ?? []) === ['https://v16-webapp-prime.us.tiktok.com/video/tos/abc/play.mp4', 'https://cdn2.example.com/play2.mp4']
+    && ($r5Fetch['data']['views'] ?? null) === 1400000);
+// Actor 1 with no preview: actor 2 still supplies it (round-3 path).
+$r5ActorsCalled = [];
+$r5TransportNoPrev = function (string $method, string $path, ?array $body) use (&$r5ActorsCalled, $itemNoPrev, $r5Item2): array {
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path, $m)) {
+        $actor = rawurldecode($m[1]);
+        $r5ActorsCalled[] = $actor;
+        $tag = $actor === 'socialscrapers/tiktok-scraper' ? 'a1' : 'a2';
+        return ['ok' => true, 'data' => ['data' => ['id' => 'run-' . $tag, 'defaultDatasetId' => 'ds-' . $tag]]];
+    }
+    if ($method === 'GET' && preg_match('#^/v2/actor-runs/run-a\d+$#', $path)) {
+        return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    }
+    if ($method === 'GET' && preg_match('#^/v2/datasets/(ds-a\d+)/items$#', $path, $m)) {
+        return ['ok' => true, 'data' => [$m[1] === 'ds-a1' ? $itemNoPrev : $r5Item2]];
+    }
+    return ['ok' => false, 'error' => 'r5_unexpected_call'];
+};
+$r5FetchNoPrev = null;
+if (method_exists(ApifyClient::class, 'setApiTransport')) {
+    ApifyClient::setApiTransport($r5TransportNoPrev);
+    $r5FetchNoPrev = ApifyClient::fetchVideo('https://vm.tiktok.com/ZN8xMtU87/');
+    ApifyClient::setApiTransport(null);
+}
+check('r5-A: actor 1 with no preview still gets actor 2 to supply it',
+    $r5FetchNoPrev !== null && ($r5FetchNoPrev['data']['video_preview_url'] ?? '') === 'https://cdn2.example.com/play2.mp4'
+    && ($r5FetchNoPrev['data']['views'] ?? null) === 1400000);
+// Actor 2 fails outright: actor 1 data is kept, the fetch still succeeds.
+$r5TransportA2Fails = function (string $method, string $path, ?array $body) use ($r5Item1): array {
+    if ($method === 'POST' && str_contains($path, 'clockworks')) {
+        return ['ok' => false, 'error' => 'apify_http_500'];
+    }
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path)) {
+        return ['ok' => true, 'data' => ['data' => ['id' => 'run-a1', 'defaultDatasetId' => 'ds-a1']]];
+    }
+    if ($method === 'GET' && str_contains($path, '/v2/actor-runs/')) {
+        return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    }
+    if ($method === 'GET' && str_contains($path, '/v2/datasets/')) {
+        return ['ok' => true, 'data' => [$r5Item1]];
+    }
+    return ['ok' => false, 'error' => 'r5_unexpected_call'];
+};
+$r5FetchA2Fails = null;
+if (method_exists(ApifyClient::class, 'setApiTransport')) {
+    ApifyClient::setApiTransport($r5TransportA2Fails);
+    $r5FetchA2Fails = ApifyClient::fetchVideo('https://vm.tiktok.com/ZN8xMtU87/');
+    ApifyClient::setApiTransport(null);
+}
+check('r5-A: a failed actor 2 never fails the fetch — actor 1 data is kept',
+    $r5FetchA2Fails !== null && ($r5FetchA2Fails['ok'] ?? false)
+    && ($r5FetchA2Fails['data']['video_preview_url'] ?? '') === 'https://v16-webapp-prime.us.tiktok.com/video/tos/abc/play.mp4');
+Settings::delete('apify_api_key');
+
+// r5-B: the downloader retries with header variants on a 403. Fixture
+// CDN (local php -S router): 403s the first-variant headers (TikTok
+// Referer, no Range) and serves the fake mp4 otherwise — the live CDN
+// refused the Render server exactly this way (HTTP 403, size 524).
+$cdnRouter = $tmp . '/cdn-router.php';
+file_put_contents($cdnRouter, <<<'PHP'
+<?php
+if (($_SERVER['REQUEST_URI'] ?? '') !== '/video.mp4') { http_response_code(404); exit; }
+$referer = $_SERVER['HTTP_REFERER'] ?? '';
+$range = $_SERVER['HTTP_RANGE'] ?? '';
+if ($referer === 'https://www.tiktok.com/' && $range === '') { http_response_code(403); echo 'denied'; exit; }
+header('Content-Type: video/mp4');
+echo pack('N', 24) . 'ftypisom' . pack('N', 0) . 'isomiso2' . str_repeat("\0", 2048);
+PHP);
+$cdnPid = (int)shell_exec('php -S 127.0.0.1:8141 ' . escapeshellarg($cdnRouter) . ' >/dev/null 2>&1 & echo $!');
+$cdnUp = false;
+for ($i = 0; $i < 25 && !$cdnUp; $i++) { $h = @get_headers('http://127.0.0.1:8141/video.mp4'); $cdnUp = $h !== false; if (!$cdnUp) usleep(200000); }
+check('r5-B: fixture CDN answers (router up)', $cdnUp);
+$dlRetry = $cdnUp ? MediaDownload::downloadVideo('http://127.0.0.1:8141/video.mp4', 0, $dlDir) : null;
+check('r5-B: download retries past a 403 with header variants and stores the video',
+    $dlRetry !== null && is_file($dlDir . '/' . basename((string)$dlRetry))
+    && substr((string)file_get_contents($dlDir . '/' . basename((string)$dlRetry)), 4, 4) === 'ftyp');
+// A CDN that refuses every variant: the download gives up (null) —
+// the review then falls back to the hotlink player, never a dead one.
+$denyRouter = $tmp . '/cdn-deny.php';
+file_put_contents($denyRouter, "<?php http_response_code(403); echo 'denied';");
+$denyPid = (int)shell_exec('php -S 127.0.0.1:8142 ' . escapeshellarg($denyRouter) . ' >/dev/null 2>&1 & echo $!');
+$denyUp = false;
+for ($i = 0; $i < 25 && !$denyUp; $i++) { $h = @get_headers('http://127.0.0.1:8142/video.mp4'); $denyUp = $h !== false; if (!$denyUp) usleep(200000); }
+check('r5-B: fixture deny-all CDN answers (router up)', $denyUp);
+check('r5-B: download gives up (null) when every variant is refused',
+    !$denyUp || MediaDownload::downloadVideo('http://127.0.0.1:8142/video.mp4', 0, $dlDir) === null);
+shell_exec('kill ' . $cdnPid . ' ' . $denyPid . ' 2>/dev/null');
+
+// r5-C (pin): the review DOES render the hotlink <video> when the
+// download failed — the live "no player" was the browser ALSO failing
+// to load the CDN URL (403/expired) and the JS error downgrade hiding
+// it, plus the session-only preview vanishing on a fresh load (fixed
+// by r5-D). Pinned here with the live v16 host.
+$rvV16 = $renderReview(array_merge($rvBase, ['video_path' => '', 'video_preview_url' => 'https://v16-webapp-prime.us.tiktok.com/video/tos/abc/play.mp4']));
+check('r5-C: review with a failed download renders the CDN <video> (v16 host, no-Referer)',
+    str_contains($rvV16, 'src="https://v16-webapp-prime.us.tiktok.com/video/tos/abc/play.mp4"')
+    && str_contains($rvV16, 'referrerpolicy="no-referrer"'));
+
+// r5-D: the hotlink preview URL is PERSISTED on the board (new column
+// video_preview_url) so Retention/Likes render the <video> on every
+// fresh load — not only while the session lives.
+$rvPrevReview = BoardService::reviewFromFetch($mA, 'https://vm.tiktok.com/x', '', '');
+$rvPrevId = BoardService::createFromReview($wid, $uid, $rvPrevReview, 4.2, null);
+$rvPrevBoard = BoardService::find($wid, $rvPrevId);
+check('r5-D: createFromReview persists the hotlink preview URL when no download exists',
+    ($rvPrevBoard['video_preview_url'] ?? '') === 'https://cdn.example.com/play.mp4' && ($rvPrevBoard['video_path'] ?? '') === '');
+$rvStoredReview = BoardService::reviewFromFetch($mA, 'https://vm.tiktok.com/x', '', 'storage/uploads/video_0-abcdef123456.mp4');
+$rvStoredId = BoardService::createFromReview($wid, $uid, $rvStoredReview, 4.2, null);
+$rvStoredBoard = BoardService::find($wid, $rvStoredId);
+check('r5-D: a stored download wins — no expiring preview URL is kept alongside it',
+    ($rvStoredBoard['video_path'] ?? '') === 'storage/uploads/video_0-abcdef123456.mp4' && ($rvStoredBoard['video_preview_url'] ?? '') === '');
+$resP = BoardService::updateAnalysis($wid, $uid, $rvPrevBoard, ['metrics' => ['avg_watch_time_s' => '4.2'], 'touched' => 'metrics.avg_watch_time_s']);
+$rvPrevAfter = BoardService::find($wid, $rvPrevId);
+check('r5-D: saving in Editor Mode does not wipe the stored preview URL',
+    ($resP['ok'] ?? false) && ($rvPrevAfter['video_preview_url'] ?? '') === 'https://cdn.example.com/play.mp4');
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

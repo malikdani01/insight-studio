@@ -54,6 +54,12 @@ python3 -c "import base64; open('$TMP/app/storage/uploads/demo.png','wb').write(
 python3 -c "import struct; open('$TMP/app/storage/uploads/video_0-abcdef123456.mp4','wb').write(struct.pack('>I',24)+b'ftypisom'+struct.pack('>I',0)+b'isomiso2'+b'\0'*2048)"
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/demo.png' WHERE id=4;"
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET video_path='storage/uploads/video_0-abcdef123456.mp4' WHERE id=4;"
+# Zero-bug loop round 5: board 1 is the fetched-style board with NO
+# downloaded video — give it the persisted hotlink preview URL (the
+# way createFromReview stores it when the download fails) so its
+# Retention/Likes players render the CDN <video> on a fresh load,
+# with no session involved at all.
+sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET video_preview_url='https://cdn.example.com/play.mp4' WHERE id=1;"
 # REMAINING 3 fixture: store the rows UNSORTED (For You first in
 # traffic, Other first among US cities) — the render must still list
 # Search first and Other last, like real TikTok. The Atlanta/Cleveland
@@ -171,6 +177,8 @@ curl -s -b "$JAR" "$B/boards/5?mode=edit" -o /tmp/insight-verify/min5-editor.htm
 curl -s -b "$JAR" "$B/boards/2?tab=overview" -o /tmp/insight-verify/demo2-overview.html
 curl -s -b "$JAR" "$B/boards" -o /tmp/insight-verify/archive.html
 curl -s -b "$JAR" "$B/boards/4?mode=edit" -o /tmp/insight-verify/demo4-editor.html
+# Round 4: the ?saved=1 view (toast placement check).
+curl -s -b "$JAR" "$B/boards/4?saved=1" -o /tmp/insight-verify/demo-saved.html
 # BUG 5: a FAILING editor save (retention t=99, past the duration) must
 # re-render the total-play input as the typed "2107h:42m" — never the
 # mangled "35m:07s" (2107 parsed as raw seconds).
@@ -226,6 +234,12 @@ def in_order(h, items):
 def check(name, ok):
     print(('PASS ' if ok else 'FAIL ') + name)
     return ok
+def text_of(h):
+    # Rendered text: strip tags, unescape entities, collapse runs of
+    # whitespace to one space — a label and its value must read joined
+    # by exactly one space ("Male 37%"), never glued ("Male37%").
+    import html as _html
+    return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', _html.unescape(h))).strip()
 fails = 0
 ov = load('/tmp/insight-verify/demo-overview.html')
 # Reference order on Overview
@@ -243,6 +257,19 @@ fails += not check('overview chart right labels 24.3K/16.2K/8.1K', all(x in ov f
 fails += not check('bug16: eligibility notice never shown on Overview', 'not eligible for recommendation in the For You feed' not in ov and 'bp-notice' not in ov)
 fails += not check('bug2: typed retention summaries win on display', 'On average, viewers watched <b>9%</b>' in ov and 'Most viewers stopped watching at <b>0:01</b>' in ov)
 fails += not check('r3-4: the three summary sentences keep their spaces around the value', 'On average, viewers watched <b>9%</b> of your video.' in ov and 'Most viewers stopped watching at <b>0:01</b>. Check out the moment' in ov and 'watched9%' not in ov and 'at0:01' not in ov)
+# Round 4 REMAINING 1: rendered TEXT (tags stripped) keeps a space
+# between every label and its value — the live test read "Total
+# views1.4M" from the tiles although the screenshot showed a gap (the
+# gap was a CSS margin on the value, not text).
+ovt = text_of(ov)
+# (The live report wrote "Total views 1.4M" — the tile's real label is
+# "Video views", so that is the string asserted here.)
+fails += not check('r4-1: overview rendered text reads "Video views 1.4M" (tiles spaced)',
+    'Video views 1.4M' in ovt and 'Video views1.4M' not in ovt)
+fails += not check('r4-1: overview header counts read spaced ("1.4M Views", "1,233 Shares")',
+    '1.4M Views' in ovt and '1,233 Shares' in ovt and '1.4MViews' not in ovt and '1,233Shares' not in ovt)
+fails += not check('r4-1: overview rendered text keeps the sentence spaces',
+    'watched 9% of' in ovt and 'at 0:01' in ovt and 'watched9%' not in ovt and 'at0:01' not in ovt)
 fails += not check('overview retention scrubber 00:00 (100%) / 00:48', '00:00 (100%)' in ov and '00:48' in ov)
 fails += not check('overview no giant title element', '<h2' not in ov.split('bp-hero')[1].split('bp-tabs')[0] if 'bp-hero' in ov else False)
 fails += not check('overview no Stored metrics / Edit board details', 'Stored metrics' not in ov and 'Edit board details' not in ov)
@@ -292,6 +319,11 @@ fails += not check('review Generate without avg watch fails and keeps review', '
 rb = load('/tmp/insight-verify/review-board.html')
 fails += not check('review board opens with fetched counts + avg watch 4.2s', '1.4M' in rb and '11K' in rb and '4.2s' in rb and '707' in rb)
 fails += not check('rem1: generated board plays the stored video in Retention/Likes (no CDN hotlink)', 'src="/storage/uploads/video_0-abcdef123456.mp4"' in rb and 'cdn.example.com/play.mp4' not in rb)
+# Zero-bug loop round 5: a board whose download failed but whose
+# hotlink preview URL is persisted renders the CDN <video> in
+# Retention/Likes on a fresh load — no session preview needed.
+g1 = load('/tmp/insight-verify/gen1-overview.html')
+fails += not check('r5-D: board with a persisted hotlink preview renders the CDN <video> on a fresh load', 'src="https://cdn.example.com/play.mp4"' in g1 and 'data-preview-video' in g1 and 'referrerpolicy="no-referrer"' in g1)
 fails += not check('rem1: board preview has no disabled-player UI around a still', 'Unable to play media' not in rb)
 fails += not check('review board duration badge exact 47.97s (not 47s)', '47.97s' in rb)
 fails += not check('review board Updated-on is the board date, not the posted date', 'Updated on 8/4/2026' not in rb and ('Updated on ' + __import__('os').environ.get('TODAY', '') + '.') in rb)
@@ -325,6 +357,14 @@ fails += not check('bug12: viewers use royal + light blue, never slate/black', '
 fails += not check('bug13: cities Other row opens an Others sheet (top 5)', 'data-sheet-open="others-cities"' in vw and "didn't rank within the top 5" in vw)
 fails += not check('bug13: age rows are whole numbers (6%, not 6.0%)', '6.0%' not in vw and '14.0%' not in vw)
 fails += not check('bug16: eligibility notice never shown on Viewers', 'not eligible for recommendation' not in vw and 'bp-source' not in vw)
+# Round 4 REMAINING 1: viewers rendered text pairs each label with its
+# value (segments, gender legend, delta line).
+vwt = text_of(vw)
+fails += not check('r4-1: viewers rendered text pairs labels with values',
+    'New viewers 83%' in vwt and 'Male 37%' in vwt and '+1.5K (vs 1d ago)' in vwt
+    and 'New viewers83%' not in vwt and 'Male37%' not in vwt and '+1.5K(vs 1d ago)' not in vwt)
+fails += not check('r4-1: viewers city rows read spaced ("Austin 8.0%")',
+    'Austin 8.0%' in vwt and 'Austin8.0%' not in vwt)
 # REMAINING 2: storage serves uploads with a long immutable cache +
 # ETag, and answers 304 when the browser already has the file (repeat
 # loads — tab switches, editor re-opens — come from cache instantly).
@@ -352,6 +392,8 @@ en = load('/tmp/insight-verify/demo-engagement.html')
 fails += not check('engagement top words always shows', 'Top words used in comments' in en and 'Top word insights are not ready yet' in en)
 fails += not check('engagement likes card + scrubber', 'Most viewers liked this video at' in en and '00:00 (82%)' in en)
 fails += not check('r3-4: the likes sentence keeps its space around the value', bool(re.search(r'Most viewers liked this video at <b>[^<]+</b>\.', en)) and 'at0:00' not in en)
+fails += not check('r4-1: engagement rendered text keeps the likes sentence spaced',
+    'at 0:00' in text_of(en) and 'at0:00' not in text_of(en))
 fails += not check('bug14: NO Shares card on Engagement (real TikTok has none)', '<h2>Shares</h2>' not in en and 'bp-source' not in en)
 fails += not check('bug14: scrubber time labels are grey, not bold black', '.bp-scrub-labels span:first-child{font-weight:400; color:var(--muted)}' in css)
 fails += not check('bug16: eligibility notice never shown on Engagement', 'not eligible for recommendation' not in en)
@@ -455,6 +497,12 @@ fails += not check('bug5: failing save re-renders total play as typed 2107h:42m,
 ed4 = load('/tmp/insight-verify/demo4-editor.html')
 _si = ed4.find('value="Sound"')
 fails += not check('bug8: stored 0.0% traffic row shows a visible 0 in the editor', _si >= 0 and 'value="0"' in ed4[_si:_si+300])
+# Round 4 REMAINING 3: the other two live-reported empty boxes — Traffic
+# Following and viewer-type Followers — also render "0" after reload.
+_fi = ed4.find('value="Following"')
+_fo = ed4.find('value="Followers"')
+fails += not check('r4-3: stored 0.0 Following + 0 Followers render "0" in the editor',
+    _fi >= 0 and 'value="0"' in ed4[_fi:_fi+300] and _fo >= 0 and 'value="0"' in ed4[_fo:_fo+300])
 d2 = load('/tmp/insight-verify/demo2-overview.html')
 fails += not check('fmt_play_time: small total keeps seconds (29h:10m:00s)', '29h:10m:00s' in d2)
 _sec = ov.split('View data for other posts')[1] if 'View data for other posts' in ov else ''
@@ -463,6 +511,16 @@ fails += not check('bug10: sibling list shows the shared thumbnail exactly once'
 # (boards 2/4/5 carry demo.png in this fixture).
 arc = load('/tmp/insight-verify/archive.html')
 fails += not check('rem4: archive list card shows the stored thumbnail', 'board-thumb' in arc and 'demo.png' in arc)
+fails += not check('r4-1: archive rendered text reads "Saved analytics"',
+    'Saved analytics' in text_of(arc) and 'Savedanalytics' not in text_of(arc))
+# Round 4 REMAINING 4: the Saved toast renders in-flow above the board
+# (before .bp-hero) and its CSS rule is no longer position:fixed — it
+# can never cover a board row again.
+sv = load('/tmp/insight-verify/demo-saved.html')
+_toast = sv.find('bp-toast')
+_toast_rule = css.split('.bp-toast')[1].split('}')[0] if '.bp-toast' in css else ''
+fails += not check('r4-4: Saved toast is in-flow above the hero, not a fixed pill',
+    _toast >= 0 and sv.find('bp-hero', _toast) > _toast and 'position:fixed' not in _toast_rule)
 fails += not check('retention preview is centred + narrow + uncropped', 'width:46%' in css and 'object-fit:contain' in css)
 fails += not check('curve dots hidden in view mode (retention/likes + views), scrubber inset', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point' in css and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point' in css and 'width:calc(100% - 28px)' in css)
 fails += not check('duration badge is a small top-right pill (never over the thumbnail caption)', '.bp-dur{position:absolute; right:6px; top:6px' in css and 'border-radius:999px' in css)

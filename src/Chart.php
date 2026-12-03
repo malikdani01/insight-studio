@@ -137,7 +137,7 @@ final class Chart {
             $txt = $whole
                 ? rtrim(rtrim(number_format($pct, 1), '0'), '.')
                 : number_format($pct, 1);
-            $out .= '<div class="bar-row"><div class="bar-head"><span>' . e($r['label']) . '</span><b>' . e($txt) . '%</b></div>'
+            $out .= '<div class="bar-row"><div class="bar-head"><span>' . e($r['label']) . '</span> <b>' . e($txt) . '%</b></div>'
                 . '<div class="bar-track"><div class="bar-fill" style="width:' . $pct . '%"></div></div></div>';
         }
         return $out;

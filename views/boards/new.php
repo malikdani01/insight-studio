@@ -291,7 +291,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          banner above does NOT claim it is ready until the player
          actually loads. */ ?>
       <video id="review-video" class="review-video" controls playsinline preload="metadata" referrerpolicy="no-referrer" <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video>
-      <p class="small" id="review-video-note">Preview plays from the fetched link (0:00 / <?= $review['duration_s'] !== null ? e(fmt_duration($review['duration_s'])) : '—' ?>). The preview link expires — it is shown here only, never stored on the board.</p>
+      <p class="small" id="review-video-note">Preview plays from the fetched link (0:00 / <?= $review['duration_s'] !== null ? e(fmt_duration($review['duration_s'])) : '—' ?>). The preview link may expire — the board keeps it so the player can try it there too, and shows the thumbnail still if it no longer plays.</p>
       <?php if ($reviewThumb !== ''): ?>
       <div id="review-video-fallback" hidden>
         <img class="review-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail">

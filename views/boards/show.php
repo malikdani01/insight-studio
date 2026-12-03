@@ -187,10 +187,12 @@ $preview = function () use ($board, $duration, $previewUrl) {
         return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
-    // Playable preview from the Apify fetch (expiring CDN link, this
-    // session only — never stored): a real <video> player, like the
-    // reference. Falls back to the thumbnail still when the session is
-    // gone or the actor returned no playable URL.
+    // Playable preview from the Apify fetch (expiring CDN link, kept
+    // on the board when no downloaded video exists — a real <video>
+    // player, like the reference. Falls back to the thumbnail still
+    // when the session is gone or the actor returned no playable URL;
+    // the JS error fallback swaps in the still if the link has
+    // expired by the time the browser tries it.
     if ($previewUrl !== '') {
         $thumb = thumb_src($board['thumbnail_path'] ?? '');
         // The CDN link sends NO Referer: TikTok's CDN rejects hotlinked
@@ -278,7 +280,7 @@ $hic = [
     <?php if ($postedLabel !== ''): ?><p class="bp-posted">Posted on <?= e($postedLabel) ?></p><?php endif; ?>
     <div class="bp-counts">
       <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
-        <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><span class="bp-count-num"><?= ($m[$f] ?? null) === null || $m[$f] === '' ? '—' : e(fmt_headline($m[$f])) ?></span><span class="bp-sr"><?= $label ?></span></div>
+        <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><span class="bp-count-num"><?= ($m[$f] ?? null) === null || $m[$f] === '' ? '—' : e(fmt_headline($m[$f])) ?></span> <span class="bp-sr"><?= $label ?></span></div>
       <?php endforeach; ?>
     </div>
     <?php /* Header counts: compact like the reference (1.4M / 11K / 66 /
@@ -368,11 +370,11 @@ $emptyTab = function (string $what) use ($board): string {
     <?php if ($updatedLabel !== ''): ?><p class="bp-sub bp-updated">Updated on <?= e($updatedLabel) ?>.</p><?php endif; ?>
     <?php if (($board['custom_text'] ?? '') !== ''): ?><p class="bp-sub"><?= e($board['custom_text']) ?></p><?php endif; ?>
     <div class="bp-km">
-      <div class="bp-km-cell first"><span class="bp-km-label">Video views</span><span class="bp-km-val"><?= metric_or_na($m['views'] ?? null, fn($v) => fmt_headline($v)) ?></span></div>
-      <div class="bp-km-cell"><span class="bp-km-label">Total play time</span><span class="bp-km-val"><?= metric_or_na($m['total_play_time_s'] ?? null, fn($v) => fmt_play_time($v)) ?></span></div>
-      <div class="bp-km-cell"><span class="bp-km-label">Average watch time</span><span class="bp-km-val"><?= metric_or_na($m['avg_watch_time_s'] ?? null, fn($v) => fmt_duration($v)) ?></span></div>
-      <div class="bp-km-cell"><span class="bp-km-label">Watched full video</span><span class="bp-km-val"><?= metric_or_na($m['watched_full_pct'] ?? null, fn($v) => rtrim(rtrim(number_format((float)$v, 2), '0'), '.') . '%') ?></span></div>
-      <div class="bp-km-cell"><span class="bp-km-label">New followers</span><span class="bp-km-val"><?= metric_or_na($m['new_followers'] ?? null, fn($v) => fmt_full($v)) ?></span></div>
+      <div class="bp-km-cell first"><span class="bp-km-label">Video views</span> <span class="bp-km-val"><?= metric_or_na($m['views'] ?? null, fn($v) => fmt_headline($v)) ?></span></div>
+      <div class="bp-km-cell"><span class="bp-km-label">Total play time</span> <span class="bp-km-val"><?= metric_or_na($m['total_play_time_s'] ?? null, fn($v) => fmt_play_time($v)) ?></span></div>
+      <div class="bp-km-cell"><span class="bp-km-label">Average watch time</span> <span class="bp-km-val"><?= metric_or_na($m['avg_watch_time_s'] ?? null, fn($v) => fmt_duration($v)) ?></span></div>
+      <div class="bp-km-cell"><span class="bp-km-label">Watched full video</span> <span class="bp-km-val"><?= metric_or_na($m['watched_full_pct'] ?? null, fn($v) => rtrim(rtrim(number_format((float)$v, 2), '0'), '.') . '%') ?></span></div>
+      <div class="bp-km-cell"><span class="bp-km-label">New followers</span> <span class="bp-km-val"><?= metric_or_na($m['new_followers'] ?? null, fn($v) => fmt_full($v)) ?></span></div>
     </div>
   <?php endif; ?>
   <?php if ($sec['series'] || $edit): ?>
@@ -416,7 +418,7 @@ $emptyTab = function (string $what) use ($board): string {
     <div class="bp-scrub">
       <input type="range" class="bp-range" data-scrub="retention" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
         data-points='<?= e(json_encode($board['retention'])) ?>' aria-label="Scrub retention">
-      <div class="bp-scrub-labels"><span data-scrub-read="retention"><?= e(fmt_mmss2(0)) ?> (<?= e($trimPct($board['retention'][0]['pct'])) ?>)</span><span><?= e(fmt_mmss2($duration)) ?></span></div>
+      <div class="bp-scrub-labels"><span data-scrub-read="retention"><?= e(fmt_mmss2(0)) ?> (<?= e($trimPct($board['retention'][0]['pct'])) ?>)</span> <span><?= e(fmt_mmss2($duration)) ?></span></div>
     </div>
     <?php endif; ?>
   <?php elseif (!$edit): ?>
@@ -512,9 +514,15 @@ $emptyTab = function (string $what) use ($board): string {
   ?>
   <?php if ($hasVt): foreach ([['New viewers', 'Returning viewers'], ['Non-followers', 'Followers']] as [$a, $b]): $rows = $pick($a, $b); if ($rows): ?>
     <div class="bp-seg">
-      <div class="bp-seg-head"><span><?= e($trimPct($rows[0]['pct'])) ?></span><span><?= count($rows) > 1 ? e($trimPct($rows[1]['pct'])) : '' ?></span></div>
+      <div class="bp-seg-head"><span><?= e($trimPct($rows[0]['pct'])) ?></span> <span><?= count($rows) > 1 ? e($trimPct($rows[1]['pct'])) : '' ?></span></div>
       <div class="bp-seg-bar"><span class="bp-seg-a" style="width:<?= e((string)max(0, min(100, (float)$rows[0]['pct']))) ?>%"></span><?php if (count($rows) > 1): ?><span class="bp-seg-b" style="width:<?= e((string)max(0, min(100, (float)$rows[1]['pct']))) ?>%"></span><?php endif; ?></div>
-      <div class="bp-seg-labels"><span><?= e($rows[0]['label']) ?></span><span><?= count($rows) > 1 ? e($rows[1]['label']) : '' ?></span></div>
+      <div class="bp-seg-labels"><span><?= e($rows[0]['label']) ?></span> <span><?= count($rows) > 1 ? e($rows[1]['label']) : '' ?></span></div>
+      <?php // The pcts sit in the head row above their labels, so the
+        // page text would read "83% 17% New viewers Returning viewers"
+        // with no label/value pairing — this visually-hidden line pairs
+        // each label with its value for screen readers and text
+        // extraction, without changing the visible layout. ?>
+      <span class="sr-only"><?= e($rows[0]['label']) ?> <?= e($trimPct($rows[0]['pct'])) ?><?= count($rows) > 1 ? ', ' . e($rows[1]['label']) . ' ' . e($trimPct($rows[1]['pct'])) : '' ?></span>
     </div>
   <?php endif; endforeach; elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
@@ -530,9 +538,9 @@ $emptyTab = function (string $what) use ($board): string {
     <div class="bp-donut-wrap"><?= Chart::donut($aud['gender'], $darkTheme) ?></div>
     <?php foreach ($aud['gender'] as $i => $r): ?>
       <?php if ($r['label'] === 'Other'): ?>
-        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Other"><span><span class="dot" style="background:<?= e($genderColors[2]) ?>"></span> <?= e($r['label']) ?></span><span><b><?= e($trimPct($r['pct'])) ?></b> <span class="bp-chev" aria-hidden="true">›</span></span></button>
+        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Other"><span><span class="dot" style="background:<?= e($genderColors[2]) ?>"></span> <?= e($r['label']) ?></span> <span><b><?= e($trimPct($r['pct'])) ?></b> <span class="bp-chev" aria-hidden="true">›</span></span></button>
       <?php else: ?>
-        <div class="bp-legend-row"><span><span class="dot" style="background:<?= e($genderColors[$i % 4]) ?>"></span> <?= e($r['label']) ?></span><b><?= e($trimPct($r['pct'])) ?></b></div>
+        <div class="bp-legend-row"><span><span class="dot" style="background:<?= e($genderColors[$i % 4]) ?>"></span> <?= e($r['label']) ?></span> <b><?= e($trimPct($r['pct'])) ?></b></div>
       <?php endif; ?>
     <?php endforeach; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
@@ -559,7 +567,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if (!empty($locRows)): ?>
     <?php foreach ($locRows as $loc): $isOther = strtolower(trim((string)$loc['label'])) === 'other'; $hasCities = !empty($board['children'][$loc['label']]); $slugLoc = $slug($loc['label']); ?>
     <div class="bp-loc">
-      <div class="bp-loc-head"><span><?= e($loc['label']) ?></span><?php if ($isOther): ?><button type="button" class="bp-loc-open" data-sheet-open="others" data-sheet-title="Others"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php elseif ($hasCities): ?><button type="button" class="bp-loc-open" data-sheet-open="loc-<?= e($slugLoc) ?>" data-sheet-title="<?= e($loc['label']) ?>"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php else: ?><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b><?php endif; ?></div>
+      <div class="bp-loc-head"><span><?= e($loc['label']) ?></span> <?php if ($isOther): ?><button type="button" class="bp-loc-open" data-sheet-open="others" data-sheet-title="Others"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php elseif ($hasCities): ?><button type="button" class="bp-loc-open" data-sheet-open="loc-<?= e($slugLoc) ?>" data-sheet-title="<?= e($loc['label']) ?>"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php else: ?><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b><?php endif; ?></div>
       <div class="bar-track"><div class="bar-fill" style="width:<?= e((string)max(0, min(100, (float)$loc['pct']))) ?>%"></div></div>
     </div>
     <?php endforeach; ?>
@@ -623,7 +631,7 @@ $emptyTab = function (string $what) use ($board): string {
     <div class="bp-scrub">
       <input type="range" class="bp-range" data-scrub="likes" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
         data-points='<?= e(json_encode($board['engagement']['likes'])) ?>' aria-label="Scrub likes">
-      <div class="bp-scrub-labels"><span data-scrub-read="likes"><?= e(fmt_mmss2(0)) ?> (<?= e($trimPct($board['engagement']['likes'][0]['pct'])) ?>)</span><span><?= e(fmt_mmss2($duration)) ?></span></div>
+      <div class="bp-scrub-labels"><span data-scrub-read="likes"><?= e(fmt_mmss2(0)) ?> (<?= e($trimPct($board['engagement']['likes'][0]['pct'])) ?>)</span> <span><?= e(fmt_mmss2($duration)) ?></span></div>
     </div>
     <?php endif; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span> — no likes-timing data was provided for this board.</p><?php endif; ?>
@@ -646,7 +654,7 @@ $emptyTab = function (string $what) use ($board): string {
   <div class="bp-card-head"><h2>Shares</h2><?= $edit ? $provBadge(['engagement.shares']) : '' ?></div>
   <?php if ((!empty($board['engagement']['shares']) && $duration !== null) || $edit): ?>
     <?= Chart::pctCurve($board['engagement']['shares'], (float)($duration ?? 0), 'shares', 640, 200, $darkTheme) ?>
-    <?php if (!$edit): ?><div class="bp-scrub-labels"><span><?= e(fmt_mmss2(0)) ?></span><span><?= e(fmt_mmss2($duration)) ?></span></div><?php endif; ?>
+    <?php if (!$edit): ?><div class="bp-scrub-labels"><span><?= e(fmt_mmss2(0)) ?></span> <span><?= e(fmt_mmss2($duration)) ?></span></div><?php endif; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $dpTable('shares_series', $board['engagement']['shares'], 'Time (s)', '% of shares', 't', 'pct', 'text', BoardService::sectionIsTemporary($src, ['engagement.shares'])) ?>
@@ -714,7 +722,7 @@ foreach ($locRows as $loc) {
             $head = $isCityOther
                 ? '<button type="button" class="bp-loc-open" data-sheet-open="others-cities" data-sheet-title="Others"><b>' . e(number_format($pct, 1)) . '%</b> <span class="bp-chev" aria-hidden="true">›</span></button>'
                 : '<b>' . e(number_format($pct, 1)) . '%</b>';
-            $cityRows .= '<div class="bar-row"><div class="bar-head"><span>' . e($c['label']) . '</span>' . $head . '</div>'
+            $cityRows .= '<div class="bar-row"><div class="bar-head"><span>' . e($c['label']) . '</span> ' . $head . '</div>'
                 . '<div class="bar-track"><div class="bar-fill" style="width:' . $pct . '%"></div></div></div>';
         }
         $sheetPanels .= '<div class="bp-sheet-panel" data-panel="loc-' . e($slug($loc['label'])) . '" hidden>' . $cityRows . '</div>';

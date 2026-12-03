@@ -194,6 +194,7 @@ function makeDocument() {
   };
   doc.createElement = (tag) => new El(tag);
   doc.createElementNS = (ns, tag) => new El(tag);
+  doc.createTextNode = (text) => { const n = new El('#text'); n.textContent = String(text); return n; };
   globalThis.__doc = doc;
   return doc;
 }
@@ -1329,6 +1330,161 @@ function buildLikesEditor() {
     legendRows.map((r) => r.querySelector('span').textContent).join(',') === 'Male,Female,Other'
     && legendRows.map((r) => r.querySelector('b').textContent).join(',') === '37%,61%,2%',
     'legend=' + legendRows.map((r) => r.querySelector('span').textContent + '=' + r.querySelector('b').textContent).join(','));
+}
+
+// ---- Zero-bug loop round 4: REMAINING 2 — a delete-click after a time
+// edit must leave the table sorted AT ONCE. Live bug: typing 48 into a
+// Likes point's time, then deleting another row, left the 48 row 5th
+// (0, 6.8, 13.7, 20.5, 48, 34.2, 41.1) until a further edit. The
+// focusout sort is skipped by design when the blur lands on a row
+// button (so the button does not move under the pointer) — but nothing
+// re-sorted after the delete landed.
+{
+  const f = buildLikesEditor();
+  loadApp(f.doc);
+  const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
+  const delBtns = f.body.querySelectorAll('.dp-del');
+  // Type 48 into the 5th point's time (was 27.4).
+  const t4 = f.rows[4].querySelectorAll('input')[0];
+  t4.value = '4'; fireInput(t4);
+  t4.value = '48'; fireInput(t4);
+  // Blur INTO the last row's delete button, then the click lands and
+  // deletes the 47.9s point.
+  delBtns[7].dispatchEvent(makeEvent('mousedown', { target: delBtns[7] }));
+  t4.dispatchEvent(makeEvent('focusout', { target: t4, relatedTarget: delBtns[7] }));
+  check('r4-2-js: blurring into a delete button still skips the sort (button must not move)',
+    domTimes().join(',') === '0,6.8,13.7,20.5,48,34.2,41.1,47.9',
+    'times=' + domTimes().join(','));
+  delBtns[7].dispatchEvent(makeEvent('click', { target: delBtns[7] }));
+  check('r4-2-js: after the delete-click lands the table is sorted at once (48 last, no duplicate)',
+    f.body.querySelectorAll('tr').length === 7 && domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,48',
+    'rows=' + f.body.querySelectorAll('tr').length + ' times=' + domTimes().join(','));
+}
+
+// ---- Zero-bug loop round 4: REMAINING 1 — the in-editor preview
+// builders join labels and values with a real space text node (the
+// server markup does the same), and each viewer-type segment carries a
+// visually-hidden label/value pairing ("New viewers 83%").
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const touched = new El('input');
+  touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+  form.appendChild(touched);
+  const mkAud = (kind, labels, pcts) => {
+    const card = new El('div'); card.setAttribute('class', 'bp-card'); form.appendChild(card);
+    const g = new El('div');
+    g.setAttribute('class', 'ed-rows dp-group');
+    g.setAttribute('data-kind', kind);
+    g.setAttribute('data-names', 'audience[' + kind + '][label][],audience[' + kind + '][pct][]');
+    const vals = [];
+    labels.forEach((l, i) => {
+      const row = new El('div'); row.setAttribute('class', 'ed-row');
+      row.appendChild(inputEl('audience[' + kind + '][label][]', l, 'in ed-label'));
+      const v = inputEl('audience[' + kind + '][pct][]', pcts[i], 'in ed-val'); row.appendChild(v);
+      const bar = new El('div'); bar.setAttribute('class', 'ed-bar');
+      const fill = new El('div'); fill.setAttribute('class', 'ed-bar-fill'); bar.appendChild(fill);
+      row.appendChild(bar);
+      g.appendChild(row); vals.push(v);
+    });
+    card.appendChild(g);
+    return { card, g, vals };
+  };
+  const tr = mkAud('traffic', ['Search', 'For You'], ['95.2', '4.4']);
+  const vt = mkAud('viewer_type', ['New viewers', 'Returning viewers', 'Non-followers', 'Followers'], ['83', '17', '100', '0']);
+  const lc = mkAud('location', ['Egypt', 'United States'], ['8.6', '5.8']);
+  loadApp(doc);
+  // Typing rebuilds the previews from the editor rows.
+  tr.vals[0].value = '95.2'; fireInput(tr.vals[0]);
+  vt.vals[0].value = '83'; fireInput(vt.vals[0]);
+  vt.vals[2].value = '100'; fireInput(vt.vals[2]);
+  lc.vals[0].value = '8.6'; fireInput(lc.vals[0]);
+  const hasSpaceNode = (el) => el && el.children.some((c) => c.tagName === '#TEXT' && c.textContent === ' ');
+  const kids = (el) => el ? el.children.map((c) => c.tagName + ':' + c.textContent).join('|') : 'none';
+  check('r4-1-js: traffic bar preview joins label and value with a space text node',
+    hasSpaceNode(tr.card.querySelector('.bar-head')), 'children=' + kids(tr.card.querySelector('.bar-head')));
+  check('r4-1-js: viewer-type segment head joins the two pcts with a space text node',
+    hasSpaceNode(vt.card.querySelector('.bp-seg-head')), 'children=' + kids(vt.card.querySelector('.bp-seg-head')));
+  check('r4-1-js: viewer-type segment labels join with a space text node',
+    hasSpaceNode(vt.card.querySelector('.bp-seg-labels')), 'children=' + kids(vt.card.querySelector('.bp-seg-labels')));
+  const sr = vt.card.querySelector('.bp-seg .sr-only');
+  check('r4-1-js: viewer-type segment pairs each label with its value for text extraction',
+    sr !== null && sr.textContent === 'New viewers 83%, Returning viewers 17%',
+    'sr=' + (sr ? sr.textContent : 'none'));
+  check('r4-1-js: location preview joins label and value with a space text node',
+    hasSpaceNode(lc.card.querySelector('.bp-loc-head')), 'children=' + kids(lc.card.querySelector('.bp-loc-head')));
+}
+
+// ---- Zero-bug loop round 4: REMAINING 3 — typing a zero into an
+// audience percentage keeps "0" / "0.0" in the input through blur and
+// the viewer-type auto-complement (no empty box). The server round-trip
+// is pinned by the PHP suite; this pins the browser layer, mimicking
+// the live edit: Following 3 -> 0.0, + Add row Sound -> 0.0,
+// Non-followers -> 100 (complement sets Followers to 0), Followers -> 0.
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const touched = new El('input');
+  touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+  form.appendChild(touched);
+  const mkAud = (kind, labels, pcts) => {
+    const card = new El('div'); card.setAttribute('class', 'bp-card'); form.appendChild(card);
+    const g = new El('div');
+    g.setAttribute('class', 'ed-rows dp-group');
+    g.setAttribute('data-kind', kind);
+    g.setAttribute('data-names', 'audience[' + kind + '][label][],audience[' + kind + '][pct][]');
+    const vals = [], labs = [];
+    labels.forEach((l, i) => {
+      const row = new El('div'); row.setAttribute('class', 'ed-row');
+      const del = new El('button'); del.setAttribute('class', 'ed-del'); del.setAttribute('type', 'button'); row.appendChild(del);
+      const li = inputEl('audience[' + kind + '][label][]', l, 'in ed-label'); row.appendChild(li); labs.push(li);
+      const v = inputEl('audience[' + kind + '][pct][]', pcts[i], 'in ed-val'); row.appendChild(v); vals.push(v);
+      const bar = new El('div'); bar.setAttribute('class', 'ed-bar');
+      const fill = new El('div'); fill.setAttribute('class', 'ed-bar-fill'); bar.appendChild(fill);
+      row.appendChild(bar);
+      g.appendChild(row);
+    });
+    const addBtn = new El('button');
+    addBtn.setAttribute('class', 'btn btn-addrow dp-add');
+    addBtn.setAttribute('data-table', kind);
+    addBtn.setAttribute('type', 'button');
+    g.appendChild(addBtn);
+    card.appendChild(g);
+    return { card, g, vals, labs, addBtn };
+  };
+  const tr = mkAud('traffic', ['For You', 'Search', 'Personal profile', 'Following'], ['4.4', '95.2', '0.1', '3']);
+  const vt = mkAud('viewer_type', ['New viewers', 'Returning viewers', 'Non-followers', 'Followers'], ['83', '17', '90', '10']);
+  loadApp(doc);
+  const typeInto = (el, text) => { el.value = ''; for (const ch of text) { el.value += ch; fireInput(el); } };
+  typeInto(tr.vals[3], '0.0');
+  // + Add row for Sound, then type its label + 0.0.
+  tr.addBtn.click();
+  const trRows = tr.g.querySelectorAll('.ed-row');
+  const soundRow = trRows[trRows.length - 1];
+  typeInto(soundRow.querySelectorAll('input')[0], 'Sound');
+  typeInto(soundRow.querySelectorAll('input')[1], '0.0');
+  // Viewer types: 100 into Non-followers (auto-complement sets
+  // Followers to 0), then 0 into Followers.
+  typeInto(vt.vals[2], '100');
+  typeInto(vt.vals[3], '0');
+  // Blur everything, as a real edit does.
+  [...tr.vals, soundRow.querySelectorAll('input')[1], ...vt.vals].forEach((v) => v.dispatchEvent(makeEvent('focusout', { target: v })));
+  const pcts = () => tr.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value);
+  const vtPcts = () => vt.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value);
+  check('r4-3-js: typing 0.0 into traffic pcts keeps 0.0 in the inputs (no empty box)',
+    pcts().join(',') === '4.4,95.2,0.1,0.0,0.0', 'traffic pcts=' + pcts().join(','));
+  check('r4-3-js: viewer-type auto-complement + typing 0 keeps Followers at 0',
+    vtPcts().join(',') === '83,17,100,0', 'viewer-type pcts=' + vtPcts().join(','));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');
