@@ -46,7 +46,7 @@
   <p>Role: <b><?= e($role ?? '') ?></b> · Workspace: <b><?= e($workspace['name'] ?? '') ?></b> (<?= e($workspace['timezone'] ?? '') ?>)</p>
   <p><a href="/team">Team access →</a><?php if (Auth::isAdmin()): ?> · <a href="/admin">Admin area →</a><?php endif; ?></p>
   <h3 style="margin-top:18px">Integrations</h3>
-  <p>TikTok link fetch (Apify): <b><?= ApifyClient::configured() ? 'Configured' : 'Not configured' ?></b> — set <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> in <code>.env</code>. No key is ever shown here.<br>
+  <p>TikTok link fetch (Apify): <b><?= ApifyClient::configured() ? 'Configured' : 'Not configured' ?></b> — <?php if (Auth::isAdmin()): ?>set the key in <a href="/admin/apify">Admin Panel → Apify settings</a><?php else: ?>ask an admin to set it in Admin Panel → Apify settings<?php endif; ?>, or as <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> environment variables. No key is ever shown here.<br>
   Official TikTok API: <b>not configured</b> — placeholder only, see docs/api-integration.md. No official endpoints are claimed.</p>
 </div>
 

@@ -177,6 +177,14 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
   FOREIGN KEY (user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Admin Panel settings (key/value). Apify credentials pasted in the Admin
+-- Panel live here; env vars remain the permanent store — the database is
+-- wiped on redeploy/restart on ephemeral hosting (see docs/api-integration.md).
+CREATE TABLE IF NOT EXISTS settings (
+  `key` VARCHAR(191) NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 CREATE TABLE IF NOT EXISTS login_attempts (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   email VARCHAR(255) NOT NULL,

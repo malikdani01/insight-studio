@@ -51,12 +51,31 @@ ck "create page has traffic section" "Traffic sources" "http://localhost:8123/bo
 ck "create page has top words section" "Top words used in comments" "http://localhost:8123/boards/new"
 ck "create page has Generate AI button" "Generate AI" "http://localhost:8123/boards/new"
 ck "settings page" "My access keys" "http://localhost:8123/settings"
+ck "settings links to apify settings" "/admin/apify" "http://localhost:8123/settings"
 # Admin Panel: keys list + create a viewer key (show-once page), then log in with it.
 ck "admin keys page" "Create an access key" "http://localhost:8123/admin/keys"
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/keys" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
 KEY_BODY=$(curl -s -b "$JAR" -c "$JAR" -X POST -d "csrf=$CSRF&holder_name=Smoke+Viewer&holder_email=viewer%40example.com&role=viewer&key_mode=random" "http://localhost:8123/admin/keys")
 VIEWER_KEY=$(echo "$KEY_BODY" | grep -o 'IS-[A-Z0-9-]*' | head -1)
 if [ -n "$VIEWER_KEY" ]; then echo "PASS admin creates key shown once"; pass=$((pass+1)); else echo "FAIL admin creates key shown once"; fail=$((fail+1)); fi
+# Admin Panel: Apify settings form (owner jar) — GET, POST save, masked display only.
+ck "admin apify settings page" "APIFY_API_KEY" "http://localhost:8123/admin/apify"
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/apify" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST --data-urlencode "csrf=$CSRF" --data-urlencode "apify_api_key=apify_api_SMOKEKEY1234" --data-urlencode "apify_actor_id=socialscrapers/tiktok-scraper" "http://localhost:8123/admin/apify"
+APIFY_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/apify")
+if echo "$APIFY_BODY" | grep -q "••••1234"; then echo "PASS apify settings show masked key only"; pass=$((pass+1)); else echo "FAIL apify settings show masked key only"; fail=$((fail+1)); fi
+if echo "$APIFY_BODY" | grep -q "apify_api_SMOKEKEY1234"; then echo "FAIL apify settings leak full key"; fail=$((fail+1)); else echo "PASS apify settings never show full key"; pass=$((pass+1)); fi
+if echo "$APIFY_BODY" | grep -q "— Configured"; then echo "PASS apify settings mark fetch configured"; pass=$((pass+1)); else echo "FAIL apify settings mark fetch configured"; fail=$((fail+1)); fi
+# Empty key field keeps the existing saved key.
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/apify" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST --data-urlencode "csrf=$CSRF" --data-urlencode "apify_api_key=" --data-urlencode "apify_actor_id=socialscrapers/tiktok-scraper" "http://localhost:8123/admin/apify"
+APIFY_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/apify")
+if echo "$APIFY_BODY" | grep -q "••••1234"; then echo "PASS empty key field keeps saved key"; pass=$((pass+1)); else echo "FAIL empty key field keeps saved key"; fail=$((fail+1)); fi
+# Clear button removes the saved key.
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/apify" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST --data-urlencode "csrf=$CSRF" --data-urlencode "clear_key=1" "http://localhost:8123/admin/apify"
+APIFY_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/admin/apify")
+if echo "$APIFY_BODY" | grep -q "— Not configured"; then echo "PASS clearing key removes it"; pass=$((pass+1)); else echo "FAIL clearing key removes it"; fail=$((fail+1)); fi
 # Wrong key must fail with the generic message.
 JAR_BAD="$TMP/jar-bad.txt"
 CSRF_BAD=$(curl -s -b "$JAR_BAD" -c "$JAR_BAD" "http://localhost:8123/login" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
@@ -102,6 +121,8 @@ JAR2="$TMP/jar2.txt"
 CSRF2=$(curl -s -b "$JAR2" -c "$JAR2" "http://localhost:8123/login" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
 curl -s -b "$JAR2" -c "$JAR2" -o /dev/null -X POST --data-urlencode "csrf=$CSRF2" --data-urlencode "key=$VIEWER_KEY" "http://localhost:8123/login"
 ck "viewer key signs in to dashboard" "Welcome back" "http://localhost:8123/dashboard"
+VIEWER_APIFY=$(curl -s -b "$JAR2" -c "$JAR2" "http://localhost:8123/admin/apify")
+if echo "$VIEWER_APIFY" | grep -q "Forbidden"; then echo "PASS viewer GET /admin/apify returns 403"; pass=$((pass+1)); else echo "FAIL viewer GET /admin/apify returns 403"; fail=$((fail+1)); fi
 VIEWER_FORBIDDEN=$(curl -s -b "$JAR2" -c "$JAR2" -X POST -d "csrf=x&title=x&metrics%5Bviews%5D=1" "http://localhost:8123/boards/1/analysis")
 if echo "$VIEWER_FORBIDDEN" | grep -q "Forbidden"; then echo "PASS viewer analysis POST returns 403"; pass=$((pass+1)); else echo "FAIL viewer analysis POST returns 403 (got: $VIEWER_FORBIDDEN)"; fail=$((fail+1)); fi
 ck "board unchanged after viewer 403" "6,000" "http://localhost:8123/boards/1"

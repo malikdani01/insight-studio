@@ -12,6 +12,7 @@ require __DIR__ . '/../src/Helpers.php';
 require __DIR__ . '/../src/Csrf.php';
 require __DIR__ . '/../src/Auth.php';
 require __DIR__ . '/../src/AccessKeys.php';
+require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/Providers.php';
@@ -221,7 +222,7 @@ if ($path === '/boards/fetch' && $method === 'POST') {
     $res = (new TikTokApifyProvider())->fetchPost($url);
     if (!$res['ok']) {
         $msg = $res['error'] === 'not_configured'
-            ? 'TikTok link fetch is not configured. Set APIFY_API_KEY and APIFY_ACTOR_ID in .env.'
+            ? 'TikTok link fetch is not configured. Set the key in Admin Panel → Apify settings, or as APIFY_API_KEY / APIFY_ACTOR_ID environment variables.'
             : 'Fetch failed: ' . $res['error'];
         flash('err', $msg);
         redirect('/boards/new');
@@ -484,6 +485,48 @@ if ($path === '/settings' && $method === 'GET') {
     View::render('settings', ['workspace' => $ws, 'active' => 'settings',
         'myKeys' => AccessKeys::myKeys($wid, (int)$user['id'])], 'Settings');
     exit;
+}
+// ---------- Admin Panel: Apify settings (owner/admin only) ----------
+// Paste the Apify API key + Actor ID in the app instead of only via env
+// vars. Resolution order: settings table first, then env vars, then the
+// default actor (see ApifyClient). The key value is NEVER logged.
+if ($path === '/admin/apify' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/apify', ['active' => 'settings'], 'Apify settings');
+    exit;
+}
+if ($path === '/admin/apify' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    if (isset($_POST['clear_key'])) {
+        Settings::delete('apify_api_key');
+        Audit::log($wid, (int)$user['id'], 'apify.settings.update', 'settings', null,
+            'Apify settings updated; saved API key cleared');
+        flash('ok', 'Saved API key cleared. Link fetch now uses the environment key, if one is set.');
+        redirect('/admin/apify');
+    }
+    $key = trim($_POST['apify_api_key'] ?? '');
+    $actor = trim($_POST['apify_actor_id'] ?? '');
+    $err = null;
+    if ($key !== '' && strlen($key) > 200) $err = 'API key is too long (max 200 characters).';
+    if ($err === null && $actor !== '' && !preg_match('#^[A-Za-z0-9][A-Za-z0-9/_.\-]*$#', $actor)) {
+        $err = 'Actor ID looks invalid — use the actor name, e.g. socialscrapers/tiktok-scraper.';
+    }
+    if ($err !== null) {
+        View::render('admin/apify', ['active' => 'settings', 'error' => $err], 'Apify settings');
+        exit;
+    }
+    // Empty key field keeps the existing saved key; a new key replaces it.
+    if ($key !== '') Settings::set('apify_api_key', $key);
+    // Empty actor field falls back to the env var, or the default actor.
+    if ($actor !== '') Settings::set('apify_actor_id', $actor);
+    else Settings::delete('apify_actor_id');
+    Audit::log($wid, (int)$user['id'], 'apify.settings.update', 'settings', null,
+        'Apify settings updated; key ' . ($key !== '' ? 'saved' : 'kept') . ', actor ' . ApifyClient::actorId());
+    flash('ok', 'Apify settings saved. ' . (ApifyClient::configured()
+        ? 'TikTok link fetch is now configured.'
+        : 'No API key is set yet, so link fetch stays not configured.'));
+    redirect('/admin/apify');
 }
 if ($path === '/settings/profile' && $method === 'POST') {
     Csrf::requireValid();

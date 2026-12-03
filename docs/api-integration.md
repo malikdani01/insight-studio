@@ -11,18 +11,35 @@ traffic sources, demographics) are only available to the account owner
 through official channels. This app does not bypass platform access
 controls and does not scrape private data.
 
-## Apify TikTok link fetch: placeholder, untested without credentials
+## Apify TikTok link fetch: implemented, untested without credentials
 - Implemented in `src/ApifyClient.php` against the documented Apify
   API (`api.apify.com`, actor run + dataset items). It is **untested**
   because no Apify API key or actor ID was supplied.
-- When `APIFY_API_KEY` / `APIFY_ACTOR_ID` are blank, the Create page
-  shows "not configured" and the fetch button is disabled.
+- When no key is set anywhere, the Create page shows "not configured"
+  and the fetch button is disabled.
 - A successful fetch maps **public fields only**: title, author,
   thumbnail, duration, posted date, views, likes, comments, shares,
   saves. Retention, traffic, gender/age/locations and likes-timing are
   not provided by a public link fetch and show as Not available.
-- Configure in `.env` only; keys are never stored in the database and
-  never shown in the UI.
+
+## Setting the Apify key — two ways (form first, env vars permanent)
+1. **Admin Panel form (easiest):** sign in as owner/admin → Admin
+   Panel → **Apify settings** (`/admin/apify`). Paste the API key
+   (`APIFY_API_KEY`) and the Actor ID (`APIFY_ACTOR_ID`, default
+   `socialscrapers/tiktok-scraper`). The key field is a password input;
+   leaving it blank keeps the saved key; a Clear button removes it.
+   The saved key is shown only as its last 4 characters (`••••XXXX`)
+   — never in full, never in logs or the audit trail (the audit entry
+   `apify.settings.update` records only that settings were updated).
+2. **Environment variables (permanent):** `APIFY_API_KEY` /
+   `APIFY_ACTOR_ID` in `.env` locally, or in Render → service →
+   Environment. Resolution order is: **form (settings table) first,
+   then env vars, then the default actor**.
+- **Ephemeral-database warning:** a key saved in the form lives in
+  this app's database. On Render Free the SQLite database is wiped on
+  every redeploy/restart, so the form key disappears and link fetch
+  goes back to "not configured" until the key is re-entered or set as
+  an env var. Env vars are the permanent store.
 
 ## CSV import / manual entry (the working Phase 1 paths)
 - CSV: your own TikTok Studio export, template in

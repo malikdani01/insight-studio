@@ -7,8 +7,49 @@ declare(strict_types=1);
 // provided by a public link fetch and are never invented here.
 // No official TikTok API endpoint is used or claimed: see docs/api-integration.md.
 final class ApifyClient {
+    public const DEFAULT_ACTOR_ID = 'socialscrapers/tiktok-scraper';
+
+    /**
+     * Resolution order: Admin Panel form (settings table) first, then env
+     * vars, then the default actor. The $env* parameters exist so tests
+     * can exercise the fallback without touching the real environment.
+     */
+    public static function apiKey(?string $envKey = null): string {
+        $db = Settings::get('apify_api_key');
+        if ($db !== '') return $db;
+        return $envKey ?? APIFY_API_KEY;
+    }
+
+    public static function actorId(?string $envActor = null): string {
+        $db = Settings::get('apify_actor_id');
+        if ($db !== '') return $db;
+        $env = $envActor ?? APIFY_ACTOR_ID;
+        return $env !== '' ? $env : self::DEFAULT_ACTOR_ID;
+    }
+
+    /** Where the effective key comes from: 'database' | 'env' | 'none'. */
+    public static function apiKeySource(): string {
+        if (Settings::get('apify_api_key') !== '') return 'database';
+        if (APIFY_API_KEY !== '') return 'env';
+        return 'none';
+    }
+
+    /** Where the effective actor comes from: 'database' | 'env' | 'default'. */
+    public static function actorSource(): string {
+        if (Settings::get('apify_actor_id') !== '') return 'database';
+        if (APIFY_ACTOR_ID !== '') return 'env';
+        return 'default';
+    }
+
+    /** The only form in which a saved key is ever displayed: last 4 chars. */
+    public static function maskedKey(): string {
+        $k = self::apiKey();
+        if ($k === '') return '';
+        return '••••' . substr($k, -4);
+    }
+
     public static function configured(): bool {
-        return APIFY_API_KEY !== '' && APIFY_ACTOR_ID !== '';
+        return self::apiKey() !== '' && self::actorId() !== '';
     }
 
     /** @return array{ok:bool,error?:string,data?:array} */
@@ -20,7 +61,7 @@ final class ApifyClient {
             || !preg_match('#tiktok\.com/#i', $url)) {
             return ['ok' => false, 'error' => 'invalid_url'];
         }
-        $run = self::api('POST', '/v2/acts/' . rawurlencode(APIFY_ACTOR_ID) . '/runs', [
+        $run = self::api('POST', '/v2/acts/' . rawurlencode(self::actorId()) . '/runs', [
             'videoUrls' => [$url],
         ]);
         if (!$run['ok']) return $run;
@@ -57,7 +98,7 @@ final class ApifyClient {
     }
 
     private static function api(string $method, string $path, ?array $body = null): array {
-        $ch = curl_init('https://api.apify.com' . $path . '?token=' . rawurlencode(APIFY_API_KEY));
+        $ch = curl_init('https://api.apify.com' . $path . '?token=' . rawurlencode(self::apiKey()));
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
             CURLOPT_CUSTOMREQUEST => $method,

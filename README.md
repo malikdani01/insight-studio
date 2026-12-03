@@ -42,6 +42,9 @@ php -S localhost:8000 -t public public/index.php
 # open http://localhost:8000/setup  — create the owner + owner access key (one-time, shown once)
 # then sign in at http://localhost:8000/login with the access key only (no email)
 # Admin Panel → Access keys (/admin/keys) creates keys for other people.
+# Apify (TikTok link fetch): Admin Panel → Apify settings (/admin/apify),
+# or APIFY_API_KEY / APIFY_ACTOR_ID env vars (the permanent store —
+# a form-saved key is wiped when the Render Free database resets).
 ```
 Demo dataset: Create page → "Load demo dataset" (labelled DEMO DATA),
 or `php bin/seed.php`.
@@ -56,7 +59,7 @@ php -l public/index.php     # lint any file the same way
 ## Structure
 ```
 public/          front controller (index.php), assets, manifest, sw.js, icons
-src/             Database, Auth, AccessKeys, Csrf, Helpers, Audit, BoardService,
+src/             Database, Auth, AccessKeys, Settings, Csrf, Helpers, Audit, BoardService,
                  CsvImport, Chart (SVG), ApifyClient, Providers, View
 views/           PHP templates (layout, auth, dashboard, boards, settings)
 migrations/      schema.sql (SQLite), mysql_schema.sql (production)

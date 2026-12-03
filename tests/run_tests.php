@@ -23,6 +23,7 @@ require __DIR__ . '/../src/AccessKeys.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/CsvImport.php';
 require __DIR__ . '/../src/Chart.php';
+require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/Providers.php';
 require __DIR__ . '/../src/BoardService.php';
@@ -137,6 +138,28 @@ check('chart with <2 points renders nothing', Chart::area([['label' => 'a', 'val
 
 // --- Apify placeholder: unconfigured returns not_configured, never invents data ---
 check('Apify unconfigured is reported, not faked', ApifyClient::fetchVideo('https://www.tiktok.com/@x/video/1')['error'] === 'not_configured');
+
+// --- Apify settings form: DB-stored key/actor, env fallback, masking ---
+// The full key is never displayed anywhere — only the last 4 chars.
+check('settings table exists', Database::tableExists('settings'));
+check('settings get returns default when empty', Settings::get('apify_api_key', 'dflt') === 'dflt');
+Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+Settings::set('apify_actor_id', 'my-actor/tiktok-scraper');
+check('settings roundtrip stores values', Settings::get('apify_api_key') === 'apify_api_TESTKEY1234' && Settings::get('apify_actor_id') === 'my-actor/tiktok-scraper');
+check('DB key overrides env key', ApifyClient::apiKey('env-key-999') === 'apify_api_TESTKEY1234');
+check('DB actor overrides env actor', ApifyClient::actorId('env-actor') === 'my-actor/tiktok-scraper');
+check('masked key shows only last 4 chars', ApifyClient::maskedKey() === '••••1234');
+check('masked key never contains the full key', !str_contains(ApifyClient::maskedKey(), 'apify_api_TESTKEY'));
+check('Apify configured once DB key is saved', ApifyClient::configured());
+check('key source is database once saved in form', ApifyClient::apiKeySource() === 'database');
+Settings::delete('apify_api_key');
+check('empty DB key falls back to env key', ApifyClient::apiKey('env-key-999') === 'env-key-999');
+check('key source is none when neither DB nor env has a key', ApifyClient::apiKeySource() === 'none');
+Settings::delete('apify_actor_id');
+check('empty DB actor falls back to env actor', ApifyClient::actorId('env-actor') === 'env-actor');
+check('actor defaults to socialscrapers/tiktok-scraper', ApifyClient::actorId('') === 'socialscrapers/tiktok-scraper');
+check('masked key is empty when no key is set', ApifyClient::maskedKey() === '');
+check('Apify unconfigured again after key deleted', !ApifyClient::configured());
 
 // --- Demo dataset is labelled ---
 $n = BoardService::seedDemo($wid, $uid);

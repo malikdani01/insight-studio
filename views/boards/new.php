@@ -241,7 +241,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <button class="btn" type="submit" <?= ApifyClient::configured() ? '' : 'disabled' ?>>Fetch video</button>
       <p style="margin-top:14px">Each fetch runs both Apify actors and uses your Apify balance. Download links expire after a few hours.</p>
       <?php if (!ApifyClient::configured()): ?>
-        <div class="flash err">TikTok link fetch is not configured: set <code>APIFY_API_KEY</code> and <code>APIFY_ACTOR_ID</code> in <code>.env</code>. A link fetch only provides public fields (title, thumbnail, duration, posted date, author, views, likes, comments, shares, saves) — detailed data (retention, traffic, demographics) is not available from a link and will show as Not available.</div>
+        <div class="flash err">TikTok link fetch is not configured: set the key in <a href="/admin/apify">Admin Panel → Apify settings</a>, or as <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> environment variables. A link fetch only provides public fields (title, thumbnail, duration, posted date, author, views, likes, comments, shares, saves) — detailed data (retention, traffic, demographics) is not available from a link and will show as Not available.</div>
       <?php else: ?>
         <div class="flash ok">Apify is configured. A fetch provides public fields only; detailed data will show as Not available unless you import your own TikTok Studio export (CSV).</div>
       <?php endif; ?>
