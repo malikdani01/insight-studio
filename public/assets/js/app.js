@@ -398,6 +398,37 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       return rows;
     };
+    // REMAINING 2 (drift): a derived summary must be recomputed ONLY
+    // when its curve rows change. A duration change rescales the chart
+    // geometry but must not rewrite a stored summary — the same curve
+    // divided by a longer duration silently moves the value (live bug:
+    // a fetched 47s video corrected to 47.97s moved avg watched
+    // 8.7% -> 8.5% before the user touched it, and Save then stored
+    // the recomputed value as if the user had typed it).
+    // lastDerived[kind] is the row signature the summaries were last
+    // derived from; it is seeded from the stored rows at editor open
+    // (see the seeding block before refreshBars() below). A kind whose
+    // summaries are all blank keeps no signature, so the first redraw
+    // still fills the missing values once from its curve.
+    const lastDerived = {};
+    const curveSigFor = (kind) => {
+      const rs = readRows(kind)
+        .map((r) => ({ t: parseMmss(r.a), pct: parseFloat(r.b) }))
+        .filter((r) => r.t !== null && !isNaN(r.t) && !isNaN(r.pct));
+      rs.sort((a, b) => a.t - b.t);
+      return JSON.stringify(rs.map((r) => [r.t, r.pct]));
+    };
+    const summariesBlank = (kind) => {
+      if (!form) return false;
+      const names = kind === 'retention'
+        ? ['avg_watched_pct', 'most_stopped_at', 'watched_full_pct']
+        : (kind === 'likes_series' ? ['most_liked_at'] : []);
+      if (!names.length) return false;
+      return names.every((n) => {
+        const el = form.querySelector('[name="metrics[' + n + ']"]');
+        return !el || el.value.trim() === '';
+      });
+    };
     // Write rows back into a group (used by Auto graph).
     const writeRows = (kind, rows, keys) => {
       const g = groupFor(kind);
@@ -892,7 +923,15 @@ document.addEventListener('DOMContentLoaded', () => {
       // the same on Save when the submitted curve differs from the
       // stored one (BoardService::deriveFromCurves). A summary the user
       // TYPED is never overwritten by a recompute (Bug 8c).
-      if (form) {
+      // REMAINING 2: derive ONLY when the curve rows changed since the
+      // last derivation (lastDerived, seeded at editor open). A
+      // duration-only redraw rescales the chart geometry above but
+      // leaves the stored summaries alone; an unseeded kind (all its
+      // summaries blank) derives once to fill the missing values.
+      const sig = JSON.stringify(rows.map((r) => [r.t, r.pct]));
+      if (lastDerived[kind] === undefined || lastDerived[kind] !== sig) {
+        lastDerived[kind] = sig;
+        if (form) {
         const setMetric = (name, val) => {
           if (touchedSet.has('metrics.' + name)) return;
           const el = form.querySelector('[name="metrics[' + name + ']"]');
@@ -916,6 +955,7 @@ document.addEventListener('DOMContentLoaded', () => {
           rows.forEach(r => { if (r.pct > peak.pct) peak = r; });
           setMetric('most_liked_at', fmtMss(peak.t));
         }
+      }
       }
     };
 
@@ -1232,6 +1272,15 @@ document.addEventListener('DOMContentLoaded', () => {
           redrawChart('likes_series');
         }
       });
+    });
+
+    // REMAINING 2: seed the derivation signatures from the stored rows
+    // so opening the editor (or a duration-only change) never rewrites
+    // a stored summary. A kind whose summaries are all blank keeps no
+    // signature, so its first redraw still fills the missing values
+    // once from the curve.
+    ['retention', 'likes_series', 'shares_series'].forEach((kind) => {
+      if (groupFor(kind) && !summariesBlank(kind)) lastDerived[kind] = curveSigFor(kind);
     });
 
     refreshBars();

@@ -204,6 +204,29 @@ curl -s -b "$JAR" -H "If-None-Match: $ETAG" -D /tmp/insight-verify/video-304-hea
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/gone.png' WHERE id=1;"
 curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/min-overview-stale.html
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='' WHERE id=1;"
+# REMAINING 1 fixture: a 1080x1454 cover (the real TikTok cover aspect,
+# 0.743 — wider than 9:16) with a red stripe at the right edge and a
+# green stripe at the left edge, so a side crop would show up as a
+# missing stripe. The stored file must keep its aspect, and the three
+# preview slots (Retention, Likes, editor thumbnail) must render it
+# with object-fit:contain — full width, no side crop.
+cat > "$TMP/make-wide.php" <<'PHP'
+<?php
+$im = imagecreatetruecolor(1080, 1454);
+$bg = imagecolorallocate($im, 20, 20, 20); imagefill($im, 0, 0, $bg);
+$red = imagecolorallocate($im, 255, 0, 0);
+$green = imagecolorallocate($im, 0, 255, 0);
+imagefilledrectangle($im, 1072, 0, 1079, 1453, $red);
+imagefilledrectangle($im, 0, 0, 7, 1453, $green);
+imagepng($im, $argv[1]);
+imagedestroy($im);
+PHP
+php "$TMP/make-wide.php" "$TMP/app/storage/uploads/wide.png"
+sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/wide.png' WHERE id=1;"
+curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/wide-overview.html
+curl -s -b "$JAR" "$B/boards/1?tab=engagement" -o /tmp/insight-verify/wide-engagement.html
+curl -s -b "$JAR" "$B/boards/1?mode=edit" -o /tmp/insight-verify/wide-editor.html
+curl -s -b "$JAR" -o /tmp/insight-verify/wide.bin "$B/storage/uploads/wide.png"
 # Empty tabs on the minimal board (id 5 — already fetched above).
 # Complete-hint dismiss: the minimal board (id 5, no auto-fill) shows
 # the hint; dismissing it hides it for the session.
@@ -535,6 +558,25 @@ _toast_rule = css.split('.bp-toast')[1].split('}')[0] if '.bp-toast' in css else
 fails += not check('r4-4: Saved toast is in-flow above the hero, not a fixed pill',
     _toast >= 0 and sv.find('bp-hero', _toast) > _toast and 'position:fixed' not in _toast_rule)
 fails += not check('retention preview is centred + narrow + uncropped', 'width:46%' in css and 'object-fit:contain' in css)
+# REMAINING 1: the three preview slots show the FULL frame. A wide
+# (1080x1454, wider than 9:16) test image renders in the Retention
+# preview, the Likes preview and the editor thumbnail — all with
+# object-fit:contain, never cover — and the stored file keeps its
+# original aspect. The hero keeps cover on purpose (portrait crop).
+import struct as _struct
+_wide = open('/tmp/insight-verify/wide.bin', 'rb').read(33)
+_ww, _wh = _struct.unpack('>II', _wide[16:24])
+fails += not check('remaining1: stored thumbnail keeps its original aspect (1080x1454)', _ww == 1080 and _wh == 1454)
+fails += not check('remaining1: retention + likes previews use contain (full width, no side crop)', '.bp-video video, .bp-video img{width:100%; height:100%; object-fit:contain' in css)
+fails += not check('remaining1: editor thumbnail uses contain (full frame, no top/bottom crop)', 'label.bp-thumb img{object-fit:contain' in css)
+fails += not check('remaining1: editor thumbnail label is a block (the 88px width applies)', 'label.bp-thumb{display:block}' in css)
+fails += not check('remaining1: hero keeps cover on purpose (portrait crop)', '.bp-thumb img{width:100%; height:100%; object-fit:cover' in css)
+_wv = load('/tmp/insight-verify/wide-overview.html')
+_we = load('/tmp/insight-verify/wide-engagement.html')
+_wed = load('/tmp/insight-verify/wide-editor.html')
+fails += not check('remaining1: wide image renders in the Retention preview slot', 'bp-video' in _wv and 'wide.png' in _wv)
+fails += not check('remaining1: wide image renders in the Likes preview slot', 'bp-video' in _we and 'wide.png' in _we)
+fails += not check('remaining1: wide image renders in the editor thumbnail slot', 'label class="bp-thumb"' in _wed and 'wide.png' in _wed)
 fails += not check('curve dots hidden in view mode (retention/likes + views), scrubber inset', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point' in css and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point' in css and 'width:calc(100% - 28px)' in css)
 fails += not check('duration badge is a small top-right pill (never over the thumbnail caption)', '.bp-dur{position:absolute; right:6px; top:6px' in css and 'border-radius:999px' in css)
 fails += not check('likes curve right labels are end-anchored (not clipped)', 'text-anchor="end">100%' in en and 'text-anchor="end">50%' in en)

@@ -1487,5 +1487,47 @@ function buildLikesEditor() {
     vtPcts().join(',') === '83,17,100,0', 'viewer-type pcts=' + vtPcts().join(','));
 }
 
+// ---- REMAINING 2: a duration-only change must not move a stored summary ----
+// Fail-first repro of the live bug: a fetched 47s video whose stored
+// placeholder avg is 8.7% (the area of its starter retention curve /
+// 47). Correcting the duration to the real 47.97s must leave the avg
+// at 8.7% — the curve did not change, only the divisor did. Before
+// the fix the duration handler re-derived the summary live (8.5%)
+// and Save stored the recomputed value as if the user had typed it.
+{
+  const f = buildEditor();
+  // Replace the fixture retention rows with the 47s starter curve.
+  const rBody = f.rRows[0].parentNode;
+  f.rRows.forEach((tr) => tr.remove());
+  const phRows = [];
+  [['0', '100'], ['5.9', '15.5'], ['11.8', '3.2'], ['17.6', '0.5'], ['23.5', '0.1'],
+   ['29.4', '0'], ['35.3', '0'], ['41.1', '0'], ['47', '0']].forEach(([t, p]) => {
+    const tr = new El('tr');
+    tr.appendChild(inputEl('retention[t][]', t));
+    tr.appendChild(inputEl('retention[pct][]', p));
+    rBody.appendChild(tr); phRows.push(tr);
+  });
+  f.dur.value = '47';
+  f.avgW.value = '8.7%';
+  f.stopped.value = '0:01';
+  f.full.value = '0%';
+  f.svgRet.setAttribute('data-duration', '47');
+  loadApp(f.doc);
+  // Correct the duration to the real 47.97s, the way the live tester did.
+  f.dur.value = '47.97';
+  fireInput(f.dur);
+  check('remaining2-js: duration-only change leaves stored avg watched at 8.7%',
+    f.avgW.value === '8.7%', 'avg=' + f.avgW.value);
+  check('remaining2-js: duration change still rescales the chart to 47.97s',
+    f.svgRet.dataset.duration === '47.97' || f.svgRet.getAttribute('data-duration') === '47.97',
+    'data-duration=' + f.svgRet.getAttribute('data-duration'));
+  // A real curve edit still re-derives (the gate is on curve change).
+  const pct2 = phRows[1].querySelectorAll('input')[1];
+  pct2.value = '50';
+  fireInput(pct2);
+  check('remaining2-js: a curve edit still re-derives the summary',
+    f.avgW.value !== '8.7%', 'avg=' + f.avgW.value);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');
 process.exit(fail === 0 ? 0 : 1);

@@ -520,7 +520,32 @@ check('changed retention curve derives avg watched / most stopped / watched full
     && ($g3['metrics']['avg_watched_pct'] ?? null) == 64.1
     && ($g3['metrics']['most_stopped_at'] ?? null) === '0:07'
     && ($g3['metrics']['watched_full_pct'] ?? null) == 50);
-$viewsDel = BoardService::updateAnalysis($wid, $uid, $g3, [
+// REMAINING 2 (server half): a duration-only change must not move a
+// stored summary. Set up the fetched-placeholder state (47s video,
+// starter curve, stored avg 8.7%), then correct ONLY the duration to
+// the real 47.97s, submitting the curve and the avg exactly as the
+// (fixed) editor shows them. Before the JS fix the editor re-derived
+// the avg to 8.5% on the duration change and Save stored it as typed.
+$phCurve = [['t' => '0', 'pct' => '100'], ['t' => '5.9', 'pct' => '15.5'], ['t' => '11.8', 'pct' => '3.2'],
+    ['t' => '17.6', 'pct' => '0.5'], ['t' => '23.5', 'pct' => '0.1'], ['t' => '29.4', 'pct' => '0'],
+    ['t' => '35.3', 'pct' => '0'], ['t' => '41.1', 'pct' => '0'], ['t' => '47', 'pct' => '0']];
+$ph = BoardService::updateAnalysis($wid, $uid, $g3, [
+    'metrics' => ['video_duration_s' => '47', 'avg_watched_pct' => '8.7'],
+    'retention' => $phCurve,
+]);
+$phBoard = BoardService::find($wid, $fetched);
+check('remaining2: placeholder state stores avg 8.7% at 47s', $ph['ok'] === true
+    && ($phBoard['metrics']['avg_watched_pct'] ?? null) == 8.7
+    && ($phBoard['metrics']['video_duration_s'] ?? null) == 47, json_encode($ph['errors'] ?? []));
+$durOnly = BoardService::updateAnalysis($wid, $uid, $phBoard, [
+    'metrics' => ['video_duration_s' => '47.97', 'avg_watched_pct' => '8.7'],
+    'retention' => $phCurve,
+]);
+$durBoard = BoardService::find($wid, $fetched);
+check('remaining2: duration-only save keeps stored avg watched at 8.7%', $durOnly['ok'] === true
+    && ($durBoard['metrics']['avg_watched_pct'] ?? null) == 8.7
+    && ($durBoard['metrics']['video_duration_s'] ?? null) == 47.97, json_encode($durOnly['errors'] ?? []));
+$viewsDel = BoardService::updateAnalysis($wid, $uid, $durBoard, [
     'series' => [['label' => '5h', 'value' => '859'], ['label' => '8h', 'value' => '1283']],
 ]);
 $g4 = BoardService::find($wid, $fetched);

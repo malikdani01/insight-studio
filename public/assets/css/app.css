@@ -337,6 +337,17 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
    view-mode size/position; "Tap to upload" sits ON it. No thumbnail
    yet = a black box with the text in white, like the reference. */
 label.bp-thumb{cursor:pointer}
+/* REMAINING 1: a <label> is display:inline, so the .bp-thumb width
+   (88px) and aspect-ratio were IGNORED — the editor thumbnail
+   rendered full-width (362px) instead of the designed 88px, and its
+   img kept object-fit:cover, which crops the top/bottom of a 9:16
+   frame (the FOX watermark at the top would be cut). The editor
+   thumbnail is a preview slot: display:block restores the 88px hero
+   size, and contain + black bars show the FULL frame for any aspect.
+   The hero <div class="bp-thumb"> keeps cover on purpose (it is
+   meant to crop portrait). */
+label.bp-thumb{display:block}
+label.bp-thumb img{object-fit:contain; background:#000}
 label.bp-thumb .bp-thumb-tap{position:absolute; left:0; right:0; bottom:0; padding:5px 4px;
   background:rgba(0,0,0,.55); color:#fff; font-size:11px; font-weight:600; text-align:center}
 label.bp-thumb-edit-ph{background:#000}
