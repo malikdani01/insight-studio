@@ -11,4 +11,12 @@ sed -i "s/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/" /etc/apache2/sites-avail
 cd /var/www/html
 php bin/migrate.php
 
+# The DB file is created by migrate.php running as root, but Apache runs
+# as www-data — without this, SQLite is read-only and /setup + /login
+# fail with "attempt to write a readonly database".
+mkdir -p storage/uploads
+chown -R www-data:www-data storage
+chmod 775 storage storage/uploads
+[ -f storage/app.sqlite ] && chmod 664 storage/app.sqlite
+
 exec "$@"
