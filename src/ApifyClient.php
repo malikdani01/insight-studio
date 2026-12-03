@@ -106,7 +106,17 @@ final class ApifyClient {
         $videoMeta = is_array($item['videoMeta'] ?? null) ? $item['videoMeta'] : [];
         $video = is_array($item['video'] ?? null) ? $item['video'] : [];
         $covers = is_array($item['covers'] ?? null) ? $item['covers'] : [];
-        $duration = $videoMeta['duration'] ?? $video['duration'] ?? $item['duration'] ?? null;
+        $duration = null;
+        foreach ([$videoMeta['duration'] ?? null, $video['duration'] ?? null, $item['duration'] ?? null] as $c) {
+            if (is_numeric($c)) { $duration = $c; break; }
+        }
+        // The actor sometimes reports the duration twice — once rounded
+        // to whole seconds (videoMeta.duration = 47) and once exact
+        // (47.97). A fractional candidate is the exact value: prefer
+        // it, so the hero badge shows "47.97s" like the reference.
+        foreach ([$videoMeta['duration'] ?? null, $video['duration'] ?? null, $item['duration'] ?? null] as $c) {
+            if (is_numeric($c) && fmod((float)$c, 1.0) != 0.0) { $duration = $c; break; }
+        }
         $thumb = $videoMeta['coverUrl'] ?? $covers['default'] ?? $item['coverUrl'] ?? $video['cover']
             ?? $videoMeta['cover'] ?? $video['originCover'] ?? $video['dynamicCover'] ?? '';
         if (!is_string($thumb)) $thumb = '';

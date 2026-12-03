@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS board_notices (
 CREATE TABLE IF NOT EXISTS field_sources (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   board_id BIGINT UNSIGNED NOT NULL, field_key VARCHAR(64) NOT NULL,
-  source ENUM('fetched','manual','corrected','csv','demo') NOT NULL,
+  source ENUM('fetched','manual','corrected','csv','demo','temporary') NOT NULL,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uq_board_field (board_id, field_key),
   FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE

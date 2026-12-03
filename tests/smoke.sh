@@ -112,14 +112,20 @@ ck "dashboard total is now 1" "1" "http://localhost:8123/dashboard"
 ck "board detail loads" "Video analysis" "http://localhost:8123/boards/1"
 ck "view mode shows TikTok Studio button" "TikTok Studio" "http://localhost:8123/boards/1"
 ck "missing detail shows short Not available in tiles" "Not available" "http://localhost:8123/boards/1"
-# Empty optional sections are hidden entirely on the minimal board (id 1).
+# Generate auto-fills the empty sections as Draft placeholders (no
+# duration on this board, so Retention stays hidden — it cannot be
+# built without one). The board carries the single small Draft pill.
 MIN_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1")
 if echo "$MIN_BODY" | grep -q "Not available from this data source"; then echo "FAIL tiles never use the long 3-line sentence"; fail=$((fail+1)); else echo "PASS tiles never use the long 3-line sentence"; pass=$((pass+1)); fi
-if echo "$MIN_BODY" | grep -q "Search queries"; then echo "FAIL minimal board hides Search section"; fail=$((fail+1)); else echo "PASS minimal board hides Search section"; pass=$((pass+1)); fi
-if echo "$MIN_BODY" | grep -q "Traffic sources"; then echo "FAIL minimal board hides Traffic section"; fail=$((fail+1)); else echo "PASS minimal board hides Traffic section"; pass=$((pass+1)); fi
-if echo "$MIN_BODY" | grep -q "Retention rate"; then echo "FAIL minimal board hides Retention section"; fail=$((fail+1)); else echo "PASS minimal board hides Retention section"; pass=$((pass+1)); fi
+if echo "$MIN_BODY" | grep -q "Search queries"; then echo "PASS Generate auto-fills Search section (Draft)"; pass=$((pass+1)); else echo "FAIL Generate auto-fills Search section (Draft)"; fail=$((fail+1)); fi
+if echo "$MIN_BODY" | grep -q "Traffic sources"; then echo "PASS Generate auto-fills Traffic section (Draft)"; pass=$((pass+1)); else echo "FAIL Generate auto-fills Traffic section (Draft)"; fail=$((fail+1)); fi
+if echo "$MIN_BODY" | grep -q "Retention rate"; then echo "FAIL board without duration hides Retention section"; fail=$((fail+1)); else echo "PASS board without duration hides Retention section"; pass=$((pass+1)); fi
+if echo "$MIN_BODY" | grep -q "bp-draft"; then echo "PASS generated board shows the single Draft pill"; pass=$((pass+1)); else echo "FAIL generated board shows the single Draft pill"; fail=$((fail+1)); fi
+if echo "$MIN_BODY" | grep -q "bp-temp-banner"; then echo "FAIL no big temporary banner in view mode"; fail=$((fail+1)); else echo "PASS no big temporary banner in view mode"; pass=$((pass+1)); fi
 MIN_ENG=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?tab=engagement")
-if echo "$MIN_ENG" | grep -q "Top words used in comments"; then echo "FAIL minimal board hides Top words section"; fail=$((fail+1)); else echo "PASS minimal board hides Top words section"; pass=$((pass+1)); fi
+# Top words is auto-filled from the title words on Generate, so the
+# section shows the words — never the "not ready yet" empty state.
+if echo "$MIN_ENG" | grep -q "Top words used in comments" && echo "$MIN_ENG" | grep -q "Smoke"; then echo "PASS generated board shows Top words from the title"; pass=$((pass+1)); else echo "FAIL generated board shows Top words from the title"; fail=$((fail+1)); fi
 ck "editor mode opens" "Data points" "http://localhost:8123/boards/1?mode=edit"
 ck "editor mode shows red Save" "Save" "http://localhost:8123/boards/1?mode=edit"
 # Editor save (correction): views 5000 -> 6000 via the analysis endpoint.
@@ -208,7 +214,7 @@ if [ -n "$AI_LOC" ]; then echo "PASS Generate AI POST creates board $AI_LOC"; pa
 if [ -n "$AI_LOC" ]; then
   AI_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/$AI_LOC")
   if echo "$AI_BODY" | grep -q "Retention rate"; then echo "PASS Generate AI board shows retention curve"; pass=$((pass+1)); else echo "FAIL Generate AI board shows retention curve"; fail=$((fail+1)); fi
-  if echo "$AI_BODY" | grep -q "Search queries"; then echo "FAIL Generate AI board invents Search section"; fail=$((fail+1)); else echo "PASS Generate AI board leaves Search hidden"; pass=$((pass+1)); fi
+  if echo "$AI_BODY" | grep -q "Search queries" && echo "$AI_BODY" | grep -q "bp-draft"; then echo "PASS Generate AI board fills Search as a Draft placeholder"; pass=$((pass+1)); else echo "FAIL Generate AI board fills Search as a Draft placeholder"; fail=$((fail+1)); fi
 fi
 # --- Generate Graphs: curves only, no other field filled ---
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/new" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')

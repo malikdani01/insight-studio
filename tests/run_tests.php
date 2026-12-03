@@ -192,6 +192,9 @@ $itemA = ['text' => 'In a sea of people… #couplegoals', 'authorMeta' => ['name
 $mA = ApifyClient::mapItem($itemA, 'https://vm.tiktok.com/x');
 check('mapItem reads authorMeta.name', $mA['author'] === 'creator1');
 check('mapItem reads videoMeta.duration', $mA['duration_s'] == 47.97);
+$itemD = ['videoMeta' => ['duration' => 47], 'duration' => 47.97];
+$mD = ApifyClient::mapItem($itemD, 'https://vm.tiktok.com/w');
+check('mapItem prefers exact fractional duration over rounded whole seconds', $mD['duration_s'] == 47.97);
 check('mapItem reads videoMeta.coverUrl', $mA['thumbnail_url'] === 'https://cdn.example.com/cover.jpg');
 check('mapItem reads videoMeta.playAddr as preview only', $mA['video_preview_url'] === 'https://cdn.example.com/play.mp4');
 check('mapItem reads public counts', $mA['views'] === 1400000 && $mA['likes'] === 11600 && $mA['comments'] === 66 && $mA['shares'] === 1233 && $mA['saves'] === 738);
@@ -279,14 +282,16 @@ $badHttp = fn(string $url, string $body): array => [200, $badJson];
 $gemBad = GeminiClient::completeCurves($gemInput, 'ai', $badHttp);
 check('Gemini invalid response falls back to local starter', $gemBad['source'] === 'local-failed' && !empty($gemBad['data']['retention']));
 Settings::delete('gemini_api_key');
-// Generate Graphs end-to-end: board gets curves only, no total play, no demographics.
+// Generate Graphs end-to-end: board gets curves from Gemini/local
+// starter formulas, then Generate auto-fills the rest as placeholders
+// (provenance 'temporary') — nothing stays empty, nothing is real.
 $graphsParsed = BoardService::parseCreateForm(['title' => 'Graphs board', 'views' => '5000', 'avg_watch_time_s' => '4.2',
     'video_duration_s' => '48', 'avg_watched_pct' => '9', 'most_stopped_at' => '0:01', 'most_liked_at' => '0:00']);
 $graphsCreated = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate($graphsParsed), 'graphs');
 $graphsBoard = BoardService::find($wid, $graphsCreated['id']);
 check('Generate Graphs builds retention curve', count($graphsBoard['retention']) === 9);
-check('Generate Graphs leaves total play empty', ($graphsBoard['metrics']['total_play_time_s'] ?? null) === null);
-check('Generate Graphs leaves demographics empty', empty($graphsBoard['audience']['gender'] ?? []) && empty($graphsBoard['audience']['traffic'] ?? []));
+check('Generate Graphs auto-fills total play as a placeholder', ($graphsBoard['metrics']['total_play_time_s'] ?? null) == 21000 && ($graphsBoard['field_sources']['metrics.total_play_time_s'] ?? '') === 'temporary');
+check('Generate Graphs auto-fills demographics as placeholders', !empty($graphsBoard['audience']['gender'] ?? []) && !empty($graphsBoard['audience']['traffic'] ?? []) && ($graphsBoard['field_sources']['audience.gender'] ?? '') === 'temporary');
 check('Generate Graphs reports local source without a key', ($graphsCreated['ai_source'] ?? '') === 'local-nokey');
 
 // --- Demo dataset is labelled ---
@@ -506,10 +511,27 @@ check('derive watched full from last retention point', ($drv['metrics']['watched
 check('derive most liked at likes-curve peak', ($drv['metrics']['most_liked_at'] ?? null) === '0:13');
 check('derive with no curves invents nothing', BoardService::deriveFromCurves(['metrics' => ['video_duration_s' => 25.7]])['metrics'] === ['video_duration_s' => 25.7]);
 
-// --- Header counts: views compact, likes/comments/shares/saves raw ---
-check('header likes show raw, not rounded K', fmt_full(11600) === '11,600');
-check('header views stay compact', fmt_headline(1400000) === '1.4M');
+// --- Header counts: compact like real TikTok (1.4M / 11K / 66 / 1,234 / 738) ---
+check('header counts compact like TikTok', fmt_headline(1400000) === '1.4M' && fmt_headline(11600) === '11K' && fmt_headline(66) === '66' && fmt_headline(1234) === '1,234' && fmt_headline(738) === '738');
+check('header K values truncate, never round (11,600 -> 11K, not 12K)', fmt_headline(11600) === '11K' && fmt_headline(11000) === '11K' && fmt_headline(19999) === '19K');
 check('avg watch shows one decimal', fmt_duration(4.2) === '4.2s');
+check('duration overlay keeps exact decimals (47.97s, not 47s)', fmt_duration(47.97) === '47.97s');
+
+// --- Thumbnail guard: only a real stored image is ever rendered as
+// an <img> — a stale path renders the placeholder, never a broken icon.
+$upDir = APP_ROOT . '/storage/uploads';
+if (!is_dir($upDir)) mkdir($upDir, 0775, true);
+$png1 = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+file_put_contents($upDir . '/test-thumb.png', $png1);
+file_put_contents($upDir . '/test-bad.png', 'not an image at all, just text.........');
+file_put_contents($upDir . '/test-vid.mp4', 'fake video bytes');
+check('thumb_src returns URL for a real stored image', thumb_src('storage/uploads/test-thumb.png') === '/storage/uploads/test-thumb.png');
+check('thumb_src rejects a missing file (placeholder, never broken img)', thumb_src('storage/uploads/nope.png') === '');
+check('thumb_src rejects paths outside storage/uploads', thumb_src('/etc/passwd') === '' && thumb_src('storage/thumbs/thumb-0-abc.jpg') === '');
+check('thumb_src rejects a non-image file', thumb_src('storage/uploads/test-bad.png') === '');
+check('upload_src returns URL for an existing video file', upload_src('storage/uploads/test-vid.mp4', ['mp4', 'webm', 'mov']) === '/storage/uploads/test-vid.mp4');
+check('upload_src rejects a missing video file', upload_src('storage/uploads/nope.mp4', ['mp4']) === '');
+unlink($upDir . '/test-thumb.png'); unlink($upDir . '/test-bad.png'); unlink($upDir . '/test-vid.mp4');
 
 // --- Charts: pct curve + donut render SVG from stored points ---
 check('pct curve renders SVG with data points', str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention'), 'data-t="0"'));
@@ -589,8 +611,8 @@ check('Generate AI notes starter curves', $aiCreated['ai_notes'] === ['starter r
 $aiBoard = BoardService::find($wid, $aiCreated['id']);
 check('Generate AI builds retention curve from avg watched', count($aiBoard['retention']) === 9 && $aiBoard['retention'][0]['pct'] == 100);
 check('Generate AI builds likes curve peaking at most-liked time', count($aiBoard['engagement']['likes']) === 8);
-check('Generate AI leaves traffic/gender/search empty', empty($aiBoard['audience']['traffic'] ?? []) && empty($aiBoard['audience']['gender'] ?? []) && empty($aiBoard['search']));
-check('Generate AI leaves views series empty (never invented)', empty($aiBoard['series']));
+check('Generate AI auto-fills traffic/gender/search as placeholders', !empty($aiBoard['audience']['traffic'] ?? []) && !empty($aiBoard['audience']['gender'] ?? []) && !empty($aiBoard['search']) && ($aiBoard['field_sources']['audience.traffic'] ?? '') === 'temporary');
+check('Generate AI auto-fills views series as a placeholder', count($aiBoard['series']) === 7 && ($aiBoard['field_sources']['series.views'] ?? '') === 'temporary');
 // Generate AI does not overwrite curves the user entered.
 $keepParsed = BoardService::parseCreateForm(array_merge($aiPost, ['title' => 'AI keeps my curves', 'retention' => ['t' => ['0', '7'], 'pct' => ['100', '70']]]));
 $keepCreated = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate($keepParsed), true);
@@ -622,8 +644,8 @@ check('fetched board hides all detail sections', !$secFb['search'] && !$secFb['r
 check('fetched board keeps public metrics', ($fb['metrics']['views'] ?? null) == 6000);
 
 // --- Post-fetch review flow: review first, board only on Generate ---
-$review = BoardService::reviewFromFetch($mA, 'https://vm.tiktok.com/x', 'storage/thumbs/thumb-0-abc.jpg');
-check('review keeps fetched public fields', $review['views'] === 1400000 && $review['author'] === 'creator1' && $review['thumbnail_path'] === 'storage/thumbs/thumb-0-abc.jpg' && $review['duration_s'] == 47.97 && $review['video_preview_url'] === 'https://cdn.example.com/play.mp4');
+$review = BoardService::reviewFromFetch($mA, 'https://vm.tiktok.com/x', 'storage/uploads/thumb_0-abcdef123456.jpg');
+check('review keeps fetched public fields', $review['views'] === 1400000 && $review['author'] === 'creator1' && $review['thumbnail_path'] === 'storage/uploads/thumb_0-abcdef123456.jpg' && $review['duration_s'] == 47.97 && $review['video_preview_url'] === 'https://cdn.example.com/play.mp4');
 check('review generate requires avg watch', BoardService::validateReviewGenerate($review, '', null) !== []);
 check('review generate rejects avg watch longer than duration', BoardService::validateReviewGenerate($review, '99', null) !== []);
 check('review generate rejects negative new followers', BoardService::validateReviewGenerate($review, '4.2', '-1') !== []);
@@ -631,14 +653,98 @@ check('review generate accepts valid avg watch', BoardService::validateReviewGen
 $rid = BoardService::createFromReview($wid, $uid, $review, 4.2, 707);
 $rb = BoardService::find($wid, $rid);
 check('review board stores fetched counts + avg watch', ($rb['metrics']['views'] ?? null) == 1400000 && ($rb['metrics']['likes'] ?? null) == 11600 && ($rb['metrics']['avg_watch_time_s'] ?? null) == 4.2 && ($rb['metrics']['new_followers'] ?? null) == 707);
-check('review board keeps real thumbnail path', ($rb['thumbnail_path'] ?? '') === 'storage/thumbs/thumb-0-abc.jpg');
+check('review board keeps real thumbnail path', ($rb['thumbnail_path'] ?? '') === 'storage/uploads/thumb_0-abcdef123456.jpg');
 check('review board stores author in description', str_contains($rb['description'], '@creator1'));
-check('review board invents no retention/traffic/demographics', empty($rb['retention']) && empty($rb['audience']['traffic']) && empty($rb['audience']['gender']));
-check('review board total play stays Not available (never views x avg)', ($rb['metrics']['total_play_time_s'] ?? null) === null);
+// AUTO-FILL ON GENERATE: the review board opens complete — the
+// sections the fetch could not provide are filled as placeholders
+// (provenance 'temporary'), never overwriting the fetched values.
+check('generate auto-fills empty sections on the review board', !empty($rb['retention']) && !empty($rb['audience']['traffic']) && !empty($rb['audience']['gender']) && !empty($rb['series']));
+check('generate auto-fill keeps fetched values', ($rb['metrics']['views'] ?? null) == 1400000 && ($rb['metrics']['likes'] ?? null) == 11600 && ($rb['metrics']['avg_watch_time_s'] ?? null) == 4.2 && ($rb['metrics']['new_followers'] ?? null) == 707);
+check('generate auto-fill marks provenance temporary', ($rb['field_sources']['series.views'] ?? '') === 'temporary' && ($rb['field_sources']['audience.traffic'] ?? '') === 'temporary' && ($rb['field_sources']['metrics.views'] ?? '') === 'fetched');
+check('generate auto-fill derives total play from views x avg watch', ($rb['metrics']['total_play_time_s'] ?? null) == (int)round(1400000 * 4.2));
+check('generate auto-fill shows the Draft condition', BoardService::hasTemporary($rb));
 $reviewNoAuthor = BoardService::reviewFromFetch($mC, 'https://vm.tiktok.com/z');
 $rid2 = BoardService::createFromReview($wid, $uid, $reviewNoAuthor, 4.2, null);
 $rb2 = BoardService::find($wid, $rid2);
 check('review without author has no dangling Author label', $rb2['description'] === 'Fetched from TikTok link.');
+
+// --- Temporary placeholders: explicit, labelled, fill-only-empty ---
+$phId = BoardService::create($wid, $uid, [
+    'title' => 'In a sea of people, my eyes will always search for you',
+    'description' => 'Fetched from TikTok link.', 'source_type' => 'integration',
+    'video_url' => 'https://vm.tiktok.com/x', 'status' => 'published',
+    'period_start' => '2026-08-04 05:55:00', 'period_end' => '2026-08-04 05:55:00',
+], ['views' => 1400000, 'likes' => 11600, 'comments' => 66, 'shares' => 1233, 'saves' => 738,
+    'video_duration_s' => 47.97, 'avg_watch_time_s' => 4.2, 'new_followers' => 707], [], [], []);
+$ph = BoardService::find($wid, $phId);
+check('placeholders: fetched board starts with no temporary values', !BoardService::hasTemporary($ph));
+$filled = BoardService::addPlaceholders($wid, $uid, $ph);
+check('placeholders: fills the empty sections', in_array('views chart', $filled) && in_array('retention', $filled) && in_array('traffic', $filled) && in_array('locations', $filled) && in_array('search queries', $filled) && in_array('likes timing', $filled));
+$ph = BoardService::find($wid, $phId);
+check('placeholders: never overwrites fetched values', ($ph['metrics']['views'] ?? null) == 1400000 && ($ph['metrics']['likes'] ?? null) == 11600 && ($ph['metrics']['avg_watch_time_s'] ?? null) == 4.2 && ($ph['metrics']['new_followers'] ?? null) == 707);
+check('placeholders: total play derived from views x avg watch', ($ph['metrics']['total_play_time_s'] ?? null) == (int)round(1400000 * 4.2));
+check('placeholders: views chart has 7 points', count($ph['series']) === 7);
+check('placeholders: retention curve stored', count($ph['retention']) === 9);
+check('placeholders: Draft condition true while any temporary remains', BoardService::hasTemporary($ph));
+check('placeholders: provenance is temporary for filled keys', ($ph['field_sources']['series.views'] ?? '') === 'temporary' && ($ph['field_sources']['audience.traffic'] ?? '') === 'temporary' && ($ph['field_sources']['metrics.total_play_time_s'] ?? '') === 'temporary');
+check('placeholders: fetched provenance untouched', ($ph['field_sources']['metrics.views'] ?? '') === 'fetched');
+check('placeholders: section tag true for filled traffic, false for views', BoardService::sectionIsTemporary($ph['field_sources'], ['audience.traffic']) && !BoardService::sectionIsTemporary($ph['field_sources'], ['metrics.views']));
+check('placeholders: second fill is a no-op (idempotent)', BoardService::addPlaceholders($wid, $uid, $ph) === []);
+// Editing one placeholder value in Editor Mode flips it to 'corrected'.
+$resPh = BoardService::updateAnalysis($wid, $uid, $ph, [
+    'title' => $ph['title'], 'description' => '', 'posted_date' => '2026-08-04',
+    'metrics_updated_on' => '', 'custom_text' => '', 'notice' => '',
+    'metrics' => array_merge($ph['metrics'], ['total_play_time_s' => 7587720]),
+]);
+check('placeholders: editor save of a corrected value succeeds', $resPh['ok'] === true);
+$ph = BoardService::find($wid, $phId);
+check('placeholders: corrected key loses its Temporary tag', ($ph['field_sources']['metrics.total_play_time_s'] ?? '') === 'corrected' && !BoardService::sectionIsTemporary($ph['field_sources'], ['metrics.total_play_time_s']));
+check('placeholders: Draft condition stays while other temporaries remain', BoardService::hasTemporary($ph));
+check('placeholders: corrected value is stored', ($ph['metrics']['total_play_time_s'] ?? null) == 7587720);
+
+// --- Generate auto-fill (form, exact mode): a title-only board opens
+// complete — every empty section filled as a placeholder, entered
+// values untouched; correcting ALL of them clears the Draft condition.
+$gf = BoardService::createFromForm($wid, $uid, [
+    'title' => 'Draft flow test', 'description' => '', 'video_url' => '',
+    'posted_date' => '', 'metrics_updated_on' => '', 'custom_text' => '', 'notice' => '',
+    'metrics' => ['views' => 1000, 'likes' => 50], 'series' => [], 'retention' => [],
+    'likes_series' => [], 'shares_series' => [], 'audience' => [], 'search' => [],
+    'children' => [], 'words' => [],
+], 'exact');
+$g = BoardService::find($wid, $gf['id']);
+check('form generate auto-fills traffic/gender/age/locations/search/words', !empty($g['audience']['traffic']) && !empty($g['audience']['gender']) && !empty($g['audience']['age']) && !empty($g['audience']['location']) && !empty($g['search']) && !empty($g['words']));
+check('form generate auto-fills views chart (views known)', count($g['series']) === 7);
+check('form generate auto-fill never overwrites entered values', ($g['metrics']['views'] ?? null) == 1000 && ($g['metrics']['likes'] ?? null) == 50);
+check('form generate auto-fill provenance is temporary', ($g['field_sources']['audience.traffic'] ?? '') === 'temporary' && ($g['field_sources']['search'] ?? '') === 'temporary');
+check('form generate auto-fill shows the Draft condition', BoardService::hasTemporary($g));
+// Correct EVERY temporary value (each one changed, so updateAnalysis
+// flips it to 'corrected') — the Draft condition must then clear.
+$fixAud = function (array $rows, float $delta): array {
+    $out = [];
+    foreach ($rows as $i => $r) $out[] = ['label' => $r['label'], 'pct' => (float)$r['pct'] + ($i === 0 ? $delta : 0)];
+    return $out;
+};
+$resG = BoardService::updateAnalysis($wid, $uid, $g, [
+    'title' => $g['title'], 'description' => '', 'posted_date' => '',
+    'metrics_updated_on' => '', 'custom_text' => '', 'notice' => '',
+    'metrics' => array_merge($g['metrics'], ['watched_full_pct' => 2.0, 'new_followers' => 3, 'total_viewers' => 851, 'total_viewers_delta' => 11]),
+    'series' => array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value'] + 1], $g['series']),
+    'audience' => [
+        'traffic' => $fixAud($g['audience']['traffic'], 0.1),
+        'gender' => $fixAud($g['audience']['gender'], 0.1),
+        'age' => $fixAud($g['audience']['age'], 0.1),
+        'location' => $fixAud($g['audience']['location'], 0.1),
+        'viewer_type' => $fixAud($g['audience']['viewer_type'], 0.1),
+    ],
+    'search' => array_map(fn($r) => ['label' => $r['label'], 'pct' => (float)$r['pct'] + 0.1], $g['search']),
+    'words' => array_map(fn($w) => ['word' => $w['word'], 'cnt' => $w['cnt'] + 1], $g['words']),
+    'children' => array_map(fn($c) => ['parent' => 'United States', 'label' => $c['label'], 'pct' => (float)$c['pct'] + 0.1], $g['children']['United States'] ?? []),
+]);
+check('draft: correcting all placeholders succeeds', $resG['ok'] === true);
+$g2 = BoardService::find($wid, $gf['id']);
+check('draft: pill disappears when no temporary values remain', !BoardService::hasTemporary($g2));
+check('draft: every corrected key is provenance corrected', ($g2['field_sources']['audience.traffic'] ?? '') === 'corrected' && ($g2['field_sources']['search'] ?? '') === 'corrected' && ($g2['field_sources']['metrics.watched_full_pct'] ?? '') === 'corrected');
 
 // --- Theme: Light default; workspace setting beats cookie; cookie is
 // the fallback (login/setup pages) ---

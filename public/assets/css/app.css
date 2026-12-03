@@ -108,6 +108,7 @@ h2.serif{font-family:"Instrument Serif", Georgia, serif; font-weight:400; font-s
 .btn:hover{opacity:.92}
 .btn:disabled{opacity:.45; cursor:not-allowed}
 .btn-ghost{background:var(--card); color:var(--text); border-color:var(--border)}
+.btn-primary{background:var(--bp-accent, #2563eb); color:#fff; border-color:transparent}
 .btn-danger{background:transparent; color:var(--danger); border-color:rgba(248,113,113,.4)}
 .btn-block{width:100%}
 .btn-sm{padding:9px 16px; font-size:14px}
@@ -262,16 +263,22 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .board-page .flash.err{background:rgba(248,113,113,.14); color:#fecaca; border-color:rgba(248,113,113,.4)}
 .t-num{font-size:34px; font-weight:700; line-height:1.1}
 .bp-head{display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:8px; margin:2px 0 16px}
+/* Board header — measured side-by-side against the real TikTok Studio
+   board (same phone, both screenshots 899px wide). Real: title 18px/600,
+   back arrow a thick black 24px SVG (not a thin blue text arrow), pill
+   13px/500 with 7px vertical padding and a small 14px icon. */
 .bp-back{width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
-  text-decoration:none; color:var(--text); font-size:22px}
-.bp-title{margin:0; text-align:center; font-size:20px; font-weight:700; color:var(--text)}
+  text-decoration:none; color:var(--text)}
+.bp-back svg{width:24px; height:24px; display:block}
+.bp-title{margin:0; text-align:center; font-size:18px; font-weight:600; color:var(--text)}
 .bp-head-actions{display:flex; gap:8px; align-items:center}
-.bp-studio{display:inline-flex; align-items:center; gap:6px; background:var(--card2); color:var(--text);
-  border:1px solid var(--border); border-radius:999px; padding:10px 14px;
-  font-weight:600; font-size:14px; text-decoration:none; white-space:nowrap}
-.bp-studio svg{width:16px; height:16px}
-.bp-save{background:#f43f5e; color:#fff; border:1px solid transparent; border-radius:999px;
-  padding:11px 20px; font-weight:700; font-size:15px; box-shadow:0 4px 14px rgba(244,63,94,.35)}
+.bp-studio{display:inline-flex; align-items:center; gap:5px; background:var(--card); color:var(--text);
+  border:1px solid var(--border); border-radius:999px; padding:7px 12px;
+  font-weight:500; font-size:13px; text-decoration:none; white-space:nowrap}
+.bp-studio svg{width:14px; height:14px}
+.bp-save{display:inline-flex; align-items:center; gap:6px; background:#f43f5e; color:#fff; border:1px solid transparent; border-radius:999px;
+  padding:8px 16px; font-weight:600; font-size:14px}
+.bp-save svg{width:15px; height:15px}
 .bp-cancel{color:var(--muted); text-decoration:none; font-weight:600; font-size:14px; padding:10px 6px}
 .btn-addrow{background:#e8eaf0; color:#111; border:1px solid transparent; padding:10px 18px}
 .btn-addword{background:var(--bp-accent); color:#fff; border:1px solid transparent;
@@ -286,52 +293,95 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
   overflow:hidden; position:relative; background:var(--card)}
 .bp-thumb img{width:100%; height:100%; object-fit:cover; display:block}
 .bp-thumb-ph{display:grid; place-items:center; align-content:center; gap:4px; background:var(--card2)}
+/* Editor Mode, in place (friend's pattern): the thumbnail keeps its
+   view-mode size/position; "Tap to upload" sits ON it. No thumbnail
+   yet = a black box with the text in white, like the reference. */
+label.bp-thumb{cursor:pointer}
+label.bp-thumb .bp-thumb-tap{position:absolute; left:0; right:0; bottom:0; padding:5px 4px;
+  background:rgba(0,0,0,.55); color:#fff; font-size:11px; font-weight:600; text-align:center}
+label.bp-thumb-edit-ph{background:#000}
+label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size:13px; font-weight:600}
+.bp-thumb-edit-ph{display:grid; place-items:center; align-content:center}
+/* Editor count boxes under the hero icons + tile inputs: white, blue
+   border, centred — the reference editor's small input boxes. */
+.ed-count{width:100%; text-align:center; font-weight:600; font-size:15px; padding:7px 4px;
+  background:var(--card); border:1px solid var(--bp-accent); border-radius:8px; color:var(--text)}
+.ed-tile{width:100%; font-weight:700; font-size:20px; padding:6px 8px; margin-top:4px;
+  background:var(--card); border:1px solid var(--bp-accent); border-radius:8px; color:var(--text)}
+.bp-title-in{display:block; width:100%; max-width:340px; margin:12px auto 0; text-align:center;
+  background:var(--card); border:1px solid var(--bp-accent); border-radius:10px}
+.bp-custom-in{width:100%; max-width:420px; margin-top:8px}
 .bp-thumb .bp-ph-play{font-size:22px}
 .bp-ph-play{font-size:34px; color:var(--muted2)}
 .bp-dur{position:absolute; left:0; right:0; bottom:6px; text-align:center; color:#fff;
   font-weight:700; font-size:13px; text-shadow:0 1px 6px rgba(0,0,0,.7)}
-.bp-posted{color:var(--text); font-size:16px; margin:16px 0 14px}
+.bp-posted{color:var(--text); font-size:15px; margin:14px 0 12px}
 .bp-counts{display:grid; grid-template-columns:repeat(5,1fr); margin:4px 0 8px}
-.bp-count{display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0; padding:0 4px}
+.bp-count{display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; padding:0 4px}
 .bp-count + .bp-count{border-left:1px solid var(--border)}
-.bp-count-ic{color:var(--muted2); width:24px; height:24px}
-.bp-count-ic svg{width:24px; height:24px; display:block}
-.bp-count-num{font-weight:700; font-size:17px; color:var(--text); overflow-wrap:anywhere; line-height:1.2}
+.bp-count-ic{color:var(--muted2); width:20px; height:20px}
+.bp-count-ic svg{width:20px; height:20px; display:block}
+.bp-count-num{font-weight:600; font-size:15px; color:var(--text); overflow-wrap:anywhere; line-height:1.2}
 .bp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 .bp-tabs{display:flex; gap:20px; border-bottom:1px solid var(--border);
   margin:10px 0 16px; overflow-x:auto; scrollbar-width:none}
 .bp-tabs::-webkit-scrollbar{display:none}
-.bp-tabs a{padding:12px 2px; text-decoration:none; color:var(--muted2); font-weight:600;
-  font-size:16px; white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-1px}
-.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text)}
-.bp-card{background:var(--card); border:1px solid var(--border); border-radius:20px;
-  padding:20px 18px; margin:0 0 16px}
-.bp-card h2{margin:0; font-size:20px; font-weight:700; color:var(--text)}
+.bp-tabs a{padding:10px 2px; text-decoration:none; color:var(--muted2); font-weight:400;
+  font-size:15px; white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-1px}
+.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}
+.bp-card{background:var(--card); border:1px solid var(--border); border-radius:16px;
+  padding:16px; margin:0 0 16px}
+.bp-card h2{margin:0; font-size:19px; font-weight:600; color:var(--text)}
 .bp-card h3{margin:0 0 4px; font-size:16px; color:var(--text)}
 .bp-card p{margin:10px 0 0; font-size:15px; line-height:1.55}
 .bp-card-head{display:flex; align-items:center; gap:8px; margin-bottom:6px}
 .bp-card-head .badge{margin-left:auto}
 .bp-info{color:var(--muted2); font-size:16px}
 .bp-sub{color:var(--muted); font-size:15px; line-height:1.55}
-.bp-lead{color:var(--text); font-size:16px; line-height:1.5; font-weight:600}
+.bp-updated{font-size:13px}
+.bp-lead{color:var(--text); font-size:15px; line-height:1.5; font-weight:600}
 .bp-sub b, .bp-lead b{color:var(--text)}
 .bp-notice{background:var(--bp-notice-bg); border:1px solid var(--bp-notice-border); color:var(--bp-notice-text); border-radius:16px;
-  padding:16px 18px; margin:0 0 16px; font-size:16px; line-height:1.5;
+  padding:14px 16px; margin:0 0 16px; font-size:15px; line-height:1.5;
   display:flex; gap:12px; align-items:center}
 .bp-notice-text{flex:1}
-.bp-notice-chev{font-size:26px; color:var(--bp-notice-text); line-height:1}
-/* Key metrics tiles — compact like the reference (~84px tall: small grey
-   label, one big bold value). Every tile is the same height whether it
-   holds a real value or the short one-line "Not available". */
-.bp-km{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:16px}
-.bp-km-cell{background:var(--card2); border:1px solid var(--border); border-radius:16px;
-  padding:14px 16px; min-height:84px; display:flex; flex-direction:column; justify-content:center}
+.bp-notice-chev{font-size:22px; color:var(--bp-notice-text); line-height:1}
+/* Key metrics tiles — measured against the real board: all tiles WHITE
+   (var(--card)) with a thin border, first tile blue-tinted + blue border
+   only; label 13px/500 on ONE line, value 26px/700. Tiles ~76px tall,
+   10px gaps — the grey oversized tiles were a visible fake tell. */
+.bp-km{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px}
+.bp-km-cell{background:var(--card); border:1px solid var(--border); border-radius:12px;
+  padding:12px 14px; min-height:76px; display:flex; flex-direction:column; justify-content:center}
 .bp-km-cell.first{border-color:var(--bp-accent); background:var(--bp-accent-soft)}
-.bp-km-label{display:block; font-size:14px; font-weight:600; color:var(--muted)}
-.bp-km-val{display:block; font-size:28px; font-weight:700; color:var(--text); margin-top:4px; overflow-wrap:anywhere}
+.bp-km-label{display:block; font-size:13px; font-weight:500; color:var(--muted); white-space:nowrap}
+.bp-km-val{display:block; font-size:26px; font-weight:700; color:var(--text); margin-top:4px; overflow-wrap:anywhere}
 .bp-km-val .na{font-size:13px; font-weight:500; font-style:normal; color:var(--muted2); white-space:nowrap}
 .bp-note{background:var(--card2); border-radius:14px; padding:16px 18px; color:var(--text);
   font-size:15px; line-height:1.5; margin-top:14px}
+/* "Complete your board" hint (view mode, under the tabs) + empty-tab
+   state: small, quiet, dismissible — never auto-fills anything. */
+.bp-hint{background:var(--card); border:1px solid var(--border); border-radius:16px;
+  padding:14px 16px; margin:0 0 16px}
+.bp-hint-text{display:flex; flex-direction:column; gap:4px; font-size:14px; line-height:1.5}
+.bp-hint-text b{font-size:15px; color:var(--text)}
+.bp-hint-text span{color:var(--muted)}
+.bp-hint-actions{display:flex; gap:8px; margin-top:12px; align-items:center}
+.bp-hint-actions form{margin:0}
+.bp-empty p{margin:0 0 12px}
+/* Draft pill — the ONE indicator that a board still holds placeholder
+   values (provenance 'temporary'). Small and subtle, next to the
+   "Video analysis" header; it disappears completely once every value
+   is corrected in Editor Mode, leaving a 100% clean board. Nothing
+   else in view mode is labelled — no banner, no per-value text. */
+.bp-draft{display:inline-block; vertical-align:middle; font-size:11px; font-weight:600; letter-spacing:.05em;
+  padding:2px 8px; margin-left:8px; border-radius:999px;
+  background:#fef3c7; border:1px solid #f59e0b; color:#92400e}
+html[data-theme="dark"] .bp-draft{background:#451a03; border-color:#b45309; color:#fde68a}
+/* Editor Mode amber tint: a field whose stored value is still a
+   placeholder. The tint clears when the value is corrected and saved. */
+.in.ed-temp{background-color:#fffbeb; border-color:#f59e0b}
+html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b45309; color:#fde68a}
 .bp-chart-title{margin:18px 0 4px}
 .chart{width:100%; height:auto; display:block; margin-top:10px}
 .chart-point{fill:var(--bp-accent); stroke:#fff; stroke-width:1.5}
@@ -362,7 +412,7 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .bp-scrub-labels{display:flex; justify-content:space-between; gap:10px; margin-top:10px;
   font-size:14px; color:var(--muted)}
 .bp-scrub-labels span:first-child{font-weight:600; color:var(--text)}
-.bp-big{font-size:36px; font-weight:700; color:var(--text); line-height:1.1; margin-top:8px}
+.bp-big{font-size:32px; font-weight:700; color:var(--text); line-height:1.1; margin-top:8px}
 .bp-delta{margin-top:8px}
 .bp-delta-ic{display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%;
   background:var(--bp-accent); color:#fff; font-size:13px; font-weight:700; margin-right:4px; vertical-align:-5px}

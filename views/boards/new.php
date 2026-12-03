@@ -260,11 +260,12 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     <?php endif; ?>
     <?php if (($review['title'] ?? '') !== ''): ?><p class="review-title"><?= e($review['title']) ?></p><?php endif; ?>
     <?php if (($review['author'] ?? '') !== ''): ?><p class="small">Author: <b>@<?= e($review['author']) ?></b></p><?php endif; ?>
+    <?php $reviewThumb = thumb_src($review['thumbnail_path'] ?? ''); ?>
     <?php if (($review['video_preview_url'] ?? '') !== ''): ?>
-      <video class="review-video" controls playsinline preload="metadata" <?= ($review['thumbnail_path'] ?? '') !== '' ? 'poster="/' . e($review['thumbnail_path']) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video>
+      <video class="review-video" controls playsinline preload="metadata" <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video>
       <p class="small">Preview plays from the fetched link (0:00 / <?= $review['duration_s'] !== null ? e(fmt_duration($review['duration_s'])) : '—' ?>). The preview link expires — it is shown here only, never stored on the board.</p>
-    <?php elseif (($review['thumbnail_path'] ?? '') !== ''): ?>
-      <img class="review-thumb" src="/<?= e($review['thumbnail_path']) ?>" alt="Video thumbnail">
+    <?php elseif ($reviewThumb !== ''): ?>
+      <img class="review-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail">
       <p class="small">No playable preview was returned for this link — the thumbnail above is the fetched cover image.</p>
     <?php endif; ?>
     <div class="kv">
@@ -286,6 +287,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <div style="height:14px"></div>
       <button class="btn btn-block" type="submit" id="review-generate" disabled>✦ &nbsp;Generate analytics</button>
       <p class="small" id="review-generate-note" style="text-align:center">Fill Average watch time (s) to enable</p>
+      <p class="small" style="text-align:center">Generate opens the complete analytic: sections the fetch cannot provide are filled with placeholder values (marked Draft) to correct in Editor Mode from your real TikTok Studio record.</p>
     </form>
     <button class="btn btn-block btn-ghost" type="button" id="review-in-form">Review in form</button>
     <p class="small" style="text-align:center">“Review in form” opens the full form with every fetched value pre-filled — only Average watch time and New followers stay blank for you to enter.</p>

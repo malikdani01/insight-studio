@@ -1,10 +1,12 @@
 #!/bin/bash
 # Local render verification for the board pages: light-default theme +
 # Settings toggle, chrome-free boards, post-fetch review flow, summary
-# cards, filmstrip, raw header counts. Boots the app on a throwaway DB,
-# seeds the demo 1.4M board + a fetched-style 248-view board with a long
-# hashtag title, then checks the rendered HTML section order against the
-# reference screenshots.
+# cards, filmstrip, compact header counts, stored-upload serving,
+# four tabs always, Updated-on from the board (not the posted date),
+# complete-board hint, and TikTok-matched typography. Boots the app on
+# a throwaway DB, seeds the demo 1.4M board + a fetched-style 248-view
+# board with a long hashtag title, then checks the rendered HTML
+# section order against the reference screenshots.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
@@ -36,6 +38,12 @@ curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF" "$B/boards/demo
 # Phone fix round: give the fetched-style board a real posted TIME, the
 # way the Apify fetch now stores createTime (date + time, app timezone).
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET period_start='2026-12-03 07:49:00' WHERE id=1;"
+# Truly minimal board (id 5, direct DB insert — bypasses Generate, so
+# NO auto-fill): the empty-section / empty-tab / hint fixture. Generate
+# now fills every section, so a POST-created board can no longer serve
+# as the "minimal" fixture.
+sqlite3 "$TMP/app.sqlite" "INSERT INTO analytics_boards (workspace_id, user_id, title, description, source_type, source_label, status, period_start, period_end, created_at, updated_at) SELECT workspace_id, user_id, 'Minimal board', 'Fetched from TikTok link.', 'integration', '', 'published', '2026-12-03 07:49:00', '2026-12-03 07:49:00', datetime('now'), datetime('now') FROM analytics_boards WHERE id=1;"
+sqlite3 "$TMP/app.sqlite" "INSERT INTO board_metrics (board_id, views, likes, comments, shares, saves, video_duration_s) VALUES (5, 248, 40, 3, 2, 1, 25.7);"
 mkdir -p /tmp/insight-verify
 # Filmstrip check: give the demo 1.4M board a real thumbnail (the way a
 # fetch download would) so the retention filmstrip renders under the graph.
@@ -88,8 +96,34 @@ curl -s -b "$JAR" "$NEWURL?tab=inspiration" -o /tmp/insight-verify/review-board-
 curl -s -b "$JAR" "$B/boards/4?tab=overview" -o /tmp/insight-verify/demo-overview.html
 curl -s -b "$JAR" "$B/boards/4?tab=viewers" -o /tmp/insight-verify/demo-viewers.html
 curl -s -b "$JAR" "$B/boards/4?tab=engagement" -o /tmp/insight-verify/demo-engagement.html
-curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/min-overview.html
+# Minimal board (id 5, no auto-fill) for the empty-section / empty-tab
+# checks; board 1 (Generate-created) for the Draft pill + editor tint.
+curl -s -b "$JAR" "$B/boards/5?tab=overview" -o /tmp/insight-verify/min-overview.html
+curl -s -b "$JAR" "$B/boards/5?tab=viewers" -o /tmp/insight-verify/min-viewers.html
+curl -s -b "$JAR" "$B/boards/5?tab=engagement" -o /tmp/insight-verify/min-engagement.html
+curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/gen1-overview.html
 curl -s -b "$JAR" "$B/boards/1?mode=edit" -o /tmp/insight-verify/min-editor.html
+curl -s -b "$JAR" "$B/boards/5?mode=edit" -o /tmp/insight-verify/min5-editor.html
+# Stored uploads must actually SERVE: the live board's broken thumbnail
+# was a file on disk whose URL 404'd (no /storage route). Authenticated
+# fetch must be 200 + image/png; logged-out must be 404.
+curl -s -b "$JAR" -D /tmp/insight-verify/thumb-headers.txt -o /tmp/insight-verify/thumb.bin "$B/storage/uploads/demo.png"
+curl -s -D /tmp/insight-verify/thumb-anon-headers.txt -o /dev/null "$B/storage/uploads/demo.png"
+curl -s -b "$JAR" -D /tmp/insight-verify/thumb-missing-headers.txt -o /dev/null "$B/storage/uploads/nope.png"
+# Stale thumbnail path (file lost, e.g. a Render Free wipe): the hero
+# must show the clean grey placeholder — never a broken <img>.
+sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/gone.png' WHERE id=1;"
+curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/min-overview-stale.html
+sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='' WHERE id=1;"
+# Empty tabs on the minimal board (id 5 — already fetched above).
+# Complete-hint dismiss: the minimal board (id 5, no auto-fill) shows
+# the hint; dismissing it hides it for the session.
+curl -s -b "$JAR" -c "$JAR" "$B/boards/5" -o /tmp/insight-verify/review-board-hint.html
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "$B/boards/5" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF" "$B/boards/5/hint-dismiss"
+curl -s -b "$JAR" "$B/boards/5" -o /tmp/insight-verify/review-board-dismissed.html
+TODAY=$(date -u +'%-m/%-d/%Y')
+export TODAY
 echo "saved to /tmp/insight-verify/"
 cp "$TMP/app/public/assets/css/app.css" /tmp/app-css-check.css
 python3 - "$@" <<'PY'
@@ -119,7 +153,7 @@ order = ['Video analysis', 'bp-thumb', 'Posted on Aug 4, 2026', 'bp-counts', 'bp
          'Chart shows the data trend', 'Retention rate', 'On average, viewers watched',
          'Traffic sources', 'Search queries', 'Want more traffic?', 'View data for other posts']
 fails += not check('overview sections in reference order', in_order(ov, order))
-fails += not check('overview headline 1.4M/11,000/66/1,233/738 (likes raw, not 12K)', all(x in ov for x in ['1.4M', '11,000', '1,233', '738']))
+fails += not check('overview headline 1.4M/11K/66/1,233/738 (compact, like TikTok)', all(x in ov for x in ['1.4M', '11K', '1,233', '738']) and '11,000' not in ov)
 fails += not check('overview key metrics grid (first card blue)', 'bp-km-cell first' in ov and '0.63%' in ov and '707' in ov)
 fails += not check('overview avg watch shows one decimal (4.2s, not 4s)', '4.2s' in ov)
 fails += not check('overview bottom summary cards, no Profile views card', 'Watched full video' in ov and 'Average watch time' in ov and 'Profile views' not in ov)
@@ -162,13 +196,22 @@ fails += not check('review screen has Review in form button', 'Review in form' i
 rve = load('/tmp/insight-verify/review-error.html')
 fails += not check('review Generate without avg watch fails and keeps review', 'Could not generate' in rve and 'Public video details imported' in rve)
 rb = load('/tmp/insight-verify/review-board.html')
-fails += not check('review board opens with fetched counts + avg watch 4.2s', '1.4M' in rb and '11,600' in rb and '4.2s' in rb and '707' in rb)
+fails += not check('review board opens with fetched counts + avg watch 4.2s', '1.4M' in rb and '11K' in rb and '4.2s' in rb and '707' in rb)
+fails += not check('review board duration badge exact 47.97s (not 47s)', '47.97s' in rb)
+fails += not check('review board Updated-on is the board date, not the posted date', 'Updated on 8/4/2026' not in rb and ('Updated on ' + __import__('os').environ.get('TODAY', '') + '.') in rb)
+fails += not check('review board shows Draft pill + auto-filled sections, no hint', 'bp-draft' in rb and 'Retention rate' in rb and 'Traffic sources' in rb and 'Complete your board' not in rb)
+fails += not check('review board has no banner / no Temporary tags in view mode', 'bp-temp-banner' not in rb and 'badge-temp' not in rb)
+fails += not check('complete board (demo) shows no hint', 'Complete your board' not in ov)
+rbh = load('/tmp/insight-verify/review-board-hint.html')
+fails += not check('hint lists missing sections', 'views chart' in rbh and 'retention' in rbh and 'traffic' in rbh)
+rbd = load('/tmp/insight-verify/review-board-dismissed.html')
+fails += not check('hint dismiss hides the hint', 'Complete your board' not in rbd)
 fails += not check('review board avg-watch summary card, no Profile views card', 'Average watch time' in rb and 'Profile views' not in rb)
 rbi = load('/tmp/insight-verify/review-board-insp.html')
 fails += not check('review board keeps fetched author', '@creator1' in rbi)
 fails += not check('hero thumbnail is reference size (~21% width, 5:6)', 'width:88px' in css and 'max-width:22vw' in css and 'aspect-ratio:5/6' in css)
 fails += not check('duration badge fits the small thumbnail', 'font-size:13px' in css)
-fails += not check('key metrics tiles are compact with short NA', 'min-height:84px' in css and 'white-space:nowrap' in css)
+fails += not check('key metrics tiles are compact with short NA', 'min-height:76px' in css and 'white-space:nowrap' in css)
 vw = load('/tmp/insight-verify/demo-viewers.html')
 order_v = ['Total viewers', '1.2M', '+1.5K', 'Viewer types', 'New viewers', 'Returning viewers',
            'Gender', 'Male', 'Female', 'Other', 'Age', '18 - 24', 'Locations', 'Egypt',
@@ -186,11 +229,75 @@ fails += not check('minimal board headline 248/40/3/2/1', all(x in mn for x in [
 fails += not check('minimal board hides traffic/search/retention', all(x not in mn for x in ['Traffic sources', 'Search queries', 'Retention rate']))
 fails += not check('minimal board key metrics show short one-line Not available', '>Not available<' in mn and 'Not available from this data source' not in mn)
 fails += not check('minimal board posted time shown', 'Posted on Dec 3, 2026, 7:49 AM</p>' in mn)
+fails += not check('minimal board Updated-on is today, not the posted date', ('Updated on ' + __import__('os').environ.get('TODAY', '') + '.') in mn)
 fails += not check('minimal board has no bottom nav / no big disclaimer', 'class="bottomnav"' not in mn and 'independent analytics workspace' not in mn)
-fails += not check('minimal board hashtag title never rendered as a heading', '#gymgirls' not in re.sub(r'<title>.*?</title>', '', mn, flags=re.S))
+g1 = load('/tmp/insight-verify/gen1-overview.html')
+fails += not check('generated board hashtag title never rendered as a heading', '#gymgirls' not in re.sub(r'<title>.*?</title>', '', g1, flags=re.S))
+fails += not check('generated board shows the single Draft pill', 'bp-draft' in g1)
+fails += not check('generated board has no banner / no Temporary tags in view mode', 'bp-temp-banner' not in g1 and 'badge-temp' not in g1)
+fails += not check('generated board auto-filled sections visible', all(x in g1 for x in ['Traffic sources', 'Search queries', 'Retention rate']))
+fails += not check('minimal board (no placeholders) shows no Draft pill', 'bp-draft' not in mn)
+fails += not check('complete demo board shows no Draft pill', 'bp-draft' not in ov)
+# Stored-upload serving (the live broken-thumbnail root cause) + the
+# stale-path guard: a missing file must never render a broken <img>.
+th = load('/tmp/insight-verify/thumb-headers.txt')
+fails += not check('stored thumbnail serves 200 + image/png when signed in', 'HTTP/1.1 200' in th and 'image/png' in th)
+tha = load('/tmp/insight-verify/thumb-anon-headers.txt')
+fails += not check('stored thumbnail is 404 when logged out', 'HTTP/1.1 404' in tha)
+thm = load('/tmp/insight-verify/thumb-missing-headers.txt')
+fails += not check('missing stored file is 404, not a broken image', 'HTTP/1.1 404' in thm)
+mst = load('/tmp/insight-verify/min-overview-stale.html')
+fails += not check('stale thumbnail path renders placeholder only, no <img>', 'alt="Video thumbnail"' not in mst and 'bp-thumb-ph' in mst)
+fails += not check('stale board still shows duration badge', '25.7s' in mst)
+# All four tabs always render, even on a minimal fetched board; an
+# empty tab shows the short "No data yet" line + Editor Mode link.
+fails += not check('minimal board shows all four tabs', all(x in mn for x in ['?tab=inspiration', '?tab=overview', '?tab=viewers', '?tab=engagement']))
+mv = load('/tmp/insight-verify/min-viewers.html')
+fails += not check('empty Viewers tab shows No data yet + Open Editor Mode', 'No data yet.' in mv and 'Open Editor Mode' in mv)
+me = load('/tmp/insight-verify/min-engagement.html')
+fails += not check('empty Engagement tab shows No data yet + Top words always', 'No data yet.' in me and 'Top words used in comments' in me and 'Top word insights are not ready yet' in me)
+# Typography match (side-by-side vs the real TikTok screenshots):
+# title 18/600, posted 15/400, counts 15/600 with 20px icons, tabs
+# 15px (inactive 400, active 600), card heading 19/600, Updated 13px,
+# tile label 13/500 nowrap, tile value 26/700, tiles white, pill
+# 13/500 with 7px vertical padding + 14px icon, back arrow a thick
+# black 24px SVG (not a thin blue text arrow).
+fails += not check('typography: title 18px/600', 'font-size:18px; font-weight:600' in css)
+fails += not check('typography: posted 15px', '.bp-posted{color:var(--text); font-size:15px' in css)
+fails += not check('typography: counts 15px/600, icons 20px', 'font-weight:600; font-size:15px' in css and '.bp-count-ic{color:var(--muted2); width:20px; height:20px}' in css)
+fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-weight:400;\n  font-size:15px' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
+fails += not check('typography: card heading 19px/600', 'font-size:19px; font-weight:600' in css)
+fails += not check('typography: Updated line 13px', '.bp-updated{font-size:13px}' in css)
+fails += not check('typography: tile label 13px/500 nowrap, value 26px/700', 'font-size:13px; font-weight:500; color:var(--muted); white-space:nowrap' in css and 'font-size:26px; font-weight:700' in css)
+fails += not check('typography: tiles white, first tile blue only', '.bp-km-cell{background:var(--card);' in css)
+fails += not check('typography: pill 13px/500, 7px padding, 14px icon', 'padding:7px 12px' in css and 'font-weight:500; font-size:13px' in css and '.bp-studio svg{width:14px; height:14px}' in css)
+fails += not check('header: back arrow is a thick black 24px SVG', 'stroke-width="2.5"' in ov and '.bp-back svg{width:24px; height:24px; display:block}' in css)
 ed = load('/tmp/insight-verify/min-editor.html')
 fails += not check('editor mode opens with red Save + data points', 'bp-save' in ed and 'Data points' in ed and 'id="editor-form"' in ed)
 fails += not check('editor has all sections stacked', all(x in ed for x in ['Key metrics', 'Retention rate', 'Traffic sources', 'Search queries', 'Total viewers', 'Gender', 'Age', 'Locations', 'Top words used in comments', 'Likes']))
+# AUTO-FILL ON GENERATE + the single Draft pill + the in-place Editor
+# Mode (friend's pattern: same layout as view mode, values become
+# inputs where they sit, no instruction essay). Generate now fills
+# every empty section as a placeholder — no second button, no separate
+# step — and the board shows exactly one small Draft pill next to the
+# header; in Editor Mode the placeholder fields are amber-tinted.
+rv = load('/tmp/insight-verify/review.html')
+fails += not check('review screen has a single Generate button (no placeholders button)', 'Generate with temporary placeholders' not in rv and 'review-generate-ph' not in rv and 'id="review-generate"' in rv)
+ed2 = load('/tmp/insight-verify/min-editor.html')
+fails += not check('editor in-place: no instruction essay', 'Editor Mode — fill in missing values' not in ed2)
+fails += not check('editor in-place: thumbnail overlay Tap to upload on hero', 'bp-thumb-tap' in ed2 and 'Tap to upload' in ed2)
+fails += not check('editor in-place: no giant thumbnail upload box / Current thumbnail', 'class="tap-upload"' not in ed2 and 'Current thumbnail' not in ed2)
+fails += not check('editor in-place: title + posted inputs in hero', 'bp-title-in' in ed2 and 'name="posted_date"' in ed2)
+fails += not check('editor in-place: count inputs under icons', 'ed-count' in ed2)
+fails += not check('editor in-place: tile inputs inside Key metrics', 'ed-tile' in ed2)
+fails += not check('editor in-place: Save pill with icon + Cancel', 'bp-save' in ed2 and 'bp-cancel' in ed2 and 'Save</button>' in ed2)
+fails += not check('editor in-place: tabs in view order', in_order(ed2, ['Inspiration', 'Overview', 'Viewers', 'Engagement']))
+fails += not check('editor in-place: no bottom explanatory card', 'Save validates the hard rules first' not in ed2)
+fails += not check('editor tints placeholder fields amber', 'ed-temp' in ed2)
+fails += not check('editor shows the Draft pill too', 'bp-draft' in ed2)
+ed5 = load('/tmp/insight-verify/min5-editor.html')
+fails += not check('minimal board editor has no amber tint (nothing temporary)', 'ed-temp' not in ed5)
+fails += not check('minimal board editor shows no Draft pill', 'bp-draft' not in ed5)
 # Chrome-free on every board render (viewers / engagement / minimal /
 # editor): no top bar, no bottom nav, no footer, no brand text.
 for label, html in [('viewers', vw), ('engagement', en), ('minimal', mn), ('editor', ed), ('review-board', rb)]:

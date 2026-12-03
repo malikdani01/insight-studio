@@ -20,17 +20,18 @@ final class Database {
     public static function migrate(): void {
         $sql = file_get_contents(APP_ROOT . '/migrations/schema.sql');
         self::pdo()->exec($sql);
-        // Phase 2 correction provenance: field_sources.source must allow
-        // 'corrected'. SQLite cannot alter a CHECK, so rebuild the table
-        // once on databases created before the value existed.
+        // Phase 2 correction provenance + 'temporary' placeholders:
+        // field_sources.source must allow 'corrected' and 'temporary'.
+        // SQLite cannot alter a CHECK, so rebuild the table once on
+        // databases created before the value existed.
         $fsSql = (string)self::pdo()->query("SELECT sql FROM sqlite_master WHERE type='table' AND name='field_sources'")->fetchColumn();
-        if ($fsSql !== '' && !str_contains($fsSql, 'corrected')) {
+        if ($fsSql !== '' && !str_contains($fsSql, 'temporary')) {
             self::pdo()->exec('ALTER TABLE field_sources RENAME TO field_sources_old');
             self::pdo()->exec("CREATE TABLE field_sources (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
                 field_key TEXT NOT NULL,
-                source TEXT NOT NULL CHECK (source IN ('fetched','manual','corrected','csv','demo')),
+                source TEXT NOT NULL CHECK (source IN ('fetched','manual','corrected','csv','demo','temporary')),
                 updated_at TEXT NOT NULL DEFAULT (datetime('now')),
                 UNIQUE (board_id, field_key))");
             self::pdo()->exec('INSERT INTO field_sources (id, board_id, field_key, source, updated_at) SELECT id, board_id, field_key, source, updated_at FROM field_sources_old');

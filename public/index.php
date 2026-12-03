@@ -130,6 +130,32 @@ if ($path === '/docs/csv-template.csv') {
     exit;
 }
 
+// Stored uploads (thumbnails + videos) live in storage/uploads/ —
+// OUTSIDE the public/ document root, so /storage/uploads/... would
+// 404 without this route (the broken hero thumbnail on the live board:
+// the cover file WAS on disk, but its URL never resolved — Apache
+// rewrote it to the front controller and no route served it). Served
+// here with the right content type. Names are unguessable random hex,
+// and the route is signed-in-only (board pages are behind auth too).
+if (str_starts_with($path, '/storage/uploads/')) {
+    $name = substr($path, strlen('/storage/uploads/'));
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+    $mime = match ($ext) {
+        'jpg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif',
+        'mp4' => 'video/mp4', 'webm' => 'video/webm', 'mov' => 'video/quicktime',
+        default => null,
+    };
+    if ($mime === null || !preg_match('#^[A-Za-z0-9._-]+$#', $name) || str_contains($name, '..')) { http_response_code(404); exit; }
+    if (!Auth::user()) { http_response_code(404); exit; }
+    $file = APP_ROOT . '/storage/uploads/' . $name;
+    if (!is_file($file)) { http_response_code(404); exit; }
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . filesize($file));
+    header('Cache-Control: private, max-age=86400');
+    readfile($file);
+    exit;
+}
+
 if ($path === '/setup') {
     // Bootstrap is open only while NO active access key exists — a
     // pre-existing DB with users but no keys can still bootstrap.
@@ -258,9 +284,11 @@ if ($path === '/boards' && $method === 'POST') {
         // review downloaded the cover before any board existed; keep it
         // when the user did not upload one here. Strict shape check —
         // the value came from a hidden field, never trust it blindly.
+        // The real stored shape is storage/uploads/thumb_0-<hex>.<ext>
+        // (fetch_thumbnail_to_storage); the file must exist on disk.
         $reviewThumb = (string)($_POST['review_thumbnail_path'] ?? '');
-        if (!$thumb && $reviewThumb !== '' && preg_match('#^storage/thumbs/thumb-[0-9]+-[a-f0-9]+\.(jpg|png|webp|gif)$#', $reviewThumb)
-            && is_file(APP_ROOT . '/public/' . $reviewThumb)) {
+        if (!$thumb && $reviewThumb !== '' && preg_match('#^storage/uploads/thumb_0-[a-f0-9]+\.(jpg|png|webp|gif)$#', $reviewThumb)
+            && is_file(APP_ROOT . '/' . $reviewThumb)) {
             $thumb = $reviewThumb;
         }
         if ($thumb || $video) {
@@ -327,9 +355,11 @@ if ($path === '/boards/fetch' && $method === 'POST') {
 
 // Generate from the post-fetch review screen: average watch time (the
 // one required value the fetch cannot provide) + optional new
-// followers. Only the fetched public fields + the entered values are
-// stored — retention, traffic, demographics, search and likes-timing
-// stay Not available until the user enters them from their own record.
+// followers. The board is created with the fetched public fields +
+// the entered values, and every section the fetch could not provide
+// is auto-filled with placeholder values (provenance 'temporary') —
+// the board shows the small Draft pill until each one is corrected in
+// Editor Mode from the user's own TikTok Studio record.
 if ($path === '/boards/fetch/generate' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
@@ -345,7 +375,7 @@ if ($path === '/boards/fetch/generate' && $method === 'POST') {
     unset($_SESSION['fetch_review'], $_SESSION['fetch_review_errors']);
     Audit::log($wid, (int)$user['id'], 'board.create', 'board', $id,
         'link fetch + review; average watch time entered by user from their own record');
-    flash('ok', 'Board saved from the fetched video. Retention, traffic and audience show as Not available until you enter them from your own TikTok Studio record (Editor Mode).');
+    flash('ok', 'Board saved from the fetched video. Sections the fetch cannot provide are filled with placeholder values — open Editor Mode and replace them with your real TikTok Studio numbers (Draft pill clears as you correct each one).');
     redirect('/boards/' . $id);
 }
 
@@ -537,6 +567,16 @@ if (preg_match('#^/boards/(\d+)/delete$#', $path, $m) && $method === 'POST') {
     BoardService::delete($wid, (int)$user['id'], (int)$m[1]);
     flash('ok', 'Board deleted.');
     redirect('/boards');
+}
+// Dismiss the "Complete your board" hint for this board (session-only:
+// it reappears only if the board is still incomplete in a new session).
+if (preg_match('#^/boards/(\d+)/hint-dismiss$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $board = BoardService::find($wid, (int)$m[1]);
+    if (!$board) not_found();
+    $_SESSION['complete_hint_dismissed'][(int)$m[1]] = true;
+    redirect('/boards/' . $m[1]);
 }
 
 // ---------- Admin Panel: access keys (owner/admin only) ----------

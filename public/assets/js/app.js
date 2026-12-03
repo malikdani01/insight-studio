@@ -234,17 +234,16 @@ document.addEventListener('DOMContentLoaded', () => {
         form.querySelectorAll('[name="' + CSS.escape(el.name) + '"]').forEach((other) => {
           if (other !== el) other.value = el.value;
         });
-        // Posted-on and Updated-on share one value (reference): changing
-        // the posted date updates the Updated-on date, and vice versa.
-        // (Programmatic .value sets don't fire input events, so this
-        // cannot loop.)
+        // Posted-on and Updated-on are DIFFERENT values on a fetched
+        // board (Updated-on = when the analytics were last refreshed).
+        // In Editor Mode only, changing the posted date by hand also
+        // updates the Updated-on field (the reference editor's
+        // convenience) — but editing Updated-on never rewrites the
+        // posted date. (Programmatic .value sets don't fire input
+        // events, so this cannot loop.)
         if (el.name === 'posted_date') {
           const u = form.querySelector('[name="metrics_updated_on"]');
           if (u && el.value) u.value = el.value;
-        }
-        if (el.name === 'metrics_updated_on') {
-          const p = form.querySelector('[name="posted_date"]');
-          if (p && el.value) p.value = el.value;
         }
       });
     }

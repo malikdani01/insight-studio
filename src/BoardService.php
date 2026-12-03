@@ -327,6 +327,15 @@ final class BoardService {
             'metrics_updated_on' => $updatedOn !== '' ? $updatedOn : null,
             'custom_text' => $custom !== '' ? $custom : null,
         ], $metrics, $series, $aud, $words, $extra);
+        // AUTO-FILL ON GENERATE (user flow, 2026-12-03): every section
+        // the user left empty is filled with placeholder values so the
+        // complete analytic opens at once — no separate step. Fetched /
+        // entered values are never overwritten (addPlaceholders only
+        // touches empty fields); everything filled is provenance
+        // 'temporary' and the board shows the single small Draft pill
+        // until each value is corrected in Editor Mode.
+        $created = self::find($wsId, $id);
+        if ($created) self::addPlaceholders($wsId, $userId, $created);
         return ['id' => $id, 'ai_notes' => $aiNotes, 'ai_source' => $aiSource];
     }
 
@@ -932,7 +941,189 @@ final class BoardService {
             Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=? WHERE id=?')
                 ->execute([$review['thumbnail_path'], $id]);
         }
+        // AUTO-FILL ON GENERATE: same as the form — every section the
+        // fetch could not provide is filled with placeholder values
+        // (provenance 'temporary', Draft pill until corrected). Fetched
+        // public fields are never overwritten.
+        $created = self::find($wsId, $id);
+        if ($created) self::addPlaceholders($wsId, $userId, $created);
         return $id;
+    }
+
+    /**
+     * Temporary placeholders — filled AUTOMATICALLY on Generate (form or
+     * review screen) for every section the user left empty / the fetch
+     * could not provide, so the complete analytic opens at once. Every
+     * filled value is stored with provenance 'temporary' and the board
+     * shows the single small Draft pill until it is corrected in Editor
+     * Mode; editing a placeholder flips it to 'corrected'
+     * (updateAnalysis marks any changed field that had a stored value
+     * as 'corrected'). Fetched / entered values are NEVER overwritten —
+     * only empty fields are filled. Returns the list of filled section
+     * labels (empty when nothing was missing — the fill is idempotent).
+     */
+    public static function addPlaceholders(int $wsId, int $userId, array $board): array {
+        $id = (int)$board['id'];
+        $m = $board['metrics'] ?? [];
+        $aud = $board['audience'] ?? [];
+        $eng = $board['engagement'] ?? [];
+        $dur = isset($m['video_duration_s']) && $m['video_duration_s'] !== null ? (float)$m['video_duration_s'] : null;
+        $views = isset($m['views']) && $m['views'] !== null ? (float)$m['views'] : null;
+        $avg = isset($m['avg_watch_time_s']) && $m['avg_watch_time_s'] !== null ? (float)$m['avg_watch_time_s'] : null;
+        $filled = [];
+        $prov = [];
+        $fillMetrics = [];
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            // --- Views-over-time: 7 points over the first 7 days from
+            // the posted date, weighted like a real launch spike. ---
+            if (empty($board['series']) && $views !== null && $views > 0) {
+                $weights = [0.35, 0.25, 0.12, 0.10, 0.08, 0.06, 0.04];
+                $base = !empty($board['period_start']) ? strtotime((string)$board['period_start']) : time();
+                $pts = [];
+                foreach ($weights as $i => $w) $pts[] = ['label' => date('M j', $base + $i * 86400), 'value' => (int)round($views * $w)];
+                self::saveSeries($id, $pts);
+                $filled[] = 'views chart'; $prov[] = 'series.views';
+            }
+            // --- Retention curve + its summaries (curve is the source
+            // of truth, same derivation as the editor). ---
+            if (empty($board['retention']) && $dur !== null && $dur > 0) {
+                $curve = self::starterRetention($dur, 9.0, '0:01');
+                self::saveRetention($id, $curve);
+                $drv = self::deriveRetention(['metrics' => ['video_duration_s' => $dur], 'retention' => $curve]);
+                if (($m['avg_watched_pct'] ?? null) === null) $fillMetrics['avg_watched_pct'] = $drv['metrics']['avg_watched_pct'] ?? 9.0;
+                if (($m['most_stopped_at'] ?? '') === '') $fillMetrics['most_stopped_at'] = $drv['metrics']['most_stopped_at'] ?? '0:01';
+                if (($m['watched_full_pct'] ?? null) === null) $fillMetrics['watched_full_pct'] = $drv['metrics']['watched_full_pct'] ?? 1.0;
+                $filled[] = 'retention'; $prov[] = 'retention';
+                foreach (['avg_watched_pct', 'most_stopped_at', 'watched_full_pct'] as $k) {
+                    if (array_key_exists($k, $fillMetrics)) $prov[] = 'metrics.' . $k;
+                }
+            }
+            // --- Likes / shares timing curves. ---
+            if (empty($eng['likes']) && $dur !== null && $dur > 0) {
+                self::saveEngagement($id, 'likes', self::starterLikes($dur, '0:00'));
+                if (($m['most_liked_at'] ?? '') === '') $fillMetrics['most_liked_at'] = '0:00';
+                $filled[] = 'likes timing'; $prov[] = 'engagement.likes';
+                if (array_key_exists('most_liked_at', $fillMetrics)) $prov[] = 'metrics.most_liked_at';
+            }
+            if (empty($eng['shares']) && $dur !== null && $dur > 0) {
+                $pts = [];
+                for ($i = 0; $i <= 7; $i++) {
+                    $t = round($dur * $i / 7, 1);
+                    $pts[] = ['t' => $t, 'pct' => max(0, round(50 * (1 - $t / $dur), 1))];
+                }
+                self::saveEngagement($id, 'shares', $pts);
+                $filled[] = 'shares timing'; $prov[] = 'engagement.shares';
+            }
+            // --- Key metrics that can be derived from what is known. ---
+            if (($m['total_play_time_s'] ?? null) === null && $views !== null && $avg !== null) {
+                $fillMetrics['total_play_time_s'] = (int)round($views * $avg);
+            }
+            if (($m['watched_full_pct'] ?? null) === null && empty($board['retention'])) {
+                $fillMetrics['watched_full_pct'] = 1.0;
+            }
+            if (($m['new_followers'] ?? null) === null) $fillMetrics['new_followers'] = 0;
+            if (($m['total_viewers'] ?? null) === null && $views !== null && $views > 0) {
+                $fillMetrics['total_viewers'] = (int)round($views * 0.85);
+            }
+            if (($m['total_viewers_delta'] ?? null) === null && $views !== null && $views > 0) {
+                $fillMetrics['total_viewers_delta'] = (int)round($views * 0.01);
+                $fillMetrics['total_viewers_delta_label'] = 'vs 1d ago';
+            }
+            foreach (['total_play_time_s', 'watched_full_pct', 'new_followers', 'total_viewers', 'total_viewers_delta'] as $k) {
+                if (array_key_exists($k, $fillMetrics)) $prov[] = 'metrics.' . $k;
+            }
+            if ($fillMetrics) {
+                $cols = ['views','likes','comments','shares','saves','avg_watch_time_s','video_duration_s',
+                    'new_followers','total_play_time_s','watched_full_pct','avg_watched_pct',
+                    'most_stopped_at','most_liked_at','total_viewers','total_viewers_delta',
+                    'total_viewers_delta_label'];
+                $vals = [];
+                foreach ($cols as $c) $vals[] = array_key_exists($c, $fillMetrics) ? $fillMetrics[$c] : ($m[$c] ?? null);
+                $placeholders = implode(',', array_fill(0, count($cols), '?'));
+                $excluded = implode(',', array_map(fn($c) => "{$c}=excluded.{$c}", $cols));
+                $pdo->prepare("INSERT INTO board_metrics (board_id," . implode(',', $cols) . ") VALUES (?," . $placeholders . ")\n                    ON CONFLICT(board_id) DO UPDATE SET {$excluded}, updated_at=datetime('now')")
+                    ->execute(array_merge([$id], $vals));
+            }
+            // --- Audience breakdowns (only kinds that are empty). ---
+            $audFill = [
+                'traffic' => [['label' => 'For You', 'pct' => 85.0], ['label' => 'Search', 'pct' => 5.0], ['label' => 'Personal profile', 'pct' => 7.0], ['label' => 'Following', 'pct' => 3.0]],
+                'gender' => [['label' => 'Male', 'pct' => 50.0], ['label' => 'Female', 'pct' => 48.0], ['label' => 'Other', 'pct' => 2.0]],
+                'age' => [['label' => '18-24', 'pct' => 35.0], ['label' => '25-34', 'pct' => 35.0], ['label' => '35-44', 'pct' => 15.0], ['label' => '45-54', 'pct' => 8.0], ['label' => '55+', 'pct' => 7.0]],
+                'location' => [['label' => 'United States', 'pct' => 20.0], ['label' => 'United Kingdom', 'pct' => 12.0], ['label' => 'Pakistan', 'pct' => 10.0], ['label' => 'India', 'pct' => 8.0], ['label' => 'Egypt', 'pct' => 6.0], ['label' => 'Indonesia', 'pct' => 5.0], ['label' => 'Türkiye', 'pct' => 4.0], ['label' => 'Saudi Arabia', 'pct' => 3.0], ['label' => 'Nepal', 'pct' => 2.0], ['label' => 'Bangladesh', 'pct' => 2.0], ['label' => 'Other', 'pct' => 28.0]],
+                'viewer_type' => [['label' => 'New viewers', 'pct' => 80.0], ['label' => 'Returning viewers', 'pct' => 20.0], ['label' => 'Non-followers', 'pct' => 90.0], ['label' => 'Followers', 'pct' => 10.0]],
+            ];
+            $audLabels = ['traffic' => 'traffic', 'gender' => 'gender', 'age' => 'age', 'location' => 'locations', 'viewer_type' => 'viewer types'];
+            $st = $pdo->prepare('INSERT INTO audience_breakdown (board_id, kind, label, pct, sort_order) VALUES (?,?,?,?,?)');
+            foreach ($audFill as $kind => $rows) {
+                if (!empty($aud[$kind])) continue;
+                foreach ($rows as $i => $r) $st->execute([$id, $kind, $r['label'], $r['pct'], $i]);
+                $filled[] = $audLabels[$kind]; $prov[] = 'audience.' . $kind;
+            }
+            // --- US city drill-down (only when locations were filled). ---
+            if (empty($board['children']) && in_array('locations', $filled, true)) {
+                $cities = [['parent' => 'United States', 'label' => 'Austin', 'pct' => 8.0], ['parent' => 'United States', 'label' => 'New York', 'pct' => 5.0], ['parent' => 'United States', 'label' => 'Atlanta', 'pct' => 3.0], ['parent' => 'United States', 'label' => 'Other', 'pct' => 84.0]];
+                self::saveChildren($id, $cities);
+                $prov[] = 'locations.children';
+            }
+            // --- Search queries + top words from the video title words. ---
+            $words = self::titleWords((string)($board['title'] ?? ''), 5);
+            if ($words && empty($board['search'])) {
+                $pcts = [5.0, 3.0, 2.0, 1.5, 1.0];
+                $rows = [];
+                foreach ($words as $i => $w) $rows[] = ['label' => $w, 'pct' => $pcts[$i] ?? 1.0];
+                self::saveSearch($id, $rows);
+                $filled[] = 'search queries'; $prov[] = 'search';
+            }
+            if ($words && empty($board['words'])) {
+                $cnts = [12, 8, 5, 3, 2];
+                $rows = [];
+                foreach ($words as $i => $w) $rows[] = ['word' => $w, 'cnt' => $cnts[$i] ?? 1];
+                self::saveWords($id, $rows);
+                $filled[] = 'top words'; $prov[] = 'top_words';
+            }
+            foreach (array_unique($prov) as $k) self::markProvenance($id, $k, 'temporary');
+            if ($filled) {
+                Audit::log($wsId, $userId, 'board.placeholders', 'board', $id,
+                    'Temporary placeholders auto-filled on Generate (NOT real data): ' . implode(', ', $filled) . '. Replace with real TikTok Studio numbers in Editor Mode.');
+            }
+            $pdo->commit();
+            return array_values(array_unique($filled));
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /** Words from a video title (hashtags/URLs stripped), for placeholder search queries + top words. */
+    private static function titleWords(string $title, int $n): array {
+        $t = preg_replace('/https?:\/\/\S+/', ' ', $title) ?? '';
+        $t = str_replace('#', ' ', $t);
+        $parts = preg_split('/[^\p{L}\p{N}]+/u', $t) ?: [];
+        $out = [];
+        $seen = [];
+        foreach ($parts as $w) {
+            $w = trim((string)$w);
+            if (mb_strlen($w) < 3) continue;
+            $lw = mb_strtolower($w);
+            if (in_array($lw, $seen, true)) continue;
+            $seen[] = $lw; $out[] = $w;
+            if (count($out) >= $n) break;
+        }
+        return $out;
+    }
+
+    /** True when ANY stored field on the board is a temporary placeholder. */
+    public static function hasTemporary(array $board): bool {
+        foreach (($board['field_sources'] ?? []) as $s) if ($s === 'temporary') return true;
+        return false;
+    }
+
+    /** True when any of the given section keys is a temporary placeholder. */
+    public static function sectionIsTemporary(array $sources, array $keys): bool {
+        foreach ($keys as $k) if (($sources[$k] ?? '') === 'temporary') return true;
+        return false;
     }
 
     /**

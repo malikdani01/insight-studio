@@ -29,15 +29,42 @@ function trim_num(float $v): string {
 }
 /**
  * TikTok Studio headline format, as the reference shows it:
- * 1.4M / 11K / 66 / 1,233 / 738 — millions compact, ten-thousands in K,
+ * 1.4M / 11K / 66 / 1,234 / 738 — millions compact, ten-thousands in K
+ * (TRUNCATED, like TikTok: 11,600 -> 11K, never rounded to 12K),
  * anything smaller as a full comma-separated number.
  */
 function fmt_headline($v): string {
     if ($v === null || $v === '') return '—';
     $v = (float)$v;
     if ($v >= 1000000) return trim_num($v / 1000000) . 'M';
-    if ($v >= 10000) return (string)(int)round($v / 1000) . 'K';
+    if ($v >= 10000) return (string)(int)($v / 1000) . 'K';
     return number_format((int)$v);
+}
+/**
+ * Public URL for a stored thumbnail, or '' when there is nothing safe
+ * to show. A thumbnail_path is only rendered as an <img> when the file
+ * actually exists under storage/uploads/ and is a valid image — a stale
+ * path (cover download that never landed, or a file lost when Render
+ * Free wiped the disk) renders the clean grey placeholder instead of
+ * a broken-image icon. Callers must check the '' case and render the
+ * placeholder, never an <img> with a dead src.
+ */
+function thumb_src(?string $path): string {
+    if ($path === null || $path === '') return '';
+    if (!preg_match('#^storage/uploads/[A-Za-z0-9._-]+\.(jpg|jpeg|png|webp|gif)$#i', $path)) return '';
+    $full = APP_ROOT . '/' . $path;
+    if (!is_file($full) || filesize($full) === 0) return '';
+    if (@getimagesize($full) === false) return '';
+    return '/' . $path;
+}
+/** Public URL for a stored upload (video) — exists + allowed extension only. */
+function upload_src(?string $path, array $exts): string {
+    if ($path === null || $path === '') return '';
+    $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+    if (!in_array($ext, $exts, true)) return '';
+    if (!preg_match('#^storage/uploads/[A-Za-z0-9._-]+$#i', $path)) return '';
+    if (!is_file(APP_ROOT . '/' . $path)) return '';
+    return '/' . $path;
 }
 function fmt_full($v): string {
     if ($v === null || $v === '') return '—';
@@ -163,6 +190,7 @@ function provenance_label(string $source): string {
         'fetched' => 'Fetched from TikTok',
         'manual' => "Manual entry — from user's own TikTok Studio record",
         'corrected' => "Manual entry — corrected from user's own TikTok Studio record",
+        'temporary' => 'Temporary placeholder — replace with your real TikTok Studio numbers',
         'csv' => 'CSV import — your own TikTok Studio export',
         'demo' => 'DEMO DATA — sample data, not real analytics',
         default => 'Unknown source',

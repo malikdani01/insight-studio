@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS field_sources (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
   field_key TEXT NOT NULL,
-  source TEXT NOT NULL CHECK (source IN ('fetched','manual','corrected','csv','demo')),
+  source TEXT NOT NULL CHECK (source IN ('fetched','manual','corrected','csv','demo','temporary')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (board_id, field_key)
 );

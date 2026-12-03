@@ -38,9 +38,32 @@ $errors = $errors ?? [];
 $old = $oldInput ?? null; // editor input to re-populate after a validation failure
 $duration = isset($m['video_duration_s']) && $m['video_duration_s'] !== null ? (float)$m['video_duration_s'] : null;
 $posted = $board['period_start'] ?? substr((string)$board['created_at'], 0, 10);
-$updatedOn = $board['metrics_updated_on'] ?? $posted;
+// "Updated on" is the date the analytics were last refreshed — the
+// board's own updated_at (or the explicit metrics_updated_on date the
+// user set in Editor Mode). It is NEVER the posted date: a board posted
+// Aug 4 2026 but refreshed Dec 2 2026 must read "Updated on 12/2/2026",
+// not "Updated on 8/4/2026". Posted-on and Updated-on are different
+// values for fetched boards.
+$updatedOn = !empty($board['metrics_updated_on']) ? $board['metrics_updated_on'] : substr((string)$board['updated_at'], 0, 10);
+// Hero thumbnail: only a real, valid stored image is ever rendered as
+// an <img> — a stale path renders the clean grey placeholder instead
+// of a broken-image icon (see thumb_src()).
+$heroThumb = thumb_src($board['thumbnail_path'] ?? '');
+// "Complete your board" hint (view mode only): which real TikTok
+// Studio numbers are still missing, so the user knows what to copy
+// from the second phone in Editor Mode. Never auto-filled.
+$missingKm = [];
+foreach (['total_play_time_s', 'avg_watch_time_s', 'watched_full_pct', 'new_followers'] as $f) {
+    if (($m[$f] ?? null) === null || $m[$f] === '') $missingKm[] = $f;
+}
 $prov = fn(array $keys) => e(provenance_label(BoardService::sectionProvenance($src, $keys, $board['source_type'])));
 $provBadge = fn(array $keys) => '<span class="badge">' . $prov($keys) . '</span>';
+// Editor Mode amber tint: a field whose stored value is still a
+// placeholder gets .ed-temp so the user can see exactly which values
+// still need correcting. The tint clears automatically when the value
+// is corrected and saved (its provenance flips to 'corrected').
+// View mode has NO per-value marking — only the single Draft pill.
+$t = fn(string $key) => ($src[$key] ?? '') === 'temporary' ? ' ed-temp' : '';
 // Optional sections with no data are hidden entirely in view mode (real
 // TikTok Studio only shows Search when searches exist, and so on). Editor
 // Mode always shows every section so missing values can be filled in.
@@ -48,10 +71,9 @@ $provBadge = fn(array $keys) => '<span class="badge">' . $prov($keys) . '</span>
 $sec = BoardService::visibleSections($board);
 $hasViewersTab = $sec['total_viewers'] || $sec['viewer_types'] || $sec['gender'] || $sec['age'] || $sec['locations'];
 $hasEngagementTab = $sec['words'] || $sec['likes'] || $sec['shares'];
-if (!$edit) {
-    if ($tab === 'viewers' && !$hasViewersTab) $tab = 'overview';
-    if ($tab === 'engagement' && !$hasEngagementTab) $tab = 'overview';
-}
+// All four tabs ALWAYS render (real TikTok always shows Inspiration /
+// Overview / Viewers / Engagement). An empty tab shows a short "No data
+// yet" line with a link to Editor Mode instead of vanishing.
 // Editor helpers: value from failed-submission input first, then stored data.
 $ev = function (string $path, $fallback) use ($old) {
     if ($old === null) return $fallback;
@@ -73,30 +95,34 @@ $edVal = function (string $field) use ($m, $ev) {
 };
 // One editable audience row (red X on the left, label + value inputs,
 // blue bar underneath) — matches the reference editor's Age/Locations rows.
-$audEditor = function (string $kind, array $rows, array $defaults = []) use ($old, $fmtN) {
+// $temp tints the row's inputs amber when the rows are still placeholders.
+$audEditor = function (string $kind, array $rows, array $defaults = [], bool $temp = false) use ($old, $fmtN) {
     $rws = $old ? ($old['audience'][$kind] ?? []) : $rows;
     if (!$rws) $rws = $defaults;
     if (!$rws) $rws = [['label' => '', 'pct' => '']];
+    $tc = $temp ? ' ed-temp' : '';
     $out = '<div class="ed-rows dp-group" data-kind="' . e($kind) . '">';
     foreach ($rws as $r) {
         $pct = ($r['pct'] ?? '') === '' ? '' : (float)$r['pct'];
         $w = $pct === '' ? 0 : max(0, min(100, $pct));
         $out .= '<div class="ed-row"><button type="button" class="ed-del" title="Delete row">✕</button>'
-            . '<input class="in ed-label" name="audience[' . e($kind) . '][label][]" value="' . e((string)($r['label'] ?? '')) . '" placeholder="Label">'
-            . '<input class="in ed-val" name="audience[' . e($kind) . '][pct][]" type="text" inputmode="decimal" value="' . e($fmtN($r['pct'] ?? null)) . '" placeholder="0">'
+            . '<input class="in ed-label' . $tc . '" name="audience[' . e($kind) . '][label][]" value="' . e((string)($r['label'] ?? '')) . '" placeholder="Label">'
+            . '<input class="in ed-val' . $tc . '" name="audience[' . e($kind) . '][pct][]" type="text" inputmode="decimal" value="' . e($fmtN($r['pct'] ?? null)) . '" placeholder="0">'
             . '<div class="ed-bar"><div class="ed-bar-fill" style="width:' . e((string)$w) . '%"></div></div></div>';
     }
     $out .= '<button type="button" class="btn btn-addrow dp-add" data-table="' . e($kind) . '">+ Add row</button></div>';
     return $out;
 };
 // One editable data-points table (label/value or time/pct rows, X per row).
-$dpTable = function (string $kind, array $rows, string $c1, string $c2, string $n1, string $n2, string $inputType = 'text') use ($old, $fmtN) {
+// $temp tints the value inputs amber when the points are still placeholders.
+$dpTable = function (string $kind, array $rows, string $c1, string $c2, string $n1, string $n2, string $inputType = 'text', bool $temp = false) use ($old, $fmtN) {
     $rws = $old ? ($old[$kind] ?? []) : $rows;
     if (!$rws) $rws = [[$n1 => '', $n2 => '']];
+    $tc = $temp ? ' ed-temp' : '';
     $out = '<div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="' . e($kind) . '"><thead><tr><th>' . e($c1) . '</th><th>' . e($c2) . '</th><th></th></tr></thead><tbody>';
     foreach ($rws as $r) {
         $out .= '<tr><td><input class="in" name="' . e($kind) . '[' . e($n1) . '][]" value="' . e((string)($r[$n1] ?? '')) . '"></td>'
-            . '<td><input class="in" name="' . e($kind) . '[' . e($n2) . '][]" type="' . e($inputType) . '" inputmode="decimal" value="' . e($fmtN($r[$n2] ?? null)) . '"></td>'
+            . '<td><input class="in' . $tc . '" name="' . e($kind) . '[' . e($n2) . '][]" type="' . e($inputType) . '" inputmode="decimal" value="' . e($fmtN($r[$n2] ?? null)) . '"></td>'
             . '<td><button type="button" class="btn-icon dp-del" title="Delete point">✕</button></td></tr>';
     }
     return $out . '</tbody></table></div>';
@@ -128,17 +154,21 @@ $slug = fn($s) => trim(preg_replace('/[^a-z0-9]+/i', '-', strtolower(trim((strin
 $hasGenderOther = in_array('Other', array_column($aud['gender'] ?? [], 'label'), true);
 // Video preview (retention + likes cards): real video file with a play
 // overlay, else the thumbnail (tap opens the original link when known),
-// else a dark placeholder. No fake video is ever shown.
+// else a dark placeholder. No fake video is ever shown. A stored path
+// is only rendered when the file actually exists (thumb_src /
+// upload_src) — a stale path falls through to the placeholder.
 $preview = function () use ($board, $duration) {
-    if (!empty($board['video_path'])) {
-        return '<div class="bp-video"><video playsinline preload="metadata" src="/' . e($board['video_path']) . '" data-scrub-video></video>'
+    $videoSrc = upload_src($board['video_path'] ?? '', ['mp4', 'webm', 'mov']);
+    if ($videoSrc !== '') {
+        return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
-    if (!empty($board['thumbnail_path'])) {
+    $thumb = thumb_src($board['thumbnail_path'] ?? '');
+    if ($thumb !== '') {
         $open = $board['video_url'] !== ''
             ? '<a class="bp-play" href="' . e($board['video_url']) . '" target="_blank" rel="noopener" aria-label="Open the video">▶</a>'
             : '<span class="bp-play" aria-hidden="true">▶</span>';
-        return '<div class="bp-video"><img src="/' . e($board['thumbnail_path']) . '" alt="Video preview">' . $open . '</div>';
+        return '<div class="bp-video"><img src="' . e($thumb) . '" alt="Video preview">' . $open . '</div>';
     }
     return '<div class="bp-video-ph"><span class="bp-ph-play">▶</span><span class="bp-ph-dur">' . ($duration !== null ? e(fmt_duration($duration)) : 'No video uploaded') . '</span></div>';
 };
@@ -158,12 +188,12 @@ $hic = [
 <?php endif; ?>
 
 <div class="bp-head">
-  <a href="/boards" class="bp-back" aria-label="Back to saved analytics">←</a>
-  <h1 class="bp-title">Video analysis</h1>
+  <a href="/boards" class="bp-back" aria-label="Back to saved analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <h1 class="bp-title">Video analysis<?php if (BoardService::hasTemporary($board)): ?> <span class="bp-draft" title="Draft — some values are placeholders. Correct them in Editor Mode from your real TikTok Studio record.">Draft</span><?php endif; ?></h1>
   <div class="bp-head-actions">
     <?php if ($edit): ?>
       <a class="bp-cancel" href="/boards/<?= (int)$board['id'] ?>">Cancel</a>
-      <button class="bp-save" type="submit" form="editor-form">Save</button>
+      <button class="bp-save" type="submit" form="editor-form"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19.5 2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg> Save</button>
     <?php elseif (Auth::canEdit()): ?>
       <a class="bp-studio" href="/boards/<?= (int)$board['id'] ?>?mode=edit" title="Open Editor Mode" aria-label="Open Editor Mode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19.5 2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg> TikTok Studio</a>
     <?php endif; ?>
@@ -173,62 +203,94 @@ $hic = [
 <?php if ($errors): ?>
   <div class="flash err"><b>Could not save — please fix these:</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
 <?php endif; ?>
-<?php if ($edit): ?>
-  <p class="small ed-note">Editor Mode — fill in missing values from your own TikTok Studio record. Fetched values are pre-filled; empty fields show as “Not available” until you fill them. Leaving without Save discards your edits. Every saved value is labelled “Manual entry — from your own TikTok Studio record” and audited. You can type values the way TikTok Studio shows them — “5k”, “1.4M”, “21s”, “1d:5h:13m”, “0%”.</p>
-<?php endif; ?>
 
 <div class="bp-hero">
   <?php if ($edit): ?>
-    <label class="tap-upload" for="ed-thumb">Tap to upload
+    <?php /* Editor Mode, in place (friend's pattern): the SAME hero as
+         view mode — same thumbnail size/position with "Tap to upload"
+         ON it, same "Posted on" line (now an input), same counts row
+         (values become small input boxes under the icons). No separate
+         upload box, no instruction essay, nothing moves. */ ?>
+    <?php $edThumb = thumb_src($board['thumbnail_path'] ?? ''); ?>
+    <label class="bp-thumb<?= $edThumb === '' ? ' bp-thumb-edit-ph' : '' ?>" for="ed-thumb">
+      <?php if ($edThumb !== ''): ?><img src="<?= e($edThumb) ?>" alt="Current thumbnail"><?php endif; ?>
+      <span class="bp-thumb-tap">Tap to upload</span>
       <input type="file" id="ed-thumb" name="thumbnail" accept="image/*" hidden>
     </label>
-    <?php if (!empty($board['thumbnail_path'])): ?>
-      <img src="/<?= e($board['thumbnail_path']) ?>" alt="Current thumbnail" style="width:200px;max-width:52vw;aspect-ratio:9/16;object-fit:cover;border-radius:12px;display:block;margin:0 auto">
-    <?php endif; ?>
-    <label class="fl" for="ed-title">Video title</label>
-    <input class="in" id="ed-title" name="title" required maxlength="255" value="<?= e((string)$ev('title', $board['title'])) ?>">
-    <label class="fl" for="ed-posted">Posted on</label>
-    <input class="in" id="ed-posted" name="posted_date" type="date" value="<?= e((string)$ev('posted_date', substr((string)$posted, 0, 10))) ?>">
-    <div class="grid2" style="margin-top:14px">
+    <input class="in bp-title-in" name="title" required maxlength="255" value="<?= e((string)$ev('title', $board['title'])) ?>" placeholder="Video title" aria-label="Video title">
+    <p class="bp-posted">Posted on <input class="in in-inline" name="posted_date" type="date" value="<?= e((string)$ev('posted_date', substr((string)$posted, 0, 10))) ?>" aria-label="Posted on"></p>
+    <div class="bp-counts">
       <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
-        <div><label class="fl" for="ed-<?= $f ?>"><?= $label ?></label>
-        <input class="in" id="ed-<?= $f ?>" name="metrics[<?= $f ?>]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.' . $f, $m[$f] ?? null))) ?>" placeholder="Not available"></div>
+        <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><input class="in ed-count<?= $t('metrics.' . $f) ?>" name="metrics[<?= $f ?>]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.' . $f, $m[$f] ?? null))) ?>" placeholder="0" aria-label="<?= $label ?>"></div>
       <?php endforeach; ?>
     </div>
-    <p class="small" style="margin-top:10px">Headline counts — empty = Not available.</p>
   <?php else: ?>
-    <?php if (!empty($board['thumbnail_path'])): ?>
-      <div class="bp-thumb"><img src="/<?= e($board['thumbnail_path']) ?>" alt="Video thumbnail"><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
+    <?php if ($heroThumb !== ''): ?>
+      <div class="bp-thumb"><img src="<?= e($heroThumb) ?>" alt="Video thumbnail"><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
     <?php else: ?>
       <div class="bp-thumb bp-thumb-ph"><span class="bp-ph-play">▶</span><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
     <?php endif; ?>
     <?php if ($postedLabel !== ''): ?><p class="bp-posted">Posted on <?= e($postedLabel) ?></p><?php endif; ?>
     <div class="bp-counts">
       <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
-        <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><span class="bp-count-num"><?= ($m[$f] ?? null) === null || $m[$f] === '' ? '—' : e($f === 'views' ? fmt_headline($m[$f]) : fmt_full($m[$f])) ?></span><span class="bp-sr"><?= $label ?></span></div>
+        <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><span class="bp-count-num"><?= ($m[$f] ?? null) === null || $m[$f] === '' ? '—' : e(fmt_headline($m[$f])) ?></span><span class="bp-sr"><?= $label ?></span></div>
       <?php endforeach; ?>
     </div>
-    <?php /* Header counts: views compact like the reference (1.4M);
-         likes/comments/shares/saves RAW (11,600 — not rounded to 12K). */ ?>
+    <?php /* Header counts: compact like the reference (1.4M / 11K / 66 /
+         1,234 / 738) — fmt_headline truncates the K values the way
+         TikTok does (11,600 -> 11K). */ ?>
   <?php endif; ?>
 </div>
 
 <?php if ($edit): ?>
   <div class="bp-tabs" role="tablist" aria-label="Analysis sections">
-    <a href="#sec-overview">Overview</a><a href="#sec-viewers">Viewers</a><a href="#sec-engagement">Engagement</a><a href="#sec-inspiration">Inspiration</a>
+    <a href="#sec-inspiration">Inspiration</a><a href="#sec-overview">Overview</a><a href="#sec-viewers">Viewers</a><a href="#sec-engagement">Engagement</a>
   </div>
 <?php else: ?>
   <div class="bp-tabs" role="tablist" aria-label="Analysis tabs">
     <a href="/boards/<?= (int)$board['id'] ?>?tab=inspiration" class="<?= $tab === 'inspiration' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'inspiration' ? 'true' : 'false' ?>">Inspiration</a>
     <a href="/boards/<?= (int)$board['id'] ?>?tab=overview" class="<?= $tab === 'overview' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'overview' ? 'true' : 'false' ?>">Overview</a>
-    <?php if ($hasViewersTab): ?>
-      <a href="/boards/<?= (int)$board['id'] ?>?tab=viewers" class="<?= $tab === 'viewers' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'viewers' ? 'true' : 'false' ?>">Viewers</a>
-    <?php endif; ?>
-    <?php if ($hasEngagementTab): ?>
-      <a href="/boards/<?= (int)$board['id'] ?>?tab=engagement" class="<?= $tab === 'engagement' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'engagement' ? 'true' : 'false' ?>">Engagement</a>
-    <?php endif; ?>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=viewers" class="<?= $tab === 'viewers' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'viewers' ? 'true' : 'false' ?>">Viewers</a>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=engagement" class="<?= $tab === 'engagement' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'engagement' ? 'true' : 'false' ?>">Engagement</a>
   </div>
 <?php endif; ?>
+
+<?php
+// "Complete your board" hint (view mode only, under the tabs): lists
+// exactly which real numbers are still missing, with one button into
+// Editor Mode where the user copies them from the second phone. Never
+// auto-fills anything; hidden once every section has data, or when
+// dismissed (POST /boards/{id}/hint-dismiss, session flag).
+if (!$edit):
+    $missing = [];
+    if ($missingKm) $missing[] = count($missingKm) . ' key metric' . (count($missingKm) > 1 ? 's' : '');
+    if (!$sec['series']) $missing[] = 'views chart';
+    if (!$sec['retention']) $missing[] = 'retention';
+    if (!$sec['traffic']) $missing[] = 'traffic';
+    if (!$sec['search']) $missing[] = 'search';
+    if (!$hasViewersTab) $missing[] = 'viewers';
+    if (!$hasEngagementTab) $missing[] = 'engagement';
+    $hintDismissed = !empty($_SESSION['complete_hint_dismissed'][(int)$board['id']]);
+    if ($missing && !$hintDismissed):
+?>
+  <div class="bp-hint">
+    <div class="bp-hint-text"><b>Complete your board</b><span>Still missing: <?= e(implode(', ', $missing)) ?> — copy them from your own TikTok Studio record.</span></div>
+    <div class="bp-hint-actions">
+      <a class="btn btn-primary btn-sm" href="/boards/<?= (int)$board['id'] ?>?mode=edit">Open Editor Mode</a>
+      <form method="post" action="/boards/<?= (int)$board['id'] ?>/hint-dismiss"><?= Csrf::field() ?><button class="btn btn-ghost btn-sm" type="submit">Dismiss</button></form>
+    </div>
+  </div>
+<?php endif; ?>
+<?php endif; ?>
+<?php
+// Empty-tab state (view mode): the tab stays, with one clean line and
+// a link into Editor Mode — the board structure matches real TikTok
+// while staying honest about what is missing.
+$emptyTab = function (string $what) use ($board): string {
+    return '<div class="bp-card bp-empty"><p><b>No data yet.</b> Add ' . e($what) . ' from your own TikTok Studio record in Editor Mode.</p>'
+        . '<a class="btn btn-primary btn-sm" href="/boards/' . (int)$board['id'] . '?mode=edit">Open Editor Mode</a></div>';
+};
+?>
 
 <?php if ($tab === 'overview' || $edit): ?>
 <section id="sec-overview">
@@ -242,26 +304,24 @@ $hic = [
 <div class="bp-card">
   <div class="bp-card-head"><h2>Key metrics</h2><span class="bp-info" title="Key metrics">ⓘ</span><?= $edit ? $provBadge(['metrics.views','metrics.likes','metrics.comments','metrics.shares','metrics.saves','metrics.total_play_time_s','metrics.avg_watch_time_s','metrics.watched_full_pct','metrics.new_followers']) : '' ?></div>
   <?php if ($edit): ?>
-    <label class="fl" for="ed-updated">Updated on</label>
-    <input class="in" id="ed-updated" name="metrics_updated_on" type="date" value="<?= e((string)$ev('metrics_updated_on', $updatedOn)) ?>">
-    <label class="fl" for="ed-custom">Custom text (optional)</label>
-    <input class="in" id="ed-custom" name="custom_text" maxlength="500" value="<?= e((string)$ev('custom_text', $board['custom_text'] ?? '')) ?>" placeholder="Custom text (optional)">
-    <div class="grid2" style="margin-top:12px">
-      <div><label class="fl" for="ed-m-views">Video views</label>
-      <input class="in" id="ed-m-views" name="metrics[views]" type="text" inputmode="decimal" value="<?= e($edVal('views')) ?>" placeholder="Not available"></div>
-      <div><label class="fl" for="ed-m-play">Total play time</label>
-      <input class="in" id="ed-m-play" name="metrics[total_play_time_s]" type="text" value="<?= e($edVal('total_play_time_s')) ?>" placeholder="e.g. 1d:5h:13m"></div>
-      <div><label class="fl" for="ed-m-avg">Average watch time</label>
-      <input class="in" id="ed-m-avg" name="metrics[avg_watch_time_s]" type="text" value="<?= e($edVal('avg_watch_time_s')) ?>" placeholder="e.g. 21s"></div>
-      <div><label class="fl" for="ed-m-full">Watched full video</label>
-      <input class="in" id="ed-m-full" name="metrics[watched_full_pct]" type="text" inputmode="decimal" value="<?= e($edVal('watched_full_pct')) ?>" placeholder="e.g. 0%"></div>
-      <div><label class="fl" for="ed-m-fol">New followers</label>
-      <input class="in" id="ed-m-fol" name="metrics[new_followers]" type="text" inputmode="decimal" value="<?= e($edVal('new_followers')) ?>" placeholder="Not available"></div>
-      <div><label class="fl" for="ed-m-dur">Video duration (seconds)</label>
-      <input class="in" id="ed-m-dur" name="metrics[video_duration_s]" type="text" inputmode="decimal" value="<?= e($edVal('video_duration_s')) ?>" placeholder="e.g. 25.7"></div>
+    <?php /* Editor Mode, in place: the SAME Key metrics card as view
+         mode — "Updated on" + date input on the same line, Custom text
+         input below, and the SAME 5 tiles with the values as inputs
+         INSIDE the tiles. Video duration stays editable below the tiles
+         (it has no tile in view mode). */ ?>
+    <p class="bp-sub bp-updated">Updated on <input class="in in-inline" id="ed-updated" name="metrics_updated_on" type="date" value="<?= e((string)$ev('metrics_updated_on', $updatedOn)) ?>" aria-label="Updated on"></p>
+    <input class="in bp-custom-in" id="ed-custom" name="custom_text" maxlength="500" value="<?= e((string)$ev('custom_text', $board['custom_text'] ?? '')) ?>" placeholder="Custom text (optional)" aria-label="Custom text (optional)">
+    <div class="bp-km">
+      <div class="bp-km-cell first"><span class="bp-km-label">Video views</span><input class="in ed-tile<?= $t('metrics.views') ?>" name="metrics[views]" type="text" inputmode="decimal" value="<?= e($edVal('views')) ?>" placeholder="0" aria-label="Video views"></div>
+      <div class="bp-km-cell"><span class="bp-km-label">Total play time</span><input class="in ed-tile<?= $t('metrics.total_play_time_s') ?>" name="metrics[total_play_time_s]" type="text" value="<?= e($edVal('total_play_time_s')) ?>" placeholder="0h:0m:0s" aria-label="Total play time"></div>
+      <div class="bp-km-cell"><span class="bp-km-label">Average watch time</span><input class="in ed-tile<?= $t('metrics.avg_watch_time_s') ?>" name="metrics[avg_watch_time_s]" type="text" value="<?= e($edVal('avg_watch_time_s')) ?>" placeholder="0s" aria-label="Average watch time"></div>
+      <div class="bp-km-cell"><span class="bp-km-label">Watched full video</span><input class="in ed-tile<?= $t('metrics.watched_full_pct') ?>" name="metrics[watched_full_pct]" type="text" inputmode="decimal" value="<?= e($edVal('watched_full_pct')) ?>" placeholder="0%" aria-label="Watched full video"></div>
+      <div class="bp-km-cell"><span class="bp-km-label">New followers</span><input class="in ed-tile<?= $t('metrics.new_followers') ?>" name="metrics[new_followers]" type="text" inputmode="decimal" value="<?= e($edVal('new_followers')) ?>" placeholder="0" aria-label="New followers"></div>
     </div>
+    <div style="margin-top:12px"><label class="fl" for="ed-m-dur">Video duration (seconds)</label>
+    <input class="in" id="ed-m-dur" name="metrics[video_duration_s]" type="text" inputmode="decimal" value="<?= e($edVal('video_duration_s')) ?>" placeholder="e.g. 25.7"></div>
   <?php else: ?>
-    <?php if ($updatedLabel !== ''): ?><p class="bp-sub">Updated on <?= e($updatedLabel) ?>.</p><?php endif; ?>
+    <?php if ($updatedLabel !== ''): ?><p class="bp-sub bp-updated">Updated on <?= e($updatedLabel) ?>.</p><?php endif; ?>
     <?php if (($board['custom_text'] ?? '') !== ''): ?><p class="bp-sub"><?= e($board['custom_text']) ?></p><?php endif; ?>
     <div class="bp-km">
       <div class="bp-km-cell first"><span class="bp-km-label">Video views</span><span class="bp-km-val"><?= metric_or_na($m['views'] ?? null, fn($v) => fmt_headline($v)) ?></span></div>
@@ -283,7 +343,7 @@ $hic = [
       <div class="row between"><h3 style="margin-top:14px">Data points</h3>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="series">+ Add point</button></div>
       <p class="small">Drag dots to reshape. Edit label (date/time) and views value per point.</p>
-      <?= $dpTable('series', array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['series']), 'Label (date / hour)', 'Views', 'label', 'value') ?>
+      <?= $dpTable('series', array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['series']), 'Label (date / hour)', 'Views', 'label', 'value', 'text', BoardService::sectionIsTemporary($src, ['series.views'])) ?>
     <?php endif; ?>
   <?php endif; ?>
 </div>
@@ -292,8 +352,8 @@ $hic = [
 <div class="bp-card">
   <div class="bp-card-head"><h2>Retention rate</h2><span class="bp-info" title="Retention rate">ⓘ</span><?= $edit ? $provBadge(['retention','metrics.avg_watched_pct','metrics.most_stopped_at']) : '' ?></div>
   <?php if ($edit): ?>
-    <p>On average, viewers watched <input class="in in-inline" name="metrics[avg_watched_pct]" type="text" inputmode="decimal" style="width:70px" value="<?= e($edVal('avg_watched_pct')) ?>" placeholder="—"> of your video.</p>
-    <p>Most viewers stopped watching at <input class="in in-inline" name="metrics[most_stopped_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_stopped_at', $m['most_stopped_at'] ?? '')) ?>" placeholder="0:07">.</p>
+    <p>On average, viewers watched <input class="in in-inline<?= $t('metrics.avg_watched_pct') ?>" name="metrics[avg_watched_pct]" type="text" inputmode="decimal" style="width:70px" value="<?= e($edVal('avg_watched_pct')) ?>" placeholder="—"> of your video.</p>
+    <p>Most viewers stopped watching at <input class="in in-inline<?= $t('metrics.most_stopped_at') ?>" name="metrics[most_stopped_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_stopped_at', $m['most_stopped_at'] ?? '')) ?>" placeholder="0:07">.</p>
     <label class="tap-upload tap-upload-video" for="ed-video">Tap to upload video
       <input type="file" id="ed-video" name="video" accept="video/*" hidden>
     </label>
@@ -318,7 +378,10 @@ $hic = [
          own thumbnail frame + start/end times. One frame only — we never
          invent frames we don't have. */ ?>
     <?php if (!empty($board['thumbnail_path'])): ?>
-    <div class="bp-filmstrip"><img src="/<?= e($board['thumbnail_path']) ?>" alt="Video frame"><span class="bp-film-time"><?= e(fmt_mmss2(0)) ?></span><span class="bp-film-time"><?= e(fmt_mmss2($duration)) ?></span></div>
+    <?php $filmThumb = thumb_src($board['thumbnail_path']); ?>
+    <?php if ($filmThumb !== ''): ?>
+    <div class="bp-filmstrip"><img src="<?= e($filmThumb) ?>" alt="Video frame"><span class="bp-film-time"><?= e(fmt_mmss2(0)) ?></span><span class="bp-film-time"><?= e(fmt_mmss2($duration)) ?></span></div>
+    <?php endif; ?>
     <?php endif; ?>
     <?php endif; ?>
   <?php elseif (!$edit): ?>
@@ -328,7 +391,7 @@ $hic = [
     <div class="row between"><h3 style="margin-top:14px">Retention data points</h3>
     <button type="button" class="btn btn-ghost btn-sm" data-autograph="retention">Auto graph</button></div>
     <p class="small">Drag dots to reshape. Double-tap chart to add a point, double-tap a dot to delete. Auto graph builds a starter curve from the average-watched % you entered above — drag it to match your real curve.</p>
-    <?= $dpTable('retention', $board['retention'], 'Time (s)', '% watching', 't', 'pct') ?>
+    <?= $dpTable('retention', $board['retention'], 'Time (s)', '% watching', 't', 'pct', 'text', BoardService::sectionIsTemporary($src, ['retention'])) ?>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -339,7 +402,7 @@ $hic = [
   <?php if (!empty($aud['traffic'])): ?><?= Chart::bars($aud['traffic']) ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $audEditor('traffic', $aud['traffic'] ?? [], [['label' => 'For You', 'pct' => ''], ['label' => 'Search', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Following', 'pct' => '']]) ?>
+    <?= $audEditor('traffic', $aud['traffic'] ?? [], [['label' => 'For You', 'pct' => ''], ['label' => 'Search', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Following', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.traffic'])) ?>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -350,7 +413,7 @@ $hic = [
   <?php if (!empty($board['search'])): ?><?= Chart::bars($board['search']) ?>
   <?php elseif (!$edit): ?><p class="bp-sub">Each search query has low traffic at the moment. <span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $dpTable('search', $board['search'], 'Query', '%', 'label', 'pct') ?>
+    <?= $dpTable('search', $board['search'], 'Query', '%', 'label', 'pct', 'text', BoardService::sectionIsTemporary($src, ['search'])) ?>
     <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="search">+ Add query</button>
   <?php endif; ?>
 </div>
@@ -390,7 +453,8 @@ $hic = [
     <span class="bp-link-text">View data for other posts</span>
     <span class="bp-others">
       <?php foreach ($siblings as $s): ?>
-        <?php if (!empty($s['thumbnail_path'])): ?><img class="bp-other-thumb" src="/<?= e($s['thumbnail_path']) ?>" alt="">
+        <?php $sThumb = thumb_src($s['thumbnail_path'] ?? ''); ?>
+        <?php if ($sThumb !== ''): ?><img class="bp-other-thumb" src="<?= e($sThumb) ?>" alt="">
         <?php else: ?><span class="bp-other-thumb bp-other-ph">▶</span><?php endif; ?>
       <?php endforeach; ?>
       <?php if (!$siblings): ?><span class="bp-chev" aria-hidden="true">›</span><?php endif; ?>
@@ -403,6 +467,7 @@ $hic = [
 
 <?php if ($tab === 'viewers' || $edit): ?>
 <section id="sec-viewers">
+<?php if (!$edit && !$hasViewersTab): ?><?= $emptyTab('viewer data') ?><?php endif; ?>
 <?php if ($sec['total_viewers'] || $edit): ?>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Total viewers</h2><span class="bp-info" title="Total viewers">ⓘ</span><?= $edit ? $provBadge(['metrics.total_viewers']) : '' ?></div>
@@ -414,8 +479,8 @@ $hic = [
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <div class="grid2">
-      <div><label class="fl" for="ed-tv">Total viewers</label><input class="in" id="ed-tv" name="metrics[total_viewers]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers', $m['total_viewers'] ?? null))) ?>"></div>
-      <div><label class="fl" for="ed-tvd">Change (vs 1d ago)</label><input class="in" id="ed-tvd" name="metrics[total_viewers_delta]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers_delta', $m['total_viewers_delta'] ?? null))) ?>"></div>
+      <div><label class="fl" for="ed-tv">Total viewers</label><input class="in<?= $t('metrics.total_viewers') ?>" id="ed-tv" name="metrics[total_viewers]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers', $m['total_viewers'] ?? null))) ?>"></div>
+      <div><label class="fl" for="ed-tvd">Change (vs 1d ago)</label><input class="in<?= $t('metrics.total_viewers_delta') ?>" id="ed-tvd" name="metrics[total_viewers_delta]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers_delta', $m['total_viewers_delta'] ?? null))) ?>"></div>
       <div><label class="fl" for="ed-tvdl">Change label</label><input class="in" id="ed-tvdl" name="metrics[total_viewers_delta_label]" maxlength="40" value="<?= e((string)$ev('metrics.total_viewers_delta_label', $m['total_viewers_delta_label'] ?? 'vs 1d ago')) ?>"></div>
     </div>
   <?php endif; ?>
@@ -438,7 +503,7 @@ $hic = [
     </div>
   <?php endif; endforeach; elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $audEditor('viewer_type', $vt, [['label' => 'New viewers', 'pct' => ''], ['label' => 'Returning viewers', 'pct' => ''], ['label' => 'Non-followers', 'pct' => ''], ['label' => 'Followers', 'pct' => '']]) ?>
+    <?= $audEditor('viewer_type', $vt, [['label' => 'New viewers', 'pct' => ''], ['label' => 'Returning viewers', 'pct' => ''], ['label' => 'Non-followers', 'pct' => ''], ['label' => 'Followers', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.viewer_type'])) ?>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -457,7 +522,7 @@ $hic = [
     <?php endforeach; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $audEditor('gender', $aud['gender'] ?? [], [['label' => 'Male', 'pct' => ''], ['label' => 'Female', 'pct' => ''], ['label' => 'Other', 'pct' => '']]) ?>
+    <?= $audEditor('gender', $aud['gender'] ?? [], [['label' => 'Male', 'pct' => ''], ['label' => 'Female', 'pct' => ''], ['label' => 'Other', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.gender'])) ?>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -468,7 +533,7 @@ $hic = [
   <?php if (!empty($aud['age'])): ?><?= Chart::bars(array_map(fn($r) => ['label' => str_replace('-', ' - ', (string)$r['label']), 'pct' => $r['pct']], $aud['age'])) ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $audEditor('age', $aud['age'] ?? [], [['label' => '18-24', 'pct' => ''], ['label' => '25-34', 'pct' => ''], ['label' => '35-44', 'pct' => ''], ['label' => '45-54', 'pct' => ''], ['label' => '55+', 'pct' => '']]) ?>
+    <?= $audEditor('age', $aud['age'] ?? [], [['label' => '18-24', 'pct' => ''], ['label' => '25-34', 'pct' => ''], ['label' => '35-44', 'pct' => ''], ['label' => '45-54', 'pct' => ''], ['label' => '55+', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.age'])) ?>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -485,7 +550,7 @@ $hic = [
     <?php endforeach; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $audEditor('location', $aud['location'] ?? []) ?>
+    <?= $audEditor('location', $aud['location'] ?? [], [], BoardService::sectionIsTemporary($src, ['audience.location'])) ?>
     <h3 style="margin-top:14px">City drill-down (country → cities)</h3>
     <?php
       $crows = [];
@@ -497,7 +562,7 @@ $hic = [
       <?php foreach ($crows as $c): ?><tr>
         <td><input class="in" name="children[parent][]" value="<?= e((string)($c['parent'] ?? '')) ?>"></td>
         <td><input class="in" name="children[label][]" value="<?= e((string)($c['label'] ?? '')) ?>"></td>
-        <td><input class="in" name="children[pct][]" type="text" inputmode="decimal" value="<?= e($fmtN($c['pct'] ?? null)) ?>"></td>
+        <td><input class="in<?= BoardService::sectionIsTemporary($src, ['locations.children']) ? ' ed-temp' : '' ?>" name="children[pct][]" type="text" inputmode="decimal" value="<?= e($fmtN($c['pct'] ?? null)) ?>"></td>
         <td><button type="button" class="btn-icon dp-del" title="Delete row">✕</button></td>
       </tr><?php endforeach; ?>
     </tbody></table></div>
@@ -510,7 +575,9 @@ $hic = [
 
 <?php if ($tab === 'engagement' || $edit): ?>
 <section id="sec-engagement">
-<?php if ($edit || $hasEngagementTab): ?>
+<?php if (!$edit && !$hasEngagementTab): ?><?= $emptyTab('engagement data') ?><?php endif; ?>
+<?php /* Top words always renders on the Engagement tab (the reference
+     always shows the card; empty state is the "not ready yet" text). */ ?>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Top words used in comments</h2><span class="bp-info" title="Top words used in comments">ⓘ</span><?= $edit ? $provBadge(['top_words']) : '' ?></div>
   <?php if (!empty($board['words'])): ?>
@@ -521,16 +588,15 @@ $hic = [
   <?php if ($edit): ?>
     <div class="row between"><h3 style="margin-top:14px">Top words</h3>
     <button type="button" class="btn btn-addword dp-add" data-table="words" title="Add a word">+</button></div>
-    <?= $dpTable('words', $board['words'], 'Word', 'Count', 'word', 'cnt') ?>
+    <?= $dpTable('words', $board['words'], 'Word', 'Count', 'word', 'cnt', 'text', BoardService::sectionIsTemporary($src, ['top_words'])) ?>
   <?php endif; ?>
 </div>
-<?php endif; ?>
 
 <?php if ($sec['likes'] || $edit): ?>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Likes</h2><span class="bp-info" title="Likes">ⓘ</span><?= $edit ? $provBadge(['engagement.likes','metrics.most_liked_at']) : '' ?></div>
   <?php if ($edit): ?>
-    <p>Most viewers liked this video at <input class="in in-inline" name="metrics[most_liked_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_liked_at', $m['most_liked_at'] ?? '')) ?>" placeholder="0:26">.</p>
+    <p>Most viewers liked this video at <input class="in in-inline<?= $t('metrics.most_liked_at') ?>" name="metrics[most_liked_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_liked_at', $m['most_liked_at'] ?? '')) ?>" placeholder="0:26">.</p>
   <?php elseif (($m['most_liked_at'] ?? '') !== ''): ?>
     <p class="bp-sub">Most viewers liked this video at <b><?= e($m['most_liked_at']) ?></b>. Check out the moment where most viewers liked your video.</p>
   <?php endif; ?>
@@ -549,7 +615,7 @@ $hic = [
     <div class="row between"><h3 style="margin-top:14px">Likes-timing data points</h3>
     <button type="button" class="btn btn-ghost btn-sm" data-autograph="likes">Auto graph</button></div>
     <p class="small">Drag dots to reshape. Double-tap chart to add a point, double-tap a dot to delete. Auto graph builds a starter curve peaking at the “most liked” time you entered above.</p>
-    <?= $dpTable('likes_series', $board['engagement']['likes'], 'Time (s)', '% of likes', 't', 'pct') ?>
+    <?= $dpTable('likes_series', $board['engagement']['likes'], 'Time (s)', '% of likes', 't', 'pct', 'text', BoardService::sectionIsTemporary($src, ['engagement.likes'])) ?>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -562,7 +628,7 @@ $hic = [
     <?php if (!$edit): ?><div class="bp-scrub-labels"><span><?= e(fmt_mmss2(0)) ?></span><span><?= e(fmt_mmss2($duration)) ?></span></div><?php endif; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $dpTable('shares_series', $board['engagement']['shares'], 'Time (s)', '% of shares', 't', 'pct') ?>
+    <?= $dpTable('shares_series', $board['engagement']['shares'], 'Time (s)', '% of shares', 't', 'pct', 'text', BoardService::sectionIsTemporary($src, ['engagement.shares'])) ?>
     <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="shares_series">+ Add point</button>
   <?php endif; ?>
 </div>
@@ -591,9 +657,6 @@ $hic = [
 
 <?php if ($edit): ?>
 </form>
-<div class="bp-card">
-  <p class="small">Save validates the hard rules first: percentages must be 0–100, retention and likes % must be 0–100, times must be within the video duration, and dates must be valid. If anything fails, nothing is saved and the errors are shown above. Group totals that don’t add to ~100% are only a <b>warning</b> — the save still goes through and the warning is shown, so a real record with a rounding gap can always be saved. Dragging a curve recomputes its summary values (average watched %, most stopped at, watched full, most liked at) from the curve itself; New/Returning viewer types auto-complement to 100%.</p>
-</div>
 <?php endif; ?>
 
 <?php if (!$edit): ?>
