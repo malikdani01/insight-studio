@@ -1,0 +1,5 @@
+.git
+.env
+storage/*.sqlite
+storage/uploads/*
+!storage/uploads/.gitkeep

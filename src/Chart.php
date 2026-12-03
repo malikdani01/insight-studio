@@ -1,0 +1,95 @@
+<?php
+declare(strict_types=1);
+// Charts are drawn as inline SVG from stored time-series rows only.
+// No chart is ever rendered from invented data; with no series the
+// caller must show "Not available from this data source" instead.
+final class Chart {
+    /** Area chart. $points = [['label'=>..,'value'=>..], ...] */
+    public static function area(array $points, int $w = 640, int $h = 180): string {
+        if (count($points) < 2) return '';
+        $vals = array_column($points, 'value');
+        $max = max($vals); $min = min($vals);
+        $range = ($max - $min) ?: 1;
+        $pad = 8;
+        $xs = []; $ys = [];
+        foreach ($points as $i => $p) {
+            $xs[] = $pad + ($i / (count($points) - 1)) * ($w - 2 * $pad);
+            $ys[] = $h - 24 - (($p['value'] - $min) / $range) * ($h - 40);
+        }
+        $line = implode(' ', array_map(fn($x, $y) => sprintf('%.1f,%.1f', $x, $y), $xs, $ys));
+        $area = sprintf('%.1f,%.1f ', $xs[0], $h - 20) . $line . sprintf(' %.1f,%.1f', end($xs), $h - 20);
+        $dots = '';
+        foreach ($points as $i => $p) {
+            $dots .= sprintf('<circle class="chart-point chart-point-drag" data-i="%d" data-label="%s" data-value="%s" cx="%.1f" cy="%.1f" r="4.5"/>',
+                $i, e((string)$p['label']), e((string)$p['value']), $xs[$i], $ys[$i]);
+        }
+        $labels = sprintf('<text x="%.1f" y="%d" class="chart-axis">%s</text>', $xs[0], $h - 4, e($points[0]['label']))
+            . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e(end($points)['label']));
+        $maxL = sprintf('<text x="%d" y="14" class="chart-axis" text-anchor="end">%s</text>', $w - 2, e(fmt_full($max)));
+        return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\">"
+            . "<defs><linearGradient id=\"ag\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
+            . "<stop offset=\"0\" stop-color=\"#3b82f6\" stop-opacity=\".35\"/>"
+            . "<stop offset=\"1\" stop-color=\"#3b82f6\" stop-opacity=\"0\"/></linearGradient></defs>"
+            . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag)\"/>"
+            . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"#3b82f6\" stroke-width=\"2\"/>"
+            . $dots . $labels . $maxL . '</svg>';
+    }
+
+    /**
+     * Percentage-over-time curve (retention / likes / shares).
+     * $points = [['t'=>seconds,'pct'=>0-100], ...], $duration = video length in seconds.
+     * Dots carry data-t / data-pct so Editor Mode can drag them; the scrub
+     * slider in the view reads the same points from a data attribute.
+     */
+    public static function pctCurve(array $points, float $duration, string $id, int $w = 640, int $h = 200): string {
+        if (count($points) < 1 || $duration <= 0) return '';
+        $pad = 10;
+        $x = fn(float $t) => $pad + min(1, max(0, $t / $duration)) * ($w - 2 * $pad);
+        $y = fn(float $pct) => $h - 30 - (min(100, max(0, $pct)) / 100) * ($h - 56);
+        $line = implode(' ', array_map(fn($p) => sprintf('%.1f,%.1f', $x((float)$p['t']), $y((float)$p['pct'])), $points));
+        $area = sprintf('%.1f,%.1f ', $x((float)$points[0]['t']), $h - 26) . $line . sprintf(' %.1f,%.1f', $x((float)end($points)['t']), $h - 26);
+        $dots = '';
+        foreach ($points as $i => $p) {
+            $dots .= sprintf('<circle class="chart-point chart-point-drag" data-kind="%s" data-i="%d" data-t="%s" data-pct="%s" cx="%.1f" cy="%.1f" r="5"/>',
+                e($id), $i, e((string)$p['t']), e((string)$p['pct']), $x((float)$p['t']), $y((float)$p['pct']));
+        }
+        $grid = '<line x1="10" y1="26" x2="' . ($w - 10) . '" y2="26" class="chart-grid"/>'
+            . '<line x1="10" y1="' . (($h - 30 + 26) / 2) . '" x2="' . ($w - 10) . '" y2="' . (($h - 30 + 26) / 2) . '" class="chart-grid"/>';
+        $labels = sprintf('<text x="%d" y="%d" class="chart-axis">100%%</text>', $w - 2, 30)
+            . sprintf('<text x="%d" y="%d" class="chart-axis">50%%</text>', $w - 2, (int)(($h - 30 + 26) / 2) + 4)
+            . sprintf('<text x="%.1f" y="%d" class="chart-axis">0:00 (%.0f%%)</text>', $x((float)$points[0]['t']), $h - 8, (float)$points[0]['pct'])
+            . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', $x($duration), $h - 8, e(fmt_mmss($duration)));
+        return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\">"
+            . "<defs><linearGradient id=\"ag-{$id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
+            . "<stop offset=\"0\" stop-color=\"#3b82f6\" stop-opacity=\".35\"/>"
+            . "<stop offset=\"1\" stop-color=\"#3b82f6\" stop-opacity=\"0\"/></linearGradient></defs>"
+            . $grid . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$id})\"/>"
+            . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"#3b82f6\" stroke-width=\"2\"/>"
+            . $dots . $labels . '</svg>';
+    }
+
+    /** Half-donut for gender. $rows = [['label'=>..,'pct'=>..], ...] */
+    public static function donut(array $rows): string {
+        $colors = ['#2563eb', '#7fb3f5', '#c7d6ea', '#94a3b8'];
+        $r = 62; $cx = 90; $cy = 92; $c = M_PI * $r; // half circumference
+        $offset = 0; $segs = '';
+        foreach ($rows as $i => $row) {
+            $len = max(0, min(100, (float)$row['pct'])) / 100 * $c;
+            $segs .= sprintf('<circle cx="%d" cy="%d" r="%d" fill="none" stroke="%s" stroke-width="26" stroke-dasharray="%.1f %.1f" stroke-dashoffset="%.1f" transform="rotate(180 %d %d)"/>',
+                $cx, $cy, $r, $colors[$i % count($colors)], $len, $c - $len, -$offset, $cx, $cy);
+            $offset += $len;
+        }
+        return '<svg class="donut" viewBox="0 0 180 100" role="img" aria-label="Gender split chart">' . $segs . '</svg>';
+    }
+
+    /** Horizontal percentage bars. $rows = [['label'=>..,'pct'=>..], ...] */
+    public static function bars(array $rows): string {
+        $out = '';
+        foreach ($rows as $r) {
+            $pct = max(0, min(100, (float)$r['pct']));
+            $out .= '<div class="bar-row"><div class="bar-head"><span>' . e($r['label']) . '</span><b>' . e(number_format($pct, 1)) . '%</b></div>'
+                . '<div class="bar-track"><div class="bar-fill" style="width:' . $pct . '%"></div></div></div>';
+        }
+        return $out;
+    }
+}

@@ -1,0 +1,175 @@
+-- Insight Studio — SQLite schema (local dev). UTC timestamps throughout.
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS workspaces (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  timezone TEXT NOT NULL DEFAULT 'UTC',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS workspace_members (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('owner','admin','editor','viewer')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (workspace_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS workspace_invitations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin','editor','viewer')),
+  token_hash TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined','expired')),
+  invited_by INTEGER REFERENCES users(id),
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS analytics_boards (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  platform TEXT NOT NULL DEFAULT 'tiktok',
+  source_type TEXT NOT NULL CHECK (source_type IN ('manual','csv','demo','integration')),
+  source_label TEXT NOT NULL,
+  video_url TEXT DEFAULT '',
+  thumbnail_path TEXT DEFAULT '',
+  video_path TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published')),
+  period_start TEXT,
+  period_end TEXT,
+  metrics_updated_on TEXT,
+  custom_text TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_boards_ws ON analytics_boards(workspace_id, deleted_at, created_at);
+CREATE TABLE IF NOT EXISTS board_metrics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL UNIQUE REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  views INTEGER, likes INTEGER, comments INTEGER, shares INTEGER, saves INTEGER,
+  avg_watch_time_s REAL, video_duration_s REAL, new_followers INTEGER,
+  total_play_time_s INTEGER, watched_full_pct REAL, avg_watched_pct REAL,
+  most_stopped_at TEXT, most_liked_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS time_series (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  value REAL NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ts_board ON time_series(board_id, sort_order);
+CREATE TABLE IF NOT EXISTS audience_breakdown (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('gender','age','location','traffic','viewer_type')),
+  label TEXT NOT NULL,
+  pct REAL NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS top_words (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  word TEXT NOT NULL,
+  cnt INTEGER NOT NULL DEFAULT 1
+);
+-- Phase 2 — video analysis detail (stored series only; never invented).
+-- retention_points: t_seconds = seconds into the video, pct = % still watching.
+CREATE TABLE IF NOT EXISTS retention_points (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  t_seconds REAL NOT NULL,
+  pct REAL NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ret_board ON retention_points(board_id, sort_order);
+-- engagement_series: kind 'likes' or 'shares'; pct = % of that action's
+-- total that had happened by t_seconds.
+CREATE TABLE IF NOT EXISTS engagement_series (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('likes','shares')),
+  t_seconds REAL NOT NULL,
+  pct REAL NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_eng_board ON engagement_series(board_id, kind, sort_order);
+CREATE TABLE IF NOT EXISTS search_queries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  query TEXT NOT NULL,
+  pct REAL NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS location_children (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  parent_label TEXT NOT NULL,
+  label TEXT NOT NULL,
+  pct REAL NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS board_notices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  UNIQUE (board_id, kind)
+);
+-- Phase 2 Editor Mode — per-field provenance. A field is 'fetched' when it
+-- came from a TikTok link fetch, 'csv' from the user's own export,
+-- 'manual' when a user typed it in Editor Mode from their own TikTok
+-- Studio record, 'demo' for demo data. Manually entered values are
+-- NEVER presented as TikTok-verified or fetched.
+CREATE TABLE IF NOT EXISTS field_sources (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  field_key TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('fetched','manual','corrected','csv','demo')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (board_id, field_key)
+);
+CREATE INDEX IF NOT EXISTS idx_fs_board ON field_sources(board_id);
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id),
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id INTEGER,
+  detail TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_audit_ws ON audit_logs(workspace_id, created_at);
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  ip TEXT NOT NULL DEFAULT '',
+  success INTEGER NOT NULL DEFAULT 0,
+  attempted_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

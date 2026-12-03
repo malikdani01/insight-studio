@@ -1,0 +1,175 @@
+-- Insight Studio — MySQL/MariaDB schema (production). Run: mysql -u USER -p DB < migrations/mysql_schema.sql
+-- All timestamps stored in UTC; display converts to workspace timezone.
+CREATE TABLE IF NOT EXISTS users (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  display_name VARCHAR(120) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS workspaces (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(160) NOT NULL,
+  slug VARCHAR(160) NOT NULL UNIQUE,
+  timezone VARCHAR(64) NOT NULL DEFAULT 'UTC',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS workspace_members (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  role ENUM('owner','admin','editor','viewer') NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_ws_user (workspace_id, user_id),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS workspace_invitations (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  email VARCHAR(255) NOT NULL,
+  role ENUM('admin','editor','viewer') NOT NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  status ENUM('pending','accepted','declined','expired') NOT NULL DEFAULT 'pending',
+  invited_by BIGINT UNSIGNED NULL,
+  expires_at TIMESTAMP NOT NULL,
+  used_at TIMESTAMP NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  FOREIGN KEY (invited_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS analytics_boards (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  platform VARCHAR(32) NOT NULL DEFAULT 'tiktok',
+  source_type ENUM('manual','csv','demo','integration') NOT NULL,
+  source_label VARCHAR(120) NOT NULL,
+  video_url VARCHAR(512) NOT NULL DEFAULT '',
+  thumbnail_path VARCHAR(512) NOT NULL DEFAULT '',
+  video_path VARCHAR(512) NOT NULL DEFAULT '',
+  status ENUM('draft','published') NOT NULL DEFAULT 'draft',
+  period_start DATE NULL,
+  period_end DATE NULL,
+  metrics_updated_on DATE NULL,
+  custom_text VARCHAR(500) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted_at TIMESTAMP NULL,
+  INDEX idx_boards_ws (workspace_id, deleted_at, created_at),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS board_metrics (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL UNIQUE,
+  views BIGINT NULL, likes BIGINT NULL, comments BIGINT NULL, shares BIGINT NULL, saves BIGINT NULL,
+  avg_watch_time_s DECIMAL(10,2) NULL, video_duration_s DECIMAL(10,2) NULL, new_followers BIGINT NULL,
+  total_play_time_s BIGINT NULL, watched_full_pct DECIMAL(5,2) NULL, avg_watched_pct DECIMAL(5,2) NULL,
+  most_stopped_at VARCHAR(16) NULL, most_liked_at VARCHAR(16) NULL,
+  total_viewers BIGINT NULL, total_viewers_delta BIGINT NULL,
+  total_viewers_delta_label VARCHAR(32) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS time_series (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL,
+  label VARCHAR(64) NOT NULL,
+  value DECIMAL(14,2) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  INDEX idx_ts_board (board_id, sort_order),
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS audience_breakdown (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL,
+  kind ENUM('gender','age','location','traffic','viewer_type') NOT NULL,
+  label VARCHAR(120) NOT NULL,
+  pct DECIMAL(5,2) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS top_words (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL,
+  word VARCHAR(120) NOT NULL,
+  cnt INT NOT NULL DEFAULT 1,
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Phase 2 — video analysis detail (stored series only; never invented).
+CREATE TABLE IF NOT EXISTS retention_points (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL,
+  t_seconds DECIMAL(10,2) NOT NULL, pct DECIMAL(5,2) NOT NULL, sort_order INT NOT NULL DEFAULT 0,
+  INDEX idx_ret_board (board_id, sort_order),
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS engagement_series (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL,
+  kind ENUM('likes','shares') NOT NULL,
+  t_seconds DECIMAL(10,2) NOT NULL, pct DECIMAL(5,2) NOT NULL, sort_order INT NOT NULL DEFAULT 0,
+  INDEX idx_eng_board (board_id, kind, sort_order),
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS search_queries (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL, query VARCHAR(255) NOT NULL,
+  pct DECIMAL(5,2) NOT NULL, sort_order INT NOT NULL DEFAULT 0,
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS location_children (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL, parent_label VARCHAR(120) NOT NULL,
+  label VARCHAR(120) NOT NULL, pct DECIMAL(5,2) NOT NULL, sort_order INT NOT NULL DEFAULT 0,
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS board_notices (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL, kind VARCHAR(64) NOT NULL, text TEXT NOT NULL,
+  UNIQUE KEY uq_board_notice (board_id, kind),
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS field_sources (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL, field_key VARCHAR(64) NOT NULL,
+  source ENUM('fetched','manual','corrected','csv','demo') NOT NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_board_field (board_id, field_key),
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT UNSIGNED NULL,
+  user_id BIGINT UNSIGNED NULL,
+  action VARCHAR(80) NOT NULL,
+  entity_type VARCHAR(60) NOT NULL,
+  entity_id BIGINT UNSIGNED NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_audit_ws (workspace_id, created_at),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(255) NOT NULL,
+  ip VARCHAR(64) NOT NULL DEFAULT '',
+  success TINYINT NOT NULL DEFAULT 0,
+  attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  expires_at TIMESTAMP NOT NULL,
+  used_at TIMESTAMP NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

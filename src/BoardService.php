@@ -1,0 +1,754 @@
+<?php
+declare(strict_types=1);
+// Board domain logic: create / read / update-metadata / delete (soft),
+// search + pagination, dashboard counts, demo dataset. Metrics are
+// source data: they are written only at import/fetch time, never edited
+// through the metadata editor. Time-series points for a board whose
+// source is manual/csv/demo (the user's own records) may be corrected
+// via the data-points editor; every such edit is audited and the source
+// label never changes.
+final class BoardService {
+    /**
+     * $extra (Phase 2, all optional, stored only when the source provides them):
+     *  retention: [['t'=>s,'pct'=>%],...], engagement: ['likes'=>[...],'shares'=>[...]],
+     *  search: [['label'=>query,'pct'=>%],...], children: [['parent'=>..,'label'=>..,'pct'=>..],...],
+     *  notice: string (eligibility notice text from the source, or '').
+     */
+    public static function create(int $wsId, int $userId, array $board, ?array $metrics, array $series = [], array $audience = [], array $words = [], array $extra = []): int {
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            $st = $pdo->prepare(
+                'INSERT INTO analytics_boards (workspace_id, user_id, title, description, platform, source_type, source_label, video_url, status, period_start, period_end)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+            $st->execute([
+                $wsId, $userId, $board['title'], $board['description'] ?? '',
+                'tiktok', $board['source_type'], source_label($board['source_type']),
+                $board['video_url'] ?? '', $board['status'] ?? 'published',
+                $board['period_start'] ?? null, $board['period_end'] ?? null,
+            ]);
+            $id = (int)$pdo->lastInsertId();
+            if (!empty($board['metrics_updated_on']) || !empty($board['custom_text'])) {
+                $pdo->prepare('UPDATE analytics_boards SET metrics_updated_on=?, custom_text=? WHERE id=?')
+                    ->execute([$board['metrics_updated_on'] ?? null, $board['custom_text'] ?? null, $id]);
+            }
+            if ($metrics) self::saveMetrics($id, $metrics);
+            self::saveSeries($id, $series);
+            self::saveAudience($id, $audience);
+            self::saveWords($id, $words);
+            if (!empty($extra['retention'])) self::saveRetention($id, $extra['retention']);
+            foreach (['likes', 'shares'] as $kind) {
+                if (!empty($extra['engagement'][$kind])) self::saveEngagement($id, $kind, $extra['engagement'][$kind]);
+            }
+            if (!empty($extra['search'])) self::saveSearch($id, $extra['search']);
+            if (!empty($extra['children'])) self::saveChildren($id, $extra['children']);
+            if (!empty($extra['notice'])) self::saveNotice($id, 'eligibility', $extra['notice']);
+            // Per-field provenance at creation: fetched / csv / manual / demo.
+            $prov = source_to_provenance($board['source_type']);
+            $keys = [];
+            if ($metrics) foreach (array_keys($metrics) as $c) { if (($metrics[$c] ?? '') !== '' && $metrics[$c] !== null) $keys[] = 'metrics.' . $c; }
+            if ($series) $keys[] = 'series.views';
+            foreach (array_keys($audience) as $k) $keys[] = 'audience.' . $k;
+            if ($words) $keys[] = 'top_words';
+            if (!empty($extra['retention'])) $keys[] = 'retention';
+            foreach (['likes', 'shares'] as $k) if (!empty($extra['engagement'][$k])) $keys[] = 'engagement.' . $k;
+            if (!empty($extra['search'])) $keys[] = 'search';
+            if (!empty($extra['children'])) $keys[] = 'locations.children';
+            if (!empty($extra['notice'])) $keys[] = 'notice';
+            if ($keys) self::markProvenanceMany($id, $keys, $prov);
+            Audit::log($wsId, $userId, 'board.create', 'board', $id, $board['title'] . ' (' . $board['source_type'] . ')');
+            $pdo->commit();
+            return $id;
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    public static function saveMetrics(int $boardId, array $m): void {
+        $cols = ['views','likes','comments','shares','saves','avg_watch_time_s','video_duration_s',
+            'new_followers','total_play_time_s','watched_full_pct','avg_watched_pct',
+            'most_stopped_at','most_liked_at','total_viewers','total_viewers_delta',
+            'total_viewers_delta_label'];
+        $vals = [];
+        foreach ($cols as $c) $vals[] = ($m[$c] ?? '') === '' ? null : $m[$c];
+        Database::pdo()->prepare(
+            'INSERT INTO board_metrics (board_id,' . implode(',', $cols) . ')
+             VALUES (?,' . implode(',', array_fill(0, count($cols), '?')) . ')')
+            ->execute(array_merge([$boardId], $vals));
+    }
+
+    public static function saveSeries(int $boardId, array $series): void {
+        $pdo = Database::pdo();
+        $pdo->prepare('DELETE FROM time_series WHERE board_id=?')->execute([$boardId]);
+        $st = $pdo->prepare('INSERT INTO time_series (board_id, label, value, sort_order) VALUES (?,?,?,?)');
+        foreach ($series as $i => $p) $st->execute([$boardId, $p['label'], $p['value'], $i]);
+    }
+    public static function saveAudience(int $boardId, array $audience): void {
+        $pdo = Database::pdo();
+        $pdo->prepare('DELETE FROM audience_breakdown WHERE board_id=?')->execute([$boardId]);
+        $st = $pdo->prepare('INSERT INTO audience_breakdown (board_id, kind, label, pct, sort_order) VALUES (?,?,?,?,?)');
+        foreach ($audience as $kind => $rows) {
+            foreach ($rows as $i => $r) $st->execute([$boardId, $kind, $r['label'], $r['pct'], $i]);
+        }
+    }
+    public static function saveWords(int $boardId, array $words): void {
+        $pdo = Database::pdo();
+        $pdo->prepare('DELETE FROM top_words WHERE board_id=?')->execute([$boardId]);
+        $st = $pdo->prepare('INSERT INTO top_words (board_id, word, cnt) VALUES (?,?,?)');
+        foreach ($words as $w) $st->execute([$boardId, $w['word'], $w['cnt']]);
+    }
+    /** Phase 2 series/detail writers. All replace the board's stored rows
+     *  for that kind (the caller owns the transaction / audit). */
+    public static function saveRetention(int $boardId, array $points): void {
+        $pdo = Database::pdo();
+        $pdo->prepare('DELETE FROM retention_points WHERE board_id=?')->execute([$boardId]);
+        $st = $pdo->prepare('INSERT INTO retention_points (board_id, t_seconds, pct, sort_order) VALUES (?,?,?,?)');
+        foreach ($points as $i => $p) $st->execute([$boardId, $p['t'], $p['pct'], $i]);
+    }
+    public static function saveEngagement(int $boardId, string $kind, array $points): void {
+        $pdo = Database::pdo();
+        $pdo->prepare('DELETE FROM engagement_series WHERE board_id=? AND kind=?')->execute([$boardId, $kind]);
+        $st = $pdo->prepare('INSERT INTO engagement_series (board_id, kind, t_seconds, pct, sort_order) VALUES (?,?,?,?,?)');
+        foreach ($points as $i => $p) $st->execute([$boardId, $kind, $p['t'], $p['pct'], $i]);
+    }
+    public static function saveSearch(int $boardId, array $rows): void {
+        $pdo = Database::pdo();
+        $pdo->prepare('DELETE FROM search_queries WHERE board_id=?')->execute([$boardId]);
+        $st = $pdo->prepare('INSERT INTO search_queries (board_id, query, pct, sort_order) VALUES (?,?,?,?)');
+        foreach ($rows as $i => $r) $st->execute([$boardId, $r['label'], $r['pct'], $i]);
+    }
+    public static function saveChildren(int $boardId, array $rows): void {
+        $pdo = Database::pdo();
+        $pdo->prepare('DELETE FROM location_children WHERE board_id=?')->execute([$boardId]);
+        $st = $pdo->prepare('INSERT INTO location_children (board_id, parent_label, label, pct, sort_order) VALUES (?,?,?,?,?)');
+        foreach ($rows as $i => $r) $st->execute([$boardId, $r['parent'], $r['label'], $r['pct'], $i]);
+    }
+    public static function saveNotice(int $boardId, string $kind, string $text): void {
+        $pdo = Database::pdo();
+        if (trim($text) === '') {
+            $pdo->prepare('DELETE FROM board_notices WHERE board_id=? AND kind=?')->execute([$boardId, $kind]);
+            return;
+        }
+        $pdo->prepare("INSERT INTO board_notices (board_id, kind, text) VALUES (?,?,?)
+            ON CONFLICT(board_id, kind) DO UPDATE SET text=excluded.text")
+            ->execute([$boardId, $kind, $text]);
+    }
+    /** Record where a field's value came from (per-field provenance). */
+    public static function markProvenance(int $boardId, string $fieldKey, string $source): void {
+        Database::pdo()->prepare(
+            "INSERT INTO field_sources (board_id, field_key, source) VALUES (?,?,?)
+             ON CONFLICT(board_id, field_key) DO UPDATE SET source=excluded.source, updated_at=datetime('now')")
+            ->execute([$boardId, $fieldKey, $source]);
+    }
+    public static function markProvenanceMany(int $boardId, array $fieldKeys, string $source): void {
+        foreach ($fieldKeys as $k) self::markProvenance($boardId, $k, $source);
+    }
+    /** [field_key => source] for a board. */
+    public static function fieldSources(int $boardId): array {
+        $st = Database::pdo()->prepare('SELECT field_key, source FROM field_sources WHERE board_id=?');
+        $st->execute([$boardId]);
+        $out = [];
+        foreach ($st->fetchAll() as $r) $out[$r['field_key']] = $r['source'];
+        return $out;
+    }
+    /**
+     * Provenance of one section: 'corrected' wins if any field in the
+     * section was overridden (a fetched value corrected from the user's
+     * own TikTok Studio record), then 'manual', else the first recorded
+     * source, else the board's own source_type. Returns a source key
+     * ('fetched'|'manual'|'corrected'|'csv'|'demo').
+     */
+    public static function sectionProvenance(array $sources, array $keys, string $boardSourceType): string {
+        $found = [];
+        foreach ($keys as $k) if (!empty($sources[$k])) $found[] = $sources[$k];
+        if (in_array('corrected', $found, true)) return 'corrected';
+        if (in_array('manual', $found, true)) return 'manual';
+        if ($found) return $found[0];
+        return source_to_provenance($boardSourceType);
+    }
+
+    public static function find(int $wsId, int $id): ?array {
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM analytics_boards WHERE workspace_id=? AND id=? AND deleted_at IS NULL');
+        $st->execute([$wsId, $id]);
+        $b = $st->fetch();
+        if (!$b) return null;
+        $b['metrics'] = self::metrics($id);
+        $b['series'] = self::series($id);
+        $b['audience'] = self::audience($id);
+        $b['words'] = self::words($id);
+        $b['retention'] = self::retention($id);
+        $b['engagement'] = ['likes' => self::engagement($id, 'likes'), 'shares' => self::engagement($id, 'shares')];
+        $b['search'] = self::search($id);
+        $b['children'] = self::children($id);
+        $b['notice'] = self::notice($id, 'eligibility');
+        $b['field_sources'] = self::fieldSources($id);
+        return $b;
+    }
+    public static function retention(int $boardId): array {
+        $st = Database::pdo()->prepare('SELECT t_seconds AS t, pct FROM retention_points WHERE board_id=? ORDER BY sort_order');
+        $st->execute([$boardId]);
+        return array_map(fn($r) => ['t' => (float)$r['t'], 'pct' => (float)$r['pct']], $st->fetchAll());
+    }
+    public static function engagement(int $boardId, string $kind): array {
+        $st = Database::pdo()->prepare('SELECT t_seconds AS t, pct FROM engagement_series WHERE board_id=? AND kind=? ORDER BY sort_order');
+        $st->execute([$boardId, $kind]);
+        return array_map(fn($r) => ['t' => (float)$r['t'], 'pct' => (float)$r['pct']], $st->fetchAll());
+    }
+    public static function search(int $boardId): array {
+        $st = Database::pdo()->prepare('SELECT query AS label, pct FROM search_queries WHERE board_id=? ORDER BY sort_order');
+        $st->execute([$boardId]);
+        return array_map(fn($r) => ['label' => $r['label'], 'pct' => (float)$r['pct']], $st->fetchAll());
+    }
+    public static function children(int $boardId): array {
+        $st = Database::pdo()->prepare('SELECT parent_label AS parent, label, pct FROM location_children WHERE board_id=? ORDER BY parent_label, sort_order');
+        $st->execute([$boardId]);
+        $out = [];
+        foreach ($st->fetchAll() as $r) $out[$r['parent']][] = ['label' => $r['label'], 'pct' => (float)$r['pct']];
+        return $out;
+    }
+    public static function notice(int $boardId, string $kind): string {
+        $st = Database::pdo()->prepare('SELECT text FROM board_notices WHERE board_id=? AND kind=?');
+        $st->execute([$boardId, $kind]);
+        return (string)($st->fetchColumn() ?: '');
+    }
+
+    public static function metrics(int $boardId): array {
+        $st = Database::pdo()->prepare('SELECT * FROM board_metrics WHERE board_id=?');
+        $st->execute([$boardId]);
+        return $st->fetch() ?: [];
+    }
+    public static function series(int $boardId): array {
+        $st = Database::pdo()->prepare('SELECT label, value FROM time_series WHERE board_id=? ORDER BY sort_order');
+        $st->execute([$boardId]);
+        return $st->fetchAll();
+    }
+    public static function audience(int $boardId): array {
+        $st = Database::pdo()->prepare('SELECT kind, label, pct FROM audience_breakdown WHERE board_id=? ORDER BY kind, sort_order');
+        $st->execute([$boardId]);
+        $out = [];
+        foreach ($st->fetchAll() as $r) $out[$r['kind']][] = ['label' => $r['label'], 'pct' => (float)$r['pct']];
+        return $out;
+    }
+    public static function words(int $boardId): array {
+        $st = Database::pdo()->prepare('SELECT word, cnt FROM top_words WHERE board_id=? ORDER BY cnt DESC');
+        $st->execute([$boardId]);
+        return $st->fetchAll();
+    }
+
+    /** Search + filter + pagination. $page is 1-based, 20 per page. */
+    public static function list(int $wsId, string $q = '', string $source = '', int $page = 1, int $per = 20): array {
+        $where = 'workspace_id=? AND deleted_at IS NULL';
+        $params = [$wsId];
+        if ($q !== '') { $where .= ' AND (title LIKE ? OR description LIKE ?)'; $params[] = "%{$q}%"; $params[] = "%{$q}%"; }
+        if ($source !== '') { $where .= ' AND source_type=?'; $params[] = $source; }
+        $pdo = Database::pdo();
+        $st = $pdo->prepare("SELECT COUNT(*) FROM analytics_boards WHERE {$where}");
+        $st->execute($params);
+        $total = (int)$st->fetchColumn();
+        $pages = max(1, (int)ceil($total / $per));
+        $page = max(1, min($page, $pages));
+        $st = $pdo->prepare(
+            "SELECT * FROM analytics_boards WHERE {$where} ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?");
+        $st->execute(array_merge($params, [$per, ($page - 1) * $per]));
+        return ['rows' => $st->fetchAll(), 'total' => $total, 'pages' => $pages, 'page' => $page];
+    }
+
+    public static function counts(int $wsId): array {
+        $pdo = Database::pdo();
+        $one = fn(string $sql, array $p = []) => (int)$pdo->prepare($sql)->execute($p) ?: 0;
+        $q = function (string $sql, array $p = []) use ($pdo): int {
+            $st = $pdo->prepare($sql); $st->execute($p); return (int)$st->fetchColumn();
+        };
+        return [
+            'today' => $q("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL AND date(created_at)=date('now')", [$wsId]),
+            'week' => $q("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL AND created_at >= datetime('now','-7 days')", [$wsId]),
+            'total' => $q('SELECT COUNT(*) FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL', [$wsId]),
+        ];
+    }
+
+    /**
+     * Editor Mode — manual completion of a board's real data.
+     * $input is the parsed editor form (see the /boards/{id}/analysis route
+     * for the exact shape). Only owner/admin/editor may call this (the
+     * route enforces the role; this method also refuses viewer boards by
+     * requiring the caller to pass a can-edit flag — see updateAnalysis()).
+     * Returns ['ok'=>bool, 'errors'=>[...], 'changed'=>[field keys]].
+     * Validation: percentages 0–100 and group totals 99–101 when a group
+     * is filled in; retention/likes/shares pct 0–100 and t within the video
+     * duration when known; dates YYYY-MM-DD; numbers >= 0.
+     * Nothing is saved when validation fails (all-or-nothing). Every
+     * saved field is marked 'manual' provenance and audited.
+     */
+    /**
+     * Normalize editor input: the editor accepts the human formats TikTok
+     * Studio shows ("5k", "1.4M", "21s", "1d:5h:13m", "0%", "0:07") and
+     * converts them to plain numbers. A value that does not parse is left
+     * as-is so validation rejects it — never silently guessed.
+     */
+    private static function normalizeAnalysisInput(array $input): array {
+        $numFields = ['views','likes','comments','shares','saves','new_followers','total_play_time_s',
+            'total_viewers','total_viewers_delta','avg_watch_time_s','video_duration_s',
+            'watched_full_pct','avg_watched_pct'];
+        foreach ($numFields as $f) {
+            if (isset($input['metrics'][$f]) && $input['metrics'][$f] !== '') {
+                $p = parse_human($input['metrics'][$f]);
+                if ($p !== null) $input['metrics'][$f] = $p;
+            }
+        }
+        foreach (($input['series'] ?? []) as $i => $p) {
+            if (($p['value'] ?? '') !== '') {
+                $v = parse_human($p['value']);
+                if ($v !== null) $input['series'][$i]['value'] = $v;
+            }
+        }
+        foreach (['retention','likes_series','shares_series'] as $kind) {
+            foreach (($input[$kind] ?? []) as $i => $p) {
+                if (($p['t'] ?? '') !== '') {
+                    $t = parse_mmss($p['t']);
+                    if ($t !== null) $input[$kind][$i]['t'] = $t;
+                }
+                if (($p['pct'] ?? '') !== '') {
+                    $v = parse_human($p['pct']);
+                    if ($v !== null) $input[$kind][$i]['pct'] = $v;
+                }
+            }
+        }
+        foreach (['gender','age','location','traffic','viewer_type'] as $k) {
+            foreach (($input['audience'][$k] ?? []) as $i => $r) {
+                if (($r['pct'] ?? '') !== '') {
+                    $v = parse_human($r['pct']);
+                    if ($v !== null) $input['audience'][$k][$i]['pct'] = $v;
+                }
+            }
+        }
+        foreach (($input['search'] ?? []) as $i => $r) {
+            if (($r['pct'] ?? '') !== '') {
+                $v = parse_human($r['pct']);
+                if ($v !== null) $input['search'][$i]['pct'] = $v;
+            }
+        }
+        foreach (($input['children'] ?? []) as $i => $r) {
+            if (($r['pct'] ?? '') !== '') {
+                $v = parse_human($r['pct']);
+                if ($v !== null) $input['children'][$i]['pct'] = $v;
+            }
+        }
+        foreach (($input['words'] ?? []) as $i => $w) {
+            if (($w['cnt'] ?? '') !== '') {
+                $v = parse_human($w['cnt']);
+                if ($v !== null) $input['words'][$i]['cnt'] = (int)$v;
+            }
+        }
+        return $input;
+    }
+
+    public static function validateAnalysis(array $input, ?float $duration): array {
+        $input = self::normalizeAnalysisInput($input);
+        $errs = [];
+        $num = function ($v) { return $v === null || $v === '' ? null : (is_numeric($v) ? (float)$v : false); };
+        $m = $input['metrics'] ?? [];
+        foreach (['views','likes','comments','shares','saves','new_followers','total_play_time_s','total_viewers'] as $f) {
+            $v = $num($m[$f] ?? null);
+            if ($v === false) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' must be a number.';
+            elseif ($v !== null && $v < 0) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' cannot be negative.';
+        }
+        foreach (['avg_watch_time_s','video_duration_s'] as $f) {
+            $v = $num($m[$f] ?? null);
+            if ($v === false) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' must be a number.';
+            elseif ($v !== null && $v < 0) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' cannot be negative.';
+        }
+        $dv = $num($m['total_viewers_delta'] ?? null);
+        if ($dv === false) $errs[] = 'Total viewers delta must be a number.';
+        if (isset($m['total_viewers_delta_label']) && strlen((string)$m['total_viewers_delta_label']) > 40) {
+            $errs[] = 'Total viewers delta label must be 40 characters or fewer.';
+        }
+        if (isset($input['metrics_updated_on']) && trim((string)$input['metrics_updated_on']) !== ''
+            && !preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string)$input['metrics_updated_on']))) {
+            $errs[] = 'Metrics updated date must be YYYY-MM-DD.';
+        }
+        if (isset($input['custom_text']) && strlen((string)$input['custom_text']) > 500) {
+            $errs[] = 'Custom text must be 500 characters or fewer.';
+        }
+        foreach (['watched_full_pct','avg_watched_pct'] as $f) {
+            $v = $num($m[$f] ?? null);
+            if ($v === false) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' must be a number.';
+            elseif ($v !== null && ($v < 0 || $v > 100)) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' must be 0–100%.';
+        }
+        foreach (['most_stopped_at','most_liked_at'] as $f) {
+            $v = trim((string)($m[$f] ?? ''));
+            if ($v !== '' && !preg_match('/^\d+:\d{2}$/', $v)) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' must be M:SS (e.g. 0:07).';
+        }
+        $dur = $num($m['video_duration_s'] ?? null);
+        if ($dur === false) $dur = null;
+        $effDur = ($dur !== null && $dur > 0) ? $dur : $duration;
+        foreach (['retention','likes_series','shares_series'] as $kind) {
+            foreach (($input[$kind] ?? []) as $p) {
+                if (($p['t'] ?? '') === '' || ($p['pct'] ?? '') === '') continue;
+                if (!is_numeric($p['t']) || !is_numeric($p['pct'])) { $errs[] = ucfirst($kind) . ' points must be numbers.'; break; }
+                if ((float)$p['t'] < 0) { $errs[] = ucfirst($kind) . ' time cannot be negative.'; break; }
+                if ($effDur !== null && (float)$p['t'] > $effDur) { $errs[] = ucfirst($kind) . ' time is beyond the video duration.'; break; }
+                if ((float)$p['pct'] < 0 || (float)$p['pct'] > 100) { $errs[] = ucfirst($kind) . ' % must be 0–100.'; break; }
+            }
+        }
+        foreach (($input['series'] ?? []) as $p) {
+            if (($p['label'] ?? '') === '' || ($p['value'] ?? '') === '') continue;
+            if (!is_numeric($p['value']) || (float)$p['value'] < 0) { $errs[] = 'Views-over-time values must be numbers ≥ 0.'; break; }
+        }
+        // Audience groups: each filled group must total ~100%.
+        $sumCheck = function (array $rows, string $name) use (&$errs) {
+            $vals = [];
+            foreach ($rows as $r) {
+                if (($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
+                if (!is_numeric($r['pct']) || (float)$r['pct'] < 0 || (float)$r['pct'] > 100) { $errs[] = "{$name}: each % must be 0–100."; return; }
+                $vals[] = (float)$r['pct'];
+            }
+            if (count($vals) >= 2) {
+                $s = array_sum($vals);
+                if ($s < 99 || $s > 101) $errs[] = "{$name} must total 100% (currently " . rtrim(rtrim(number_format($s, 1), '0'), '.') . "%).";
+            }
+        };
+        foreach (['gender' => 'Gender', 'age' => 'Age', 'traffic' => 'Traffic sources', 'location' => 'Locations'] as $k => $name) {
+            $sumCheck($input['audience'][$k] ?? [], $name);
+        }
+        // Viewer types are two pairs; each pair must total ~100% when filled.
+        $vt = $input['audience']['viewer_type'] ?? [];
+        foreach ([['New viewers', 'Returning viewers'], ['Followers', 'Non-followers']] as $pair) {
+            $vals = [];
+            foreach ($vt as $r) {
+                if (in_array($r['label'] ?? '', $pair, true) && ($r['pct'] ?? '') !== '') $vals[] = (float)$r['pct'];
+            }
+            if (count($vals) === 2) {
+                $s = array_sum($vals);
+                if ($s < 99 || $s > 101) $errs[] = implode(' + ', $pair) . ' must total 100%.';
+            }
+        }
+        foreach (($input['search'] ?? []) as $r) {
+            if (($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
+            if (!is_numeric($r['pct']) || (float)$r['pct'] < 0 || (float)$r['pct'] > 100) { $errs[] = 'Search queries: each % must be 0–100.'; break; }
+        }
+        foreach (($input['children'] ?? []) as $r) {
+            if (($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
+            if (!is_numeric($r['pct']) || (float)$r['pct'] < 0 || (float)$r['pct'] > 100) { $errs[] = 'City drill-down: each % must be 0–100.'; break; }
+        }
+        foreach (($input['words'] ?? []) as $w) {
+            if (($w['word'] ?? '') === '' || ($w['cnt'] ?? '') === '') continue;
+            if (!is_numeric($w['cnt']) || (int)$w['cnt'] < 1) { $errs[] = 'Top words: count must be 1 or more.'; break; }
+        }
+        if (isset($input['posted_date']) && trim((string)$input['posted_date']) !== ''
+            && !preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string)$input['posted_date']))) {
+            $errs[] = 'Posted date must be YYYY-MM-DD.';
+        }
+        if (isset($input['notice']) && strlen((string)$input['notice']) > 500) {
+            $errs[] = 'Eligibility notice must be 500 characters or fewer.';
+        }
+        if (trim((string)($input['title'] ?? '')) === '' && array_key_exists('title', $input)) {
+            $errs[] = 'Title is required.';
+        }
+        return $errs;
+    }
+
+    /**
+     * Apply a validated editor save. $board is BoardService::find() output.
+     * $input is the same shape validateAnalysis() takes. Returns the
+     * validateAnalysis result; on success the board is updated in one
+     * transaction, changed fields are marked 'manual', and one audit row
+     * lists who/when/what was changed.
+     */
+    public static function updateAnalysis(int $wsId, int $userId, array $board, array $input): array {
+        $id = (int)$board['id'];
+        $input = self::normalizeAnalysisInput($input);
+        $oldDur = isset($board['metrics']['video_duration_s']) && $board['metrics']['video_duration_s'] !== null
+            ? (float)$board['metrics']['video_duration_s'] : null;
+        $errs = self::validateAnalysis($input, $oldDur);
+        if ($errs) return ['ok' => false, 'errors' => $errs, 'changed' => []];
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            $changed = [];
+            // Per-field provenance + audit diffs (fetch-correction workflow):
+            // a field that HAD a stored value and was changed is 'corrected'
+            // ("Manual entry — corrected from user's own TikTok Studio
+            // record"); a field that was empty and got filled is 'manual'.
+            // The audit records the old value and the new value.
+            $provMap = [];
+            $diffs = [];
+            $show = function ($v): string {
+                if ($v === null || $v === '') return '(empty)';
+                $s = (string)$v;
+                return strlen($s) > 40 ? substr($s, 0, 37) . '…' : $s;
+            };
+            $noteChange = function (string $key, bool $isChange, bool $hadOld, string $diff) use (&$changed, &$provMap, &$diffs) {
+                if (!$isChange) return;
+                $changed[] = $key;
+                $provMap[$key] = $hadOld ? 'corrected' : 'manual';
+                $diffs[] = $diff;
+            };
+            // Normalize a stored row list for comparison (floats, trimmed).
+            $normRows = fn(array $rows, array $keys) => array_map(
+                fn($r) => array_combine($keys, array_map(fn($k) => $k === 'label' || $k === 'word' || $k === 'parent'
+                    ? trim((string)($r[$k] ?? '')) : (float)($r[$k] ?? 0), $keys)), $rows);
+            // --- Key metrics (upsert; metrics are the board's own record) ---
+            $m = $input['metrics'] ?? [];
+            $cols = ['views','likes','comments','shares','saves','avg_watch_time_s','video_duration_s',
+                'new_followers','total_play_time_s','watched_full_pct','avg_watched_pct',
+                'most_stopped_at','most_liked_at','total_viewers','total_viewers_delta',
+                'total_viewers_delta_label'];
+            $old = $board['metrics'] ?? [];
+            $vals = [];
+            foreach ($cols as $c) {
+                // A field present in the editor form but left empty means
+                // "clear it" (back to Not available); a field absent from
+                // the form entirely keeps its old value.
+                if (array_key_exists($c, $m)) {
+                    $new = ($m[$c] === null || $m[$c] === '') ? null : $m[$c];
+                    $vals[] = $new;
+                    $oldV = $old[$c] ?? null;
+                    $noteChange('metrics.' . $c,
+                        (string)($oldV ?? '') !== (string)($new ?? ''),
+                        $oldV !== null && $oldV !== '',
+                        'metrics.' . $c . ': ' . $show($oldV) . ' → ' . $show($new));
+                } else {
+                    $vals[] = $old[$c] ?? null;
+                }
+            }
+            $placeholders = implode(',', array_fill(0, count($cols), '?'));
+            $excluded = implode(',', array_map(fn($c) => "{$c}=excluded.{$c}", $cols));
+            $pdo->prepare("INSERT INTO board_metrics (board_id," . implode(',', $cols) . ") VALUES (?," . $placeholders . ")
+                ON CONFLICT(board_id) DO UPDATE SET {$excluded}, updated_at=datetime('now')")
+                ->execute(array_merge([$id], $vals));
+            // --- Views-over-time series ---
+            if (array_key_exists('series', $input)) {
+                $pts = [];
+                foreach ($input['series'] as $p) {
+                    if (($p['label'] ?? '') === '' || ($p['value'] ?? '') === '') continue;
+                    $pts[] = ['label' => trim($p['label']), 'value' => (float)$p['value']];
+                }
+                $oldPts = $normRows($board['series'] ?? [], ['label', 'value']);
+                $noteChange('series.views', json_encode($oldPts) !== json_encode($normRows($pts, ['label', 'value'])), count($oldPts) > 0,
+                    'series.views: ' . count($oldPts) . ' points → ' . count($pts) . ' points');
+                self::saveSeries($id, $pts);
+            }
+            // --- Retention / likes / shares timing ---
+            if (array_key_exists('retention', $input)) {
+                $pts = [];
+                foreach ($input['retention'] as $p) {
+                    if (($p['t'] ?? '') === '' || ($p['pct'] ?? '') === '') continue;
+                    $pts[] = ['t' => (float)$p['t'], 'pct' => (float)$p['pct']];
+                }
+                $oldPts = $normRows($board['retention'] ?? [], ['t', 'pct']);
+                $noteChange('retention', json_encode($oldPts) !== json_encode($normRows($pts, ['t', 'pct'])), count($oldPts) > 0,
+                    'retention: ' . count($oldPts) . ' points → ' . count($pts) . ' points');
+                self::saveRetention($id, $pts);
+            }
+            foreach (['likes_series' => 'likes', 'shares_series' => 'shares'] as $inKey => $kind) {
+                if (array_key_exists($inKey, $input)) {
+                    $pts = [];
+                    foreach ($input[$inKey] as $p) {
+                        if (($p['t'] ?? '') === '' || ($p['pct'] ?? '') === '') continue;
+                        $pts[] = ['t' => (float)$p['t'], 'pct' => (float)$p['pct']];
+                    }
+                    $oldPts = $normRows($board['engagement'][$kind] ?? [], ['t', 'pct']);
+                    $noteChange('engagement.' . $kind, json_encode($oldPts) !== json_encode($normRows($pts, ['t', 'pct'])), count($oldPts) > 0,
+                        'engagement.' . $kind . ': ' . count($oldPts) . ' points → ' . count($pts) . ' points');
+                    self::saveEngagement($id, $kind, $pts);
+                }
+            }
+            // --- Audience breakdowns ---
+            if (array_key_exists('audience', $input)) {
+                $aud = [];
+                $submittedKinds = array_keys($input['audience']);
+                foreach (['gender','age','location','traffic','viewer_type'] as $k) {
+                    $rows = [];
+                    foreach (($input['audience'][$k] ?? []) as $r) {
+                        if (($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
+                        $rows[] = ['label' => trim($r['label']), 'pct' => (float)$r['pct']];
+                    }
+                    // A submitted kind with zero rows means "clear it".
+                    if (in_array($k, $submittedKinds, true)) {
+                        $aud[$k] = $rows;
+                        $oldRows = $normRows($board['audience'][$k] ?? [], ['label', 'pct']);
+                        $noteChange('audience.' . $k, json_encode($oldRows) !== json_encode($normRows($rows, ['label', 'pct'])), count($oldRows) > 0,
+                            'audience.' . $k . ': ' . count($oldRows) . ' rows → ' . count($rows) . ' rows');
+                    }
+                }
+                if ($submittedKinds) {
+                    $pdo->prepare('DELETE FROM audience_breakdown WHERE board_id=? AND kind IN (' . implode(',', array_fill(0, count($submittedKinds), '?')) . ')')
+                        ->execute(array_merge([$id], $submittedKinds));
+                    $st = $pdo->prepare('INSERT INTO audience_breakdown (board_id, kind, label, pct, sort_order) VALUES (?,?,?,?,?)');
+                    foreach ($aud as $k => $rows) foreach ($rows as $i => $r) $st->execute([$id, $k, $r['label'], $r['pct'], $i]);
+                }
+            }
+            // --- Search queries ---
+            if (array_key_exists('search', $input)) {
+                $rows = [];
+                foreach ($input['search'] as $r) {
+                    if (($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
+                    $rows[] = ['label' => trim($r['label']), 'pct' => (float)$r['pct']];
+                }
+                $oldRows = $normRows($board['search'] ?? [], ['label', 'pct']);
+                $noteChange('search', json_encode($oldRows) !== json_encode($normRows($rows, ['label', 'pct'])), count($oldRows) > 0,
+                    'search: ' . count($oldRows) . ' queries → ' . count($rows) . ' queries');
+                self::saveSearch($id, $rows);
+            }
+            // --- Location drill-down ---
+            if (array_key_exists('children', $input)) {
+                $rows = [];
+                foreach ($input['children'] as $r) {
+                    if (($r['parent'] ?? '') === '' || ($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
+                    $rows[] = ['parent' => trim($r['parent']), 'label' => trim($r['label']), 'pct' => (float)$r['pct']];
+                }
+                $oldFlat = [];
+                foreach ($board['children'] ?? [] as $par => $list) foreach ($list as $c) $oldFlat[] = ['parent' => $par, 'label' => $c['label'], 'pct' => (float)$c['pct']];
+                $noteChange('locations.children', json_encode($normRows($oldFlat, ['parent', 'label', 'pct'])) !== json_encode($normRows($rows, ['parent', 'label', 'pct'])), count($oldFlat) > 0,
+                    'locations.children: ' . count($oldFlat) . ' cities → ' . count($rows) . ' cities');
+                self::saveChildren($id, $rows);
+            }
+            // --- Top words ---
+            if (array_key_exists('words', $input)) {
+                $rows = [];
+                foreach ($input['words'] as $w) {
+                    if (($w['word'] ?? '') === '' || ($w['cnt'] ?? '') === '') continue;
+                    $rows[] = ['word' => trim($w['word']), 'cnt' => (int)$w['cnt']];
+                }
+                $oldRows = $normRows($board['words'] ?? [], ['word', 'cnt']);
+                $noteChange('top_words', json_encode($oldRows) !== json_encode($normRows($rows, ['word', 'cnt'])), count($oldRows) > 0,
+                    'top_words: ' . count($oldRows) . ' words → ' . count($rows) . ' words');
+                self::saveWords($id, $rows);
+            }
+            // --- Notice / posted date / title / notes ---
+            if (array_key_exists('notice', $input)) {
+                $newNotice = trim((string)$input['notice']);
+                $oldNotice = $board['notice'] ?? '';
+                $noteChange('notice', $oldNotice !== $newNotice, $oldNotice !== '',
+                    'notice: ' . $show($oldNotice) . ' → ' . $show($newNotice));
+                self::saveNotice($id, 'eligibility', $newNotice);
+            }
+            $meta = [];
+            $metaKeys = [
+                'title' => 'board.title', 'description' => 'board.description',
+                'period_start' => 'board.posted_date', 'metrics_updated_on' => 'board.metrics_updated_on',
+                'custom_text' => 'board.custom_text', 'thumbnail_path' => 'board.thumbnail_path',
+                'video_path' => 'board.video_path',
+            ];
+            $metaVals = [];
+            if (array_key_exists('title', $input) && trim((string)$input['title']) !== '') $metaVals['title'] = trim((string)$input['title']);
+            if (array_key_exists('description', $input)) $metaVals['description'] = trim((string)$input['description']);
+            if (array_key_exists('posted_date', $input)) $metaVals['period_start'] = trim((string)$input['posted_date']) !== '' ? trim((string)$input['posted_date']) : null;
+            if (array_key_exists('metrics_updated_on', $input)) $metaVals['metrics_updated_on'] = trim((string)$input['metrics_updated_on']) !== '' ? trim((string)$input['metrics_updated_on']) : null;
+            if (array_key_exists('custom_text', $input)) $metaVals['custom_text'] = trim((string)$input['custom_text']) !== '' ? trim((string)$input['custom_text']) : null;
+            if (array_key_exists('thumbnail_path', $input)) $metaVals['thumbnail_path'] = (string)$input['thumbnail_path'];
+            if (array_key_exists('video_path', $input)) $metaVals['video_path'] = (string)$input['video_path'];
+            foreach ($metaVals as $f => $v) {
+                $oldV = $board[$f] ?? null;
+                $noteChange($metaKeys[$f],
+                    (string)($oldV ?? '') !== (string)($v ?? ''),
+                    $oldV !== null && $oldV !== '',
+                    $metaKeys[$f] . ': ' . $show($oldV) . ' → ' . $show($v));
+                $meta[$f] = $v;
+            }
+            if ($meta) {
+                $sets = []; $params = [];
+                foreach ($meta as $f => $v) { $sets[] = "{$f}=?"; $params[] = $v; }
+                $params[] = $id;
+                $pdo->prepare('UPDATE analytics_boards SET ' . implode(',', $sets) . ", updated_at=datetime('now') WHERE id=?")->execute($params);
+            }
+            if ($changed) {
+                // Corrected vs filled: a changed field that had a stored
+                // value is a correction of that value, not a fresh fill.
+                foreach ($provMap as $k => $s) self::markProvenance($id, $k, $s);
+                Audit::log($wsId, $userId, 'board.analysis.update', 'board', $id,
+                    'Editor Mode: ' . implode('; ', $diffs) . ' — manual entry (from user\'s own TikTok Studio record; overridden values are corrections, never TikTok-verified)');
+            }
+            $pdo->commit();
+            return ['ok' => true, 'errors' => [], 'changed' => array_values(array_unique($changed))];
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    public static function updateMetadata(int $wsId, int $userId, int $id, array $fields): bool {
+        $allowed = ['title', 'description', 'status', 'period_start', 'period_end'];
+        $sets = []; $params = [];
+        foreach ($allowed as $f) {
+            if (array_key_exists($f, $fields)) { $sets[] = "{$f}=?"; $params[] = $fields[$f] === '' ? null : $fields[$f]; }
+        }
+        if (!$sets) return false;
+        $params[] = $wsId; $params[] = $id;
+        $st = Database::pdo()->prepare(
+            'UPDATE analytics_boards SET ' . implode(',', $sets) . ", updated_at=datetime('now')
+             WHERE workspace_id=? AND id=? AND deleted_at IS NULL");
+        $ok = $st->execute($params);
+        if ($ok) Audit::log($wsId, $userId, 'board.update', 'board', $id, 'metadata updated');
+        return $ok;
+    }
+
+    public static function delete(int $wsId, int $userId, int $id): bool {
+        $st = Database::pdo()->prepare(
+            "UPDATE analytics_boards SET deleted_at=datetime('now') WHERE workspace_id=? AND id=? AND deleted_at IS NULL");
+        $ok = $st->execute([$wsId, $id]);
+        if ($ok && $st->rowCount()) Audit::log($wsId, $userId, 'board.delete', 'board', $id, 'board deleted');
+        return (bool)$st->rowCount();
+    }
+
+    /** Demo dataset — clearly labelled DEMO DATA, never real analytics. */
+    public static function seedDemo(int $wsId, int $userId): int {
+        $n = 0;
+        $demo = [
+            ['title' => 'Demo board — Morning routine POV', 'views' => 5000, 'likes' => 300, 'comments' => 45, 'shares' => 120, 'saves' => 89,
+             'avg' => 21.0, 'dur' => 26.0, 'followers' => 12, 'play' => 105000, 'full' => 35.0, 'stopped' => '0:07', 'liked' => '0:26',
+             'series' => [['label' => '5h', 'value' => 800], ['label' => '10h', 'value' => 1200], ['label' => '15h', 'value' => 950], ['label' => '22h', 'value' => 1300]],
+             'aud' => ['gender' => [['label' => 'Male', 'pct' => 54.3], ['label' => 'Female', 'pct' => 45.7]],
+                        'age' => [['label' => '18-24', 'pct' => 56.7], ['label' => '25-34', 'pct' => 23.2], ['label' => '35-44', 'pct' => 12.5], ['label' => '45-54', 'pct' => 7.6]],
+                        'location' => [['label' => 'Pakistan', 'pct' => 100.0]],
+                        'traffic' => [['label' => 'For You', 'pct' => 85.5], ['label' => 'Search', 'pct' => 0.5], ['label' => 'Personal profile', 'pct' => 12.7], ['label' => 'Following', 'pct' => 1.3]],
+                        'viewer_type' => [['label' => 'New viewers', 'pct' => 52.8], ['label' => 'Returning viewers', 'pct' => 47.2]]]],
+            ['title' => 'Demo board — Dance clip', 'views' => 12400, 'likes' => 980, 'comments' => 61, 'shares' => 210, 'saves' => 140,
+             'avg' => 14.0, 'dur' => 18.0, 'followers' => 30, 'play' => 173600, 'full' => 48.0, 'stopped' => '0:09', 'liked' => '0:12',
+             'series' => [['label' => '5h', 'value' => 2100], ['label' => '10h', 'value' => 3400], ['label' => '15h', 'value' => 2900], ['label' => '22h', 'value' => 4100]],
+             'aud' => ['gender' => [['label' => 'Female', 'pct' => 61.0], ['label' => 'Male', 'pct' => 39.0]],
+                        'age' => [['label' => '18-24', 'pct' => 62.0], ['label' => '25-34', 'pct' => 25.0], ['label' => '35-44', 'pct' => 13.0]],
+                        'location' => [['label' => 'United Kingdom', 'pct' => 44.7], ['label' => 'United States', 'pct' => 25.5], ['label' => 'Bangladesh', 'pct' => 10.5]],
+                        'traffic' => [['label' => 'For You', 'pct' => 93.1], ['label' => 'Search', 'pct' => 0.3], ['label' => 'Sound', 'pct' => 5.7], ['label' => 'Other', 'pct' => 0.9]],
+                        'viewer_type' => [['label' => 'New viewers', 'pct' => 60.3], ['label' => 'Returning viewers', 'pct' => 39.7]]]],
+            // Full Phase 2 demo — every section filled, so the analysis tabs
+            // can be previewed. Still DEMO DATA, never real analytics.
+            ['title' => 'Demo board — Full video analysis', 'views' => 1400000, 'likes' => 11000, 'comments' => 66, 'shares' => 1233, 'saves' => 738,
+             'avg' => 4.2, 'dur' => 47.97, 'followers' => 707, 'play' => 7587720, 'full' => 0.63, 'avg_watched' => 9.0, 'stopped' => '0:01', 'liked' => '0:00',
+             'total_viewers' => 1200000, 'total_viewers_delta' => 1500, 'total_viewers_delta_label' => 'vs 1d ago',
+             'period_start' => '2026-08-04',
+             'series' => [['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 5', 'value' => 24300], ['label' => 'Aug 7', 'value' => 10400], ['label' => 'Aug 10', 'value' => 10200]],
+             'aud' => ['gender' => [['label' => 'Male', 'pct' => 37.0], ['label' => 'Female', 'pct' => 61.0], ['label' => 'Other', 'pct' => 2.0]],
+                        'age' => [['label' => '18-24', 'pct' => 37.0], ['label' => '25-34', 'pct' => 37.0], ['label' => '35-44', 'pct' => 14.0], ['label' => '45-54', 'pct' => 6.0], ['label' => '55+', 'pct' => 6.0]],
+                        'location' => [['label' => 'Egypt', 'pct' => 8.6], ['label' => 'United States', 'pct' => 5.8], ['label' => 'United Kingdom', 'pct' => 5.6], ['label' => 'Indonesia', 'pct' => 5.4], ['label' => 'Nepal', 'pct' => 4.8], ['label' => 'Saudi Arabia', 'pct' => 4.3], ['label' => 'Iraq', 'pct' => 4.2], ['label' => 'Algeria', 'pct' => 3.6], ['label' => 'Sri Lanka', 'pct' => 2.9], ['label' => 'Türkiye', 'pct' => 2.9], ['label' => 'Other', 'pct' => 51.9]],
+                        'traffic' => [['label' => 'Search', 'pct' => 95.2], ['label' => 'For You', 'pct' => 4.4], ['label' => 'Other', 'pct' => 0.3], ['label' => 'Personal profile', 'pct' => 0.1], ['label' => 'Sound', 'pct' => 0.0], ['label' => 'Following', 'pct' => 0.0]],
+                        'viewer_type' => [['label' => 'New viewers', 'pct' => 83.0], ['label' => 'Returning viewers', 'pct' => 17.0], ['label' => 'Non-followers', 'pct' => 100.0], ['label' => 'Followers', 'pct' => 0.0]]],
+             'extra' => ['retention' => [['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18], ['t' => 11, 'pct' => 10], ['t' => 27, 'pct' => 2], ['t' => 43, 'pct' => 1], ['t' => 47, 'pct' => 0]],
+                         'engagement' => ['likes' => [['t' => 0, 'pct' => 82], ['t' => 9, 'pct' => 0]]],
+                         'search' => [['label' => 'romantic videos best romance', 'pct' => 6.6], ['label' => 'Best romantic videos', 'pct' => 1.7], ['label' => 'love', 'pct' => 1.1], ['label' => 'Çok Romantik Aşk Videoları', 'pct' => 1.1], ['label' => 'yêu nhau', 'pct' => 0.7]],
+                         'children' => [['parent' => 'United States', 'label' => 'Austin', 'pct' => 8.0], ['parent' => 'United States', 'label' => 'Sauk Rapids', 'pct' => 5.0], ['parent' => 'United States', 'label' => 'Atlanta', 'pct' => 2.3], ['parent' => 'United States', 'label' => 'Cleveland', 'pct' => 2.3], ['parent' => 'United States', 'label' => 'New York', 'pct' => 1.4], ['parent' => 'United States', 'label' => 'Other', 'pct' => 81.0]],
+                         'notice' => 'Your video is not eligible for recommendation in the For You feed. If you disagree with the content restriction, you can appeal.']],
+        ];
+        foreach ($demo as $d) {
+            self::create($wsId, $userId, [
+                'title' => $d['title'], 'description' => 'Sample demo board.',
+                'source_type' => 'demo', 'status' => 'published',
+                'period_start' => $d['period_start'] ?? null, 'period_end' => $d['period_start'] ?? null,
+            ], [
+                'views' => $d['views'], 'likes' => $d['likes'], 'comments' => $d['comments'],
+                'shares' => $d['shares'], 'saves' => $d['saves'], 'avg_watch_time_s' => $d['avg'],
+                'video_duration_s' => $d['dur'], 'new_followers' => $d['followers'],
+                'total_play_time_s' => $d['play'], 'watched_full_pct' => $d['full'],
+                'avg_watched_pct' => $d['avg_watched'] ?? null,
+                'most_stopped_at' => $d['stopped'], 'most_liked_at' => $d['liked'],
+                'total_viewers' => $d['total_viewers'] ?? null,
+                'total_viewers_delta' => $d['total_viewers_delta'] ?? null,
+                'total_viewers_delta_label' => $d['total_viewers_delta_label'] ?? null,
+            ], $d['series'], $d['aud'], [], $d['extra'] ?? []);
+            $n++;
+        }
+        return $n;
+    }
+}

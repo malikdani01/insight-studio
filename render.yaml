@@ -1,0 +1,22 @@
+# Insight Studio — Render Web Service (Docker, free plan).
+# Create it from the GitHub repo (or via `render.yaml` blueprint).
+# APP_URL is intentionally NOT set here: config.php falls back to
+# Render's RENDER_EXTERNAL_URL automatically.
+services:
+  - type: web
+    name: insight-studio
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /login
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_TIMEZONE
+        value: Asia/Karachi
+      - key: DB_PATH
+        value: /var/www/html/storage/app.sqlite
+      - key: APIFY_API_KEY
+        sync: false
+      - key: APIFY_ACTOR_ID
+        sync: false

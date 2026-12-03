@@ -1,0 +1,70 @@
+<?php
+declare(strict_types=1);
+// PDO wrapper — SQLite local dev. MySQL schema is in migrations/mysql_schema.sql.
+final class Database {
+    private static ?PDO $pdo = null;
+
+    public static function pdo(): PDO {
+        if (self::$pdo === null) {
+            $path = DB_PATH;
+            $dir = dirname($path);
+            if (!is_dir($dir)) mkdir($dir, 0775, true);
+            self::$pdo = new PDO('sqlite:' . $path);
+            self::$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            self::$pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+            self::$pdo->exec('PRAGMA foreign_keys = ON');
+        }
+        return self::$pdo;
+    }
+
+    public static function migrate(): void {
+        $sql = file_get_contents(APP_ROOT . '/migrations/schema.sql');
+        self::pdo()->exec($sql);
+        // Phase 2 correction provenance: field_sources.source must allow
+        // 'corrected'. SQLite cannot alter a CHECK, so rebuild the table
+        // once on databases created before the value existed.
+        $fsSql = (string)self::pdo()->query("SELECT sql FROM sqlite_master WHERE type='table' AND name='field_sources'")->fetchColumn();
+        if ($fsSql !== '' && !str_contains($fsSql, 'corrected')) {
+            self::pdo()->exec('ALTER TABLE field_sources RENAME TO field_sources_old');
+            self::pdo()->exec("CREATE TABLE field_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+                field_key TEXT NOT NULL,
+                source TEXT NOT NULL CHECK (source IN ('fetched','manual','corrected','csv','demo')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE (board_id, field_key))");
+            self::pdo()->exec('INSERT INTO field_sources (id, board_id, field_key, source, updated_at) SELECT id, board_id, field_key, source, updated_at FROM field_sources_old');
+            self::pdo()->exec('DROP TABLE field_sources_old');
+            self::pdo()->exec('CREATE INDEX IF NOT EXISTS idx_fs_board ON field_sources(board_id)');
+        }
+        // Phase 2 columns on board_metrics (idempotent: only add if missing,
+        // so re-running migrate on an existing Phase 1 database is safe).
+        $cols = [];
+        foreach (self::pdo()->query("PRAGMA table_info(board_metrics)")->fetchAll() as $r) $cols[] = $r['name'];
+        $add = [
+            'total_viewers' => 'INTEGER',
+            'total_viewers_delta' => 'INTEGER',
+            'total_viewers_delta_label' => 'TEXT',
+        ];
+        foreach ($add as $col => $type) {
+            if (!in_array($col, $cols, true)) {
+                self::pdo()->exec("ALTER TABLE board_metrics ADD COLUMN {$col} {$type}");
+            }
+        }
+        // Phase 2 editor fields on analytics_boards (idempotent).
+        $bcols = [];
+        foreach (self::pdo()->query('PRAGMA table_info(analytics_boards)')->fetchAll() as $r) $bcols[] = $r['name'];
+        $badd = ['metrics_updated_on' => 'TEXT', 'custom_text' => 'TEXT'];
+        foreach ($badd as $col => $type) {
+            if (!in_array($col, $bcols, true)) {
+                self::pdo()->exec("ALTER TABLE analytics_boards ADD COLUMN {$col} {$type}");
+            }
+        }
+    }
+
+    public static function tableExists(string $table): bool {
+        $st = self::pdo()->prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?");
+        $st->execute([$table]);
+        return (bool) $st->fetchColumn();
+    }
+}
