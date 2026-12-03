@@ -12,6 +12,23 @@ final class View {
         // including the chrome-free board pages — follows it.
         $content = APP_ROOT . '/views/' . $template . '.php';
         if (!is_file($content)) { http_response_code(500); echo 'Missing view: ' . e($template); exit; }
+        // Drain the flashes FIRST, then release the session lock BEFORE
+        // the slow HTML is generated (REMAINING 2): PHP's file session
+        // handler takes an exclusive flock at session open — even a
+        // read_and_close request blocks 4.5s behind a request holding
+        // the lock (proven by experiment), so the thumbnail request
+        // queued behind the page request and the header painted blank.
+        // flashes() is idempotent, so the layout's later call returns
+        // the same drained list. After the lock is released the page
+        // and its thumbnail load in parallel, and repeat loads come
+        // from the browser cache (storage route: immutable 1-year).
+        flashes();
+        // The CSRF token must exist BEFORE the lock is released:
+        // Csrf::field() creates it lazily, and a token created after
+        // session_write_close() would never be persisted — every form
+        // POST from that page would then fail with 419.
+        Csrf::token();
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
         ob_start();
         include $content;
         $body = ob_get_clean();

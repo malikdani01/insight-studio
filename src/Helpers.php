@@ -11,10 +11,67 @@ function redirect(string $path): never {
 function flash(string $type, string $msg): void {
     $_SESSION['flash'][] = ['type' => $type, 'msg' => $msg];
 }
+/**
+ * Drain the queued flash messages. Idempotent within one request:
+ * View::render() drains them BEFORE releasing the session lock (the
+ * lock is what queued the thumbnail behind the page — see REMAINING
+ * 2), and the layout calls flashes() again afterwards; the second
+ * call must return the same drained list, not an empty one (after
+ * session_write_close the unset would no longer persist, so the
+ * drained list is cached in a static instead).
+ */
 function flashes(): array {
+    static $drained = null;
+    if ($drained !== null) return $drained;
     $f = $_SESSION['flash'] ?? [];
     unset($_SESSION['flash']);
+    $drained = $f;
     return $f;
+}
+/**
+ * Rows sorted by share, descending — the way real TikTok Studio lists
+ * Traffic sources and Search queries (Search 95.2% first, not For You
+ * 4.4%). Stable: ties keep their stored order (PHP 8.0+ usort is
+ * stable). With $otherLast, a row labelled "Other" always renders
+ * last however big its share (locations / cities: Other 81.0% sits
+ * after New York 1.4%); without it "Other" sorts by its value like
+ * any row (traffic: Other 0.3% sits third). Age and gender are NEVER
+ * passed through here — their order is fixed, not by share.
+ */
+function sort_rows_desc(array $rows, bool $otherLast = false): array {
+    $rows = array_values($rows);
+    usort($rows, function ($a, $b) use ($otherLast) {
+        $aO = $otherLast && strtolower(trim((string)($a['label'] ?? ''))) === 'other';
+        $bO = $otherLast && strtolower(trim((string)($b['label'] ?? ''))) === 'other';
+        if ($aO !== $bO) return $aO ? 1 : -1;
+        return (float)($b['pct'] ?? 0) <=> (float)($a['pct'] ?? 0);
+    });
+    return $rows;
+}
+/**
+ * Locations for the board: the top $limit countries by share, then
+ * "Other" last. Anything past the top $limit is folded INTO Other
+ * (its share is summed in) so no audience is lost. A stored "Other"
+ * row is never sorted by its share — it always renders last, however
+ * big it is (real TikTok: Other 51.9% is the 11th row).
+ */
+function sort_location_rows(array $rows, int $limit = 10): array {
+    $other = null;
+    $top = [];
+    foreach ($rows as $r) {
+        if (strtolower(trim((string)($r['label'] ?? ''))) === 'other') $other = $r;
+        else $top[] = $r;
+    }
+    $top = sort_rows_desc($top);
+    if (count($top) > $limit) {
+        $rest = array_slice($top, $limit);
+        $top = array_slice($top, 0, $limit);
+        $sum = array_sum(array_map(fn($r) => (float)($r['pct'] ?? 0), $rest));
+        if ($other) $other['pct'] = (float)($other['pct'] ?? 0) + $sum;
+        else $other = ['label' => 'Other', 'pct' => $sum];
+    }
+    if ($other) $top[] = $other;
+    return $top;
 }
 function fmt_num($v): string {
     if ($v === null || $v === '') return '—';

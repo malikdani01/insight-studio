@@ -866,13 +866,18 @@ final class BoardService {
      * The thumbnail is downloaded to local storage by the route first;
      * its local path rides along so the board keeps the real thumbnail.
      */
-    public static function reviewFromFetch(array $d, string $url, string $thumbnailPath = ''): array {
+    public static function reviewFromFetch(array $d, string $url, string $thumbnailPath = '', string $videoPath = ''): array {
         return [
             'tiktok_url' => $url,
             'title' => (string)($d['title'] ?? ''),
             'author' => (string)($d['author'] ?? ''),
             'thumbnail_url' => (string)($d['thumbnail_url'] ?? ''),
             'thumbnail_path' => $thumbnailPath,
+            // The downloaded playable video (same-origin storage) —
+            // set by the route after MediaDownload succeeds; empty when
+            // every candidate failed, and the review then shows the
+            // thumbnail still + the honest note instead of a dead player.
+            'video_path' => $videoPath,
             // Expiring CDN preview link: review screen only, never stored.
             'video_preview_url' => (string)($d['video_preview_url'] ?? ''),
             // Which actor field supplied it — for the server log only.
@@ -942,6 +947,14 @@ final class BoardService {
         if (($review['thumbnail_path'] ?? '') !== '') {
             Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=? WHERE id=?')
                 ->execute([$review['thumbnail_path'], $id]);
+        }
+        // The downloaded playable video rides along with the thumbnail —
+        // the board's Retention/Likes previews play our stored copy.
+        // Old boards (and reviews whose download failed) have no
+        // video_path and keep the previous behaviour (cover still).
+        if (($review['video_path'] ?? '') !== '') {
+            Database::pdo()->prepare('UPDATE analytics_boards SET video_path=? WHERE id=?')
+                ->execute([$review['video_path'], $id]);
         }
         // AUTO-FILL ON GENERATE: same as the form — every section the
         // fetch could not provide is filled with placeholder values

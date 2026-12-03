@@ -1071,7 +1071,7 @@ check('derived summaries re-derive on a later curve-only edit', $dk['ok'] === tr
     && ($g5['metrics']['most_stopped_at'] ?? null) === '0:07'
     && ($g5['metrics']['watched_full_pct'] ?? null) == 40);
 
-// --- REMAINING 1-5 fix round (live re-test of the f602510 build,
+// --- REMAINING 1-5 fix round (live re-test of the e4333d2 build,
 // same link ZN8xMtU87). Fail-first: these checks fail until the fixes
 // land, then stay as regression guards.
 // REMAINING 1: the review screen must know WHICH actor field supplied
@@ -1096,6 +1096,100 @@ check('rem3: period across years keeps both years', fmt_period('2025-12-30 10:00
 check('rem3: period single day shows the day once', fmt_period('2026-12-03 07:49:00', '2026-12-03 07:49:00') === 'Dec 3');
 check('rem3: period with no dates shows a dash', fmt_period('', '') === '—');
 check('rem3: period passes a non-date label through', fmt_period('Day 1', 'Day 7') === 'Day 1 → Day 7');
+// REMAINING 3 (this round): rows sort by share, like real TikTok — Traffic lists
+// Search 95.2% FIRST (ours listed For You 4.4% first), US cities list
+// "Other 81.0%" LAST (ours listed it 4th, before Cleveland 2.3%).
+check('rem3: sort_rows_desc sorts traffic by share, Search first',
+    function_exists('sort_rows_desc')
+    && array_column(sort_rows_desc([
+        ['label' => 'For You', 'pct' => 4.4], ['label' => 'Search', 'pct' => 95.2],
+        ['label' => 'Other', 'pct' => 0.3], ['label' => 'Personal profile', 'pct' => 0.1],
+        ['label' => 'Sound', 'pct' => 0.0], ['label' => 'Following', 'pct' => 0.0]]), 'label')
+        === ['Search', 'For You', 'Other', 'Personal profile', 'Sound', 'Following']);
+check('rem3: sort_rows_desc with otherLast keeps Other last however big it is',
+    function_exists('sort_rows_desc')
+    && array_column(sort_rows_desc([
+        ['label' => 'Austin', 'pct' => 8.0], ['label' => 'Sauk Rapids', 'pct' => 5.0],
+        ['label' => 'Atlanta', 'pct' => 2.3], ['label' => 'Cleveland', 'pct' => 2.3],
+        ['label' => 'New York', 'pct' => 1.4], ['label' => 'Other', 'pct' => 81.0]], true), 'label')
+        === ['Austin', 'Sauk Rapids', 'Atlanta', 'Cleveland', 'New York', 'Other']);
+check('rem3: sort_rows_desc without otherLast sorts Other by its value (traffic rule)',
+    function_exists('sort_rows_desc')
+    && array_column(sort_rows_desc([
+        ['label' => 'For You', 'pct' => 4.4], ['label' => 'Search', 'pct' => 95.2],
+        ['label' => 'Other', 'pct' => 0.3]]), 'label') === ['Search', 'For You', 'Other']);
+check('rem3: sort_location_rows keeps the top 10 by share, folds the rest into Other, Other last',
+    function_exists('sort_location_rows')
+    && (function () {
+        $in = [];
+        foreach ([['Zed', 1.0], ['Egypt', 8.6], ['United States', 5.8], ['United Kingdom', 5.6],
+            ['Indonesia', 5.4], ['Nepal', 4.8], ['Saudi Arabia', 4.3], ['Iraq', 4.2],
+            ['Algeria', 3.6], ['Sri Lanka', 2.9], ['Türkiye', 2.9], ['Yemen', 2.0],
+            ['Other', 51.9]] as $r) $in[] = ['label' => $r[0], 'pct' => $r[1]];
+        $out = sort_location_rows($in);
+        $labels = array_column($out, 'label');
+        $other = end($out);
+        return $labels[0] === 'Egypt' && $labels[1] === 'United States'
+            && count($out) === 11 && $other['label'] === 'Other'
+            && abs((float)$other['pct'] - (51.9 + 2.0 + 1.0)) < 0.001;
+    })());
+check('rem3: Chart::bars with sort renders Search before For You',
+    strpos(Chart::bars([
+        ['label' => 'For You', 'pct' => 4.4], ['label' => 'Search', 'pct' => 95.2]], false, true), 'Search')
+    < strpos(Chart::bars([
+        ['label' => 'For You', 'pct' => 4.4], ['label' => 'Search', 'pct' => 95.2]], false, true), 'For You'));
+check('rem3: Chart::bars without sort keeps the fixed order (age groups)',
+    strpos(Chart::bars([
+        ['label' => '18-24', 'pct' => 6.0], ['label' => '55+', 'pct' => 37.0]], true), '18-24')
+    < strpos(Chart::bars([
+        ['label' => '18-24', 'pct' => 6.0], ['label' => '55+', 'pct' => 37.0]], true), '55+'));
+// REMAINING 1: the playable preview is DOWNLOADED server-side (like
+// the friend's site) instead of hotlinking TikTok's expiring CDN URL
+// — the hotlink kept failing ("Unable to play media.") while the same
+// URL played on the friend's site. Fixture files only, no real CDN.
+if (is_file(__DIR__ . '/../src/MediaDownload.php')) require __DIR__ . '/../src/MediaDownload.php';
+$dlDir = $tmp . '/dl';
+mkdir($dlDir, 0775, true);
+// Minimal valid MP4: size + 'ftyp' + brand, then padding.
+file_put_contents($tmp . '/fake.mp4', pack('N', 24) . 'ftypisom' . pack('N', 0) . 'isomiso2' . str_repeat("\0", 2048));
+file_put_contents($tmp . '/fake.webm', "\x1A\x45\xDF\xA3" . str_repeat("\0", 2048));
+file_put_contents($tmp . '/fake.txt', "this is not a video\n");
+file_put_contents($tmp . '/fake.mp4.txt', "text pretending to be a video\n");
+check('rem1: downloadVideo stores a real mp4 from a URL (fixture file://)',
+    class_exists('MediaDownload')
+    && ($vp = MediaDownload::downloadVideo('file://' . $tmp . '/fake.mp4', 0, $dlDir)) !== null
+    && is_file($dlDir . '/' . basename((string)$vp))
+    && substr((string)file_get_contents($dlDir . '/' . basename((string)$vp)), 4, 4) === 'ftyp');
+check('rem1: downloadVideo stores a real webm (EBML magic)',
+    class_exists('MediaDownload')
+    && ($vw = MediaDownload::downloadVideo('file://' . $tmp . '/fake.webm', 0, $dlDir)) !== null
+    && str_ends_with((string)$vw, '.webm'));
+check('rem1: downloadVideo rejects a non-video file',
+    class_exists('MediaDownload') && MediaDownload::downloadVideo('file://' . $tmp . '/fake.txt', 0, $dlDir) === null);
+check('rem1: downloadVideo rejects text with a video extension',
+    class_exists('MediaDownload') && MediaDownload::downloadVideo('file://' . $tmp . '/fake.mp4.txt', 0, $dlDir) === null);
+check('rem1: downloadVideo rejects a missing URL',
+    class_exists('MediaDownload') && MediaDownload::downloadVideo('file://' . $tmp . '/nope.mp4', 0, $dlDir) === null);
+check('rem1: downloadVideo enforces the size cap',
+    class_exists('MediaDownload') && MediaDownload::downloadVideo('file://' . $tmp . '/fake.mp4', 0, $dlDir, 512) === null);
+$reviewV = BoardService::reviewFromFetch($mA, 'https://vm.tiktok.com/x', 'storage/uploads/thumb_0-abcdef123456.jpg', 'storage/uploads/video_0-abcdef123456.mp4');
+check('rem1: reviewFromFetch carries the downloaded video path through',
+    ($reviewV['video_path'] ?? '') === 'storage/uploads/video_0-abcdef123456.mp4'
+    && ($reviewV['video_preview_url'] ?? '') === 'https://cdn.example.com/play.mp4');
+$rvId = BoardService::createFromReview($wid, $uid, $reviewV, 4.2, 707);
+$rvBoard = BoardService::find($wid, $rvId);
+check('rem1: createFromReview stores the downloaded video on the board',
+    ($rvBoard['video_path'] ?? '') === 'storage/uploads/video_0-abcdef123456.mp4'
+    && ($rvBoard['thumbnail_path'] ?? '') === 'storage/uploads/thumb_0-abcdef123456.jpg');
+// REMAINING 2: flashes() is idempotent — View::render drains them
+// BEFORE releasing the session lock (the lock is what queued the
+// thumbnail behind the page), and the layout's later call must return
+// the same drained list instead of an empty one.
+$_SESSION['flash'] = [['type' => 'ok', 'msg' => 'Hello flash']];
+$f1 = flashes();
+$f2 = flashes();
+check('rem2: flashes() drains once and repeats the drained list',
+    $f1 === [['type' => 'ok', 'msg' => 'Hello flash']] && $f2 === $f1);
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

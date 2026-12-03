@@ -125,8 +125,12 @@ final class Chart {
     /** Horizontal percentage bars. $rows = [['label'=>..,'pct'=>..], ...]
      * $whole = true renders whole numbers ("6%", not "6.0%") — the
      * reference shows Age percentages whole, while Locations keep one
-     * decimal. A non-whole value (33.7%) keeps its decimal. */
-    public static function bars(array $rows, bool $whole = false): string {
+     * decimal. A non-whole value (33.7%) keeps its decimal.
+     * $sort = true lists the rows by share, descending (Traffic /
+     * Search — real TikTok sorts those; Age never sorts, its order is
+     * fixed 18-24 … 55+). */
+    public static function bars(array $rows, bool $whole = false, bool $sort = false): string {
+        if ($sort) $rows = sort_rows_desc($rows);
         $out = '';
         foreach ($rows as $r) {
             $pct = max(0, min(100, (float)$r['pct']));

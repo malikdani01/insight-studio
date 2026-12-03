@@ -168,6 +168,42 @@ final class ApifyClient {
     }
 
     /**
+     * Every URL inside a candidate value — a string, a list, or
+     * {urlList:[...]}. firstUrl() takes only the first; the download
+     * wants all of them (a mediaUrls list may hold several mirrors).
+     */
+    private static function allUrls(mixed $v): array {
+        $out = [];
+        if (is_string($v)) {
+            $v = trim($v);
+            if (str_starts_with($v, 'http://') || str_starts_with($v, 'https://')) $out[] = $v;
+        } elseif (is_array($v)) {
+            if (isset($v['urlList']) && is_array($v['urlList'])) {
+                foreach ($v['urlList'] as $el) array_push($out, ...self::allUrls($el));
+            } else {
+                foreach ($v as $el) array_push($out, ...self::allUrls($el));
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Every preview URL the actor returned, in preference order
+     * (duplicates removed). The fetch route tries them one by one for
+     * the server-side download — the first candidate may be expired or
+     * blocked while a later one still downloads.
+     */
+    public static function previewUrls(array $item): array {
+        $out = [];
+        foreach (self::previewCandidates($item) as $c) {
+            foreach (self::allUrls($c) as $u) {
+                if (!in_array($u, $out, true)) $out[] = $u;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * Which preview field supplied the URL ('' when none did). Logged
      * by fetchVideo so a broken player can be traced to the field
      * instead of guessed at.
@@ -268,6 +304,10 @@ final class ApifyClient {
             // Playable preview for the post-fetch review screen only.
             // Expiring CDN link — never persisted on the board.
             'video_preview_url' => $preview,
+            // Every candidate URL, in preference order — the fetch route
+            // downloads them one by one until one stores as a real
+            // video (the first may be expired while a later one works).
+            'video_preview_urls' => self::previewUrls($item),
             // Which actor field supplied it — logged by fetchVideo and
             // carried through the review so a broken player is traceable.
             'video_preview_field' => self::previewFieldUsed($item),

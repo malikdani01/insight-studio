@@ -15,6 +15,7 @@ require __DIR__ . '/../src/AccessKeys.php';
 require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/ApifyClient.php';
+require __DIR__ . '/../src/MediaDownload.php';
 require __DIR__ . '/../src/GeminiClient.php';
 require __DIR__ . '/../src/Providers.php';
 require __DIR__ . '/../src/CsvImport.php';
@@ -181,9 +182,24 @@ if (str_starts_with($path, '/storage/uploads/')) {
     if (!Auth::user()) { http_response_code(404); exit; }
     $file = APP_ROOT . '/storage/uploads/' . $name;
     if (!is_file($file)) { http_response_code(404); exit; }
+    // Long cache + ETag/Last-Modified: files never change in place
+    // (new uploads get new random names), so repeat loads — tab
+    // switches, editor re-opens, the /boards list — come from the
+    // browser cache instantly instead of re-fetching (REMAINING 2:
+    // the first paint was slow because every load re-downloaded the
+    // file behind the session lock). 304 when the browser already has
+    // it. private because uploads are signed-in-only.
+    $mtime = filemtime($file);
+    $etag = '"' . md5($name . ':' . $mtime . ':' . filesize($file)) . '"';
     header('Content-Type: ' . $mime);
     header('Content-Length: ' . filesize($file));
-    header('Cache-Control: private, max-age=86400');
+    header('Cache-Control: private, max-age=31536000, immutable');
+    header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $mtime) . ' GMT');
+    header('ETag: ' . $etag);
+    $ifNone = $_SERVER['HTTP_IF_NONE_MATCH'] ?? '';
+    $ifMod = $_SERVER['HTTP_IF_MODIFIED_SINCE'] ?? '';
+    if ($ifNone !== '' && trim($ifNone) === $etag) { http_response_code(304); exit; }
+    if ($ifMod !== '' && strtotime($ifMod) >= $mtime) { http_response_code(304); exit; }
     readfile($file);
     exit;
 }
@@ -323,6 +339,14 @@ if ($path === '/boards' && $method === 'POST') {
             && is_file(APP_ROOT . '/' . $reviewThumb)) {
             $thumb = $reviewThumb;
         }
+        // Downloaded playable video carried over from "Review in form":
+        // same strict shape check as the thumbnail (video_0-<hex>.<ext>,
+        // file must exist). The user's own upload wins when given.
+        $reviewVideo = (string)($_POST['review_video_path'] ?? '');
+        if (!$video && $reviewVideo !== '' && preg_match('#^storage/uploads/video_0-[a-f0-9]+\.(mp4|webm|mov)$#', $reviewVideo)
+            && is_file(APP_ROOT . '/' . $reviewVideo)) {
+            $video = $reviewVideo;
+        }
         if ($thumb || $video) {
             Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=?, video_path=? WHERE id=?')
                 ->execute([$thumb ?? '', $video ?? '', $id]);
@@ -381,7 +405,25 @@ if ($path === '/boards/fetch' && $method === 'POST') {
     if (!empty($d['thumbnail_url'])) {
         $thumb = fetch_thumbnail_to_storage((string)$d['thumbnail_url'], 0) ?? '';
     }
-    $_SESSION['fetch_review'] = BoardService::reviewFromFetch($d, $url, $thumb);
+    // Playable preview, downloaded server-side (REMAINING 1): the
+    // friend's site plays the same video because it downloads it to
+    // its own storage; our hotlink of the expiring CDN URL kept
+    // failing in the live player. Try every candidate URL the actor
+    // returned until one stores as a real video; on total failure the
+    // review shows the thumbnail still + the honest note instead of a
+    // dead player. The log records only the candidate number + host —
+    // never the URL (expiring CDN credentials).
+    $videoPath = '';
+    foreach (($d['video_preview_urls'] ?? []) as $i => $cand) {
+        $dl = MediaDownload::downloadVideo((string)$cand, 0);
+        if ($dl !== null) {
+            $videoPath = $dl;
+            error_log('Insight Studio fetch: preview video downloaded for review (candidate #' . ($i + 1)
+                . ' of ' . count($d['video_preview_urls']) . ', host ' . (parse_url((string)$cand, PHP_URL_HOST) ?? '?') . ').');
+            break;
+        }
+    }
+    $_SESSION['fetch_review'] = BoardService::reviewFromFetch($d, $url, $thumb, $videoPath);
     redirect('/boards/new');
 }
 

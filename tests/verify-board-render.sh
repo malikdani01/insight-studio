@@ -49,7 +49,18 @@ mkdir -p /tmp/insight-verify
 # fetch download would) so the retention filmstrip renders under the graph.
 mkdir -p "$TMP/app/storage/uploads"
 python3 -c "import base64; open('$TMP/app/storage/uploads/demo.png','wb').write(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))"
+# REMAINING 1 fixture: a minimal valid MP4 (ftyp magic + padding) as the
+# downloaded playable video, the way MediaDownload stores it.
+python3 -c "import struct; open('$TMP/app/storage/uploads/video_0-abcdef123456.mp4','wb').write(struct.pack('>I',24)+b'ftypisom'+struct.pack('>I',0)+b'isomiso2'+b'\0'*2048)"
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/demo.png' WHERE id=4;"
+sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET video_path='storage/uploads/video_0-abcdef123456.mp4' WHERE id=4;"
+# REMAINING 3 fixture: store the rows UNSORTED (For You first in
+# traffic, Other first among US cities) — the render must still list
+# Search first and Other last, like real TikTok. The Atlanta/Cleveland
+# tie (2.3 each) keeps stored order: Atlanta is stored before Cleveland
+# so the rendered tie order matches the canonical list.
+sqlite3 "$TMP/app.sqlite" "UPDATE audience_breakdown SET sort_order=CASE label WHEN 'For You' THEN 0 WHEN 'Search' THEN 1 WHEN 'Other' THEN 2 WHEN 'Personal profile' THEN 3 WHEN 'Sound' THEN 4 ELSE 5 END WHERE board_id=4 AND kind='traffic';"
+sqlite3 "$TMP/app.sqlite" "UPDATE location_children SET sort_order=CASE label WHEN 'Other' THEN 0 WHEN 'New York' THEN 1 WHEN 'Atlanta' THEN 2 WHEN 'Cleveland' THEN 3 WHEN 'Sauk Rapids' THEN 4 ELSE 5 END WHERE board_id=4 AND parent_label='United States';"
 # BUG 10 fixture: boards 2 and 5 share the SAME thumbnail as board 4 —
 # the sibling list must show demo.png exactly once (dedup), never twice.
 # (Board 1 is left thumbnail-free: its editor must not render the
@@ -80,6 +91,9 @@ $_SESSION['fetch_review'] = [
     'author' => 'creator1',
     'thumbnail_url' => 'https://cdn.example.com/cover.jpg',
     'thumbnail_path' => 'storage/uploads/demo.png',
+    // REMAINING 1: the review carries the DOWNLOADED video (the fetch
+    // stored it server-side); the review player is same-origin.
+    'video_path' => 'storage/uploads/video_0-abcdef123456.mp4',
     'video_preview_url' => 'https://cdn.example.com/play.mp4',
     'video_url' => 'https://vm.tiktok.com/ZN8xFcgbS/',
     'duration_s' => 47.97,
@@ -98,6 +112,29 @@ curl -s -b "$JAR" "$B/boards/new" -o /tmp/insight-verify/review-error.html
 NEWURL=$(curl -s -b "$JAR" -c "$JAR" -o /dev/null -w '%{redirect_url}' -X POST -d "csrf=$CSRF&avg_watch_time_s=4.2&new_followers=707" "$B/boards/fetch/generate")
 curl -s -b "$JAR" "$NEWURL" -o /tmp/insight-verify/review-board.html
 curl -s -b "$JAR" "$NEWURL?tab=inspiration" -o /tmp/insight-verify/review-board-insp.html
+# REMAINING 1 fallback: a review whose video download FAILED (no
+# video_path) still shows the CDN preview with the no-Referer policy
+# and the honest thumbnail fallback — never a dead player alone.
+cat > "$TMP/seed-review2.php" <<'PHP'
+<?php
+session_id($argv[1]);
+session_start();
+$_SESSION['fetch_review'] = [
+    'tiktok_url' => 'https://vm.tiktok.com/ZN8xFcgbS/',
+    'title' => 'In a sea of people, my eyes will always search for you. #couplegoals #romanticreels #truelove',
+    'author' => 'creator1',
+    'thumbnail_url' => 'https://cdn.example.com/cover.jpg',
+    'thumbnail_path' => 'storage/uploads/demo.png',
+    'video_preview_url' => 'https://cdn.example.com/play.mp4',
+    'video_url' => 'https://vm.tiktok.com/ZN8xFcgbS/',
+    'duration_s' => 47.97,
+    'posted_at' => '2026-08-04 05:55:00',
+    'views' => 1400000, 'likes' => 11600, 'comments' => 66, 'shares' => 1233, 'saves' => 738,
+];
+session_write_close();
+PHP
+php "$TMP/seed-review2.php" "$SESSID"
+curl -s -b "$JAR" "$B/boards/new" -o /tmp/insight-verify/review-cdn.html
 curl -s -b "$JAR" "$B/boards/4?tab=overview" -o /tmp/insight-verify/demo-overview.html
 curl -s -b "$JAR" "$B/boards/4?tab=viewers" -o /tmp/insight-verify/demo-viewers.html
 curl -s -b "$JAR" "$B/boards/4?tab=engagement" -o /tmp/insight-verify/demo-engagement.html
@@ -127,6 +164,11 @@ curl -s -b "$JAR" -c "$JAR" -o /tmp/insight-verify/editor-fail.html -X POST \
 curl -s -b "$JAR" -D /tmp/insight-verify/thumb-headers.txt -o /tmp/insight-verify/thumb.bin "$B/storage/uploads/demo.png"
 curl -s -D /tmp/insight-verify/thumb-anon-headers.txt -o /dev/null "$B/storage/uploads/demo.png"
 curl -s -b "$JAR" -D /tmp/insight-verify/thumb-missing-headers.txt -o /dev/null "$B/storage/uploads/nope.png"
+# REMAINING 2: the stored video serves with long cache headers + ETag,
+# and answers 304 when the browser already has it.
+curl -s -b "$JAR" -D /tmp/insight-verify/video-headers.txt -o /tmp/insight-verify/video.bin "$B/storage/uploads/video_0-abcdef123456.mp4"
+ETAG=$(grep -i '^ETag:' /tmp/insight-verify/video-headers.txt | tr -d '\r' | sed 's/^ETag: //I')
+curl -s -b "$JAR" -H "If-None-Match: $ETAG" -D /tmp/insight-verify/video-304-headers.txt -o /dev/null "$B/storage/uploads/video_0-abcdef123456.mp4"
 # Stale thumbnail path (file lost, e.g. a Render Free wipe): the hero
 # must show the clean grey placeholder — never a broken <img>.
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/gone.png' WHERE id=1;"
@@ -211,17 +253,21 @@ fails += not check('review screen shows playable preview + read-only values', '<
 fails += not check('review screen honest disclaimer (no auto-generated estimates)', 'not</b> auto-generated' in rv and 'Video links may expire.' in rv)
 fails += not check('review Generate disabled until avg watch filled', 'id="review-generate" disabled' in rv and 'Fill Average watch time (s) to enable' in rv)
 fails += not check('review screen has Review in form button', 'Review in form' in rv)
-# REMAINING 1: the review <video> must not send our origin as Referer
-# to the TikTok CDN (hotlink protection rejects it — the live player
-# read "Unable to play media" while the banner claimed it was ready),
-# and the banner must be able to downgrade to the honest note.
-fails += not check('rem1: review video sends no Referer to the TikTok CDN', 'id="review-video"' in rv and 'referrerpolicy="no-referrer"' in rv)
-fails += not check('rem1: review video has an honest fallback (banner id + thumbnail still)', 'id="fetch-banner"' in rv and 'id="review-video-fallback"' in rv)
+# REMAINING 1: the review plays the DOWNLOADED video from our own
+# storage, not the expiring CDN link — and the generated board keeps
+# the stored video in its Retention/Likes previews. The CDN player is
+# only the fallback when the download failed (review-cdn.html below).
+fails += not check('rem1: review video src is the stored download, not the CDN link', 'src="/storage/uploads/video_0-abcdef123456.mp4"' in rv and 'cdn.example.com/play.mp4' not in rv)
+fails += not check('rem1: review carries the stored video into Review in form', 'name="review_video_path" value="storage/uploads/video_0-abcdef123456.mp4"' in rv)
+fails += not check('rem1: review banner claims playable only because the download is stored', 'Playable video ready.' in rv)
+rvc = load('/tmp/insight-verify/review-cdn.html')
+fails += not check('rem1: CDN fallback review still shows the no-Referer player + honest fallback', 'id="review-video"' in rvc and 'referrerpolicy="no-referrer"' in rvc and 'id="review-video-fallback"' in rvc and 'Trying the fetched preview link' in rvc)
 rve = load('/tmp/insight-verify/review-error.html')
 fails += not check('review Generate without avg watch fails and keeps review', 'Could not generate' in rve and 'Public video details imported' in rve)
 rb = load('/tmp/insight-verify/review-board.html')
 fails += not check('review board opens with fetched counts + avg watch 4.2s', '1.4M' in rb and '11K' in rb and '4.2s' in rb and '707' in rb)
-fails += not check('rem1: board preview video sends no Referer and has a thumbnail fallback', 'referrerpolicy="no-referrer"' in rb and 'data-preview-video' in rb and 'data-preview-fallback' in rb)
+fails += not check('rem1: generated board plays the stored video in Retention/Likes (no CDN hotlink)', 'src="/storage/uploads/video_0-abcdef123456.mp4"' in rb and 'cdn.example.com/play.mp4' not in rb)
+fails += not check('rem1: board preview has no disabled-player UI around a still', 'Unable to play media' not in rb)
 fails += not check('review board duration badge exact 47.97s (not 47s)', '47.97s' in rb)
 fails += not check('review board Updated-on is the board date, not the posted date', 'Updated on 8/4/2026' not in rb and ('Updated on ' + __import__('os').environ.get('TODAY', '') + '.') in rb)
 fails += not check('review board shows Draft pill + auto-filled sections, no hint', 'bp-draft' in rb and 'Retention rate' in rb and 'Traffic sources' in rb and 'Complete your board' not in rb)
@@ -254,6 +300,29 @@ fails += not check('bug12: viewers use royal + light blue, never slate/black', '
 fails += not check('bug13: cities Other row opens an Others sheet (top 5)', 'data-sheet-open="others-cities"' in vw and "didn't rank within the top 5" in vw)
 fails += not check('bug13: age rows are whole numbers (6%, not 6.0%)', '6.0%' not in vw and '14.0%' not in vw)
 fails += not check('bug16: eligibility notice never shown on Viewers', 'not eligible for recommendation' not in vw and 'bp-source' not in vw)
+# REMAINING 2: storage serves uploads with a long immutable cache +
+# ETag, and answers 304 when the browser already has the file (repeat
+# loads — tab switches, editor re-opens — come from cache instantly).
+th = load('/tmp/insight-verify/thumb-headers.txt')
+vh = load('/tmp/insight-verify/video-headers.txt')
+v304 = load('/tmp/insight-verify/video-304-headers.txt')
+fails += not check('rem2: storage serves thumbnails with immutable 1-year cache + ETag', 'Cache-Control: private, max-age=31536000, immutable' in th and 'ETag:' in th and '200' in th.split('\n')[0])
+fails += not check('rem2: storage serves videos with immutable 1-year cache + ETag + video type', 'Cache-Control: private, max-age=31536000, immutable' in vh and 'ETag:' in vh and 'video/mp4' in vh)
+fails += not check('rem2: storage answers 304 when the browser already has the file', ' 304 ' in v304)
+# REMAINING 3: rows sort by share at render time, even when the DB
+# stores them unsorted (the fixture scrambles sort_order above):
+# Traffic lists Search 95.2% first, US cities list Other 81.0% last.
+tsec = ov[ov.find('Traffic sources'):ov.find('Search queries')]
+fails += not check('rem3: traffic sorts by share (Search before For You) even when stored unsorted', tsec.find('Search') >= 0 and tsec.find('Search') < tsec.find('For You'))
+cstart = vw.find('data-panel="loc-united-states"')
+cpanel = vw[cstart:cstart + 3000] if cstart >= 0 else ''
+fails += not check('rem3: US cities sort by share with Other last even when stored unsorted', in_order(cpanel, ['Austin', 'Sauk Rapids', 'Atlanta', 'Cleveland', 'New York', 'Other']))
+# REMAINING 4: the [hidden] attribute must actually hide (the dead
+# player / fallback swap depends on it), and the Retention/Likes
+# previews + the review player never crop (contain, not cover).
+fails += not check('rem4: [hidden] always hides, whatever a component rule says', '[hidden]{display:none!important}' in css)
+fails += not check('rem4: retention/likes preview never crops (contain)', '.bp-video video, .bp-video img' in css and 'object-fit:contain' in css)
+fails += not check('rem4: review player never crops (contain)', '.review-video' in css and 'object-fit:contain' in css)
 en = load('/tmp/insight-verify/demo-engagement.html')
 fails += not check('engagement top words always shows', 'Top words used in comments' in en and 'Top word insights are not ready yet' in en)
 fails += not check('engagement likes card + scrubber', 'Most viewers liked this video at' in en and '00:00 (82%)' in en)

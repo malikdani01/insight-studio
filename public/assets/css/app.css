@@ -5,6 +5,15 @@
    reference screenshots. The board pages (.board-page below) define
    their own variables on top of these and follow the same attribute —
    ONE board template, both themes. */
+/* The [hidden] attribute must ALWAYS hide, whatever a component rule
+   says: `.bp-video video, .bp-video img { display:block }` and
+   `.review-video { display:block }` beat the UA stylesheet's
+   `[hidden]{display:none}`, so the JS error fallbacks (video.hidden =
+   true, fallback.hidden = false) never actually hid the dead player —
+   the black "Unable to play media" frame stayed stacked over the
+   thumbnail still and the white play triangle never showed (REMAINING
+   4). This guard restores the attribute's meaning everywhere. */
+[hidden]{display:none!important}
 :root{
   --bg:#f4f6fb; --bg2:#ffffff; --card:#ffffff;
   --card2:#f2f2f7; --border:rgba(0,0,0,.10);
@@ -525,7 +534,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 /* ---------- Post-fetch review screen (Create → TikTok link) ---------- */
 .review-title{font-size:16px; font-weight:600; line-height:1.5; overflow-wrap:anywhere; margin:6px 0 2px}
 .review-video{width:100%; max-width:300px; aspect-ratio:9/16; display:block; margin:14px auto 4px;
-  border-radius:12px; background:#000}
+  border-radius:12px; background:#000; object-fit:contain}
 .review-thumb{width:100%; max-width:300px; display:block; margin:14px auto 4px; border-radius:12px}
 .review-disclaimer{margin-top:16px}
 #fetch-review .kv{margin-top:14px}

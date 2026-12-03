@@ -477,6 +477,32 @@ document.addEventListener('DOMContentLoaded', () => {
           const ins = r.querySelectorAll('input');
           return ins.length >= 2 ? { label: ins[0].value, pct: clampPct(ins[1].value), raw: ins[1].value } : null;
         }).filter(Boolean);
+        // The preview mirrors view mode (REMAINING 3): Traffic/Search
+        // sort by share, descending; Locations keep the top 10 with
+        // Other last, the rest folded into Other. Age and gender never
+        // sort — their order is fixed. Only this display copy is
+        // sorted; the editor rows themselves stay where the user put
+        // them.
+        if (kind === 'traffic' || kind === 'search') {
+          rows.sort((a, b) => b.pct - a.pct);
+        } else if (kind === 'location' || kind === 'locations') {
+          let other = null;
+          const top = rows.filter(r => {
+            if (r.label.trim().toLowerCase() === 'other') { other = r; return false; }
+            return true;
+          });
+          top.sort((a, b) => b.pct - a.pct);
+          const rest = top.splice(10);
+          if (rest.length) {
+            const sum = rest.reduce((s, r) => s + r.pct, 0);
+            other = other
+              ? { label: 'Other', pct: other.pct + sum, raw: String(other.pct + sum) }
+              : { label: 'Other', pct: sum, raw: String(sum) };
+          }
+          rows.length = 0;
+          rows.push(...top);
+          if (other) rows.push(other);
+        }
         if (kind === 'viewer_type') {
           const anchor = g.closest('.table-wrap') || g;
           const segs = [...card.querySelectorAll('.bp-seg')];
@@ -785,7 +811,7 @@ document.addEventListener('DOMContentLoaded', () => {
       svg.dataset.duration = String(duration);
       if (duration <= 0) return;
       let rows = readRows(kind)
-        .map(r => ({ t: parseMmss(r.a), pct: parseFloat(r.b) }))
+        .map((r, i) => ({ t: parseMmss(r.a), pct: parseFloat(r.b), dom: i }))
         .filter(r => r.t !== null && !isNaN(r.t) && !isNaN(r.pct));
       rows.sort((a, b) => a.t - b.t);
       if (!rows.length) {
@@ -813,11 +839,17 @@ document.addEventListener('DOMContentLoaded', () => {
       const area = svg.querySelector('.chart-area');
       if (area) area.setAttribute('points', X(rows[0].t).toFixed(1) + ',' + (H - 26) + ' ' + line + ' ' + X(rows[rows.length - 1].t).toFixed(1) + ',' + (H - 26));
       svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
-      rows.forEach((r, i) => {
+      rows.forEach((r) => {
         const c = document.createElementNS(NS, 'circle');
         c.setAttribute('class', 'chart-point chart-point-drag');
         c.setAttribute('data-kind', curveId);
-        c.setAttribute('data-i', i);
+        // data-i is the DOM row index, NOT the sorted position: the
+        // table keeps typed order until blur, so a dot stamped with
+        // its sorted position would drag / delete the WRONG row
+        // (REMAINING 5 — typing 48 into a Likes point, then
+        // double-tapping its dot, deleted a different row while the
+        // 48s row stayed put, looking like a duplicate).
+        c.setAttribute('data-i', r.dom);
         c.setAttribute('data-t', r.t);
         c.setAttribute('data-pct', r.pct);
         c.setAttribute('cx', X(r.t).toFixed(1));
@@ -896,6 +928,11 @@ document.addEventListener('DOMContentLoaded', () => {
       rowBtnArmed = false;
       if (toBtn) return;
       sortTableRows(g.dataset.kind);
+      // Redraw after the sort: the dots' data-i is the DOM row index,
+      // and the sort just changed which row sits at each index — a
+      // redraw re-stamps them so the next drag / double-tap still
+      // addresses the row under its dot (REMAINING 5).
+      redrawChart(g.dataset.kind);
     });
 
     // --- Drag dots ---

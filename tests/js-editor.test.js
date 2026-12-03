@@ -1105,5 +1105,104 @@ function buildEditor2() {
     'rows=' + remaining.length);
 }
 
+// ---- Test 14 (REMAINING 5): a time edit must move the row, never
+// duplicate it — and after the blur-sort the chart dots must point at
+// the rows they now sit on. Live bug: typing 48 into a Likes point
+// left the old row in place while the 48 point appeared as an extra
+// row, and the dots kept their pre-sort indexes, so the next drag /
+// double-tap edited the wrong row.
+function buildLikesEditor() {
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const touched = new El('input');
+  touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+  form.appendChild(touched);
+  form.appendChild(inputEl('metrics[video_duration_s]', '47.97'));
+  form.appendChild(inputEl('metrics[most_liked_at]', '0:00'));
+  const g = new El('table');
+  g.setAttribute('class', 'tbl dp-table dp-group');
+  g.setAttribute('data-kind', 'likes_series');
+  g.setAttribute('data-names', 'likes_series[t][],likes_series[pct][]');
+  const body = new El('tbody'); g.appendChild(body);
+  const rows = [];
+  [['0', '20'], ['6.8', '40'], ['13.7', '60'], ['20.5', '80'], ['27.4', '100'], ['34.2', '80'], ['41.1', '40'], ['47.9', '0']].forEach(([a, b]) => {
+    const tr = new El('tr');
+    tr.appendChild(inputEl('likes_series[t][]', a));
+    tr.appendChild(inputEl('likes_series[pct][]', b));
+    const td = new El('td');
+    const del = new El('button');
+    del.setAttribute('class', 'btn-icon dp-del'); del.setAttribute('type', 'button');
+    td.appendChild(del); tr.appendChild(td);
+    body.appendChild(tr); rows.push(tr);
+  });
+  form.appendChild(g);
+  const svg = new El('svg');
+  svg.setAttribute('data-chart', 'pct');
+  svg.setAttribute('data-curve', 'likes');
+  svg.setAttribute('data-duration', '47.97');
+  svg.viewBox = { baseVal: { width: 640, height: 200 } };
+  const line = new El('polyline'); line.setAttribute('class', 'chart-line'); svg.appendChild(line);
+  const area = new El('polygon'); area.setAttribute('class', 'chart-area'); svg.appendChild(area);
+  editor.appendChild(svg);
+  return { doc, editor, form, g, body, rows, svg };
+}
+{
+  const f = buildLikesEditor();
+  loadApp(f.doc);
+  const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
+  const domPcts = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[1].value);
+  const dotTimes = () => f.svg.querySelectorAll('circle.chart-point').map((c) => c.getAttribute('data-t'));
+  // Force the first redraw so the dots exist (input on row 0, unchanged value).
+  const t0 = f.rows[0].querySelectorAll('input')[0];
+  fireInput(t0);
+  check('rem5-js: dots match the table before any edit',
+    dotTimes().join(',') === domTimes().join(','), 'dots=' + dotTimes().join(',') + ' rows=' + domTimes().join(','));
+  // Type "48" into the fifth point's time, one keystroke at a time.
+  // The table keeps typed order until blur (row 4 is still the 48s
+  // row at DOM index 4) — but redrawChart sorts its own copy, so the
+  // 48s dot must still carry data-i=4 (its DOM row), not 7 (its
+  // sorted position). A dot with the sorted index makes the next
+  // drag / double-tap edit the WRONG row: the old row stays and a
+  // "new" point appears — the live bug.
+  const t4 = f.rows[4].querySelectorAll('input')[0];
+  t4.value = '4'; fireInput(t4);
+  t4.value = '48'; fireInput(t4);
+  check('rem5-js: typing a Likes time never duplicates a row',
+    f.body.querySelectorAll('tr').length === 8, 'rows=' + f.body.querySelectorAll('tr').length);
+  check('rem5-js: the edited row keeps its own pct while typing',
+    domPcts().join(',') === '20,40,60,80,100,80,40,0', 'pcts=' + domPcts().join(','));
+  const dot48 = f.svg.querySelectorAll('circle.chart-point').find((c) => c.getAttribute('data-t') === '48');
+  check('rem5-js: the 48s dot points at its DOM row (data-i=4), not its sorted position',
+    dot48 && dot48.getAttribute('data-i') === '4',
+    'dot48 data-i=' + (dot48 ? dot48.getAttribute('data-i') : 'missing'));
+  // Double-tapping that dot must delete the 48s row — not the row
+  // that happens to sit at the sorted index (47.9s).
+  dot48.dispatchEvent(makeEvent('dblclick', { target: dot48 }));
+  check('rem5-js: double-tap on the 48s dot deletes the 48s row, not another row',
+    f.body.querySelectorAll('tr').length === 7 && domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9',
+    'times=' + domTimes().join(','));
+}
+{
+  // Blur-sort: the row MOVES to its sorted place, no copy is left
+  // behind, and the dots still line up with the rows afterwards.
+  const f = buildLikesEditor();
+  loadApp(f.doc);
+  const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
+  const dotTimes = () => f.svg.querySelectorAll('circle.chart-point').map((c) => c.getAttribute('data-t'));
+  const t4 = f.rows[4].querySelectorAll('input')[0];
+  t4.value = '48'; fireInput(t4);
+  t4.dispatchEvent(makeEvent('focusout', { target: t4 }));
+  check('rem5-js: blur-sort moves the edited row to the end (no duplicate)',
+    f.body.querySelectorAll('tr').length === 8 && domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9,48',
+    'rows=' + f.body.querySelectorAll('tr').length + ' times=' + domTimes().join(','));
+  check('rem5-js: after the blur-sort the dots point at the rows they sit on',
+    dotTimes().join(',') === domTimes().join(','), 'dots=' + dotTimes().join(',') + ' rows=' + domTimes().join(','));
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');
 process.exit(fail === 0 ? 0 : 1);

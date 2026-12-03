@@ -163,22 +163,11 @@ $updatedLabel = $updatedOn && strtotime((string)$updatedOn) ? date('n/j/Y', strt
 // "37.0" -> "37", "8.6" stays "8.6" — the reference shows whole numbers
 // without a decimal and one decimal otherwise.
 $trimPct = fn($v) => rtrim(rtrim(number_format((float)$v, 1), '0'), '.') . '%';
-// Locations: top 10 countries + Other (reference). Anything past the
-// top 10 that is not already "Other" is folded into the Other row.
-$locAll = $aud['location'] ?? [];
-$locOther = null; $locTop = [];
-foreach ($locAll as $r) {
-    if (strtolower(trim((string)$r['label'])) === 'other') $locOther = $r;
-    else $locTop[] = $r;
-}
-if (count($locTop) > 10) {
-    $rest = array_slice($locTop, 10); $locTop = array_slice($locTop, 0, 10);
-    $sum = array_sum(array_map(fn($r) => (float)($r['pct'] ?? 0), $rest));
-    if ($locOther) $locOther['pct'] = (float)$locOther['pct'] + $sum;
-    else $locOther = ['label' => 'Other', 'pct' => $sum];
-}
-$locRows = $locTop;
-if ($locOther) $locRows[] = $locOther;
+// Locations: top 10 countries by share + Other last (reference).
+// Anything past the top 10 that is not already "Other" is folded into
+// the Other row. sort_location_rows() sorts by share, keeps the top
+// 10, folds the rest into Other, and always renders Other last.
+$locRows = sort_location_rows($aud['location'] ?? []);
 $slug = fn($s) => trim(preg_replace('/[^a-z0-9]+/i', '-', strtolower(trim((string)$s))), '-');
 $hasGenderOther = in_array('Other', array_column($aud['gender'] ?? [], 'label'), true);
 // Video preview (retention + likes cards): real video file with a play
@@ -440,7 +429,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php if ($sec['traffic'] || $edit): ?>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Traffic sources</h2><span class="bp-info" title="Traffic sources">ⓘ</span><?= $edit ? $provBadge(['audience.traffic']) : '' ?></div>
-  <?php if (!empty($aud['traffic'])): ?><?= Chart::bars($aud['traffic']) ?>
+  <?php if (!empty($aud['traffic'])): ?><?= Chart::bars($aud['traffic'], false, true) ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $audEditor('traffic', $aud['traffic'] ?? [], [['label' => 'For You', 'pct' => ''], ['label' => 'Search', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Following', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.traffic'])) ?>
@@ -451,7 +440,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php if ($sec['search'] || $edit): ?>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Search queries</h2><span class="bp-info" title="Search queries">ⓘ</span><?= $edit ? $provBadge(['search']) : '' ?></div>
-  <?php if (!empty($board['search'])): ?><?= Chart::bars($board['search']) ?>
+  <?php if (!empty($board['search'])): ?><?= Chart::bars($board['search'], false, true) ?>
   <?php elseif (!$edit): ?><p class="bp-sub">Each search query has low traffic at the moment. <span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $dpTable('search', $board['search'], 'Query', '%', 'label', 'pct', 'text', BoardService::sectionIsTemporary($src, ['search'])) ?>
@@ -708,7 +697,10 @@ foreach ($locRows as $loc) {
         // cities-level Others sheet ("didn't rank within the top 5"),
         // exactly like the countries-level Other opens the top-10 one.
         $cityRows = '';
-        foreach ($board['children'][$loc['label']] as $c) {
+        // Cities sort by share, descending — "Other" always last
+        // however big it is (real TikTok: Other 81.0% is the last row,
+        // after New York 1.4%, not 4th).
+        foreach (sort_rows_desc($board['children'][$loc['label']], true) as $c) {
             $pct = max(0, min(100, (float)($c['pct'] ?? 0)));
             $isCityOther = strtolower(trim((string)($c['label'] ?? ''))) === 'other';
             if ($isCityOther) $hasCitiesOther = true;
