@@ -18,8 +18,26 @@ function flashes(): array {
 }
 function fmt_num($v): string {
     if ($v === null || $v === '') return '—';
-    if ($v >= 1000) return number_format($v / 1000, 1) . 'k';
+    $v = (float)$v;
+    if ($v >= 1000000) return trim_num($v / 1000000) . 'M';
+    if ($v >= 1000) return trim_num($v / 1000) . 'k';
     return (string)(int)$v;
+}
+/** Trim a 1-decimal number ("1.4", "11.0" -> "11"). */
+function trim_num(float $v): string {
+    return rtrim(rtrim(number_format($v, 1), '0'), '.');
+}
+/**
+ * TikTok Studio headline format, as the reference shows it:
+ * 1.4M / 11K / 66 / 1,233 / 738 — millions compact, ten-thousands in K,
+ * anything smaller as a full comma-separated number.
+ */
+function fmt_headline($v): string {
+    if ($v === null || $v === '') return '—';
+    $v = (float)$v;
+    if ($v >= 1000000) return trim_num($v / 1000000) . 'M';
+    if ($v >= 10000) return (string)(int)round($v / 1000) . 'K';
+    return number_format((int)$v);
 }
 function fmt_full($v): string {
     if ($v === null || $v === '') return '—';
@@ -30,13 +48,15 @@ function fmt_duration($s): string {
     $s = (float)$s;
     return rtrim(rtrim(number_format($s, 2), '0'), '.') . 's';
 }
+/** Total play time the way TikTok Studio shows it: total hours and
+ * minutes, no day breakdown — 7587720s -> "2107h:42m". */
 function fmt_play_time($s): string {
     if ($s === null || $s === '') return '—';
     $s = (int)$s;
-    $d = intdiv($s, 86400); $s %= 86400;
-    $h = intdiv($s, 3600); $s %= 3600;
-    $m = intdiv($s, 60);
-    return $d > 0 ? "{$d}d:{$h}h:{$m}m" : "{$h}h:{$m}m:" . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT);
+    $h = intdiv($s, 3600);
+    $m = intdiv($s % 3600, 60);
+    if ($h > 0) return "{$h}h:" . str_pad((string)$m, 2, '0', STR_PAD_LEFT) . 'm';
+    return "{$m}m:" . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT) . 's';
 }
 /** Human-readable source label. Never claim manual/demo data is TikTok-verified. */
 function source_label(string $type, string $storedLabel = ''): string {
@@ -104,6 +124,21 @@ function fmt_mmss($s): string {
     if ($s === null || $s === '') return '—';
     $s = (float)$s;
     return (int)floor($s / 60) . ':' . str_pad((string)((int)$s % 60), 2, '0', STR_PAD_LEFT);
+}
+/** Seconds -> "MM:SS" with zero-padded minutes, e.g. 48 -> "00:48".
+ * Used for the scrubber / duration labels under the curves, as the
+ * reference shows "00:00 (100%)" / "00:48". */
+function fmt_mmss2($s): string {
+    if ($s === null || $s === '') return '—';
+    $total = (int)round((float)$s);
+    return str_pad((string)(int)floor($total / 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad((string)($total % 60), 2, '0', STR_PAD_LEFT);
+}
+/** Compact axis label for chart gridlines: 27800 -> "27.8K", 1400000 -> "1.4M". */
+function fmt_axis($v): string {
+    $v = (float)$v;
+    if ($v >= 1000000) return trim_num($v / 1000000) . 'M';
+    if ($v >= 1000) return trim_num($v / 1000) . 'K';
+    return (string)(int)round($v);
 }
 /** Per-field provenance label. Manual values are never called verified/fetched. */
 function provenance_label(string $source): string {

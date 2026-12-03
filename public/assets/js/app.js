@@ -105,9 +105,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---------- Phase 2: board detail ----------
   const fmtMmss = (s) => {
-    s = Math.max(0, s || 0);
-    const m = Math.floor(s / 60), sec = Math.floor(s % 60);
-    return m + ':' + String(sec).padStart(2, '0');
+    s = Math.round(Math.max(0, s || 0));
+    const m = Math.floor(s / 60), sec = s % 60;
+    return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
   };
   const parseMmss = (v) => {
     if (v == null || v === '') return null;
@@ -138,7 +138,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
       if (read) read.textContent = fmtMmss(t) + ' (' + (Math.round(pct * 10) / 10) + '%)';
-      const card = slider.closest('.card');
+      const card = slider.closest('.bp-card, .card');
       const video = card ? card.querySelector('video[data-scrub-video]') : null;
       if (video && isFinite(video.duration)) {
         try { video.currentTime = Math.min(t, video.duration); } catch (e) { /* not ready */ }
@@ -148,16 +148,39 @@ document.addEventListener('DOMContentLoaded', () => {
     update();
   });
 
-  // Location drill-down toggle.
-  document.querySelectorAll('.loc-toggle').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const box = btn.parentElement.querySelector('.loc-children');
-      if (box) box.hidden = !box.hidden;
+  // Location / Other bottom sheets (dark, like the reference).
+  const sheet = document.getElementById('bp-sheet');
+  if (sheet) {
+    const title = document.getElementById('bp-sheet-title');
+    const open = (panel, panelTitle) => {
+      sheet.querySelectorAll('.bp-sheet-panel').forEach((p) => { p.hidden = p.dataset.panel !== panel; });
+      if (title) title.textContent = panelTitle || '';
+      sheet.hidden = false;
+      document.body.style.overflow = 'hidden';
+    };
+    const close = () => { sheet.hidden = true; document.body.style.overflow = ''; };
+    document.querySelectorAll('[data-sheet-open]').forEach((btn) => {
+      btn.addEventListener('click', () => open(btn.dataset.sheetOpen, btn.dataset.sheetTitle || ''));
     });
+    sheet.querySelectorAll('[data-sheet-close]').forEach((el) => el.addEventListener('click', close));
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !sheet.hidden) close(); });
+  }
+
+  // Video preview play overlay: tap the triangle to play/pause the
+  // uploaded video; the scrub slider seeks it.
+  document.querySelectorAll('.bp-video').forEach((wrap) => {
+    const video = wrap.querySelector('video[data-scrub-video]');
+    const btn = wrap.querySelector('button.bp-play');
+    if (!video || !btn) return;
+    btn.addEventListener('click', () => { video.play().catch(() => {}); });
+    video.addEventListener('click', () => { if (video.paused) video.play().catch(() => {}); else video.pause(); });
+    video.addEventListener('play', () => wrap.classList.add('playing'));
+    video.addEventListener('pause', () => wrap.classList.remove('playing'));
+    video.addEventListener('ended', () => wrap.classList.remove('playing'));
   });
 
   // ---------- Editor Mode (only when .editor-on is present) ----------
-  const editor = document.querySelector('.board-light.editor-on');
+  const editor = document.querySelector('.board-page.editor-on');
   if (editor) {
     const form = document.getElementById('editor-form');
 
@@ -254,10 +277,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const rows = readRows('series').filter(r => r.a !== '' && r.b !== '' && !isNaN(parseFloat(r.b)));
         if (rows.length < 2) return;
         const vals = rows.map(r => parseFloat(r.b));
-        const min = Math.min(...vals), max = Math.max(...vals), range = (max - min) || 1;
+        // 0-based scale, matching Chart::area (gridlines at max, 2/3, 1/3).
+        const max = Math.max(...vals, 1);
         const W = 640, H = 180, pad = 8;
         const xs = rows.map((_, i) => pad + (i / (rows.length - 1)) * (W - 2 * pad));
-        const ys = vals.map(v => H - 24 - ((v - min) / range) * (H - 40));
+        const ys = vals.map(v => H - 24 - (v / max) * (H - 40));
         const line = xs.map((x, i) => x.toFixed(1) + ',' + ys[i].toFixed(1)).join(' ');
         const poly = svg.querySelector('.chart-line');
         if (poly) poly.setAttribute('points', line);
@@ -358,16 +382,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!row) return;
       const ins = row.querySelectorAll('input');
       if (drag.svg.dataset.chart === 'views') {
-        // Vertical drag only: label is edited in the table.
+        // Vertical drag only: label is edited in the table. 0-based
+        // scale, matching Chart::area.
         const vals0 = drag.rows.map(r => parseFloat(r.b) || 0);
-        const min0 = Math.min(...vals0), max0 = Math.max(...vals0), range0 = (max0 - min0) || 1;
-        const v = Math.max(0, Math.round(min0 + ((156 - y) / 140) * range0));
+        const max0 = Math.max(...vals0, 1);
+        const v = Math.max(0, Math.round(((156 - y) / 140) * max0));
         drag.rows[drag.idx].b = String(v);
         const vals = drag.rows.map(r => parseFloat(r.b) || 0);
-        const min = Math.min(...vals), max = Math.max(...vals), range = (max - min) || 1;
+        const max = Math.max(...vals, 1);
         const pts = drag.rows.map((r, i) => ({
           x: 8 + (i / (drag.rows.length - 1)) * 624,
-          y: 156 - ((parseFloat(r.b) || 0) - min) / range * 140,
+          y: 156 - (parseFloat(r.b) || 0) / max * 140,
         }));
         moveDotLine(drag.svg, pts, 160);
         drag.dot.setAttribute('cx', pts[drag.idx].x.toFixed(1));

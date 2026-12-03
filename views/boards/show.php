@@ -1,11 +1,15 @@
 <?php
-// Phase 2 — Video analysis board detail.
-// Light board page, Insight Studio branding (no TikTok logo, never an
-// official TikTok record — the source label is always shown). Reference:
-// the user's own TikTok Studio video analysis, used as information
-// hierarchy only. View mode: tabs Inspiration / Overview / Viewers /
-// Engagement, charts from stored series only, missing data = "Not
-// available from this data source".
+// Phase 2 — Video analysis board detail, DARK theme matching the user's
+// own TikTok Studio screenshots (pure black page, #1c1c1e cards, white
+// text, #5aa9ff bars/curves). Insight Studio branding only (no TikTok
+// logo, never an official TikTok record — the source line is always
+// shown at the bottom). Reference: the user's own TikTok Studio video
+// analysis, used as information hierarchy only.
+// View mode: tabs Inspiration / Overview / Viewers / Engagement, charts
+// from stored series only, missing data = "Not available from this data
+// source". Optional sections with no data are hidden entirely — EXCEPT
+// Top words, which always renders on the Engagement tab (the reference
+// always shows the card; empty state is the "not ready yet" text).
 // Editor Mode (?mode=edit, editors only): the TOP button becomes a red
 // Save button; every section is editable in TikTok Studio section order
 // so a user can copy values from their own TikTok Studio record on one
@@ -17,6 +21,7 @@
 $m = $board['metrics'] ?? [];
 $aud = $board['audience'] ?? [];
 $src = $board['field_sources'] ?? [];
+$siblings = $siblings ?? [];
 $tab = $tab ?? 'overview';
 $mode = $mode ?? 'view';
 $edit = ($mode === 'edit' && Auth::canEdit());
@@ -87,22 +92,70 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     }
     return $out . '</tbody></table></div>';
 };
+// Reference date formats: "Posted on Aug 4, 2026", "Updated on 12/2/2026."
+$postedLabel = $posted && strtotime((string)$posted) ? date('M j, Y', strtotime((string)$posted)) : '';
+$updatedLabel = $updatedOn && strtotime((string)$updatedOn) ? date('n/j/Y', strtotime((string)$updatedOn)) : '';
+// "37.0" -> "37", "8.6" stays "8.6" — the reference shows whole numbers
+// without a decimal and one decimal otherwise.
+$trimPct = fn($v) => rtrim(rtrim(number_format((float)$v, 1), '0'), '.') . '%';
+// Locations: top 10 countries + Other (reference). Anything past the
+// top 10 that is not already "Other" is folded into the Other row.
+$locAll = $aud['location'] ?? [];
+$locOther = null; $locTop = [];
+foreach ($locAll as $r) {
+    if (strtolower(trim((string)$r['label'])) === 'other') $locOther = $r;
+    else $locTop[] = $r;
+}
+if (count($locTop) > 10) {
+    $rest = array_slice($locTop, 10); $locTop = array_slice($locTop, 0, 10);
+    $sum = array_sum(array_map(fn($r) => (float)($r['pct'] ?? 0), $rest));
+    if ($locOther) $locOther['pct'] = (float)$locOther['pct'] + $sum;
+    else $locOther = ['label' => 'Other', 'pct' => $sum];
+}
+$locRows = $locTop;
+if ($locOther) $locRows[] = $locOther;
+$slug = fn($s) => trim(preg_replace('/[^a-z0-9]+/i', '-', strtolower(trim((string)$s))), '-');
+$hasGenderOther = in_array('Other', array_column($aud['gender'] ?? [], 'label'), true);
+// Video preview (retention + likes cards): real video file with a play
+// overlay, else the thumbnail (tap opens the original link when known),
+// else a dark placeholder. No fake video is ever shown.
+$preview = function () use ($board, $duration) {
+    if (!empty($board['video_path'])) {
+        return '<div class="bp-video"><video playsinline preload="metadata" src="/' . e($board['video_path']) . '" data-scrub-video></video>'
+            . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
+    }
+    if (!empty($board['thumbnail_path'])) {
+        $open = $board['video_url'] !== ''
+            ? '<a class="bp-play" href="' . e($board['video_url']) . '" target="_blank" rel="noopener" aria-label="Open the video">▶</a>'
+            : '<span class="bp-play" aria-hidden="true">▶</span>';
+        return '<div class="bp-video"><img src="/' . e($board['thumbnail_path']) . '" alt="Video preview">' . $open . '</div>';
+    }
+    return '<div class="bp-video-ph"><span class="bp-ph-play">▶</span><span class="bp-ph-dur">' . ($duration !== null ? e(fmt_duration($duration)) : 'No video uploaded') . '</span></div>';
+};
+// Headline icons (grey, as in the reference header row).
+$hic = [
+    'views' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+    'likes' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>',
+    'comments' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>',
+    'shares' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/></svg>',
+    'saves' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg>',
+];
 ?>
-<div class="board-light<?= $edit ? ' editor-on' : '' ?>">
+<div class="board-page<?= $edit ? ' editor-on' : '' ?>">
 <?php if ($edit): ?>
 <form id="editor-form" method="post" action="/boards/<?= (int)$board['id'] ?>/analysis" enctype="multipart/form-data">
 <?= Csrf::field() ?>
 <?php endif; ?>
 
-<div class="board-top">
-  <a href="/boards" class="board-back" aria-label="Back to archive">←</a>
-  <h1 class="board-title">Video analysis</h1>
-  <div class="board-top-actions">
+<div class="bp-head">
+  <a href="/boards" class="bp-back" aria-label="Back to saved analytics">←</a>
+  <h1 class="bp-title">Video analysis</h1>
+  <div class="bp-head-actions">
     <?php if ($edit): ?>
-      <a class="btn btn-ghost" href="/boards/<?= (int)$board['id'] ?>">Cancel</a>
-      <button class="btn btn-save" type="submit" form="editor-form">✎ Save</button>
+      <a class="bp-cancel" href="/boards/<?= (int)$board['id'] ?>">Cancel</a>
+      <button class="bp-save" type="submit" form="editor-form">Save</button>
     <?php elseif (Auth::canEdit()): ?>
-      <a class="btn btn-studio" href="/boards/<?= (int)$board['id'] ?>?mode=edit" title="Open Editor Mode" aria-label="Open Editor Mode">✎ TikTok Studio</a>
+      <a class="bp-studio" href="/boards/<?= (int)$board['id'] ?>?mode=edit" title="Open Editor Mode" aria-label="Open Editor Mode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19.5 2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg> TikTok Studio</a>
     <?php endif; ?>
   </div>
 </div>
@@ -114,32 +167,18 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
   <p class="small ed-note">Editor Mode — fill in missing values from your own TikTok Studio record. Fetched values are pre-filled; empty fields show as “Not available” until you fill them. Leaving without Save discards your edits. Every saved value is labelled “Manual entry — from your own TikTok Studio record” and audited. You can type values the way TikTok Studio shows them — “5k”, “1.4M”, “21s”, “1d:5h:13m”, “0%”.</p>
 <?php endif; ?>
 
-<div class="card flat">
-  <div class="row" style="gap:14px;flex-wrap:wrap">
-    <?php if ($edit): ?>
-      <label class="tap-upload" for="ed-thumb">Tap to upload
-        <input type="file" id="ed-thumb" name="thumbnail" accept="image/*" hidden>
-      </label>
-    <?php elseif (!empty($board['thumbnail_path'])): ?>
-      <img src="/<?= e($board['thumbnail_path']) ?>" alt="Video thumbnail" style="width:72px;height:96px;object-fit:cover;border-radius:12px">
-    <?php else: ?>
-      <div style="width:72px;height:96px;border-radius:12px;background:rgba(0,0,0,.06);border:1px solid var(--border);display:grid;place-items:center;font-size:22px">▶</div>
-    <?php endif; ?>
-    <div class="grow">
-      <?php if ($edit): ?>
-        <label class="fl" for="ed-title">Video title</label>
-        <input class="in" id="ed-title" name="title" required maxlength="255" value="<?= e((string)$ev('title', $board['title'])) ?>">
-        <label class="fl" for="ed-posted">Posted on</label>
-        <input class="in" id="ed-posted" name="posted_date" type="date" value="<?= e((string)$ev('posted_date', $posted)) ?>">
-      <?php else: ?>
-        <h2 style="margin:0 0 4px"><?= e($board['title']) ?></h2>
-        <div class="small">Posted on <?= e($posted) ?></div>
-        <div class="small">Duration <?= $duration !== null ? e(fmt_duration($duration)) : '<span class="na">' . e(na()) . '</span>' ?></div>
-      <?php endif; ?>
-      <div style="margin-top:8px"><span class="badge <?= source_badge_class($board['source_type']) ?>"><?= e(source_label($board['source_type'], $board['source_label'])) ?></span> <span class="small">Updated <?= e($board['updated_at']) ?></span></div>
-    </div>
-  </div>
+<div class="bp-hero">
   <?php if ($edit): ?>
+    <label class="tap-upload" for="ed-thumb">Tap to upload
+      <input type="file" id="ed-thumb" name="thumbnail" accept="image/*" hidden>
+    </label>
+    <?php if (!empty($board['thumbnail_path'])): ?>
+      <img src="/<?= e($board['thumbnail_path']) ?>" alt="Current thumbnail" style="width:200px;max-width:52vw;aspect-ratio:9/16;object-fit:cover;border-radius:12px;display:block;margin:0 auto">
+    <?php endif; ?>
+    <label class="fl" for="ed-title">Video title</label>
+    <input class="in" id="ed-title" name="title" required maxlength="255" value="<?= e((string)$ev('title', $board['title'])) ?>">
+    <label class="fl" for="ed-posted">Posted on</label>
+    <input class="in" id="ed-posted" name="posted_date" type="date" value="<?= e((string)$ev('posted_date', $posted)) ?>">
     <div class="grid2" style="margin-top:14px">
       <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
         <div><label class="fl" for="ed-<?= $f ?>"><?= $label ?></label>
@@ -148,34 +187,32 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     </div>
     <p class="small" style="margin-top:10px">Headline counts — empty = Not available.</p>
   <?php else: ?>
-    <div class="headline">
-      <?php foreach ([['▶','Views','views'],['♥','Likes','likes'],['💬','Comments','comments'],['↗','Shares','shares'],['🔖','Saves','saves']] as [$ic,$label,$f]): ?>
-        <div class="hcell"><div class="hic"><?= $ic ?></div><div class="hnum"><?= ($m[$f] ?? null) === null || $m[$f] === '' ? '—' : e(fmt_num($m[$f])) ?></div><div class="small"><?= $label ?></div></div>
+    <?php if (!empty($board['thumbnail_path'])): ?>
+      <div class="bp-thumb"><img src="/<?= e($board['thumbnail_path']) ?>" alt="Video thumbnail"><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
+    <?php else: ?>
+      <div class="bp-thumb bp-thumb-ph"><span class="bp-ph-play">▶</span><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
+    <?php endif; ?>
+    <?php if ($postedLabel !== ''): ?><p class="bp-posted">Posted on <?= e($postedLabel) ?></p><?php endif; ?>
+    <div class="bp-counts">
+      <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
+        <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><span class="bp-count-num"><?= ($m[$f] ?? null) === null || $m[$f] === '' ? '—' : e(fmt_headline($m[$f])) ?></span><span class="bp-sr"><?= $label ?></span></div>
       <?php endforeach; ?>
     </div>
   <?php endif; ?>
 </div>
 
-<?php if (!empty($board['notice'])): ?>
-  <div class="notice">⚠ <?= e($board['notice']) ?></div>
-<?php elseif ($edit): ?>
-  <label class="fl" for="ed-notice">Eligibility notice (only if your source shows one)</label>
-  <textarea class="in" id="ed-notice" name="notice" rows="2" maxlength="500" placeholder="Leave blank if there is no notice"><?= e((string)$ev('notice', '')) ?></textarea>
-<?php endif; ?>
-
 <?php if ($edit): ?>
-  <div class="tabs" role="tablist" aria-label="Analysis sections">
+  <div class="bp-tabs" role="tablist" aria-label="Analysis sections">
     <a href="#sec-overview">Overview</a><a href="#sec-viewers">Viewers</a><a href="#sec-engagement">Engagement</a><a href="#sec-inspiration">Inspiration</a>
   </div>
 <?php else: ?>
-  <div class="tabs" role="tablist" aria-label="Analysis tabs">
-    <?php foreach ([['inspiration','Inspiration'],['overview','Overview']] as [$k,$label]): ?>
-      <a href="/boards/<?= (int)$board['id'] ?>?tab=<?= $k ?>" class="<?= $tab === $k ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === $k ? 'true' : 'false' ?>"><?= $label ?></a>
-    <?php endforeach; ?>
-    <?php if ($edit || $hasViewersTab): ?>
+  <div class="bp-tabs" role="tablist" aria-label="Analysis tabs">
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=inspiration" class="<?= $tab === 'inspiration' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'inspiration' ? 'true' : 'false' ?>">Inspiration</a>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=overview" class="<?= $tab === 'overview' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'overview' ? 'true' : 'false' ?>">Overview</a>
+    <?php if ($hasViewersTab): ?>
       <a href="/boards/<?= (int)$board['id'] ?>?tab=viewers" class="<?= $tab === 'viewers' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'viewers' ? 'true' : 'false' ?>">Viewers</a>
     <?php endif; ?>
-    <?php if ($edit || $hasEngagementTab): ?>
+    <?php if ($hasEngagementTab): ?>
       <a href="/boards/<?= (int)$board['id'] ?>?tab=engagement" class="<?= $tab === 'engagement' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'engagement' ? 'true' : 'false' ?>">Engagement</a>
     <?php endif; ?>
   </div>
@@ -183,8 +220,15 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 
 <?php if ($tab === 'overview' || $edit): ?>
 <section id="sec-overview">
-<div class="card">
-  <div class="row between"><h3>Key metrics</h3><?= $provBadge(['metrics.views','metrics.likes','metrics.comments','metrics.shares','metrics.saves','metrics.total_play_time_s','metrics.avg_watch_time_s','metrics.watched_full_pct','metrics.new_followers']) ?></div>
+<?php if (!empty($board['notice'])): ?>
+  <div class="bp-notice"><span class="bp-notice-text"><?= e($board['notice']) ?></span><span class="bp-notice-chev" aria-hidden="true">›</span></div>
+<?php elseif ($edit): ?>
+  <label class="fl" for="ed-notice">Eligibility notice (only if your source shows one)</label>
+  <textarea class="in" id="ed-notice" name="notice" rows="2" maxlength="500" placeholder="Leave blank if there is no notice"><?= e((string)$ev('notice', '')) ?></textarea>
+<?php endif; ?>
+
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Key metrics</h2><span class="bp-info" title="Key metrics">ⓘ</span><?= $edit ? $provBadge(['metrics.views','metrics.likes','metrics.comments','metrics.shares','metrics.saves','metrics.total_play_time_s','metrics.avg_watch_time_s','metrics.watched_full_pct','metrics.new_followers']) : '' ?></div>
   <?php if ($edit): ?>
     <label class="fl" for="ed-updated">Updated on</label>
     <input class="in" id="ed-updated" name="metrics_updated_on" type="date" value="<?= e((string)$ev('metrics_updated_on', $updatedOn)) ?>">
@@ -205,36 +249,36 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
       <input class="in" id="ed-m-dur" name="metrics[video_duration_s]" type="text" inputmode="decimal" value="<?= e($edVal('video_duration_s')) ?>" placeholder="e.g. 25.7"></div>
     </div>
   <?php else: ?>
-    <p class="small">Updated on <?= e($updatedOn) ?></p>
-    <?php if (($board['custom_text'] ?? '') !== ''): ?><p class="small"><?= e($board['custom_text']) ?></p><?php endif; ?>
-    <div class="kv">
-      <div><div class="k">Video views</div><div class="v"><?= metric_or_na($m['views'] ?? null, fn($v) => fmt_num($v)) ?></div></div>
-      <div><div class="k">Total play time</div><div class="v"><?= metric_or_na($m['total_play_time_s'] ?? null, fn($v) => fmt_play_time($v)) ?></div></div>
-      <div><div class="k">Average watch time</div><div class="v"><?= metric_or_na($m['avg_watch_time_s'] ?? null, fn($v) => fmt_duration($v)) ?></div></div>
-      <div><div class="k">Watched full video</div><div class="v"><?= metric_or_na($m['watched_full_pct'] ?? null, fn($v) => rtrim(rtrim(number_format((float)$v, 2), '0'), '.') . '%') ?></div></div>
-      <div><div class="k">New followers</div><div class="v"><?= metric_or_na($m['new_followers'] ?? null, fn($v) => fmt_full($v)) ?></div></div>
-      <div><div class="k">Total viewers</div><div class="v"><?= metric_or_na($m['total_viewers'] ?? null, fn($v) => fmt_num($v)) ?></div></div>
+    <?php if ($updatedLabel !== ''): ?><p class="bp-sub">Updated on <?= e($updatedLabel) ?>.</p><?php endif; ?>
+    <?php if (($board['custom_text'] ?? '') !== ''): ?><p class="bp-sub"><?= e($board['custom_text']) ?></p><?php endif; ?>
+    <div class="bp-km">
+      <div class="bp-km-cell first"><span class="bp-km-label">Video views</span><span class="bp-km-val"><?= metric_or_na($m['views'] ?? null, fn($v) => fmt_headline($v)) ?></span></div>
+      <div class="bp-km-cell"><span class="bp-km-label">Total play time</span><span class="bp-km-val"><?= metric_or_na($m['total_play_time_s'] ?? null, fn($v) => fmt_play_time($v)) ?></span></div>
+      <div class="bp-km-cell"><span class="bp-km-label">Average watch time</span><span class="bp-km-val"><?= metric_or_na($m['avg_watch_time_s'] ?? null, fn($v) => fmt_duration($v)) ?></span></div>
+      <div class="bp-km-cell"><span class="bp-km-label">Watched full video</span><span class="bp-km-val"><?= metric_or_na($m['watched_full_pct'] ?? null, fn($v) => rtrim(rtrim(number_format((float)$v, 2), '0'), '.') . '%') ?></span></div>
+      <div class="bp-km-cell"><span class="bp-km-label">New followers</span><span class="bp-km-val"><?= metric_or_na($m['new_followers'] ?? null, fn($v) => fmt_full($v)) ?></span></div>
     </div>
   <?php endif; ?>
   <?php if ($sec['series'] || $edit): ?>
-  <h3 style="margin-top:18px">Views over time <?= $provBadge(['series.views']) ?></h3>
-  <?php if (!empty($board['series'])): ?>
-    <?= Chart::area($board['series']) ?>
-  <?php else: ?>
-    <p><span class="na"><?= e(na()) ?></span> — no views-over-time series was provided for this board.</p>
-  <?php endif; ?>
-  <?php if ($edit): ?>
-    <div class="row between"><h3 style="margin-top:14px">Data points</h3>
-    <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="series">+ Add point</button></div>
-    <p class="small">Drag dots to reshape. Edit label (date/time) and views value per point.</p>
-    <?= $dpTable('series', array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['series']), 'Label (date / hour)', 'Views', 'label', 'value') ?>
-  <?php endif; ?>
+    <?php if ($edit): ?><h3 class="bp-chart-title">Views over time <?= $provBadge(['series.views']) ?></h3><?php endif; ?>
+    <?php if (!empty($board['series'])): ?>
+      <?= Chart::area($board['series']) ?>
+      <?php if (!$edit): ?><div class="bp-note">Chart shows the data trend during the first 7 days after posting.</div><?php endif; ?>
+    <?php elseif (!$edit): ?>
+      <p><span class="na"><?= e(na()) ?></span> — no views-over-time series was provided for this board.</p>
+    <?php endif; ?>
+    <?php if ($edit): ?>
+      <div class="row between"><h3 style="margin-top:14px">Data points</h3>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="series">+ Add point</button></div>
+      <p class="small">Drag dots to reshape. Edit label (date/time) and views value per point.</p>
+      <?= $dpTable('series', array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['series']), 'Label (date / hour)', 'Views', 'label', 'value') ?>
+    <?php endif; ?>
   <?php endif; ?>
 </div>
 
 <?php if ($sec['retention'] || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Retention rate</h3><?= $provBadge(['retention','metrics.avg_watched_pct','metrics.most_stopped_at']) ?></div>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Retention rate</h2><span class="bp-info" title="Retention rate">ⓘ</span><?= $edit ? $provBadge(['retention','metrics.avg_watched_pct','metrics.most_stopped_at']) : '' ?></div>
   <?php if ($edit): ?>
     <p>On average, viewers watched <input class="in in-inline" name="metrics[avg_watched_pct]" type="text" inputmode="decimal" style="width:70px" value="<?= e($edVal('avg_watched_pct')) ?>" placeholder="—"> of your video.</p>
     <p>Most viewers stopped watching at <input class="in in-inline" name="metrics[most_stopped_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_stopped_at', $m['most_stopped_at'] ?? '')) ?>" placeholder="0:07">.</p>
@@ -243,29 +287,23 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     </label>
   <?php else: ?>
     <?php if (($m['avg_watched_pct'] ?? null) !== null && ($m['avg_watched_pct'] ?? '') !== ''): ?>
-      <p>On average, viewers watched <b><?= e(rtrim(rtrim(number_format((float)$m['avg_watched_pct'], 2), '0'), '.')) ?>%</b> of your video.</p>
+      <p class="bp-lead">On average, viewers watched <b><?= e($trimPct($m['avg_watched_pct'])) ?></b> of your video.</p>
     <?php endif; ?>
     <?php if (($m['most_stopped_at'] ?? '') !== ''): ?>
-      <p>Most viewers stopped watching at <b><?= e($m['most_stopped_at']) ?></b>. Check out the moment in your video where most viewers lost interest.</p>
+      <p class="bp-sub">Most viewers stopped watching at <b><?= e($m['most_stopped_at']) ?></b>. Check out the moment in your video where most viewers lost interest.</p>
     <?php endif; ?>
   <?php endif; ?>
-  <?php if (!empty($board['video_path'])): ?>
-    <video controls playsinline preload="metadata" src="/<?= e($board['video_path']) ?>" style="width:100%;max-width:340px;border-radius:16px;display:block;margin:10px auto" data-scrub-video></video>
-  <?php elseif (!empty($board['thumbnail_path'])): ?>
-    <img src="/<?= e($board['thumbnail_path']) ?>" alt="Video preview" style="width:100%;max-width:340px;border-radius:16px;display:block;margin:10px auto">
-  <?php else: ?>
-    <div class="video-ph"><span>▶</span><span class="small"><?= $duration !== null ? e(fmt_duration($duration)) : 'No video uploaded' ?></span></div>
-  <?php endif; ?>
+  <?= $preview() ?>
   <?php if (!empty($board['retention']) && $duration !== null): ?>
     <?= Chart::pctCurve($board['retention'], $duration, 'retention') ?>
     <?php if (!$edit): ?>
-    <div class="scrub-row">
-      <input type="range" class="scrub" data-scrub="retention" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
+    <div class="bp-scrub">
+      <input type="range" class="bp-range" data-scrub="retention" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
         data-points='<?= e(json_encode($board['retention'])) ?>' aria-label="Scrub retention">
-      <span class="scrub-read" data-scrub-read="retention">0:00 (<?= e((string)$board['retention'][0]['pct']) ?>%)</span>
+      <div class="bp-scrub-labels"><span data-scrub-read="retention"><?= e(fmt_mmss2(0)) ?> (<?= e($trimPct($board['retention'][0]['pct'])) ?>)</span><span><?= e(fmt_mmss2($duration)) ?></span></div>
     </div>
     <?php endif; ?>
-  <?php else: ?>
+  <?php elseif (!$edit): ?>
     <p><span class="na"><?= e(na()) ?></span> — no retention curve was provided for this board.</p>
   <?php endif; ?>
   <?php if ($edit): ?>
@@ -278,10 +316,10 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 <?php endif; ?>
 
 <?php if ($sec['traffic'] || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Traffic sources</h3><?= $provBadge(['audience.traffic']) ?></div>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Traffic sources</h2><span class="bp-info" title="Traffic sources">ⓘ</span><?= $edit ? $provBadge(['audience.traffic']) : '' ?></div>
   <?php if (!empty($aud['traffic'])): ?><?= Chart::bars($aud['traffic']) ?>
-  <?php else: ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
+  <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $audEditor('traffic', $aud['traffic'] ?? [], [['label' => 'For You', 'pct' => ''], ['label' => 'Search', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Following', 'pct' => '']]) ?>
   <?php endif; ?>
@@ -289,16 +327,32 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 <?php endif; ?>
 
 <?php if ($sec['search'] || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Search queries</h3><?= $provBadge(['search']) ?></div>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Search queries</h2><span class="bp-info" title="Search queries">ⓘ</span><?= $edit ? $provBadge(['search']) : '' ?></div>
   <?php if (!empty($board['search'])): ?><?= Chart::bars($board['search']) ?>
-  <?php else: ?><p>Each search query has low traffic at the moment. <span class="na"><?= e(na()) ?></span></p><?php endif; ?>
+  <?php elseif (!$edit): ?><p class="bp-sub">Each search query has low traffic at the moment. <span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $dpTable('search', $board['search'], 'Query', '%', 'label', 'pct') ?>
     <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="search">+ Add query</button>
   <?php endif; ?>
-  <div class="card flat" style="margin-top:14px"><h3>Want more traffic?</h3><p>Use Promote to grow your audience.</p></div>
-  <p><a href="/boards">View data for other posts →</a></p>
+</div>
+<?php endif; ?>
+
+<?php if (!$edit): ?>
+<div class="bp-card bp-link-card">
+  <div><h2>Want more traffic?</h2><p class="bp-sub">Use Promote to grow your audience.</p></div><span class="bp-chev" aria-hidden="true">›</span>
+</div>
+<div class="bp-card bp-link-card">
+  <a class="bp-link-row" href="/boards">
+    <span class="bp-link-text">View data for other posts</span>
+    <span class="bp-others">
+      <?php foreach ($siblings as $s): ?>
+        <?php if (!empty($s['thumbnail_path'])): ?><img class="bp-other-thumb" src="/<?= e($s['thumbnail_path']) ?>" alt="">
+        <?php else: ?><span class="bp-other-thumb bp-other-ph">▶</span><?php endif; ?>
+      <?php endforeach; ?>
+      <?php if (!$siblings): ?><span class="bp-chev" aria-hidden="true">›</span><?php endif; ?>
+    </span>
+  </a>
 </div>
 <?php endif; ?>
 </section>
@@ -307,14 +361,14 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 <?php if ($tab === 'viewers' || $edit): ?>
 <section id="sec-viewers">
 <?php if ($sec['total_viewers'] || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Total viewers</h3><?= $provBadge(['metrics.total_viewers']) ?></div>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Total viewers</h2><span class="bp-info" title="Total viewers">ⓘ</span><?= $edit ? $provBadge(['metrics.total_viewers']) : '' ?></div>
   <?php if (($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== ''): ?>
-    <div class="t-num"><?= e(fmt_num($m['total_viewers'])) ?></div>
+    <div class="bp-big"><?= e(fmt_num($m['total_viewers'])) ?></div>
     <?php if (($m['total_viewers_delta'] ?? null) !== null && ($m['total_viewers_delta'] ?? '') !== ''): ?>
-      <p class="small">+<?= e(fmt_full($m['total_viewers_delta'])) ?> (<?= e($m['total_viewers_delta_label'] ?? 'vs 1d ago') ?>)</p>
+      <p class="bp-delta"><span class="bp-delta-ic" aria-hidden="true">↑</span> <b>+<?= e(fmt_axis($m['total_viewers_delta'])) ?></b> <span class="bp-muted">(<?= e($m['total_viewers_delta_label'] ?? 'vs 1d ago') ?>)</span></p>
     <?php endif; ?>
-  <?php else: ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
+  <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <div class="grid2">
       <div><label class="fl" for="ed-tv">Total viewers</label><input class="in" id="ed-tv" name="metrics[total_viewers]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers', $m['total_viewers'] ?? null))) ?>"></div>
@@ -326,18 +380,20 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 <?php endif; ?>
 
 <?php if ($sec['viewer_types'] || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Viewer types</h3><?= $provBadge(['audience.viewer_type']) ?></div>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Viewer types</h2><span class="bp-info" title="Viewer types">ⓘ</span><?= $edit ? $provBadge(['audience.viewer_type']) : '' ?></div>
   <?php
     $vt = $aud['viewer_type'] ?? [];
     $pick = fn($a, $b) => array_values(array_filter($vt, fn($r) => in_array($r['label'], [$a, $b], true)));
     $hasVt = !empty($vt);
   ?>
   <?php if ($hasVt): foreach ([['New viewers', 'Returning viewers'], ['Non-followers', 'Followers']] as [$a, $b]): $rows = $pick($a, $b); if ($rows): ?>
-    <div class="bar-row"><div class="bar-head"><span><?= e(number_format((float)$rows[0]['pct'], 1)) ?>%</span><span><?= count($rows) > 1 ? e(number_format((float)$rows[1]['pct'], 1)) . '%' : '' ?></span></div>
-    <div class="bar-track"><div class="bar-fill" style="width:<?= e((string)$rows[0]['pct']) ?>%"></div></div>
-    <div class="bar-head"><span><?= e($rows[0]['label']) ?></span><span><?= count($rows) > 1 ? e($rows[1]['label']) : '' ?></span></div></div>
-  <?php endif; endforeach; else: ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
+    <div class="bp-seg">
+      <div class="bp-seg-head"><span><?= e($trimPct($rows[0]['pct'])) ?></span><span><?= count($rows) > 1 ? e($trimPct($rows[1]['pct'])) : '' ?></span></div>
+      <div class="bp-seg-bar"><span class="bp-seg-a" style="width:<?= e((string)max(0, min(100, (float)$rows[0]['pct']))) ?>%"></span><?php if (count($rows) > 1): ?><span class="bp-seg-b" style="width:<?= e((string)max(0, min(100, (float)$rows[1]['pct']))) ?>%"></span><?php endif; ?></div>
+      <div class="bp-seg-labels"><span><?= e($rows[0]['label']) ?></span><span><?= count($rows) > 1 ? e($rows[1]['label']) : '' ?></span></div>
+    </div>
+  <?php endif; endforeach; elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $audEditor('viewer_type', $vt, [['label' => 'New viewers', 'pct' => ''], ['label' => 'Returning viewers', 'pct' => ''], ['label' => 'Non-followers', 'pct' => ''], ['label' => 'Followers', 'pct' => '']]) ?>
   <?php endif; ?>
@@ -345,17 +401,18 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 <?php endif; ?>
 
 <?php if ($sec['gender'] || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Gender</h3><?= $provBadge(['audience.gender']) ?></div>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Gender</h2><?= $edit ? $provBadge(['audience.gender']) : '' ?></div>
   <?php if (!empty($aud['gender'])): ?>
-    <div style="text-align:center"><?= Chart::donut($aud['gender']) ?></div>
+    <div class="bp-donut-wrap"><?= Chart::donut($aud['gender']) ?></div>
     <?php foreach ($aud['gender'] as $i => $r): ?>
-      <div class="bar-head"><span><span class="dot" style="background:<?= ['#2563eb','#7fb3f5','#c7d6ea','#94a3b8'][$i % 4] ?>"></span> <?= e($r['label']) ?></span><b><?= e(number_format((float)$r['pct'], 1)) ?>%</b></div>
+      <?php if ($r['label'] === 'Other'): ?>
+        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Other"><span><span class="dot" style="background:#3a3a3c"></span> <?= e($r['label']) ?></span><span><b><?= e($trimPct($r['pct'])) ?></b> <span class="bp-chev" aria-hidden="true">›</span></span></button>
+      <?php else: ?>
+        <div class="bp-legend-row"><span><span class="dot" style="background:<?= ['#7fb3f5','#5b7ba6','#3a3a3c','#6b7280'][$i % 4] ?>"></span> <?= e($r['label']) ?></span><b><?= e($trimPct($r['pct'])) ?></b></div>
+      <?php endif; ?>
     <?php endforeach; ?>
-    <?php if (in_array('Other', array_column($aud['gender'], 'label'), true)): ?>
-      <details class="popup"><summary>About “Other”</summary><p>Others refer to viewers whose genders weren’t accessible.</p></details>
-    <?php endif; ?>
-  <?php else: ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
+  <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $audEditor('gender', $aud['gender'] ?? [], [['label' => 'Male', 'pct' => ''], ['label' => 'Female', 'pct' => ''], ['label' => 'Other', 'pct' => '']]) ?>
   <?php endif; ?>
@@ -363,10 +420,10 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 <?php endif; ?>
 
 <?php if ($sec['age'] || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Age</h3><?= $provBadge(['audience.age']) ?></div>
-  <?php if (!empty($aud['age'])): ?><?= Chart::bars($aud['age']) ?>
-  <?php else: ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Age</h2><?= $edit ? $provBadge(['audience.age']) : '' ?></div>
+  <?php if (!empty($aud['age'])): ?><?= Chart::bars(array_map(fn($r) => ['label' => str_replace('-', ' - ', (string)$r['label']), 'pct' => $r['pct']], $aud['age'])) ?>
+  <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $audEditor('age', $aud['age'] ?? [], [['label' => '18-24', 'pct' => ''], ['label' => '25-34', 'pct' => ''], ['label' => '35-44', 'pct' => ''], ['label' => '45-54', 'pct' => ''], ['label' => '55+', 'pct' => '']]) ?>
   <?php endif; ?>
@@ -374,18 +431,16 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 <?php endif; ?>
 
 <?php if ($sec['locations'] || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Top locations</h3><?= $provBadge(['audience.location','locations.children']) ?></div>
-  <?php if (!empty($aud['location'])): ?><?= Chart::bars($aud['location']) ?>
-    <?php foreach ($aud['location'] as $loc): if (!empty($board['children'][$loc['label']])): ?>
-      <div style="margin-top:10px">
-        <button type="button" class="btn btn-ghost btn-sm loc-toggle" data-loc="<?= e($loc['label']) ?>"><?= e($loc['label']) ?> — cities ▾</button>
-        <div class="loc-children" id="loc-<?= e(preg_replace('/[^a-z0-9]+/i', '-', strtolower($loc['label']))) ?>" hidden>
-          <?= Chart::bars($board['children'][$loc['label']]) ?>
-        </div>
-      </div>
-    <?php endif; endforeach; ?>
-  <?php else: ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Locations</h2><span class="bp-info" title="Locations">ⓘ</span><?= $edit ? $provBadge(['audience.location','locations.children']) : '' ?></div>
+  <?php if (!empty($locRows)): ?>
+    <?php foreach ($locRows as $loc): $isOther = strtolower(trim((string)$loc['label'])) === 'other'; $hasCities = !empty($board['children'][$loc['label']]); $slugLoc = $slug($loc['label']); ?>
+    <div class="bp-loc">
+      <div class="bp-loc-head"><span><?= e($loc['label']) ?></span><?php if ($isOther): ?><button type="button" class="bp-loc-open" data-sheet-open="others" data-sheet-title="Others"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php elseif ($hasCities): ?><button type="button" class="bp-loc-open" data-sheet-open="loc-<?= e($slugLoc) ?>" data-sheet-title="<?= e($loc['label']) ?>"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php else: ?><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b><?php endif; ?></div>
+      <div class="bar-track"><div class="bar-fill" style="width:<?= e((string)max(0, min(100, (float)$loc['pct']))) ?>%"></div></div>
+    </div>
+    <?php endforeach; ?>
+  <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $audEditor('location', $aud['location'] ?? []) ?>
     <h3 style="margin-top:14px">City drill-down (country → cities)</h3>
@@ -412,14 +467,14 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 
 <?php if ($tab === 'engagement' || $edit): ?>
 <section id="sec-engagement">
-<?php if ($sec['words'] || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Top words used in comments</h3><?= $provBadge(['top_words']) ?></div>
+<?php if ($edit || $hasEngagementTab): ?>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Top words used in comments</h2><span class="bp-info" title="Top words used in comments">ⓘ</span><?= $edit ? $provBadge(['top_words']) : '' ?></div>
   <?php if (!empty($board['words'])): ?>
     <div class="table-wrap"><table class="tbl"><thead><tr><th>Word</th><th>Count</th></tr></thead><tbody>
       <?php foreach ($board['words'] as $w): ?><tr><td><?= e($w['word']) ?></td><td><?= e((string)$w['cnt']) ?></td></tr><?php endforeach; ?>
     </tbody></table></div>
-  <?php else: ?><p>Top word insights are not ready yet. Please check back later. <span class="na"><?= e(na()) ?></span></p><?php endif; ?>
+  <?php else: ?><p class="bp-sub">Top word insights are not ready yet. Please check back later.</p><?php endif; ?>
   <?php if ($edit): ?>
     <div class="row between"><h3 style="margin-top:14px">Top words</h3>
     <button type="button" class="btn btn-addword dp-add" data-table="words" title="Add a word">+</button></div>
@@ -429,28 +484,24 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 <?php endif; ?>
 
 <?php if ($sec['likes'] || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Likes</h3><?= $provBadge(['engagement.likes','metrics.most_liked_at']) ?></div>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Likes</h2><span class="bp-info" title="Likes">ⓘ</span><?= $edit ? $provBadge(['engagement.likes','metrics.most_liked_at']) : '' ?></div>
   <?php if ($edit): ?>
     <p>Most viewers liked this video at <input class="in in-inline" name="metrics[most_liked_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_liked_at', $m['most_liked_at'] ?? '')) ?>" placeholder="0:26">.</p>
   <?php elseif (($m['most_liked_at'] ?? '') !== ''): ?>
-    <p>Most viewers liked this video at <b><?= e($m['most_liked_at']) ?></b>.</p>
+    <p class="bp-sub">Most viewers liked this video at <b><?= e($m['most_liked_at']) ?></b>. Check out the moment where most viewers liked your video.</p>
   <?php endif; ?>
-  <?php if (!empty($board['video_path'])): ?>
-    <video controls playsinline preload="metadata" src="/<?= e($board['video_path']) ?>" style="width:100%;max-width:340px;border-radius:16px;display:block;margin:10px auto" data-scrub-video></video>
-  <?php elseif (!empty($board['thumbnail_path'])): ?>
-    <img src="/<?= e($board['thumbnail_path']) ?>" alt="Video preview" style="width:100%;max-width:340px;border-radius:16px;display:block;margin:10px auto">
-  <?php endif; ?>
+  <?= $preview() ?>
   <?php if (!empty($board['engagement']['likes']) && $duration !== null): ?>
     <?= Chart::pctCurve($board['engagement']['likes'], $duration, 'likes') ?>
     <?php if (!$edit): ?>
-    <div class="scrub-row">
-      <input type="range" class="scrub" data-scrub="likes" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
+    <div class="bp-scrub">
+      <input type="range" class="bp-range" data-scrub="likes" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
         data-points='<?= e(json_encode($board['engagement']['likes'])) ?>' aria-label="Scrub likes">
-      <span class="scrub-read" data-scrub-read="likes">0:00 (<?= e((string)$board['engagement']['likes'][0]['pct']) ?>%)</span>
+      <div class="bp-scrub-labels"><span data-scrub-read="likes"><?= e(fmt_mmss2(0)) ?> (<?= e($trimPct($board['engagement']['likes'][0]['pct'])) ?>)</span><span><?= e(fmt_mmss2($duration)) ?></span></div>
     </div>
     <?php endif; ?>
-  <?php else: ?><p><span class="na"><?= e(na()) ?></span> — no likes-timing data was provided for this board.</p><?php endif; ?>
+  <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span> — no likes-timing data was provided for this board.</p><?php endif; ?>
   <?php if ($edit): ?>
     <div class="row between"><h3 style="margin-top:14px">Likes-timing data points</h3>
     <button type="button" class="btn btn-ghost btn-sm" data-autograph="likes">Auto graph</button></div>
@@ -461,11 +512,12 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 <?php endif; ?>
 
 <?php if (!empty($board['engagement']['shares']) || $edit): ?>
-<div class="card">
-  <div class="row between"><h3>Shares</h3><?= $provBadge(['engagement.shares']) ?></div>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Shares</h2><?= $edit ? $provBadge(['engagement.shares']) : '' ?></div>
   <?php if (!empty($board['engagement']['shares']) && $duration !== null): ?>
     <?= Chart::pctCurve($board['engagement']['shares'], $duration, 'shares') ?>
-  <?php else: ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
+    <?php if (!$edit): ?><div class="bp-scrub-labels"><span><?= e(fmt_mmss2(0)) ?></span><span><?= e(fmt_mmss2($duration)) ?></span></div><?php endif; ?>
+  <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $dpTable('shares_series', $board['engagement']['shares'], 'Time (s)', '% of shares', 't', 'pct') ?>
     <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="shares_series">+ Add point</button>
@@ -477,13 +529,13 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 
 <?php if ($tab === 'inspiration' || $edit): ?>
 <section id="sec-inspiration">
-<div class="card">
-  <div class="row between"><h3>Inspiration &amp; notes</h3><?= $provBadge([]) ?></div>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Inspiration &amp; notes</h2><?= $edit ? $provBadge([]) : '' ?></div>
   <?php if ($edit): ?>
     <label class="fl" for="ed-desc">Notes</label>
     <textarea class="in" id="ed-desc" name="description" rows="4"><?= e((string)$ev('description', $board['description'])) ?></textarea>
   <?php elseif ($board['description'] !== ''): ?>
-    <p><?= e($board['description']) ?></p>
+    <p class="bp-sub"><?= e($board['description']) ?></p>
   <?php else: ?>
     <p><span class="na">No notes yet for this board.</span></p>
   <?php endif; ?>
@@ -496,52 +548,38 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
 
 <?php if ($edit): ?>
 </form>
-<div class="card">
+<div class="bp-card">
   <p class="small">Save validates everything first: percentages must total ~100% per group, retention and likes % must be 0–100, times must be within the video duration, and dates must be valid. If anything fails, nothing is saved and the errors are shown above.</p>
 </div>
 <?php endif; ?>
 
 <?php if (!$edit): ?>
-<div class="card">
-  <h3>Stored metrics</h3>
-  <p class="small">Only values this source actually provided are shown. Everything else is Not available — never guessed. To complete missing values, open Editor Mode with the “TikTok Studio” button above and fill them in from your own TikTok Studio record.</p>
-  <div class="kv">
-    <div><div class="k">Views</div><div class="v"><?= metric_or_na($m['views'] ?? null, fn($v) => fmt_full($v)) ?></div></div>
-    <div><div class="k">Likes</div><div class="v"><?= metric_or_na($m['likes'] ?? null, fn($v) => fmt_full($v)) ?></div></div>
-    <div><div class="k">Comments</div><div class="v"><?= metric_or_na($m['comments'] ?? null, fn($v) => fmt_full($v)) ?></div></div>
-    <div><div class="k">Shares</div><div class="v"><?= metric_or_na($m['shares'] ?? null, fn($v) => fmt_full($v)) ?></div></div>
-    <div><div class="k">Saves</div><div class="v"><?= metric_or_na($m['saves'] ?? null, fn($v) => fmt_full($v)) ?></div></div>
-    <div><div class="k">Avg watch time</div><div class="v"><?= metric_or_na($m['avg_watch_time_s'] ?? null, fn($v) => fmt_duration($v)) ?></div></div>
-  </div>
-</div>
+<p class="bp-source">Source: <?= e(source_label($board['source_type'], $board['source_label'])) ?> · Updated <?= e($board['updated_at']) ?></p>
 <?php endif; ?>
 
-<?php if (Auth::canEdit() && !$edit): ?>
-<div class="card">
-  <h3>Edit board details</h3>
-  <p class="small">Only board metadata (title, notes, status, period) can be edited here. For the full analysis, use Editor Mode above. Every edit is audited.</p>
-  <form method="post" action="/boards/<?= (int)$board['id'] ?>/edit">
-    <?= Csrf::field() ?>
-    <label class="fl" for="title">Title</label>
-    <input class="in" id="title" name="title" required maxlength="255" value="<?= e($board['title']) ?>">
-    <label class="fl" for="description">Description / notes</label>
-    <textarea class="in" id="description" name="description" rows="3"><?= e($board['description']) ?></textarea>
-    <div class="grid2">
-      <div><label class="fl" for="period_start">Period start</label><input class="in" id="period_start" name="period_start" type="date" value="<?= e($board['period_start'] ?? '') ?>"></div>
-      <div><label class="fl" for="period_end">Period end</label><input class="in" id="period_end" name="period_end" type="date" value="<?= e($board['period_end'] ?? '') ?>"></div>
-    </div>
-    <label class="fl" for="status">Status</label>
-    <select class="in" id="status" name="status">
-      <option value="draft" <?= $board['status'] === 'draft' ? 'selected' : '' ?>>Draft</option>
-      <option value="published" <?= $board['status'] === 'published' ? 'selected' : '' ?>>Published</option>
-    </select>
-    <div style="height:14px"></div>
-    <button class="btn" type="submit">Save changes</button>
-  </form>
-  <div style="height:14px"></div>
-  <form method="post" action="/boards/<?= (int)$board['id'] ?>/delete" data-confirm="Delete this board? This is audited and cannot be undone.">
-    <?= Csrf::field() ?><button class="btn btn-danger" type="submit">Delete board</button>
-  </form>
+<?php
+// Bottom sheets (locations drill-down, Others, gender Other). Panels are
+// pre-rendered; JS only shows the right one. Only rendered when used.
+$sheetPanels = '';
+foreach ($locRows as $loc) {
+    if (!empty($board['children'][$loc['label']])) {
+        $sheetPanels .= '<div class="bp-sheet-panel" data-panel="loc-' . e($slug($loc['label'])) . '" hidden>' . Chart::bars($board['children'][$loc['label']]) . '</div>';
+    }
+}
+if (!empty($locRows)) {
+    $sheetPanels .= '<div class="bp-sheet-panel" data-panel="others" hidden><p class="bp-sheet-text">Others refer to viewers whose locations weren\'t accessible or didn\'t rank within the top 10.</p></div>';
+}
+if ($hasGenderOther) {
+    $sheetPanels .= '<div class="bp-sheet-panel" data-panel="gender-other" hidden><p class="bp-sheet-text">Others refer to viewers whose genders weren\'t accessible.</p></div>';
+}
+?>
+<?php if ($sheetPanels !== ''): ?>
+<div class="bp-sheet" id="bp-sheet" hidden>
+  <div class="bp-sheet-backdrop" data-sheet-close></div>
+  <div class="bp-sheet-card" role="dialog" aria-modal="true">
+    <div class="bp-sheet-head"><h2 id="bp-sheet-title">—</h2><button type="button" class="bp-sheet-x" data-sheet-close aria-label="Close">✕</button></div>
+    <div class="bp-sheet-body"><?= $sheetPanels ?></div>
+  </div>
 </div>
 <?php endif; ?>
 </div>

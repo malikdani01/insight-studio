@@ -137,6 +137,20 @@ check('delete is audited', (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHE
 check('chart renders from stored series', str_contains(Chart::area([['label' => 'a', 'value' => 1], ['label' => 'b', 'value' => 2]]), '<svg'));
 check('chart with <2 points renders nothing', Chart::area([['label' => 'a', 'value' => 1]]) === '');
 
+// --- Dark board charts: 0-based area scale, thirds gridlines, #5aa9ff ---
+check('axis label compacts like the reference', fmt_axis(27800) === '27.8K' && fmt_axis(1400000) === '1.4M' && fmt_axis(500) === '500');
+check('total play time is hours-based like the reference', fmt_play_time(7587720) === '2107h:42m' && fmt_play_time(105180) === '29h:13m');
+check('scrubber time pads minutes', fmt_mmss2(48) === '00:48' && fmt_mmss2(0) === '00:00' && fmt_mmss2(7) === '00:07');
+$demoArea = Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 5', 'value' => 24300], ['label' => 'Aug 7', 'value' => 10400], ['label' => 'Aug 10', 'value' => 10200]]);
+check('area chart gridlines at max thirds', str_contains($demoArea, '24.3K') && str_contains($demoArea, '16.2K') && str_contains($demoArea, '8.1K'));
+check('area chart gridlines are dashed', substr_count($demoArea, 'class="chart-grid"') === 3);
+check('area chart line is reference blue', str_contains($demoArea, 'stroke="#5aa9ff"'));
+check('area chart is 0-based: max point sits on the top gridline', str_contains($demoArea, '24.3K') && str_contains($demoArea, 'cy="16.0"'));
+$pct = Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention');
+check('pct curve keeps 100/50 labels, no bottom time labels (scrubber shows them)', str_contains($pct, '100%') && str_contains($pct, '50%') && !str_contains($pct, '0:00 (100%)'));
+check('pct curve line is reference blue', str_contains($pct, 'stroke="#5aa9ff"'));
+check('donut uses dark reference palette', str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61]]), '#7fb3f5') && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61]]), '#5b7ba6'));
+
 // --- Apify placeholder: unconfigured returns not_configured, never invents data ---
 check('Apify unconfigured is reported, not faked', ApifyClient::fetchVideo('https://www.tiktok.com/@x/video/1')['error'] === 'not_configured');
 

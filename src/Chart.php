@@ -4,17 +4,21 @@ declare(strict_types=1);
 // No chart is ever rendered from invented data; with no series the
 // caller must show "Not available from this data source" instead.
 final class Chart {
-    /** Area chart. $points = [['label'=>..,'value'=>..], ...] */
+    /** Area chart. $points = [['label'=>..,'value'=>..], ...]
+     * 0-based scale like the reference: three dashed gridlines at max,
+     * 2/3 max and 1/3 max, right-side compact labels (27.8K / 18.5K /
+     * 9.3K style), x labels first/last point only. */
     public static function area(array $points, int $w = 640, int $h = 180): string {
         if (count($points) < 2) return '';
         $vals = array_column($points, 'value');
-        $max = max($vals); $min = min($vals);
-        $range = ($max - $min) ?: 1;
+        $max = max($vals);
+        $max = $max > 0 ? $max : 1;
         $pad = 8;
+        $y = fn($v) => $h - 24 - ($v / $max) * ($h - 40);
         $xs = []; $ys = [];
         foreach ($points as $i => $p) {
             $xs[] = $pad + ($i / (count($points) - 1)) * ($w - 2 * $pad);
-            $ys[] = $h - 24 - (($p['value'] - $min) / $range) * ($h - 40);
+            $ys[] = $y((float)$p['value']);
         }
         $line = implode(' ', array_map(fn($x, $y) => sprintf('%.1f,%.1f', $x, $y), $xs, $ys));
         $area = sprintf('%.1f,%.1f ', $xs[0], $h - 20) . $line . sprintf(' %.1f,%.1f', end($xs), $h - 20);
@@ -23,16 +27,22 @@ final class Chart {
             $dots .= sprintf('<circle class="chart-point chart-point-drag" data-i="%d" data-label="%s" data-value="%s" cx="%.1f" cy="%.1f" r="4.5"/>',
                 $i, e((string)$p['label']), e((string)$p['value']), $xs[$i], $ys[$i]);
         }
+        $grid = '';
+        foreach ([1.0, 2 / 3, 1 / 3] as $f) {
+            $gy = $y($max * $f);
+            $grid .= sprintf('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" class="chart-grid"/>', $pad, $gy, $w - $pad, $gy);
+            $grid .= sprintf('<text x="%d" y="%.1f" class="chart-axis" text-anchor="end">%s</text>', $w - 2, $gy + 4, e(fmt_axis($max * $f)));
+        }
         $labels = sprintf('<text x="%.1f" y="%d" class="chart-axis">%s</text>', $xs[0], $h - 4, e($points[0]['label']))
             . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e(end($points)['label']));
-        $maxL = sprintf('<text x="%d" y="14" class="chart-axis" text-anchor="end">%s</text>', $w - 2, e(fmt_full($max)));
         return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\">"
             . "<defs><linearGradient id=\"ag\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
-            . "<stop offset=\"0\" stop-color=\"#3b82f6\" stop-opacity=\".35\"/>"
-            . "<stop offset=\"1\" stop-color=\"#3b82f6\" stop-opacity=\"0\"/></linearGradient></defs>"
+            . "<stop offset=\"0\" stop-color=\"#5aa9ff\" stop-opacity=\".35\"/>"
+            . "<stop offset=\"1\" stop-color=\"#5aa9ff\" stop-opacity=\"0\"/></linearGradient></defs>"
+            . $grid
             . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag)\"/>"
-            . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"#3b82f6\" stroke-width=\"2\"/>"
-            . $dots . $labels . $maxL . '</svg>';
+            . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"#5aa9ff\" stroke-width=\"2\"/>"
+            . $dots . $labels . '</svg>';
     }
 
     /**
@@ -56,21 +66,22 @@ final class Chart {
         $grid = '<line x1="10" y1="26" x2="' . ($w - 10) . '" y2="26" class="chart-grid"/>'
             . '<line x1="10" y1="' . (($h - 30 + 26) / 2) . '" x2="' . ($w - 10) . '" y2="' . (($h - 30 + 26) / 2) . '" class="chart-grid"/>';
         $labels = sprintf('<text x="%d" y="%d" class="chart-axis">100%%</text>', $w - 2, 30)
-            . sprintf('<text x="%d" y="%d" class="chart-axis">50%%</text>', $w - 2, (int)(($h - 30 + 26) / 2) + 4)
-            . sprintf('<text x="%.1f" y="%d" class="chart-axis">0:00 (%.0f%%)</text>', $x((float)$points[0]['t']), $h - 8, (float)$points[0]['pct'])
-            . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', $x($duration), $h - 8, e(fmt_mmss($duration)));
+            . sprintf('<text x="%d" y="%d" class="chart-axis">50%%</text>', $w - 2, (int)(($h - 30 + 26) / 2) + 4);
+        // No bottom time labels inside the SVG: the scrubber row under the
+        // curve shows "00:00 (100%)" / duration, as in the reference.
         return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\">"
             . "<defs><linearGradient id=\"ag-{$id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
-            . "<stop offset=\"0\" stop-color=\"#3b82f6\" stop-opacity=\".35\"/>"
-            . "<stop offset=\"1\" stop-color=\"#3b82f6\" stop-opacity=\"0\"/></linearGradient></defs>"
+            . "<stop offset=\"0\" stop-color=\"#5aa9ff\" stop-opacity=\".35\"/>"
+            . "<stop offset=\"1\" stop-color=\"#5aa9ff\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$id})\"/>"
-            . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"#3b82f6\" stroke-width=\"2\"/>"
+            . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"#5aa9ff\" stroke-width=\"2\"/>"
             . $dots . $labels . '</svg>';
     }
 
-    /** Half-donut for gender. $rows = [['label'=>..,'pct'=>..], ...] */
+    /** Half-donut for gender. $rows = [['label'=>..,'pct'=>..], ...]
+     * Dark reference palette: light blue, slate blue, dark grey. */
     public static function donut(array $rows): string {
-        $colors = ['#2563eb', '#7fb3f5', '#c7d6ea', '#94a3b8'];
+        $colors = ['#7fb3f5', '#5b7ba6', '#3a3a3c', '#6b7280'];
         $r = 62; $cx = 90; $cy = 92; $c = M_PI * $r; // half circumference
         $offset = 0; $segs = '';
         foreach ($rows as $i => $row) {

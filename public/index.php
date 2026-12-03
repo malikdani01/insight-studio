@@ -344,7 +344,10 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
         flash('err', 'Viewers are read-only — only owner, admin or editor can open Editor Mode.');
         redirect('/boards/' . $m[1]);
     }
-    View::render('boards/show', ['board' => $board, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode], $board['title']);
+    // Siblings for the "View data for other posts" card (thumbnails).
+    $list = BoardService::list($wid, '', '', 1, 4);
+    $siblings = array_slice(array_values(array_filter($list['rows'], fn($r) => (int)$r['id'] !== (int)$m[1])), 0, 3);
+    View::render('boards/show', ['board' => $board, 'siblings' => $siblings, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode], $board['title']);
     exit;
 }
 // Phase 2 — Editor Mode save: POST /boards/{id}/analysis.

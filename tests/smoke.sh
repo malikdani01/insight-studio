@@ -137,6 +137,21 @@ ck "demo full board traffic renders" "Traffic sources" "http://localhost:8123/bo
 ck "demo full board viewers render" "Total viewers" "http://localhost:8123/boards/4?tab=viewers"
 ck "demo full board city drill-down renders" "Austin" "http://localhost:8123/boards/4?tab=viewers"
 ck "demo full board likes render" "Most viewers liked" "http://localhost:8123/boards/4?tab=engagement"
+# --- Dark board layout (reference match): headline counts, key metrics
+# grid, no extra sections, bottom sheets, scrubber labels ---
+ck "demo board headline shows 1.4M views" "1.4M" "http://localhost:8123/boards/4?tab=overview"
+ck "demo board chart gridline labels" "24.3K" "http://localhost:8123/boards/4?tab=overview"
+ck "demo board chart first-7-days note" "first 7 days after posting" "http://localhost:8123/boards/4?tab=overview"
+ck "demo board has Want more traffic card" "Want more traffic?" "http://localhost:8123/boards/4?tab=overview"
+ck "demo board has other posts card" "View data for other posts" "http://localhost:8123/boards/4?tab=overview"
+ck "demo board viewers delta" "+1.5K" "http://localhost:8123/boards/4?tab=viewers"
+ck "demo board locations sheet text" "didn't rank within the top 10" "http://localhost:8123/boards/4?tab=viewers"
+ck "demo board likes scrubber label" "00:00 (82%)" "http://localhost:8123/boards/4?tab=engagement"
+ck "demo board likes duration label" "00:48" "http://localhost:8123/boards/4?tab=engagement"
+ck "demo board top words empty state" "Top word insights are not ready yet" "http://localhost:8123/boards/4?tab=engagement"
+DEMO_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/4?tab=overview")
+if echo "$DEMO_BODY" | grep -q "Stored metrics"; then echo "FAIL board page drops Stored metrics section"; fail=$((fail+1)); else echo "PASS board page drops Stored metrics section"; pass=$((pass+1)); fi
+if echo "$DEMO_BODY" | grep -q "Edit board details"; then echo "FAIL board page drops Edit board details section"; fail=$((fail+1)); else echo "PASS board page drops Edit board details section"; pass=$((pass+1)); fi
 # Viewer role: log in with the admin-created key — read-only, analysis POST returns 403.
 JAR2="$TMP/jar2.txt"
 CSRF2=$(curl -s -b "$JAR2" -c "$JAR2" "http://localhost:8123/login" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
