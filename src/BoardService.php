@@ -622,6 +622,28 @@ final class BoardService {
                 }
             }
         }
+        // Fixed-label kinds (gender / age / viewer types) have
+        // positional labels that never vary — a submitted label that is
+        // blank or purely numeric (a corrupted / mistargeted edit) can
+        // only be a mistake, so restore the positional label instead
+        // of storing "50" / "37" / "80" as a label (REMAINING 2: the
+        // live test saw exactly those as labels after Generate +
+        // Save). Traffic / locations / search have free-form names, so
+        // they pass through untouched. A row past the fixed list (a
+        // user-added extra) keeps whatever label it was given.
+        $fixedLabels = [
+            'gender' => ['Male', 'Female', 'Other'],
+            'age' => ['18-24', '25-34', '35-44', '45-54', '55+'],
+            'viewer_type' => ['New viewers', 'Returning viewers', 'Non-followers', 'Followers'],
+        ];
+        foreach ($fixedLabels as $k => $defaults) {
+            foreach (($input['audience'][$k] ?? []) as $i => $r) {
+                $lab = trim((string)($r['label'] ?? ''));
+                if (($lab === '' || is_numeric($lab)) && isset($defaults[$i])) {
+                    $input['audience'][$k][$i]['label'] = $defaults[$i];
+                }
+            }
+        }
         foreach (($input['search'] ?? []) as $i => $r) {
             if (($r['pct'] ?? '') !== '') {
                 $v = parse_human($r['pct']);

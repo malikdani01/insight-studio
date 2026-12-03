@@ -336,6 +336,15 @@ document.addEventListener('DOMContentLoaded', () => {
       // recompute. The server-side diff check is the final safety net.
       form.addEventListener('change', (ev) => {
         if (ev.target && ev.target.name) markTouched(ev.target);
+        // REMAINING 5: a time edit that fires 'change' (automation /
+        // paste path) without a focusout must still re-sort at once.
+        // Same guard as the focusout sort: never sort under a
+        // row-button pointer (the mousedown flag is still armed then).
+        const g = ev.target && ev.target.closest ? ev.target.closest('.dp-group') : null;
+        if (g && g.dataset.kind && !rowBtnArmed) {
+          sortTableRows(g.dataset.kind);
+          redrawChart(g.dataset.kind);
+        }
       });
     }
 
@@ -395,8 +404,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!g) return;
       const isTable = g.tagName === 'TABLE';
       const body = g.querySelector('tbody') || g;
-      const template = body.querySelector(isTable ? 'tr' : '.ed-row');
-      if (!template) return;
+      let template = body.querySelector(isTable ? 'tr' : '.ed-row');
+      if (!template) {
+        // REMAINING 3: an empty group has no row to clone (the
+        // ghost-row fix removed the blank row) — build one from
+        // data-names instead of silently doing nothing.
+        template = blankRow(g, isTable);
+        if (!template) return;
+      }
       body.querySelectorAll(isTable ? 'tr' : '.ed-row').forEach((r) => r.remove());
       rows.forEach((r) => {
         const clone = template.cloneNode(true);
@@ -1052,6 +1067,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
           }
         }
+        // REMAINING 5: the new point lands in its SORTED position at
+        // once — the old code left it appended last until the next
+        // blur, so a mid-curve point sat out of order.
+        sortTableRows(kind);
         redrawChart(kind);
       });
     });

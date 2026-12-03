@@ -1191,5 +1191,162 @@ $f2 = flashes();
 check('rem2: flashes() drains once and repeats the drained list',
     $f1 === [['type' => 'ok', 'msg' => 'Hello flash']] && $f2 === $f1);
 
+// ---- Zero-bug loop round 3: REMAINING 1 — the video still does not
+// play. The chain itself is wired (fetch route → download → review →
+// createFromReview → board), and the hotlink fallback already exists
+// on the review screen and the board — the break is upstream: actor 1
+// (socialscrapers) returns counts + cover but NO playable video URL
+// in any field, so there was nothing to download and nothing to
+// hotlink. The friend's site runs TWO actors; the second supplies the
+// video URL when the first does not.
+// (a) A TikTok PAGE url is not a playable preview: the actor's
+// top-level videoUrl is the web page, not a CDN file — treating it as
+// a preview renders a dead <video> player.
+$itemPage = ['videoUrl' => 'https://www.tiktok.com/@vaultclips/video/7400000000000000000', 'videoMeta' => ['duration' => 47.97]];
+check('r3-1: previewUrl skips a TikTok page URL (videoUrl is the web page, not media)',
+    ApifyClient::previewUrl($itemPage) === '');
+$itemMix = ['videoUrl' => 'https://www.tiktok.com/@x/video/1', 'videoMeta' => ['playAddr' => 'https://cdn.example.com/play.mp4']];
+check('r3-1: previewUrls keeps the CDN candidate and drops the page URL',
+    ApifyClient::previewUrls($itemMix) === ['https://cdn.example.com/play.mp4']);
+// (b) Second actor: settings → env → default clockworks/tiktok-scraper.
+check('r3-1: second actor defaults to clockworks/tiktok-scraper',
+    method_exists(ApifyClient::class, 'actor2Id') && ApifyClient::actor2Id('') === 'clockworks/tiktok-scraper');
+Settings::set('apify_actor2_id', 'other/tiktok-scraper');
+check('r3-1: DB second actor overrides env/default',
+    method_exists(ApifyClient::class, 'actor2Id') && ApifyClient::actor2Id('env-actor2') === 'other/tiktok-scraper');
+Settings::delete('apify_actor2_id');
+check('r3-1: empty DB second actor falls back to env actor',
+    method_exists(ApifyClient::class, 'actor2Id') && ApifyClient::actor2Id('env-actor2') === 'env-actor2');
+// (c) mergeSecondActor: actor 1 gave counts but no preview; actor 2
+// supplies the playable URL. Counts/title/author stay actor 1's; the
+// cover fills only when actor 1 had none.
+$itemNoPrev = ['text' => 'T', 'authorMeta' => ['name' => 'creator1'],
+    'videoMeta' => ['duration' => 47.97, 'coverUrl' => 'https://cdn.example.com/cover.jpg'],
+    'createTime' => 1785381300, 'playCount' => 1400000, 'diggCount' => 11600,
+    'commentCount' => 66, 'shareCount' => 1233, 'collectCount' => 738];
+$mappedNoPrev = ApifyClient::mapItem($itemNoPrev, 'https://vm.tiktok.com/x');
+check('r3-1: actor 1 item with counts but no video fields has no preview',
+    ($mappedNoPrev['video_preview_url'] ?? '') === '');
+$item2 = ['videoMeta' => ['playAddr' => 'https://cdn2.example.com/play.mp4', 'coverUrl' => 'https://cdn2.example.com/cover2.jpg']];
+$merged = method_exists(ApifyClient::class, 'mergeSecondActor') ? ApifyClient::mergeSecondActor($mappedNoPrev, $item2) : null;
+check('r3-1: second actor fills the missing preview, keeps actor 1 counts',
+    $merged !== null && ($merged['video_preview_url'] ?? '') === 'https://cdn2.example.com/play.mp4'
+    && ($merged['views'] ?? null) === 1400000 && ($merged['author'] ?? '') === 'creator1'
+    && ($merged['video_preview_field'] ?? '') !== '');
+check('r3-1: second actor cover fills only when actor 1 had none',
+    $merged !== null && ($merged['thumbnail_url'] ?? '') === 'https://cdn.example.com/cover.jpg');
+$merged2 = method_exists(ApifyClient::class, 'mergeSecondActor') ? ApifyClient::mergeSecondActor($mappedNoPrev, ['videoMeta' => ['duration' => 47]]) : null;
+check('r3-1: second actor without a preview leaves the preview empty',
+    $merged2 !== null && ($merged2['video_preview_url'] ?? '') === '');
+// (d) Review-screen branches, rendered directly with a review array:
+// stored download → stored <video>; download failed → CDN <video> with
+// no-Referer; no preview at all → thumbnail still + honest note.
+$renderReview = function (array $review): string {
+    $reviewErrors = [];
+    ob_start();
+    include __DIR__ . '/../views/boards/new.php';
+    return (string)ob_get_clean();
+};
+@mkdir(APP_ROOT . '/storage/uploads', 0775, true);
+$rvVideoFixture = APP_ROOT . '/storage/uploads/test-r3-video.mp4';
+file_put_contents($rvVideoFixture, pack('N', 24) . 'ftypisom' . pack('N', 0) . 'isomiso2' . str_repeat("\0", 2048));
+$rvThumbFixture = APP_ROOT . '/storage/uploads/test-r3-thumb.png';
+file_put_contents($rvThumbFixture, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+$rvBase = ['tiktok_url' => 'https://vm.tiktok.com/x', 'title' => 'T', 'author' => 'creator1',
+    'thumbnail_url' => 'https://cdn.example.com/cover.jpg', 'thumbnail_path' => 'storage/uploads/test-r3-thumb.png',
+    'video_url' => 'https://vm.tiktok.com/x', 'duration_s' => 47.97, 'posted_at' => '2026-08-04 05:55:00',
+    'views' => 1400000, 'likes' => 11600, 'comments' => 66, 'shares' => 1233, 'saves' => 738];
+$rvStored = $renderReview(array_merge($rvBase, ['video_path' => 'storage/uploads/test-r3-video.mp4', 'video_preview_url' => 'https://cdn.example.com/play.mp4']));
+check('r3-1: review with a stored download renders the stored <video>, not the CDN link',
+    str_contains($rvStored, 'src="/storage/uploads/test-r3-video.mp4"') && !str_contains($rvStored, 'cdn.example.com/play.mp4'));
+$rvCdn = $renderReview(array_merge($rvBase, ['video_path' => '', 'video_preview_url' => 'https://cdn.example.com/play.mp4']));
+check('r3-1: review with no stored download falls back to the CDN <video> with no-Referer',
+    str_contains($rvCdn, 'referrerpolicy="no-referrer"') && str_contains($rvCdn, 'src="https://cdn.example.com/play.mp4"'));
+$rvNone = $renderReview(array_merge($rvBase, ['video_path' => '', 'video_preview_url' => '']));
+check('r3-1: review with no preview URL at all shows the thumbnail still + honest note, no player',
+    str_contains($rvNone, 'No playable preview was returned for this link')
+    && str_contains($rvNone, 'src="/storage/uploads/test-r3-thumb.png"')
+    && !str_contains($rvNone, '<video'));
+@unlink($rvVideoFixture); @unlink($rvThumbFixture);
+
+// ---- Zero-bug loop round 3: REMAINING 2 — placeholder labels.
+// Generate from empty input: every placeholder row must carry its
+// CORRECT label (the live test saw "50" / "37" / "80" as labels).
+$phParsed = BoardService::parseCreateForm(['title' => 'Label board', 'views' => '1400000', 'likes' => '11600',
+    'comments' => '66', 'shares' => '1234', 'saves' => '738', 'avg_watch_time_s' => '4.2', 'video_duration_s' => '47.97']);
+$phCreated = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate($phParsed), 'exact');
+$phBoard = BoardService::find($wid, $phCreated['id']);
+$phLabels = fn($kind) => array_column($phBoard['audience'][$kind] ?? [], 'label');
+check('r3-2: placeholder gender labels are Male/Female/Other, never numbers',
+    $phLabels('gender') === ['Male', 'Female', 'Other']);
+check('r3-2: placeholder age labels are the buckets, never percentages',
+    $phLabels('age') === ['18-24', '25-34', '35-44', '45-54', '55+']);
+check('r3-2: placeholder viewer-type labels are the four real names',
+    $phLabels('viewer_type') === ['New viewers', 'Returning viewers', 'Non-followers', 'Followers']);
+check('r3-2: placeholder traffic/location labels are real names',
+    $phLabels('traffic') === ['For You', 'Search', 'Personal profile', 'Following']
+    && $phLabels('location')[0] === 'United States' && in_array('Other', $phLabels('location'), true));
+// Defensive positional fallback: a submitted fixed-label row whose
+// label is blank or purely numeric (a corrupted / mistargeted edit)
+// is restored to its positional label instead of shipping "50" / "37"
+// as a label. Traffic / locations / search have no fixed positional
+// labels, so they pass through untouched.
+$resLab = BoardService::updateAnalysis($wid, $uid, $phBoard, [
+    'metrics' => [],
+    'audience' => [
+        'gender' => [['label' => '50', 'pct' => '37'], ['label' => '48', 'pct' => '61'], ['label' => '2', 'pct' => '2']],
+        'age' => [['label' => '35', 'pct' => '37'], ['label' => '', 'pct' => '37'], ['label' => '15', 'pct' => '14'], ['label' => '', 'pct' => '6'], ['label' => '', 'pct' => '6']],
+        'viewer_type' => [['label' => '80', 'pct' => '83'], ['label' => '20', 'pct' => '17'], ['label' => '', 'pct' => '100'], ['label' => '', 'pct' => '0']],
+    ],
+    'touched' => 'audience.gender,audience.age,audience.viewer_type',
+]);
+$labAfter = BoardService::find($wid, $phCreated['id']);
+check('r3-2: numeric gender labels are restored to Male/Female/Other on save',
+    ($resLab['ok'] ?? false) && array_column($labAfter['audience']['gender'] ?? [], 'label') === ['Male', 'Female', 'Other']);
+check('r3-2: blank/numeric age labels are restored to the buckets on save',
+    array_column($labAfter['audience']['age'] ?? [], 'label') === ['18-24', '25-34', '35-44', '45-54', '55+']);
+check('r3-2: viewer-type labels are restored positionally on save',
+    array_column($labAfter['audience']['viewer_type'] ?? [], 'label') === ['New viewers', 'Returning viewers', 'Non-followers', 'Followers']);
+
+// ---- Zero-bug loop round 3: REMAINING 3 — top-words ghost row.
+// Deleting every top word persists as zero rows (the save already
+// filters blanks); the editor must render zero rows for it — the
+// render test asserts the editor HTML, this one pins the save side.
+$resW = BoardService::updateAnalysis($wid, $uid, $labAfter, ['metrics' => [], 'words' => [], 'touched' => 'top_words']);
+$wAfter = BoardService::find($wid, $phCreated['id']);
+check('r3-3: deleting all top words persists as zero rows',
+    ($resW['ok'] ?? false) && count($wAfter['words'] ?? []) === 0);
+
+// ---- Zero-bug loop round 3: REMAINING 6 — most-liked / most-stopped
+// are directly typeable and a typed value WINS over derivation.
+// Typed: the likes curve peaks at 0:26 and the retention curve drops
+// hardest at 0:20, but the typed summaries must stand.
+$resLk = BoardService::updateAnalysis($wid, $uid, $wAfter, [
+    'metrics' => ['most_liked_at' => '0:10', 'most_stopped_at' => '0:03', 'video_duration_s' => '47.97'],
+    'likes_series' => [['t' => '0', 'pct' => '10'], ['t' => '26', 'pct' => '90'], ['t' => '47.97', 'pct' => '0']],
+    'retention' => [['t' => '0', 'pct' => '100'], ['t' => '10', 'pct' => '90'], ['t' => '20', 'pct' => '10'], ['t' => '47.97', 'pct' => '1']],
+    'touched' => 'metrics.most_liked_at,metrics.most_stopped_at',
+]);
+$lkAfter = BoardService::find($wid, $phCreated['id']);
+check('r3-6: typed most-liked-at wins over the likes-curve peak',
+    ($resLk['ok'] ?? false) && ($lkAfter['metrics']['most_liked_at'] ?? '') === '0:10');
+check('r3-6: typed most-stopped-at wins over the retention-curve drop',
+    ($lkAfter['metrics']['most_stopped_at'] ?? '') === '0:03');
+// Untouched: the derived value still fills from the curve peak — on a
+// FRESH board, where the summary is still a placeholder (not
+// 'corrected'), so derivation is not blocked by provenance.
+$ph2Parsed = BoardService::parseCreateForm(['title' => 'Derive board', 'views' => '1400000', 'likes' => '11600',
+    'comments' => '66', 'shares' => '1234', 'saves' => '738', 'avg_watch_time_s' => '4.2', 'video_duration_s' => '47.97']);
+$ph2Created = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate($ph2Parsed), 'exact');
+$ph2Board = BoardService::find($wid, $ph2Created['id']);
+$resLk2 = BoardService::updateAnalysis($wid, $uid, $ph2Board, [
+    'metrics' => ['video_duration_s' => '47.97'],
+    'likes_series' => [['t' => '0', 'pct' => '5'], ['t' => '12', 'pct' => '95'], ['t' => '47.97', 'pct' => '0']],
+    'touched' => '',
+]);
+$lkAfter2 = BoardService::find($wid, $ph2Created['id']);
+check('r3-6: untouched most-liked-at still derives from the curve peak',
+    ($resLk2['ok'] ?? false) && ($lkAfter2['metrics']['most_liked_at'] ?? '') === '0:12');
+
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

@@ -180,6 +180,7 @@ class El {
     while (n) { if (matchesSelector(n, sel)) return n; n = n.parentNode; }
     return null;
   }
+  click() { this.dispatchEvent(makeEvent('click', { target: this })); }
   getBoundingClientRect() { return { left: 0, top: 0, width: 640, height: 200 }; }
   setPointerCapture() {}
   scrollIntoView() {}
@@ -1202,6 +1203,132 @@ function buildLikesEditor() {
     'rows=' + f.body.querySelectorAll('tr').length + ' times=' + domTimes().join(','));
   check('rem5-js: after the blur-sort the dots point at the rows they sit on',
     dotTimes().join(',') === domTimes().join(','), 'dots=' + dotTimes().join(',') + ' rows=' + domTimes().join(','));
+}
+
+// ---- Zero-bug loop round 3: REMAINING 5 — a Likes row must re-sort
+// IMMEDIATELY, not on the next batch of edits. The blur-sort already
+// works (Test 14); the gap is the other two paths that change a time:
+// double-tap-to-add appends the new point last and never sorts it,
+// and a programmatic/automation edit that fires 'change' without a
+// focusout never sorts at all.
+{
+  const f = buildLikesEditor();
+  // The real editor has a "+ Add point" button for the likes table;
+  // the double-tap handler clicks it to append the new row.
+  const addBtn = new El('button');
+  addBtn.setAttribute('class', 'btn btn-ghost btn-sm dp-add');
+  addBtn.setAttribute('data-table', 'likes_series');
+  addBtn.setAttribute('type', 'button');
+  f.editor.appendChild(addBtn);
+  loadApp(f.doc);
+  const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
+  // Double-tap the curve at t≈10 (between the 6.8s and 13.7s points):
+  // x = 10 + (10/47.97)*620 ≈ 139, y for 50% = 170-72 = 98.
+  f.svg.dispatchEvent(makeEvent('dblclick', { target: f.svg, clientX: 139, clientY: 98 }));
+  check('r3-5-js: double-tap-add sorts the new point into place at once',
+    f.body.querySelectorAll('tr').length === 9 && domTimes().join(',') === '0,6.8,10,13.7,20.5,27.4,34.2,41.1,47.9',
+    'rows=' + f.body.querySelectorAll('tr').length + ' times=' + domTimes().join(','));
+}
+{
+  // A time edit that fires 'change' (automation / paste path) without
+  // a focusout must still move the row at once, no duplicate.
+  const f = buildLikesEditor();
+  loadApp(f.doc);
+  const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
+  const t4 = f.rows[4].querySelectorAll('input')[0];
+  t4.value = '48'; fireInput(t4);
+  t4.dispatchEvent(makeEvent('change', { target: t4 }));
+  check('r3-5-js: change-event sorts the edited row immediately (no duplicate)',
+    f.body.querySelectorAll('tr').length === 8 && domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9,48',
+    'rows=' + f.body.querySelectorAll('tr').length + ' times=' + domTimes().join(','));
+}
+
+// ---- Zero-bug loop round 3: REMAINING 6 — most-liked-at is directly
+// typeable and a typed value wins over the curve derivation; without a
+// typed value the curve still derives it live.
+{
+  const f = buildLikesEditor();
+  loadApp(f.doc);
+  const liked = f.form.querySelector('[name="metrics[most_liked_at]"]');
+  // Type the summary first, then reshape the curve: the typed value
+  // must survive the redraw.
+  liked.value = '0:10'; fireInput(liked);
+  const p1 = f.rows[1].querySelectorAll('input')[1];
+  p1.value = '100'; fireInput(p1);
+  check('r3-6-js: typed most-liked-at survives a curve edit',
+    liked.value === '0:10', 'most_liked_at=' + liked.value);
+}
+{
+  const f = buildLikesEditor();
+  loadApp(f.doc);
+  const liked = f.form.querySelector('[name="metrics[most_liked_at]"]');
+  // No typing: reshaping the curve so the peak moves to 6.8s must
+  // derive the summary live (peak 100 at 6.8s → "0:06", floored).
+  const p1 = f.rows[1].querySelectorAll('input')[1];
+  p1.value = '100'; fireInput(p1);
+  check('r3-6-js: untouched most-liked-at still derives from the curve peak',
+    liked.value === '0:06', 'most_liked_at=' + liked.value);
+}
+
+// ---- Zero-bug loop round 3: REMAINING 2 — typing a percentage must
+// never touch a label input. The server round-trip is proven correct;
+// this pins the browser layer: type every gender pct, the labels and
+// the legend must stay Male/Female/Other.
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const touched = new El('input');
+  touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+  form.appendChild(touched);
+  const card = new El('div');
+  card.setAttribute('class', 'bp-card');
+  form.appendChild(card);
+  const legendRows = [];
+  [['Male', '50'], ['Female', '48'], ['Other', '2']].forEach(([lab, pct]) => {
+    const row = new El('div');
+    row.setAttribute('class', 'bp-legend-row');
+    const span = new El('span'); span.textContent = lab;
+    const b = new El('b'); b.textContent = pct + '%';
+    row.appendChild(span); row.appendChild(b);
+    card.appendChild(row); legendRows.push(row);
+  });
+  const g = new El('div');
+  g.setAttribute('class', 'ed-rows dp-group');
+  g.setAttribute('data-kind', 'gender');
+  g.setAttribute('data-names', 'audience[gender][label][],audience[gender][pct][]');
+  card.appendChild(g);
+  const labelIns = [], pctIns = [];
+  [['Male', '50'], ['Female', '48'], ['Other', '2']].forEach(([lab, pct]) => {
+    const row = new El('div');
+    row.setAttribute('class', 'ed-row');
+    const li = inputEl('audience[gender][label][]', lab, 'in ed-label');
+    const pi = inputEl('audience[gender][pct][]', pct, 'in ed-val');
+    const bar = new El('div'); bar.setAttribute('class', 'ed-bar');
+    const fill = new El('div'); fill.setAttribute('class', 'ed-bar-fill'); bar.appendChild(fill);
+    row.appendChild(li); row.appendChild(pi); row.appendChild(bar);
+    g.appendChild(row); labelIns.push(li); pctIns.push(pi);
+  });
+  const addBtn = new El('button');
+  addBtn.setAttribute('class', 'btn btn-addrow dp-add');
+  addBtn.setAttribute('data-table', 'gender');
+  g.appendChild(addBtn);
+  loadApp(doc);
+  // Type the live-test values into the pct inputs only.
+  pctIns[0].value = '37'; fireInput(pctIns[0]);
+  pctIns[1].value = '61'; fireInput(pctIns[1]);
+  pctIns[2].value = '2'; fireInput(pctIns[2]);
+  check('r3-2-js: typing gender percentages never changes a label input',
+    labelIns.map((i) => i.value).join(',') === 'Male,Female,Other',
+    'labels=' + labelIns.map((i) => i.value).join(','));
+  check('r3-2-js: typing gender percentages mirrors the pcts into the legend, labels intact',
+    legendRows.map((r) => r.querySelector('span').textContent).join(',') === 'Male,Female,Other'
+    && legendRows.map((r) => r.querySelector('b').textContent).join(',') === '37%,61%,2%',
+    'legend=' + legendRows.map((r) => r.querySelector('span').textContent + '=' + r.querySelector('b').textContent).join(','));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');

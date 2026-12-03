@@ -381,6 +381,12 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-updated{font-size:13px}
 .bp-lead{color:var(--text); font-size:15px; line-height:1.5; font-weight:600}
 .bp-sub b, .bp-lead b{color:var(--text)}
+/* REMAINING 4: the value inside the three summary sentences ("watched
+   9% of", "stopped at 0:01.", "liked at 0:00.") must never read as
+   joined to its neighbours ("watched9%of") — the HTML already carries
+   spaces, but a 2px margin on the value makes the separation
+   layout-robust even where whitespace collapses in extraction. */
+.bp-lead b, .bp-sub b, .bp-lead .in-inline, .bp-sub .in-inline{margin:0 2px}
 .bp-notice{display:none}
 /* Key metrics tiles — measured against the real board: all tiles WHITE
    (var(--card)) with a thin border, first tile blue-tinted + blue border

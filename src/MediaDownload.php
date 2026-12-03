@@ -61,7 +61,11 @@ final class MediaDownload {
         $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
         $httpOk = $scheme === 'file' ? ($code === 0) : ($code === 200);
         if ($ok === false || !$httpOk || $size === false || $size < 1024 || $size > $maxBytes) {
-            error_log('Insight Studio video download failed for board ' . $boardId . ': HTTP ' . $code
+            // Host + HTTP code only, never the URL (expiring CDN
+            // credentials) — enough to tell "the CDN refused us" from
+            // "the link was dead" in the Render log.
+            $host = (string)(parse_url($url, PHP_URL_HOST) ?? '?');
+            error_log('Insight Studio video download failed for board ' . $boardId . ': host ' . $host . ' HTTP ' . $code
                 . ' size ' . ($size === false ? '?' : (string)$size) . ($cerr !== '' ? ' (' . $cerr . ')' : ''));
             @unlink($tmp);
             return null;
@@ -71,8 +75,9 @@ final class MediaDownload {
         if (strlen($head) >= 8 && substr($head, 4, 4) === 'ftyp') $ext = 'mp4';
         elseif (strlen($head) >= 4 && substr($head, 0, 4) === "\x1A\x45\xDF\xA3") $ext = 'webm';
         if ($ext === null) {
+            $host = (string)(parse_url($url, PHP_URL_HOST) ?? '?');
             error_log('Insight Studio video download failed for board ' . $boardId
-                . ': response is not a video file (content-type ' . ($ctype !== '' ? $ctype : '?') . ').');
+                . ': host ' . $host . ' response is not a video file (content-type ' . ($ctype !== '' ? $ctype : '?') . ').');
             @unlink($tmp);
             return null;
         }

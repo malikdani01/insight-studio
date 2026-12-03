@@ -128,7 +128,10 @@ $edVal = function (string $field) use ($m, $ev) {
 $audEditor = function (string $kind, array $rows, array $defaults = [], bool $temp = false) use ($old, $fmtN) {
     $rws = $old ? ($old['audience'][$kind] ?? []) : $rows;
     if (!$rws) $rws = $defaults;
-    if (!$rws) $rws = [['label' => '', 'pct' => '']];
+    // REMAINING 3: no blank row for an empty group — the old fallback
+    // re-added one empty row after every save + reload (the top-words
+    // ghost row), and the save already stores zero rows. The "+ Add
+    // row" button rebuilds a blank row from data-names when needed.
     $tc = $temp ? ' ed-temp' : '';
     $out = '<div class="ed-rows dp-group" data-kind="' . e($kind) . '" data-names="audience[' . e($kind) . '][label][],audience[' . e($kind) . '][pct][]">';
     foreach ($rws as $r) {
@@ -146,7 +149,10 @@ $audEditor = function (string $kind, array $rows, array $defaults = [], bool $te
 // $temp tints the value inputs amber when the points are still placeholders.
 $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $n1, string $n2, string $inputType = 'text', bool $temp = false) use ($old, $fmtN) {
     $rws = $old ? ($old[$kind] ?? []) : $rows;
-    if (!$rws) $rws = [[$n1 => '', $n2 => '']];
+    // REMAINING 3: no blank row for an empty group — the old fallback
+    // re-added one empty row after every save + reload (the top-words
+    // ghost row), and the save already stores zero rows. Every group
+    // has a "+ Add" button that rebuilds a blank row from data-names.
     $tc = $temp ? ' ed-temp' : '';
     $out = '<div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="' . e($kind) . '" data-names="' . e($kind) . '[' . e($n1) . '][],' . e($kind) . '[' . e($n2) . '][]"><thead><tr><th>' . e($c1) . '</th><th>' . e($c2) . '</th><th></th></tr></thead><tbody>';
     foreach ($rws as $r) {
@@ -565,7 +571,8 @@ $emptyTab = function (string $what) use ($board): string {
       $crows = [];
       if ($old) { $crows = $old['children'] ?? []; }
       else { foreach ($board['children'] as $par => $list) foreach ($list as $c) $crows[] = ['parent' => $par, 'label' => $c['label'], 'pct' => $c['pct']]; }
-      if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
+      // REMAINING 3: no blank row for an empty drill-down (same ghost
+      // row as top words) — "+ Add city" rebuilds one from data-names.
     ?>
     <div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="children" data-names="children[parent][],children[label][],children[pct][]"><thead><tr><th>Country</th><th>City</th><th>%</th><th></th></tr></thead><tbody>
       <?php foreach ($crows as $c): ?><tr>

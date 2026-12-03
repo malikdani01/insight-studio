@@ -351,6 +351,17 @@ if ($path === '/boards' && $method === 'POST') {
             Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=?, video_path=? WHERE id=?')
                 ->execute([$thumb ?? '', $video ?? '', $id]);
         }
+        // "Review in form" path (REMAINING 1): when the download failed
+        // but the fetch returned a CDN preview URL, keep it in the
+        // session for this board — Retention/Likes play it while the
+        // session lives, exactly like the direct Generate path does.
+        // (Without this, a board created via Review in form never got
+        // the hotlink fallback at all.) A stored video always wins on
+        // the board itself, so this only matters when there is none.
+        $reviewForPreview = $_SESSION['fetch_review'] ?? null;
+        if (is_array($reviewForPreview) && ($reviewForPreview['video_preview_url'] ?? '') !== '' && !$video) {
+            $_SESSION['board_preview'][$id] = $reviewForPreview['video_preview_url'];
+        }
         unset($_SESSION['fetch_review'], $_SESSION['fetch_review_errors']);
         $aiNote = '';
         if ($res['ai_notes']) {
@@ -422,6 +433,14 @@ if ($path === '/boards/fetch' && $method === 'POST') {
                 . ' of ' . count($d['video_preview_urls']) . ', host ' . (parse_url((string)$cand, PHP_URL_HOST) ?? '?') . ').');
             break;
         }
+    }
+    // Two failure modes, logged distinctly (REMAINING 1): no candidate
+    // URLs at all is logged by fetchVideo (preview field report); N
+    // candidates with every download failed is logged here, with the
+    // hosts — the review then falls back to the CDN hotlink.
+    if ($videoPath === '' && !empty($d['video_preview_urls'])) {
+        $hosts = array_unique(array_map(fn($c) => (string)(parse_url((string)$c, PHP_URL_HOST) ?? '?'), $d['video_preview_urls']));
+        error_log('Insight Studio fetch: ' . count($d['video_preview_urls']) . ' preview candidate(s), ALL downloads failed (hosts: ' . implode(',', $hosts) . ') — review falls back to the CDN hotlink.');
     }
     $_SESSION['fetch_review'] = BoardService::reviewFromFetch($d, $url, $thumb, $videoPath);
     redirect('/boards/new');
@@ -763,10 +782,14 @@ if ($path === '/admin/apify' && $method === 'POST') {
     }
     $key = trim($_POST['apify_api_key'] ?? '');
     $actor = trim($_POST['apify_actor_id'] ?? '');
+    $actor2 = trim($_POST['apify_actor2_id'] ?? '');
     $err = null;
     if ($key !== '' && strlen($key) > 200) $err = 'API key is too long (max 200 characters).';
     if ($err === null && $actor !== '' && !preg_match('#^[A-Za-z0-9][A-Za-z0-9/_.\-]*$#', $actor)) {
         $err = 'Actor ID looks invalid — use the actor name, e.g. socialscrapers/tiktok-scraper.';
+    }
+    if ($err === null && $actor2 !== '' && !preg_match('#^[A-Za-z0-9][A-Za-z0-9/_.\-]*$#', $actor2)) {
+        $err = 'Second Actor ID looks invalid — use the actor name, e.g. clockworks/tiktok-scraper.';
     }
     if ($err !== null) {
         View::render('admin/apify', ['active' => 'settings', 'error' => $err], 'Apify settings');
@@ -777,8 +800,11 @@ if ($path === '/admin/apify' && $method === 'POST') {
     // Empty actor field falls back to the env var, or the default actor.
     if ($actor !== '') Settings::set('apify_actor_id', $actor);
     else Settings::delete('apify_actor_id');
+    // Empty second-actor field falls back to the env var, or the default.
+    if ($actor2 !== '') Settings::set('apify_actor2_id', $actor2);
+    else Settings::delete('apify_actor2_id');
     Audit::log($wid, (int)$user['id'], 'apify.settings.update', 'settings', null,
-        'Apify settings updated; key ' . ($key !== '' ? 'saved' : 'kept') . ', actor ' . ApifyClient::actorId());
+        'Apify settings updated; key ' . ($key !== '' ? 'saved' : 'kept') . ', actor ' . ApifyClient::actorId() . ', second actor ' . ApifyClient::actor2Id());
     flash('ok', 'Apify settings saved. ' . (ApifyClient::configured()
         ? 'TikTok link fetch is now configured.'
         : 'No API key is set yet, so link fetch stays not configured.'));

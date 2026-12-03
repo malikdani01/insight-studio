@@ -8,6 +8,15 @@ declare(strict_types=1);
 // No official TikTok API endpoint is used or claimed: see docs/api-integration.md.
 final class ApifyClient {
     public const DEFAULT_ACTOR_ID = 'socialscrapers/tiktok-scraper';
+    /**
+     * Second actor, run ONLY when actor 1 returns no playable video
+     * URL. Actor 1 (socialscrapers) returns the public counts + cover
+     * but often no video file at all; the friend's site runs two
+     * actors and gets its playable video from the second one. Actor 2
+     * is a preview source only — counts, title, author, duration and
+     * posted date always stay actor 1's.
+     */
+    public const SECOND_ACTOR_ID = 'clockworks/tiktok-scraper';
 
     /**
      * Resolution order: Admin Panel form (settings table) first, then env
@@ -41,6 +50,26 @@ final class ApifyClient {
         return 'default';
     }
 
+    /**
+     * Resolution order for the second actor: Admin Panel form (settings
+     * table) first, then env vars, then the default actor. The $envActor
+     * parameter exists so tests can exercise the fallback without
+     * touching the real environment.
+     */
+    public static function actor2Id(?string $envActor = null): string {
+        $db = Settings::get('apify_actor2_id');
+        if ($db !== '') return $db;
+        $env = $envActor ?? APIFY_ACTOR2_ID;
+        return $env !== '' ? $env : self::SECOND_ACTOR_ID;
+    }
+
+    /** Where the effective second actor comes from: 'database' | 'env' | 'default'. */
+    public static function actor2Source(): string {
+        if (Settings::get('apify_actor2_id') !== '') return 'database';
+        if (APIFY_ACTOR2_ID !== '') return 'env';
+        return 'default';
+    }
+
     /** The only form in which a saved key is ever displayed: last 4 chars. */
     public static function maskedKey(): string {
         $k = self::apiKey();
@@ -61,35 +90,35 @@ final class ApifyClient {
             || !preg_match('#tiktok\.com/#i', $url)) {
             return ['ok' => false, 'error' => 'invalid_url'];
         }
-        $run = self::api('POST', '/v2/acts/' . rawurlencode(self::actorId()) . '/runs', [
-            'videoUrls' => [$url],
-        ]);
-        if (!$run['ok']) return $run;
-        $runId = $run['data']['data']['id'] ?? null;
-        $datasetId = $run['data']['data']['defaultDatasetId'] ?? null;
-        if (!$runId || !$datasetId) return ['ok' => false, 'error' => 'apify_unexpected_response'];
-        // Poll for completion (max ~60s).
-        for ($i = 0; $i < 20; $i++) {
-            sleep(3);
-            $st = self::api('GET', '/v2/actor-runs/' . rawurlencode($runId));
-            if (!$st['ok']) return $st;
-            if (($st['data']['data']['status'] ?? '') === 'SUCCEEDED') break;
-            if (in_array($st['data']['data']['status'] ?? '', ['FAILED', 'ABORTED', 'TIMED-OUT'], true)) {
-                return ['ok' => false, 'error' => 'apify_run_failed'];
+        $first = self::runActor(self::actorId(), $url);
+        if (!$first['ok']) return ['ok' => false, 'error' => $first['error']];
+        $mapped = self::mapItem($first['item'], $url);
+        // Second-actor fallback (REMAINING 1): actor 1 returns the
+        // public counts + cover but often NO playable video URL at
+        // all — then there is nothing to download and nothing to
+        // hotlink, and the review shows only a still. Run the second
+        // actor and take ONLY its preview URLs (+ cover when actor 1
+        // had none); every count stays actor 1's. A second-actor
+        // failure never fails the fetch — the counts are still good.
+        if (($mapped['video_preview_url'] ?? '') === '') {
+            $second = self::runActor(self::actor2Id(), $url, 12);
+            if ($second['ok'] && $second['item']) {
+                $mapped = self::mergeSecondActor($mapped, $second['item']);
+                error_log('Insight Studio fetch: second actor ' . self::actor2Id()
+                    . ' ran for ' . $url . ' — preview '
+                    . (($mapped['video_preview_url'] ?? '') !== '' ? 'supplied (' . ($mapped['video_preview_field'] ?? '?') . ')' : 'still missing'));
+            } else {
+                error_log('Insight Studio fetch: second actor ' . self::actor2Id()
+                    . ' failed for ' . $url . ' (' . ($second['error'] ?? 'no item') . ') — keeping actor 1 data only.');
             }
         }
-        $items = self::api('GET', '/v2/datasets/' . rawurlencode($datasetId) . '/items');
-        if (!$items['ok']) return $items;
-        $item = $items['data'][0] ?? null;
-        if (!$item) return ['ok' => false, 'error' => 'apify_no_data'];
-        $mapped = self::mapItem($item, $url);
         // When the actor returns no playable URL, say why in the server
         // log (field names + present/empty/absent only — never values,
         // never the key) so a missing preview can be diagnosed without
         // guessing; the review screen keeps the thumbnail fallback.
         if (($mapped['video_preview_url'] ?? '') === '') {
             error_log('Insight Studio fetch: no playable video URL in Apify item for ' . $url
-                . ' (item keys: ' . implode(',', array_keys($item)) . '; preview fields: ' . self::previewFieldReport($item) . ')');
+                . ' (item keys: ' . implode(',', array_keys($first['item'])) . '; preview fields: ' . self::previewFieldReport($first['item']) . ')');
         } else {
             // Log WHICH field supplied the preview — host + first path
             // segment only, never the full URL or query tokens (those
@@ -99,10 +128,92 @@ final class ApifyClient {
             $phost = parse_url($pu, PHP_URL_HOST) ?: '';
             $ppath = parse_url($pu, PHP_URL_PATH) ?: '';
             $pfirst = explode('/', trim($ppath, '/'))[0] ?? '';
-            error_log('Insight Studio fetch: playable preview from ' . self::previewFieldUsed($item)
+            error_log('Insight Studio fetch: playable preview from ' . ($mapped['video_preview_field'] ?? self::previewFieldUsed($first['item']))
                 . ' host=' . $phost . ' path=/' . $pfirst . '/... for ' . $url);
         }
         return ['ok' => true, 'data' => $mapped];
+    }
+
+    /**
+     * Run ONE actor for a video URL and return its first dataset item.
+     * $maxPolls bounds the wait (actor 1 gets the full ~60s, the
+     * second actor a shorter ~36s — it only runs when actor 1 gave no
+     * preview, and the fetch must not take forever).
+     * @return array{ok:bool,error?:string,item?:array}
+     */
+    private static function runActor(string $actorId, string $url, int $maxPolls = 20): array {
+        $run = self::api('POST', '/v2/acts/' . rawurlencode($actorId) . '/runs', [
+            'videoUrls' => [$url],
+        ]);
+        if (!$run['ok']) return ['ok' => false, 'error' => $run['error'] ?? 'apify_http_error'];
+        $runId = $run['data']['data']['id'] ?? null;
+        $datasetId = $run['data']['data']['defaultDatasetId'] ?? null;
+        if (!$runId || !$datasetId) return ['ok' => false, 'error' => 'apify_unexpected_response'];
+        // Poll for completion (max ~3s per poll).
+        for ($i = 0; $i < $maxPolls; $i++) {
+            sleep(3);
+            $st = self::api('GET', '/v2/actor-runs/' . rawurlencode($runId));
+            if (!$st['ok']) return ['ok' => false, 'error' => $st['error'] ?? 'apify_http_error'];
+            if (($st['data']['data']['status'] ?? '') === 'SUCCEEDED') break;
+            if (in_array($st['data']['data']['status'] ?? '', ['FAILED', 'ABORTED', 'TIMED-OUT'], true)) {
+                return ['ok' => false, 'error' => 'apify_run_failed'];
+            }
+        }
+        $items = self::api('GET', '/v2/datasets/' . rawurlencode($datasetId) . '/items');
+        if (!$items['ok']) return ['ok' => false, 'error' => $items['error'] ?? 'apify_http_error'];
+        $item = $items['data'][0] ?? null;
+        if (!$item) return ['ok' => false, 'error' => 'apify_no_data'];
+        return ['ok' => true, 'item' => $item];
+    }
+
+    /**
+     * Merge a second actor's item into actor 1's mapped data — preview
+     * source only. Fills the preview URL + candidate list + field
+     * (labelled 'actor2:<field>') and the cover ONLY when actor 1 had
+     * none. Counts, title, author, duration and posted date are never
+     * touched: actor 1 stays authoritative for everything except the
+     * playable video. Pure function (unit-tested with fixtures).
+     */
+    public static function mergeSecondActor(array $mapped, array $item2): array {
+        $preview = self::previewUrl($item2);
+        if ($preview !== '') {
+            $mapped['video_preview_url'] = $preview;
+            $mapped['video_preview_urls'] = self::previewUrls($item2);
+            $mapped['video_preview_field'] = 'actor2:' . self::previewFieldUsed($item2);
+        }
+        if (($mapped['thumbnail_url'] ?? '') === '') {
+            $mapped['thumbnail_url'] = self::coverUrl($item2);
+        }
+        return $mapped;
+    }
+
+    /**
+     * A TikTok web-page URL (www.tiktok.com/@user/video/…) is never a
+     * playable media file: the actor's top-level videoUrl is the page,
+     * not the CDN video. Skip it everywhere a preview/thumbnail URL is
+     * picked, so a page URL can never render as a dead <video> player.
+     * CDN hosts (v16-*.tiktok.com, *.akamaized.net, *.tiktokcdn.com)
+     * are untouched — only the two page hosts are excluded.
+     */
+    private static function isPageUrl(string $u): bool {
+        $host = strtolower((string)parse_url($u, PHP_URL_HOST));
+        return $host === 'www.tiktok.com' || $host === 'tiktok.com';
+    }
+
+    /** The cover image for an actor item (shared by mapItem + mergeSecondActor). */
+    private static function coverUrl(array $item): string {
+        $videoMeta = is_array($item['videoMeta'] ?? null) ? $item['videoMeta'] : [];
+        $video = is_array($item['video'] ?? null) ? $item['video'] : [];
+        $covers = is_array($item['covers'] ?? null) ? $item['covers'] : [];
+        foreach ([$videoMeta['coverUrl'] ?? null, $covers['default'] ?? null, $item['coverUrl'] ?? null,
+            $video['cover'] ?? null, $videoMeta['cover'] ?? null, $video['originCover'] ?? null,
+            $video['dynamicCover'] ?? null, $item['cover'] ?? null] as $c) {
+            // Same rule as the preview: an empty early field must not
+            // block a real later one.
+            $thumb = self::firstUrl($c);
+            if ($thumb !== '') return $thumb;
+        }
+        return '';
     }
 
     /**
@@ -113,7 +224,10 @@ final class ApifyClient {
     private static function firstUrl(mixed $v): string {
         if (is_string($v)) {
             $v = trim($v);
-            return str_starts_with($v, 'http://') || str_starts_with($v, 'https://') ? $v : '';
+            if (!str_starts_with($v, 'http://') && !str_starts_with($v, 'https://')) return '';
+            // A TikTok page URL is not media — never hand it out as a
+            // preview/thumbnail (see isPageUrl).
+            return self::isPageUrl($v) ? '' : $v;
         }
         if (is_array($v)) {
             if (isset($v['urlList']) && is_array($v['urlList'])) return self::firstUrl($v['urlList']);
@@ -176,7 +290,7 @@ final class ApifyClient {
         $out = [];
         if (is_string($v)) {
             $v = trim($v);
-            if (str_starts_with($v, 'http://') || str_starts_with($v, 'https://')) $out[] = $v;
+            if ((str_starts_with($v, 'http://') || str_starts_with($v, 'https://')) && !self::isPageUrl($v)) $out[] = $v;
         } elseif (is_array($v)) {
             if (isset($v['urlList']) && is_array($v['urlList'])) {
                 foreach ($v['urlList'] as $el) array_push($out, ...self::allUrls($el));
@@ -280,15 +394,7 @@ final class ApifyClient {
         foreach ([$videoMeta['duration'] ?? null, $video['duration'] ?? null, $item['duration'] ?? null] as $c) {
             if (is_numeric($c) && fmod((float)$c, 1.0) != 0.0) { $duration = $c; break; }
         }
-        $thumb = '';
-        foreach ([$videoMeta['coverUrl'] ?? null, $covers['default'] ?? null, $item['coverUrl'] ?? null,
-            $video['cover'] ?? null, $videoMeta['cover'] ?? null, $video['originCover'] ?? null,
-            $video['dynamicCover'] ?? null, $item['cover'] ?? null] as $c) {
-            // Same rule as the preview: an empty early field must not
-            // block a real later one.
-            $thumb = self::firstUrl($c);
-            if ($thumb !== '') break;
-        }
+        $thumb = self::coverUrl($item);
         // Playable preview: every field name the actor is known to
         // return (see previewUrl) — nested under video / videoMeta and
         // at the top level, strings, lists and {urlList:[...]} alike.

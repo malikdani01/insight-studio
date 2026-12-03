@@ -135,6 +135,28 @@ session_write_close();
 PHP
 php "$TMP/seed-review2.php" "$SESSID"
 curl -s -b "$JAR" "$B/boards/new" -o /tmp/insight-verify/review-cdn.html
+# REMAINING 1, no candidate at all: a review with NEITHER a stored
+# video NOR a preview URL shows the thumbnail still + the honest note
+# — never a dead player.
+cat > "$TMP/seed-review3.php" <<'PHP'
+<?php
+session_id($argv[1]);
+session_start();
+$_SESSION['fetch_review'] = [
+    'tiktok_url' => 'https://vm.tiktok.com/ZN8xFcgbS/',
+    'title' => 'In a sea of people, my eyes will always search for you. #couplegoals #romanticreels #truelove',
+    'author' => 'creator1',
+    'thumbnail_url' => 'https://cdn.example.com/cover.jpg',
+    'thumbnail_path' => 'storage/uploads/demo.png',
+    'video_url' => 'https://vm.tiktok.com/ZN8xFcgbS/',
+    'duration_s' => 47.97,
+    'posted_at' => '2026-08-04 05:55:00',
+    'views' => 1400000, 'likes' => 11600, 'comments' => 66, 'shares' => 1233, 'saves' => 738,
+];
+session_write_close();
+PHP
+php "$TMP/seed-review3.php" "$SESSID"
+curl -s -b "$JAR" "$B/boards/new" -o /tmp/insight-verify/review-none.html
 curl -s -b "$JAR" "$B/boards/4?tab=overview" -o /tmp/insight-verify/demo-overview.html
 curl -s -b "$JAR" "$B/boards/4?tab=viewers" -o /tmp/insight-verify/demo-viewers.html
 curl -s -b "$JAR" "$B/boards/4?tab=engagement" -o /tmp/insight-verify/demo-engagement.html
@@ -220,6 +242,7 @@ fails += not check('bug9: retention filmstrip removed', 'bp-filmstrip' not in ov
 fails += not check('overview chart right labels 24.3K/16.2K/8.1K', all(x in ov for x in ['24.3K', '16.2K', '8.1K']))
 fails += not check('bug16: eligibility notice never shown on Overview', 'not eligible for recommendation in the For You feed' not in ov and 'bp-notice' not in ov)
 fails += not check('bug2: typed retention summaries win on display', 'On average, viewers watched <b>9%</b>' in ov and 'Most viewers stopped watching at <b>0:01</b>' in ov)
+fails += not check('r3-4: the three summary sentences keep their spaces around the value', 'On average, viewers watched <b>9%</b> of your video.' in ov and 'Most viewers stopped watching at <b>0:01</b>. Check out the moment' in ov and 'watched9%' not in ov and 'at0:01' not in ov)
 fails += not check('overview retention scrubber 00:00 (100%) / 00:48', '00:00 (100%)' in ov and '00:48' in ov)
 fails += not check('overview no giant title element', '<h2' not in ov.split('bp-hero')[1].split('bp-tabs')[0] if 'bp-hero' in ov else False)
 fails += not check('overview no Stored metrics / Edit board details', 'Stored metrics' not in ov and 'Edit board details' not in ov)
@@ -262,6 +285,8 @@ fails += not check('rem1: review carries the stored video into Review in form', 
 fails += not check('rem1: review banner claims playable only because the download is stored', 'Playable video ready.' in rv)
 rvc = load('/tmp/insight-verify/review-cdn.html')
 fails += not check('rem1: CDN fallback review still shows the no-Referer player + honest fallback', 'id="review-video"' in rvc and 'referrerpolicy="no-referrer"' in rvc and 'id="review-video-fallback"' in rvc and 'Trying the fetched preview link' in rvc)
+rvn = load('/tmp/insight-verify/review-none.html')
+fails += not check('r3-1: review with no preview URL at all shows the thumbnail still + honest note, no player', '<video' not in rvn and 'No playable preview was returned for this link' in rvn and 'src="/storage/uploads/demo.png"' in rvn)
 rve = load('/tmp/insight-verify/review-error.html')
 fails += not check('review Generate without avg watch fails and keeps review', 'Could not generate' in rve and 'Public video details imported' in rve)
 rb = load('/tmp/insight-verify/review-board.html')
@@ -326,6 +351,7 @@ fails += not check('rem4: review player never crops (contain)', '.review-video' 
 en = load('/tmp/insight-verify/demo-engagement.html')
 fails += not check('engagement top words always shows', 'Top words used in comments' in en and 'Top word insights are not ready yet' in en)
 fails += not check('engagement likes card + scrubber', 'Most viewers liked this video at' in en and '00:00 (82%)' in en)
+fails += not check('r3-4: the likes sentence keeps its space around the value', bool(re.search(r'Most viewers liked this video at <b>[^<]+</b>\.', en)) and 'at0:00' not in en)
 fails += not check('bug14: NO Shares card on Engagement (real TikTok has none)', '<h2>Shares</h2>' not in en and 'bp-source' not in en)
 fails += not check('bug14: scrubber time labels are grey, not bold black', '.bp-scrub-labels span:first-child{font-weight:400; color:var(--muted)}' in css)
 fails += not check('bug16: eligibility notice never shown on Engagement', 'not eligible for recommendation' not in en)
@@ -405,6 +431,13 @@ fails += not check('editor shows the Draft pill too', 'bp-draft' in ed2)
 ed5 = load('/tmp/insight-verify/min5-editor.html')
 fails += not check('minimal board editor has no amber tint (nothing temporary)', 'ed-temp' not in ed5)
 fails += not check('minimal board editor shows no Draft pill', 'bp-draft' not in ed5)
+# REMAINING 3: an empty list must render ZERO rows in the editor — the
+# old blank-row-for-empty-group came back after every save + reload
+# (top words, search, cities). Board 5 stores none of them.
+fails += not check('r3-3: empty top words render zero editor rows (no ghost row)', 'name="words[word][]"' not in ed5)
+fails += not check('r3-3: empty search queries render zero editor rows (no ghost row)', 'name="search[label][]"' not in ed5)
+fails += not check('r3-3: empty city drill-down renders zero editor rows (no ghost row)', 'name="children[label][]"' not in ed5)
+fails += not check('r3-3: empty locations render zero editor rows (no ghost row)', 'name="audience[location][label][]"' not in ed5)
 fails += not check('leftover4: empty-section editor renders chart frames to type into', 'data-chart="views"' in ed5 and 'data-curve="retention"' in ed5 and 'data-curve="likes"' in ed5)
 fails += not check('leftover4: empty frames have no dots until points are typed', ed5.count('chart-point') == 0)
 fails += not check('leftover6: minimal board Inspiration period is a single day (no chart)', 'Period: Dec 3 ·' in ed5)
