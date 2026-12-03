@@ -780,7 +780,27 @@ document.addEventListener('DOMContentLoaded', () => {
       if (ev.target.classList.contains('ed-val')) refreshBars();
       // Live chart redraw when a data-points input changes.
       const group = ev.target.closest('.dp-group');
-      if (group && group.dataset.kind) redrawChart(group.dataset.kind);
+      if (group && group.dataset.kind) {
+        // Zero-bug loop round 8: a curve time typed in the table must
+        // land in its sorted place AT ONCE, not only on blur/change —
+        // the live re-test typed 48 into a Likes point and the row
+        // stayed 5th until a further edit, because focus never left
+        // the input (so neither the focusout nor the change sort had
+        // fired; a Playwright fill behaves the same way). Sorting only
+        // reorders DOM nodes — it never rewrites input values (the
+        // Bug 4 mangle came from redrawChart's old write-back, which
+        // is gone) — and focus follows the moved element, so typing
+        // continues into the same input. Only the time input (first
+        // input of its row) sorts; a pct edit leaves the order alone.
+        // Sort BEFORE redrawChart so the drag dots re-stamp to the new
+        // DOM order (data-i is the DOM row index).
+        if (group.dataset.kind === 'retention' || group.dataset.kind === 'likes_series' || group.dataset.kind === 'shares_series') {
+          const row = ev.target.closest('tr, .ed-row');
+          const ins = row ? row.querySelectorAll('input') : [];
+          if (ins.length && ins[0] === ev.target) sortTableRows(group.dataset.kind);
+        }
+        redrawChart(group.dataset.kind);
+      }
       // In-editor previews mirror the typed values live (bars, viewer
       // types, top words) — the old editor never updated them.
       refreshPreviews();
