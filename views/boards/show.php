@@ -130,7 +130,7 @@ $audEditor = function (string $kind, array $rows, array $defaults = [], bool $te
     if (!$rws) $rws = $defaults;
     if (!$rws) $rws = [['label' => '', 'pct' => '']];
     $tc = $temp ? ' ed-temp' : '';
-    $out = '<div class="ed-rows dp-group" data-kind="' . e($kind) . '">';
+    $out = '<div class="ed-rows dp-group" data-kind="' . e($kind) . '" data-names="audience[' . e($kind) . '][label][],audience[' . e($kind) . '][pct][]">';
     foreach ($rws as $r) {
         $pct = ($r['pct'] ?? '') === '' ? '' : (float)$r['pct'];
         $w = $pct === '' ? 0 : max(0, min(100, $pct));
@@ -148,7 +148,7 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     $rws = $old ? ($old[$kind] ?? []) : $rows;
     if (!$rws) $rws = [[$n1 => '', $n2 => '']];
     $tc = $temp ? ' ed-temp' : '';
-    $out = '<div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="' . e($kind) . '"><thead><tr><th>' . e($c1) . '</th><th>' . e($c2) . '</th><th></th></tr></thead><tbody>';
+    $out = '<div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="' . e($kind) . '" data-names="' . e($kind) . '[' . e($n1) . '][],' . e($kind) . '[' . e($n2) . '][]"><thead><tr><th>' . e($c1) . '</th><th>' . e($c2) . '</th><th></th></tr></thead><tbody>';
     foreach ($rws as $r) {
         $out .= '<tr><td><input class="in" name="' . e($kind) . '[' . e($n1) . '][]" value="' . e((string)($r[$n1] ?? '')) . '"></td>'
             . '<td><input class="in' . $tc . '" name="' . e($kind) . '[' . e($n2) . '][]" type="' . e($inputType) . '" inputmode="decimal" value="' . e($fmtN($r[$n2] ?? null)) . '"></td>'
@@ -376,7 +376,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php endif; ?>
   <?php if ($sec['series'] || $edit): ?>
     <?php if ($edit): ?><h3 class="bp-chart-title">Views over time <?= $provBadge(['series.views']) ?></h3><?php endif; ?>
-    <?php if (!empty($board['series'])): ?>
+    <?php if (!empty($board['series']) || $edit): ?>
       <?= Chart::area($board['series'], 640, 180, $darkTheme) ?>
       <?php if (!$edit): ?><div class="bp-note">Chart shows the data trend during the first 7 days after posting.</div><?php endif; ?>
     <?php elseif (!$edit): ?>
@@ -409,8 +409,8 @@ $emptyTab = function (string $what) use ($board): string {
     <?php endif; ?>
   <?php endif; ?>
   <?= $preview() ?>
-  <?php if (!empty($board['retention']) && $duration !== null): ?>
-    <?= Chart::pctCurve($board['retention'], $duration, 'retention', 640, 200, $darkTheme) ?>
+  <?php if ((!empty($board['retention']) && $duration !== null) || $edit): ?>
+    <?= Chart::pctCurve($board['retention'], (float)($duration ?? 0), 'retention', 640, 200, $darkTheme) ?>
     <?php if (!$edit): ?>
     <div class="bp-scrub">
       <input type="range" class="bp-range" data-scrub="retention" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
@@ -572,7 +572,7 @@ $emptyTab = function (string $what) use ($board): string {
       else { foreach ($board['children'] as $par => $list) foreach ($list as $c) $crows[] = ['parent' => $par, 'label' => $c['label'], 'pct' => $c['pct']]; }
       if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     ?>
-    <div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="children"><thead><tr><th>Country</th><th>City</th><th>%</th><th></th></tr></thead><tbody>
+    <div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="children" data-names="children[parent][],children[label][],children[pct][]"><thead><tr><th>Country</th><th>City</th><th>%</th><th></th></tr></thead><tbody>
       <?php foreach ($crows as $c): ?><tr>
         <td><input class="in" name="children[parent][]" value="<?= e((string)($c['parent'] ?? '')) ?>"></td>
         <td><input class="in" name="children[label][]" value="<?= e((string)($c['label'] ?? '')) ?>"></td>
@@ -615,8 +615,8 @@ $emptyTab = function (string $what) use ($board): string {
     <p class="bp-sub">Most viewers liked this video at <b><?= e($m['most_liked_at']) ?></b>. Check out the moment where most viewers liked your video.</p>
   <?php endif; ?>
   <?= $preview() ?>
-  <?php if (!empty($board['engagement']['likes']) && $duration !== null): ?>
-    <?= Chart::pctCurve($board['engagement']['likes'], $duration, 'likes', 640, 200, $darkTheme) ?>
+  <?php if ((!empty($board['engagement']['likes']) && $duration !== null) || $edit): ?>
+    <?= Chart::pctCurve($board['engagement']['likes'], (float)($duration ?? 0), 'likes', 640, 200, $darkTheme) ?>
     <?php if (!$edit): ?>
     <div class="bp-scrub">
       <input type="range" class="bp-range" data-scrub="likes" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
@@ -642,8 +642,8 @@ $emptyTab = function (string $what) use ($board): string {
 <?php if ($edit): ?>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Shares</h2><?= $edit ? $provBadge(['engagement.shares']) : '' ?></div>
-  <?php if (!empty($board['engagement']['shares']) && $duration !== null): ?>
-    <?= Chart::pctCurve($board['engagement']['shares'], $duration, 'shares', 640, 200, $darkTheme) ?>
+  <?php if ((!empty($board['engagement']['shares']) && $duration !== null) || $edit): ?>
+    <?= Chart::pctCurve($board['engagement']['shares'], (float)($duration ?? 0), 'shares', 640, 200, $darkTheme) ?>
     <?php if (!$edit): ?><div class="bp-scrub-labels"><span><?= e(fmt_mmss2(0)) ?></span><span><?= e(fmt_mmss2($duration)) ?></span></div><?php endif; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
@@ -667,7 +667,16 @@ $emptyTab = function (string $what) use ($board): string {
   <?php else: ?>
     <p><span class="na">No notes yet for this board.</span></p>
   <?php endif; ?>
-  <p class="small">Period: <?= e($board['period_start'] ?? '—') ?> → <?= e($board['period_end'] ?? '—') ?> · Source: <?= e(source_label($board['source_type'], $board['source_label'])) ?></p>
+  <?php
+    // Display safety net: a board created before the period-span fix
+    // stores end = start; derive the span from the chart at render time
+    // so Inspiration never shows a same-day range for a multi-day chart.
+    $pEnd = $board['period_end'] ?? null;
+    if (($pEnd === null || $pEnd === ($board['period_start'] ?? null)) && !empty($board['series'])) {
+        $pEnd = BoardService::computePeriodEnd($board['period_start'] ?? null, $board['series']);
+    }
+  ?>
+  <p class="small">Period: <?= e($board['period_start'] ?? '—') ?> → <?= e($pEnd ?? '—') ?> · Source: <?= e(source_label($board['source_type'], $board['source_label'])) ?></p>
   <?php if ($board['video_url'] !== ''): ?><p><a href="<?= e($board['video_url']) ?>" target="_blank" rel="noopener">Open the video ↗</a></p><?php endif; ?>
   <p><a href="/boards">View data for other posts →</a></p>
 </div>

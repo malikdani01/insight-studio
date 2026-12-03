@@ -135,7 +135,15 @@ check('delete is audited', (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHE
 
 // --- Charts only from stored series ---
 check('chart renders from stored series', str_contains(Chart::area([['label' => 'a', 'value' => 1], ['label' => 'b', 'value' => 2]]), '<svg'));
-check('chart with <2 points renders nothing', Chart::area([['label' => 'a', 'value' => 1]]) === '');
+check('chart with <2 points renders an empty frame, not nothing', str_contains(Chart::area([['label' => 'a', 'value' => 1]]), '<svg')
+    && str_contains(Chart::area([['label' => 'a', 'value' => 1]]), '<polyline class="chart-line" points=""')
+    && !str_contains(Chart::area([['label' => 'a', 'value' => 1]]), 'chart-point'));
+check('chart empty frame has gridlines but blank labels', str_contains(Chart::area([]), 'class="chart-grid"')
+    && substr_count(Chart::area([]), 'class="chart-axis"') === 5 && !str_contains(Chart::area([]), '>1.4M<'));
+check('pct curve with no points renders an empty frame with scale labels', str_contains(Chart::pctCurve([], 47.97, 'retention'), '<svg')
+    && str_contains(Chart::pctCurve([], 47.97, 'retention'), '>100%<') && str_contains(Chart::pctCurve([], 47.97, 'retention'), '>50%<')
+    && !str_contains(Chart::pctCurve([], 47.97, 'retention'), 'chart-point'));
+check('pct curve with no duration still renders a frame', str_contains(Chart::pctCurve([], 0, 'likes'), 'data-duration="0"'));
 
 // --- Dark board charts: 0-based area scale, thirds gridlines, #5aa9ff ---
 check('axis label compacts like the reference', fmt_axis(27800) === '27.8K' && fmt_axis(1400000) === '1.4M' && fmt_axis(500) === '500');
@@ -211,6 +219,41 @@ check('mapItem falls back to author.uniqueId', $mB['author'] === 'altuser');
 check('mapItem falls back to video.duration/cover/playAddr', $mB['duration_s'] == 25.7 && $mB['thumbnail_url'] === 'https://cdn.example.com/c2.jpg' && $mB['video_preview_url'] === 'https://cdn.example.com/p2.mp4');
 $mC = ApifyClient::mapItem([], 'https://vm.tiktok.com/z');
 check('mapItem with an empty item invents nothing', $mC['author'] === '' && $mC['duration_s'] === null && $mC['views'] === null && $mC['thumbnail_url'] === '' && $mC['video_preview_url'] === '');
+// --- LEFTOVER 1: preview extraction must survive the actor's real shapes.
+// The live fetch returned no preview even though the actor does return a
+// playable URL — an empty string in an early field must not block later
+// fields, and every field name the actor is known to return must be tried.
+$itemE1 = ['video' => ['playAddr' => '', 'downloadAddr' => 'https://cdn.example.com/dl.mp4']];
+check('mapItem skips an empty playAddr and uses downloadAddr',
+    ApifyClient::mapItem($itemE1, 'https://vm.tiktok.com/e1')['video_preview_url'] === 'https://cdn.example.com/dl.mp4');
+$itemE2 = ['videoUrl' => 'https://cdn.example.com/vu.mp4', 'video' => ['playAddr' => '']];
+check('mapItem reads top-level videoUrl (clockworks shape)',
+    ApifyClient::mapItem($itemE2, 'https://vm.tiktok.com/e2')['video_preview_url'] === 'https://cdn.example.com/vu.mp4');
+$itemE3 = ['video' => ['playUrl' => 'https://cdn.example.com/pu.mp4']];
+check('mapItem reads video.playUrl',
+    ApifyClient::mapItem($itemE3, 'https://vm.tiktok.com/e3')['video_preview_url'] === 'https://cdn.example.com/pu.mp4');
+$itemE4 = ['video' => ['playAddr' => ['urlList' => ['https://cdn.example.com/ul.mp4']]]];
+check('mapItem unwraps playAddr {urlList:[...]}',
+    ApifyClient::mapItem($itemE4, 'https://vm.tiktok.com/e4')['video_preview_url'] === 'https://cdn.example.com/ul.mp4');
+$itemE5 = ['video' => 'https://cdn.example.com/plain.mp4'];
+check('mapItem reads video as a plain string URL',
+    ApifyClient::mapItem($itemE5, 'https://vm.tiktok.com/e5')['video_preview_url'] === 'https://cdn.example.com/plain.mp4');
+$itemE6 = ['mediaUrls' => ['https://cdn.example.com/m1.mp4']];
+check('mapItem reads mediaUrls list',
+    ApifyClient::mapItem($itemE6, 'https://vm.tiktok.com/e6')['video_preview_url'] === 'https://cdn.example.com/m1.mp4');
+$itemE7 = ['video' => ['playAddr' => ['https://cdn.example.com/arr.mp4']]];
+check('mapItem reads playAddr as a plain list',
+    ApifyClient::mapItem($itemE7, 'https://vm.tiktok.com/e7')['video_preview_url'] === 'https://cdn.example.com/arr.mp4');
+$itemE8 = ['video' => ['playAddr' => 'not a url', 'downloadAddr' => 'https://cdn.example.com/dl2.mp4']];
+check('mapItem skips a non-URL playAddr value',
+    ApifyClient::mapItem($itemE8, 'https://vm.tiktok.com/e8')['video_preview_url'] === 'https://cdn.example.com/dl2.mp4');
+$rep = ApifyClient::previewFieldReport(['video' => ['playAddr' => '', 'downloadAddr' => 'https://x/y.mp4'], 'videoUrl' => '']);
+check('previewFieldReport lists present/absent preview fields without values',
+    str_contains($rep, 'video.playAddr:empty') && str_contains($rep, 'video.downloadAddr:present')
+    && str_contains($rep, 'videoUrl:empty') && !str_contains($rep, 'https://x/y.mp4'));
+$itemE9 = ['videoMeta' => ['coverUrl' => '', 'cover' => 'https://cdn.example.com/c9.jpg']];
+check('mapItem skips an empty coverUrl and uses the next cover field',
+    ApifyClient::mapItem($itemE9, 'https://vm.tiktok.com/e9')['thumbnail_url'] === 'https://cdn.example.com/c9.jpg');
 
 // --- Gemini: key resolution, prompt, response validation, fallback ---
 // No real Gemini key exists; tests use fake values only, and the HTTP
@@ -315,6 +358,17 @@ check('parse_human 5,010', parse_human('5,010') === 5010.0);
 check('parse_human junk is null', parse_human('abc') === null);
 check('parse_mmss 0:07', parse_mmss('0:07') === 7.0);
 check('parse_mmss 1:05', parse_mmss('1:05') === 65.0);
+check('parse_mmss fractional 0:07.5', parse_mmss('0:07.5') === 7.5);
+check('fmt_mmss floors fractional seconds', fmt_mmss(5.7) === '0:05' && fmt_mmss(26.5) === '0:26' && fmt_mmss(7.0) === '0:07');
+// LEFTOVER 7: editor and view must derive the same summaries from the
+// same curve — the JS derive floors and parses fractional times exactly
+// like this PHP derive (the js-editor.test.js Test 8 proves the JS half).
+$drvFrac = BoardService::deriveFromCurves(['metrics' => ['video_duration_s' => 47.97],
+    'retention' => [['t' => 0, 'pct' => 100], ['t' => 5.7, 'pct' => 18], ['t' => 27, 'pct' => 2]],
+    'likes_series' => [['t' => 0, 'pct' => 82], ['t' => 26.5, 'pct' => 90], ['t' => 40, 'pct' => 10]]]);
+check('leftover7: PHP derive floors worst-drop time 5.7s to 0:05', ($drvFrac['metrics']['most_stopped_at'] ?? '') === '0:05');
+check('leftover7: PHP derive floors likes-peak time 26.5s to 0:26', ($drvFrac['metrics']['most_liked_at'] ?? '') === '0:26');
+check('leftover7: PHP derive avg matches the JS derive (12.3%)', abs((float)($drvFrac['metrics']['avg_watched_pct'] ?? 0) - 12.3) < 0.01);
 
 // --- Phase 2 fixtures: the user's own boards from the reference video.
 // Stored data only — the board page renders from these rows, never from
@@ -541,7 +595,8 @@ unlink($upDir . '/test-thumb.png'); unlink($upDir . '/test-bad.png'); unlink($up
 // --- Charts: pct curve + donut render SVG from stored points ---
 check('pct curve renders SVG with data points', str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention'), 'data-t="0"'));
 check('donut renders SVG', str_contains(Chart::donut([['label' => 'Male', 'pct' => 54.3], ['label' => 'Female', 'pct' => 45.7]]), '<svg'));
-check('pct curve with no duration renders nothing', Chart::pctCurve([['t' => 0, 'pct' => 100]], 0, 'retention') === '');
+check('pct curve with no duration renders an empty frame, not nothing', str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100]], 0, 'retention'), '<svg')
+    && !str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100]], 0, 'retention'), 'chart-point'));
 
 // --- Generate AI starter curves: derived only from entered summary values ---
 $sr = BoardService::starterRetention(25.7, 48.0, '0:07');
@@ -849,6 +904,32 @@ $resDt = BoardService::updateAnalysis($wid, $uid, $dt, [
 check('bug3/7: moving posted date succeeds', $resDt['ok'] === true, json_encode($resDt['errors'] ?? []));
 $dt2 = BoardService::find($wid, $dtId);
 check('bug7: period end follows the posted date', ($dt2['period_start'] ?? '') === '2026-08-15' && ($dt2['period_end'] ?? '') === '2026-08-15');
+// LEFTOVER 6: the period spans posted date -> last views-chart point
+// date (Aug 4 -> Aug 10 for the first 7 days) — never start = end on
+// a multi-day chart. A chart whose labels no longer start at the
+// posted date is stale, so the period stays a single day (bug7).
+$week = [];
+foreach (['Aug 4', 'Aug 5', 'Aug 6', 'Aug 7', 'Aug 8', 'Aug 9', 'Aug 10'] as $i => $l) $week[] = ['label' => $l, 'value' => 1000 * (7 - $i)];
+check('leftover6: period spans posted -> last chart date',
+    BoardService::computePeriodEnd('2026-08-04 14:55:00', $week) === '2026-08-10 14:55:00');
+check('leftover6: date-only posted stays date-only',
+    BoardService::computePeriodEnd('2026-08-04', $week) === '2026-08-10');
+check('leftover6: empty series keeps a single-day period',
+    BoardService::computePeriodEnd('2026-08-04 14:55:00', []) === '2026-08-04 14:55:00');
+check('leftover6: single-point chart keeps a single-day period',
+    BoardService::computePeriodEnd('2026-08-04 14:55:00', [['label' => 'Aug 4', 'value' => 5]]) === '2026-08-04 14:55:00');
+check('leftover6: stale chart labels do not move the period end',
+    BoardService::computePeriodEnd('2026-08-15', $week) === '2026-08-15');
+check('leftover6: non-date labels span by point count',
+    BoardService::computePeriodEnd('2026-08-04', [['label' => 'Day 1', 'value' => 1], ['label' => 'Day 2', 'value' => 2], ['label' => 'Day 3', 'value' => 3]]) === '2026-08-06');
+check('leftover6: generated review board period spans the first 7 days',
+    ($rb['period_end'] ?? '') !== '' && ($rb['period_end'] ?? '') !== ($rb['period_start'] ?? '')
+    && date('Y-m-d', strtotime($rb['period_end'])) === date('Y-m-d', strtotime(($rb['period_start'] ?? '') . ' +6 days')));
+check('leftover6: editor save spans to the last chart date',
+    // The save moved posted to Aug 4 while the chart still runs
+    // Jul 30 -> Aug 5: the period spans Aug 4 -> Aug 5, never a
+    // same-day range for a multi-day chart, never before the start.
+    ($dr2['period_start'] ?? '') === '2026-08-04' && ($dr2['period_end'] ?? '') === '2026-08-05');
 check('bug3: moving posted date does not move Updated-on', empty($dt2['metrics_updated_on']));
 $resDt2 = BoardService::updateAnalysis($wid, $uid, $dt2, [
     'title' => $dt2['title'], 'description' => '', 'posted_date' => '2026-08-15',

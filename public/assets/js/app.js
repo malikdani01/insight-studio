@@ -167,15 +167,19 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   // Server-matching format for summary times ("0:07", not "00:07") —
   // the same value must read the same in view mode and in the editor.
+  // FLOOR, like the server's fmt_mmss: 5.7s is "0:05", not "0:06".
   const fmtMss = (s) => {
-    s = Math.round(Math.max(0, s || 0));
+    s = Math.floor(Math.max(0, s || 0));
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   };
   const parseMmss = (v) => {
     if (v == null || v === '') return null;
     if (!isNaN(parseFloat(v)) && !String(v).includes(':')) return parseFloat(v);
-    const mm = String(v).match(/^(\d+):(\d{1,2})$/);
-    return mm ? parseInt(mm[1], 10) * 60 + parseInt(mm[2], 10) : null;
+    // Fractional seconds too ("0:07.5"), like the server's parse_mmss —
+    // a row whose time does not parse is dropped from the curve, so
+    // dropping it here silently reshapes the derivation.
+    const mm = String(v).match(/^(\d+):(\d{1,2})(\.(\d+))?$/);
+    return mm ? parseInt(mm[1], 10) * 60 + parseInt(mm[2], 10) + (mm[4] ? parseFloat('0.' + mm[4]) : 0) : null;
   };
 
   // Scrub sliders (view mode): interpolate % from stored points, update
@@ -404,6 +408,19 @@ document.addEventListener('DOMContentLoaded', () => {
       if (n >= 1e3) return (Math.round(n / 100) / 10) + 'K';
       return String(Math.round(n));
     };
+    // Chart gridline labels, exactly like the server's fmt_axis
+    // (trim_num: one decimal, trailing zeros stripped).
+    const trimNum = (v) => {
+      let s = v.toFixed(1);
+      if (s.indexOf('.') !== -1) s = s.replace(/0+$/, '').replace(/\.$/, '');
+      return s;
+    };
+    const fmtAxis = (v) => {
+      v = parseFloat(v);
+      if (v >= 1e6) return trimNum(v / 1e6) + 'M';
+      if (v >= 1e3) return trimNum(v / 1e3) + 'K';
+      return String(Math.round(v));
+    };
     const refreshPreviews = () => {
       // Total viewers: the summary inputs are NOT in a dp-group, so
       // the loop below never sees them — mirror them into the card's
@@ -431,7 +448,29 @@ document.addEventListener('DOMContentLoaded', () => {
           return ins.length >= 2 ? { label: ins[0].value, pct: clampPct(ins[1].value), raw: ins[1].value } : null;
         }).filter(Boolean);
         if (kind === 'viewer_type') {
-          card.querySelectorAll('.bp-seg').forEach((seg, i) => {
+          const anchor = g.closest('.table-wrap') || g;
+          const segs = [...card.querySelectorAll('.bp-seg')];
+          while (segs.length < Math.ceil(rows.length / 2)) {
+            const seg = document.createElement('div');
+            seg.setAttribute('class', 'bp-seg');
+            const head = document.createElement('div');
+            head.setAttribute('class', 'bp-seg-head');
+            head.appendChild(document.createElement('span'));
+            head.appendChild(document.createElement('span'));
+            const bar = document.createElement('div');
+            bar.setAttribute('class', 'bp-seg-bar');
+            const segA = document.createElement('span'); segA.setAttribute('class', 'bp-seg-a');
+            const segB = document.createElement('span'); segB.setAttribute('class', 'bp-seg-b');
+            bar.appendChild(segA); bar.appendChild(segB);
+            const labs = document.createElement('div');
+            labs.setAttribute('class', 'bp-seg-labels');
+            labs.appendChild(document.createElement('span'));
+            labs.appendChild(document.createElement('span'));
+            seg.appendChild(head); seg.appendChild(bar); seg.appendChild(labs);
+            card.insertBefore(seg, anchor);
+            segs.push(seg);
+          }
+          segs.forEach((seg, i) => {
             const a = rows[i * 2], b = rows[i * 2 + 1];
             if (!a) return;
             const head = seg.querySelectorAll('.bp-seg-head span');
@@ -446,11 +485,35 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         if (kind === 'gender') {
-          card.querySelectorAll('.bp-legend-row').forEach((row, i) => {
+          const anchor = g.closest('.table-wrap') || g;
+          // Donut: build it when the section starts empty (the editor
+          // has default rows but the card has no svg to update).
+          let svg = card.querySelector('svg.donut');
+          if (!svg && rows.length) {
+            const wrap = document.createElement('div');
+            wrap.setAttribute('class', 'bp-donut-wrap');
+            svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('class', 'donut');
+            svg.setAttribute('viewBox', '0 0 180 100');
+            const colors = ['#0d6efd', '#8db8f5', '#c3d9f9', '#93c5fd'];
+            rows.forEach((r, i) => {
+              const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+              c.setAttribute('cx', '90'); c.setAttribute('cy', '92'); c.setAttribute('r', '62');
+              c.setAttribute('fill', 'none'); c.setAttribute('stroke', colors[i % colors.length]);
+              c.setAttribute('stroke-width', '26');
+              c.setAttribute('stroke-dasharray', '0 194.8'); c.setAttribute('stroke-dashoffset', '0');
+              c.setAttribute('transform', 'rotate(180 90 92)');
+              svg.appendChild(c);
+            });
+            wrap.appendChild(svg);
+            card.insertBefore(wrap, anchor);
+          }
+          // Legend rows AND the Other button (a .bp-legend-btn, not a
+          // .bp-legend-row) — the old selector never updated Other.
+          card.querySelectorAll('.bp-legend-row, .bp-legend-btn').forEach((row, i) => {
             const r = rows[i]; if (!r) return;
             const b = row.querySelector('b'); if (b) b.textContent = trimPct(r.pct);
           });
-          const svg = card.querySelector('svg.donut');
           if (svg) {
             const C = Math.PI * 62;
             let off = 0;
@@ -465,7 +528,46 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         if (kind === 'words') {
-          const tbody = card.querySelector('.bp-words-view tbody');
+          // Zero rows -> the "not ready yet" state; rows present -> the
+          // table. Either element is built on demand when the server
+          // did not render it (words were empty / non-empty at first
+          // paint), so typing or deleting in the editor always has a
+          // preview to mirror into.
+          const anchor = g.closest('.table-wrap') || g;
+          let table = card.querySelector('.bp-words-view');
+          let empty = card.querySelector('.bp-words-empty');
+          if (rows.length === 0) {
+            if (table) table.hidden = true;
+            if (!empty) {
+              empty = document.createElement('p');
+              empty.setAttribute('class', 'bp-sub bp-words-empty');
+              empty.textContent = 'Top word insights are not ready yet. Please check back later.';
+              card.insertBefore(empty, anchor);
+            }
+            empty.hidden = false;
+            const tbody0 = table ? table.querySelector('tbody') : null;
+            if (tbody0) tbody0.querySelectorAll('tr').forEach(r => r.remove());
+            return;
+          }
+          if (empty) empty.hidden = true;
+          if (!table) {
+            const wrap = document.createElement('div');
+            wrap.setAttribute('class', 'table-wrap');
+            table = document.createElement('table');
+            table.setAttribute('class', 'tbl bp-words-view');
+            const thead = document.createElement('thead');
+            const htr = document.createElement('tr');
+            ['Word', 'Count'].forEach(h => {
+              const th = document.createElement('th'); th.textContent = h; htr.appendChild(th);
+            });
+            thead.appendChild(htr);
+            table.appendChild(thead);
+            table.appendChild(document.createElement('tbody'));
+            wrap.appendChild(table);
+            card.insertBefore(wrap, anchor);
+          }
+          table.hidden = false;
+          const tbody = table.querySelector('tbody');
           if (tbody) {
             const viewRows = tbody.querySelectorAll('tr');
             if (viewRows.length !== rows.length) {
@@ -495,8 +597,27 @@ document.addEventListener('DOMContentLoaded', () => {
         // summary kept showing placeholder values while the inputs
         // were correct.
         if (kind === 'location' || kind === 'locations') {
-          card.querySelectorAll('.bp-loc').forEach((loc, i) => {
-            const r = rows[i]; if (!r) return;
+          const anchor = g.closest('.table-wrap') || g;
+          const locs = [...card.querySelectorAll('.bp-loc')];
+          while (locs.length < rows.length) {
+            const loc = document.createElement('div');
+            loc.setAttribute('class', 'bp-loc');
+            const head = document.createElement('div');
+            head.setAttribute('class', 'bp-loc-head');
+            head.appendChild(document.createElement('span'));
+            head.appendChild(document.createElement('b'));
+            const track = document.createElement('div');
+            track.setAttribute('class', 'bar-track');
+            const fill = document.createElement('div');
+            fill.setAttribute('class', 'bar-fill');
+            track.appendChild(fill);
+            loc.appendChild(head); loc.appendChild(track);
+            card.insertBefore(loc, anchor);
+            locs.push(loc);
+          }
+          locs.forEach((loc, i) => {
+            const r = rows[i];
+            if (!r) { loc.remove(); return; }
             const head = loc.querySelector('.bp-loc-head');
             const span = head ? head.querySelector('span') : null;
             const b = head ? head.querySelector('b') : null;
@@ -508,8 +629,27 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         if (kind === 'traffic' || kind === 'age' || kind === 'search') {
-          card.querySelectorAll('.bar-row').forEach((br, i) => {
-            const r = rows[i]; if (!r) return;
+          const anchor = g.closest('.table-wrap') || g;
+          const bars = [...card.querySelectorAll('.bar-row')];
+          while (bars.length < rows.length) {
+            const br = document.createElement('div');
+            br.setAttribute('class', 'bar-row');
+            const head = document.createElement('div');
+            head.setAttribute('class', 'bar-head');
+            head.appendChild(document.createElement('span'));
+            head.appendChild(document.createElement('b'));
+            const track = document.createElement('div');
+            track.setAttribute('class', 'bar-track');
+            const fill = document.createElement('div');
+            fill.setAttribute('class', 'bar-fill');
+            track.appendChild(fill);
+            br.appendChild(head); br.appendChild(track);
+            card.insertBefore(br, anchor);
+            bars.push(br);
+          }
+          bars.forEach((br, i) => {
+            const r = rows[i];
+            if (!r) { br.remove(); return; }
             const span = br.querySelector('.bar-head span');
             const b = br.querySelector('.bar-head b');
             if (span) span.textContent = r.label;
@@ -556,7 +696,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const svg = document.querySelector('svg[data-chart="views"]');
         if (!svg) return;
         const rows = readRows('series').filter(r => r.a !== '' && r.b !== '' && !isNaN(parseFloat(r.b)));
-        if (rows.length < 2) return;
+        if (rows.length < 2) {
+          // Fewer than 2 points: no line to draw — clear the old one
+          // instead of leaving a stale chart behind (e.g. after the
+          // user deletes every point).
+          const line0 = svg.querySelector('.chart-line');
+          if (line0) line0.setAttribute('points', '');
+          const area0 = svg.querySelector('.chart-area');
+          if (area0) area0.setAttribute('points', '');
+          svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
+          return;
+        }
         const vals = rows.map(r => parseFloat(r.b));
         // 0-based scale, matching Chart::area (gridlines at max, 2/3, 1/3).
         const max = Math.max(...vals, 1);
@@ -568,6 +718,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (poly) poly.setAttribute('points', line);
         const area = svg.querySelector('.chart-area');
         if (area) area.setAttribute('points', xs[0].toFixed(1) + ',' + (H - 20) + ' ' + line + ' ' + xs[xs.length - 1].toFixed(1) + ',' + (H - 20));
+        // Axis labels follow the new max (the empty frame's labels are
+        // blank until the first points arrive). Gridline positions
+        // never move — the max cancels out of Chart::area's grid math —
+        // so only the label texts need updating, plus the first/last
+        // point labels.
+        const axes = svg.querySelectorAll('.chart-axis');
+        [1, 2 / 3, 1 / 3].forEach((f, i) => { if (axes[i]) axes[i].textContent = fmtAxis(max * f); });
+        if (axes[3]) axes[3].textContent = rows[0].a;
+        if (axes[4]) axes[4].textContent = rows[rows.length - 1].a;
         svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
         rows.forEach((r, i) => {
           const c = document.createElementNS(NS, 'circle');
@@ -599,7 +758,16 @@ document.addEventListener('DOMContentLoaded', () => {
         .map(r => ({ t: parseMmss(r.a), pct: parseFloat(r.b) }))
         .filter(r => r.t !== null && !isNaN(r.t) && !isNaN(r.pct));
       rows.sort((a, b) => a.t - b.t);
-      if (!rows.length) return;
+      if (!rows.length) {
+        // No points left: clear the old curve instead of leaving a
+        // stale one behind (e.g. after the user deletes every point).
+        const line0 = svg.querySelector('.chart-line');
+        if (line0) line0.setAttribute('points', '');
+        const area0 = svg.querySelector('.chart-area');
+        if (area0) area0.setAttribute('points', '');
+        svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
+        return;
+      }
       // The table is NOT rewritten here: sorting the DOM rows back
       // into the inputs on every keystroke mangled multi-digit values
       // ("11" -> "1", "18" -> "35.3258") because the sorted order
@@ -805,6 +973,51 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // --- Add / delete data-point rows ---
+    // Build one blank data-point row from the group's data-names list
+    // (e.g. "words[word][],words[cnt][]") — used when the group has no
+    // rows left to clone (all deleted).
+    const blankRow = (g, isTable) => {
+      const names = (g.dataset.names || '').split(',').map(s => s.trim()).filter(Boolean);
+      if (!names.length) return null;
+      const mkInput = (n, cls) => {
+        const inp = document.createElement('input');
+        inp.setAttribute('class', cls);
+        inp.setAttribute('name', n);
+        return inp;
+      };
+      if (isTable) {
+        const tr = document.createElement('tr');
+        names.forEach(n => {
+          const td = document.createElement('td');
+          td.appendChild(mkInput(n, 'in'));
+          tr.appendChild(td);
+        });
+        const td = document.createElement('td');
+        const b = document.createElement('button');
+        b.setAttribute('type', 'button');
+        b.setAttribute('class', 'btn-icon dp-del');
+        b.textContent = '✕';
+        td.appendChild(b);
+        tr.appendChild(td);
+        return tr;
+      }
+      const row = document.createElement('div');
+      row.setAttribute('class', 'ed-row');
+      const b = document.createElement('button');
+      b.setAttribute('type', 'button');
+      b.setAttribute('class', 'ed-del');
+      b.textContent = '✕';
+      row.appendChild(b);
+      names.forEach((n, i) => row.appendChild(mkInput(n, i === 0 ? 'in ed-label' : 'in ed-val')));
+      const bar = document.createElement('div');
+      bar.setAttribute('class', 'ed-bar');
+      const fill = document.createElement('div');
+      fill.setAttribute('class', 'ed-bar-fill');
+      fill.style.width = '0%';
+      bar.appendChild(fill);
+      row.appendChild(bar);
+      return row;
+    };
     document.addEventListener('click', (ev) => {
       const addBtn = ev.target.closest('.dp-add');
       if (addBtn) {
@@ -814,14 +1027,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const isTable = g.tagName === 'TABLE';
         const rows = g.querySelectorAll(isTable ? 'tbody tr' : '.ed-row');
         const last = rows[rows.length - 1];
-        if (!last) return;
-        const clone = last.cloneNode(true);
-        clone.querySelectorAll('input').forEach(i => i.value = '');
-        const fill = clone.querySelector('.ed-bar-fill');
-        if (fill) fill.style.width = '0%';
-        if (isTable) g.querySelector('tbody').appendChild(clone);
-        else g.insertBefore(clone, addBtn);
+        let row;
+        if (last) {
+          const clone = last.cloneNode(true);
+          clone.querySelectorAll('input').forEach(i => i.value = '');
+          const fill = clone.querySelector('.ed-bar-fill');
+          if (fill) fill.style.width = '0%';
+          row = clone;
+        } else {
+          row = blankRow(g, isTable);
+          if (!row) return;
+        }
+        if (isTable) g.querySelector('tbody').appendChild(row);
+        else g.insertBefore(row, addBtn);
         if (kind) redrawChart(kind);
+        refreshPreviews();
         return;
       }
       const delBtn = ev.target.closest('.dp-del, .ed-del');
@@ -829,14 +1049,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const row = delBtn.closest('tr, .ed-row');
         const g = delBtn.closest('.dp-group');
         if (!row || !g) return;
-        const isTable = g.tagName === 'TABLE';
-        const rows = g.querySelectorAll(isTable ? 'tbody tr' : '.ed-row');
-        if (rows.length <= 1) {
-          row.querySelectorAll('input').forEach(i => i.value = '');
-          const fill = row.querySelector('.ed-bar-fill');
-          if (fill) fill.style.width = '0%';
-        } else row.remove();
+        // Deleting the last row leaves zero rows — no ghost row that
+        // needs a second delete. The section's empty state ("not ready
+        // yet") shows via refreshPreviews; + Add rebuilds a blank row
+        // from the group's data-names.
+        row.remove();
         if (g.dataset.kind) redrawChart(g.dataset.kind);
+        refreshPreviews();
       }
     });
 

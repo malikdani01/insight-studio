@@ -84,14 +84,92 @@ final class ApifyClient {
         if (!$item) return ['ok' => false, 'error' => 'apify_no_data'];
         $mapped = self::mapItem($item, $url);
         // When the actor returns no playable URL, say why in the server
-        // log (item top-level keys only — never values, never the key)
-        // so a missing preview can be diagnosed without guessing; the
-        // review screen keeps the thumbnail fallback.
+        // log (field names + present/empty/absent only — never values,
+        // never the key) so a missing preview can be diagnosed without
+        // guessing; the review screen keeps the thumbnail fallback.
         if (($mapped['video_preview_url'] ?? '') === '') {
             error_log('Insight Studio fetch: no playable video URL in Apify item for ' . $url
-                . ' (item keys: ' . implode(',', array_keys($item)) . ')');
+                . ' (item keys: ' . implode(',', array_keys($item)) . '; preview fields: ' . self::previewFieldReport($item) . ')');
         }
         return ['ok' => true, 'data' => $mapped];
+    }
+
+    /**
+     * First usable URL out of a string / list / {urlList:[...]} value.
+     * Skips empty strings and non-URLs instead of returning them, so an
+     * empty early field never blocks a real later one.
+     */
+    private static function firstUrl(mixed $v): string {
+        if (is_string($v)) {
+            $v = trim($v);
+            return str_starts_with($v, 'http://') || str_starts_with($v, 'https://') ? $v : '';
+        }
+        if (is_array($v)) {
+            if (isset($v['urlList']) && is_array($v['urlList'])) return self::firstUrl($v['urlList']);
+            foreach ($v as $el) {
+                $u = self::firstUrl($el);
+                if ($u !== '') return $u;
+            }
+        }
+        return '';
+    }
+
+    /**
+     * The playable video URL for an actor item. Tries every field name
+     * the actor is known to return, nested under video / videoMeta and
+     * at the top level, in preference order (direct play first, low
+     * quality last). Returns '' when the actor genuinely gives none —
+     * the review screen then says so honestly instead of guessing.
+     */
+    public static function previewUrl(array $item): string {
+        $video = is_array($item['video'] ?? null) ? $item['video'] : [];
+        $videoMeta = is_array($item['videoMeta'] ?? null) ? $item['videoMeta'] : [];
+        $candidates = [
+            $video['playAddr'] ?? null, $videoMeta['playAddr'] ?? null,
+            $video['downloadAddr'] ?? null, $videoMeta['downloadAddr'] ?? null,
+            $video['playUrl'] ?? null, $videoMeta['playUrl'] ?? null,
+            $item['videoUrl'] ?? null,
+            $item['playAddr'] ?? null, $item['downloadAddr'] ?? null, $item['playUrl'] ?? null,
+            $item['mediaUrls'] ?? null,
+            $video['playAddrLow'] ?? null, $videoMeta['playAddrLow'] ?? null,
+            is_string($item['video'] ?? null) ? $item['video'] : null,
+        ];
+        foreach ($candidates as $c) {
+            $u = self::firstUrl($c);
+            if ($u !== '') return $u;
+        }
+        return '';
+    }
+
+    /**
+     * Keys-only report of which preview fields were present / empty /
+     * absent in an actor item. Used by the server log when no preview
+     * URL was found — never contains a value or a URL.
+     */
+    public static function previewFieldReport(array $item): string {
+        $video = is_array($item['video'] ?? null) ? $item['video'] : [];
+        $videoMeta = is_array($item['videoMeta'] ?? null) ? $item['videoMeta'] : [];
+        $fields = [
+            'video.playAddr' => $video['playAddr'] ?? null,
+            'videoMeta.playAddr' => $videoMeta['playAddr'] ?? null,
+            'video.downloadAddr' => $video['downloadAddr'] ?? null,
+            'videoMeta.downloadAddr' => $videoMeta['downloadAddr'] ?? null,
+            'video.playUrl' => $video['playUrl'] ?? null,
+            'videoMeta.playUrl' => $videoMeta['playUrl'] ?? null,
+            'videoUrl' => $item['videoUrl'] ?? null,
+            'playAddr' => $item['playAddr'] ?? null,
+            'downloadAddr' => $item['downloadAddr'] ?? null,
+            'mediaUrls' => $item['mediaUrls'] ?? null,
+            'video.playAddrLow' => $video['playAddrLow'] ?? null,
+            'video(string)' => is_string($item['video'] ?? null) ? $item['video'] : null,
+        ];
+        $parts = [];
+        foreach ($fields as $name => $v) {
+            if ($v === null) $parts[] = $name . ':absent';
+            elseif (self::firstUrl($v) !== '') $parts[] = $name . ':present';
+            else $parts[] = $name . ':empty';
+        }
+        return implode(' ', $parts);
     }
 
     /**
@@ -102,10 +180,11 @@ final class ApifyClient {
      * videoMeta.duration or video.duration, the cover under
      * videoMeta.coverUrl / covers.default / video.cover / top-level
      * cover, and the playable video under video.playAddr /
-     * videoMeta.playAddr / top-level playAddr (an expiring CDN
+     * videoMeta.playAddr / video.downloadAddr / video.playUrl /
+     * top-level videoUrl / mediaUrls / video-as-string (an expiring CDN
      * link — shown on the review screen only, never stored as the
      * board's video). Anything the actor does not give stays null/'' —
-     * never invented.
+     * never invented. Empty / non-URL values never block later fields.
      */
     public static function mapItem(array $item, string $url): array {
         $authorMeta = is_array($item['authorMeta'] ?? null) ? $item['authorMeta'] : [];
@@ -127,19 +206,19 @@ final class ApifyClient {
         foreach ([$videoMeta['duration'] ?? null, $video['duration'] ?? null, $item['duration'] ?? null] as $c) {
             if (is_numeric($c) && fmod((float)$c, 1.0) != 0.0) { $duration = $c; break; }
         }
-        $thumb = $videoMeta['coverUrl'] ?? $covers['default'] ?? $item['coverUrl'] ?? $video['cover']
-            ?? $videoMeta['cover'] ?? $video['originCover'] ?? $video['dynamicCover'] ?? $item['cover'] ?? '';
-        // Some actor versions return URLs as single-element arrays.
-        if (is_array($thumb)) $thumb = (string)($thumb[0] ?? '');
-        if (!is_string($thumb)) $thumb = '';
-        // Playable preview: the actor usually nests it under video /
-        // videoMeta, but some versions put playAddr / downloadAddr at
-        // the item's top level — check those too, or the review screen
-        // falls back to a still thumbnail for no reason.
-        $preview = $video['playAddr'] ?? $videoMeta['playAddr'] ?? $video['downloadAddr']
-            ?? $videoMeta['downloadAddr'] ?? $item['playAddr'] ?? $item['downloadAddr'] ?? '';
-        if (is_array($preview)) $preview = (string)($preview[0] ?? '');
-        if (!is_string($preview)) $preview = '';
+        $thumb = '';
+        foreach ([$videoMeta['coverUrl'] ?? null, $covers['default'] ?? null, $item['coverUrl'] ?? null,
+            $video['cover'] ?? null, $videoMeta['cover'] ?? null, $video['originCover'] ?? null,
+            $video['dynamicCover'] ?? null, $item['cover'] ?? null] as $c) {
+            // Same rule as the preview: an empty early field must not
+            // block a real later one.
+            $thumb = self::firstUrl($c);
+            if ($thumb !== '') break;
+        }
+        // Playable preview: every field name the actor is known to
+        // return (see previewUrl) — nested under video / videoMeta and
+        // at the top level, strings, lists and {urlList:[...]} alike.
+        $preview = self::previewUrl($item);
         return [
             'title' => $item['text'] ?? $item['desc'] ?? '',
             'author' => trim($authorName),

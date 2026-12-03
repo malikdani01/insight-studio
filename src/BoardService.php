@@ -344,6 +344,7 @@ final class BoardService {
         // until each value is corrected in Editor Mode.
         $created = self::find($wsId, $id);
         if ($created) self::addPlaceholders($wsId, $userId, $created);
+        self::refreshPeriodEnd($wsId, $id);
         return ['id' => $id, 'ai_notes' => $aiNotes, 'ai_source' => $aiSource];
     }
 
@@ -946,7 +947,79 @@ final class BoardService {
         // public fields are never overwritten.
         $created = self::find($wsId, $id);
         if ($created) self::addPlaceholders($wsId, $userId, $created);
+        self::refreshPeriodEnd($wsId, $id);
         return $id;
+    }
+
+    /**
+     * Parse a views-chart label ("Aug 10" or "2026-08-10") as a timestamp
+     * at the posted time of day, or false when the label is not a date.
+     */
+    private static function labelDate(string $label, int $start): int|false {
+        if (preg_match('/^[A-Za-z]{3,9} \d{1,2}$/', $label)) {
+            $t = strtotime($label . ' ' . date('Y', $start) . ' ' . date('H:i:s', $start));
+            return $t === false ? false : $t;
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $label)) {
+            $t = strtotime($label . ' ' . date('H:i:s', $start));
+            return $t === false ? false : $t;
+        }
+        return false;
+    }
+
+    /**
+     * The analysis period spans posted date -> last views-chart point
+     * date (Aug 4 -> Aug 10 for the first 7 days). A single-point or
+     * empty chart keeps a single-day period. The end is never before
+     * the start: a chart whose last point predates the posted date
+     * (posted date moved past the chart) keeps a single day. Non-date
+     * labels ("Day 1"…) span by point count.
+     */
+    public static function computePeriodEnd(?string $posted, array $series): ?string {
+        if ($posted === null || trim($posted) === '' || empty($series)) return $posted;
+        $posted = trim($posted);
+        $start = strtotime($posted);
+        if ($start === false) return $posted;
+        $first = trim((string)($series[0]['label'] ?? ''));
+        $last = end($series);
+        $lastLabel = trim((string)($last['label'] ?? ''));
+        $end = false;
+        $parsedFirst = $first !== '' ? self::labelDate($first, $start) : false;
+        $parsedLast = $lastLabel !== '' ? self::labelDate($lastLabel, $start) : false;
+        if ($parsedLast !== false) {
+            // Year wrap: a chart starting Dec 30 can end Jan 1. Only
+            // retry the next year when the chart is anchored at the
+            // posted date — otherwise an earlier last label is a stale
+            // chart, not a wrap (never span a year into the future).
+            if ($parsedLast < $start && $parsedFirst !== false
+                && date('m-d', $parsedFirst) === date('m-d', $start)) {
+                $retry = self::labelDate($lastLabel, $start + 366 * 86400);
+                if ($retry !== false && $retry >= $start) $parsedLast = $retry;
+            }
+            if ($parsedLast >= $start) $end = $parsedLast;
+        }
+        if ($end === false) {
+            // Labels are not dates at all: the chart is a (count)-point
+            // window starting at the posted date. Date labels that are
+            // merely stale keep the single-day period (never guess).
+            $anyDateLabel = false;
+            foreach ($series as $p) {
+                if (self::labelDate(trim((string)($p['label'] ?? '')), $start) !== false) { $anyDateLabel = true; break; }
+            }
+            if (!$anyDateLabel) $end = $start + (count($series) - 1) * 86400;
+        }
+        if ($end === false) return $posted;
+        return date(strlen($posted) > 10 ? 'Y-m-d H:i:s' : 'Y-m-d', $end);
+    }
+
+    /** Recompute period_end from the stored series after a create/save. */
+    public static function refreshPeriodEnd(int $wsId, int $boardId): void {
+        $board = self::find($wsId, $boardId);
+        if (!$board) return;
+        $end = self::computePeriodEnd($board['period_start'] ?? null, $board['series'] ?? []);
+        if ($end !== ($board['period_end'] ?? null)) {
+            Database::pdo()->prepare('UPDATE analytics_boards SET period_end=? WHERE id=?')->execute([$end, $boardId]);
+        }
     }
 
     /**
@@ -1495,6 +1568,10 @@ final class BoardService {
                 Audit::log($wsId, $userId, 'board.analysis.update', 'board', $id,
                     'Editor Mode: ' . implode('; ', $diffs) . ' — manual entry (from user\'s own TikTok Studio record; overridden values are corrections, never TikTok-verified)');
             }
+            // The period spans posted date -> last views-chart point
+            // date; recompute it after every editor save (a posted-date
+            // move or a chart edit can change the span).
+            self::refreshPeriodEnd($wsId, $id);
             $pdo->commit();
             return ['ok' => true, 'errors' => [], 'warnings' => $warnings, 'changed' => array_values(array_unique($changed))];
         } catch (Throwable $e) {

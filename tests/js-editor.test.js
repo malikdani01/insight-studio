@@ -675,5 +675,332 @@ function buildEditor2() {
     'disabled=' + btn.disabled + ' text=' + btn.textContent + ' hidden=' + st.hidden);
 }
 
+// ---- Test 7 (LEFTOVER 4/7): editor previews mirror every keystroke ----
+// Faithful generated-board fixture: views + retention charts, traffic
+// bars, top-words view table, total-viewers numbers — all populated.
+{
+  const f = buildEditor();
+  // Total viewers card: view numbers + summary inputs in the same card.
+  const tvCard = new El('div'); tvCard.setAttribute('class', 'bp-card'); f.form.appendChild(tvCard);
+  const big = new El('div'); big.setAttribute('class', 'bp-big'); big.textContent = '1.2M'; tvCard.appendChild(big);
+  const delta = new El('div'); delta.setAttribute('class', 'bp-delta');
+  const deltaB = new El('b'); deltaB.textContent = '+1.5K'; delta.appendChild(deltaB);
+  const deltaMuted = new El('span'); deltaMuted.setAttribute('class', 'bp-muted'); deltaMuted.textContent = '(vs 1d ago)'; delta.appendChild(deltaMuted);
+  tvCard.appendChild(delta);
+  const tvInput = inputEl('metrics[total_viewers]', '1200000'); tvCard.appendChild(tvInput);
+  const tvDelta = inputEl('metrics[total_viewers_delta]', '1500'); tvCard.appendChild(tvDelta);
+  const tvLabel = inputEl('metrics[total_viewers_delta_label]', 'vs 1d ago'); tvCard.appendChild(tvLabel);
+  // Top words card: view table (2 rows) + editor group (2 rows).
+  const wCard = new El('div'); wCard.setAttribute('class', 'bp-card'); f.form.appendChild(wCard);
+  const wView = new El('table'); wView.setAttribute('class', 'bp-words-view');
+  const wBody = new El('tbody'); wView.appendChild(wBody);
+  [['love', '12'], ['great', '8']].forEach(([w, c]) => {
+    const tr = new El('tr');
+    const td1 = new El('td'); td1.textContent = w; tr.appendChild(td1);
+    const td2 = new El('td'); td2.textContent = c; tr.appendChild(td2);
+    wBody.appendChild(tr);
+  });
+  wCard.appendChild(wView);
+  const wGroup = new El('div');
+  wGroup.setAttribute('class', 'ed-rows dp-group');
+  wGroup.setAttribute('data-kind', 'words');
+  const wInputs = [];
+  [['love', '12'], ['great', '8']].forEach(([w, c]) => {
+    const row = new El('div'); row.setAttribute('class', 'ed-row');
+    row.appendChild(inputEl('words[word][]', w, 'in ed-label'));
+    const val = inputEl('words[cnt][]', c, 'in ed-val'); row.appendChild(val);
+    wGroup.appendChild(row); wInputs.push(val);
+  });
+  wCard.appendChild(wGroup);
+  loadApp(f.doc);
+  // (a) Views chart: typing a series value redraws the svg line.
+  const vLine = f.svgViews.querySelector('.chart-line');
+  const before = vLine.getAttribute('points');
+  const sVal = f.sRows[0].querySelectorAll('input')[1];
+  sVal.value = '100000';
+  fireInput(sVal);
+  const after = vLine.getAttribute('points');
+  check('leftover4-js: typing a views value redraws the views chart',
+    after !== null && after !== '' && after !== before,
+    'points before=' + before + ' after=' + after);
+  // (b) Retention chart: typing a pct redraws the pct curve.
+  const rLine = f.svgRet.querySelector('.chart-line');
+  const rBefore = rLine.getAttribute('points');
+  const rPct = f.rRows[1].querySelectorAll('input')[1];
+  rPct.value = '45';
+  fireInput(rPct);
+  const rAfter = rLine.getAttribute('points');
+  check('leftover4-js: typing a retention pct redraws the retention curve',
+    rAfter !== null && rAfter !== '' && rAfter !== rBefore,
+    'points before=' + rBefore + ' after=' + rAfter);
+  // (c) Traffic: typing a pct updates the view bar + label.
+  const tVal = f.tRows[1].querySelectorAll('input')[1];
+  tVal.value = '40';
+  fireInput(tVal);
+  check('leftover4-js: typing a traffic value updates the view bar',
+    f.barRows[1].querySelector('.bar-fill').style.width === '40%' &&
+    f.barRows[1].querySelector('b').textContent === '40.0%',
+    'bar=' + f.barRows[1].querySelector('.bar-fill').style.width);
+  // (d) Top words: typing a count updates the view table cell.
+  wInputs[0].value = '99';
+  fireInput(wInputs[0]);
+  const wCell = wBody.querySelectorAll('tr')[0].querySelectorAll('td')[1].textContent;
+  check('leftover4-js: typing a top-word count updates the view table',
+    wCell === '99', 'cell=' + wCell);
+  // (e) Total viewers: typing the total updates the big number.
+  tvInput.value = '2500000';
+  fireInput(tvInput);
+  check('leftover4-js: typing total viewers updates the big number',
+    big.textContent === '2.5M', 'big=' + big.textContent);
+}
+// (f) LEFTOVER 7: editor open must NOT recompute summaries — on a fresh
+// load the summary inputs show the stored values, exactly as view mode
+// does. (The retention rows would derive ~13.7% / 0:07 / 2% if
+// recomputed, so any derive on open would show up here.)
+{
+  const f = buildEditor();
+  loadApp(f.doc);
+  check('leftover7-js: editor open leaves stored summaries untouched',
+    f.avgW.value === '9%' && f.stopped.value === '0:01' && f.full.value === '1%' && f.liked.value === '0:00',
+    'avg=' + f.avgW.value + ' stopped=' + f.stopped.value + ' full=' + f.full.value + ' liked=' + f.liked.value);
+}
+
+// ---- Test 8 (LEFTOVER 7): editor derivation matches the server exactly ----
+// The server floors seconds (fmt_mmss) and accepts fractional times
+// ("0:07.5"); the editor must do the same, or the summaries drift
+// (0:06 vs 0:05, 0:27 vs 0:26) the moment a curve is touched.
+{
+  const f = buildEditor();
+  loadApp(f.doc);
+  // (a) Fractional plain-seconds time: worst drop at t=5.7 floors to 0:05.
+  const t1 = f.rRows[1].querySelectorAll('input')[0];
+  t1.value = '5.7';
+  fireInput(t1);
+  check('leftover7-js: worst-drop time 5.7s formats as 0:05 (floor, not round)',
+    f.stopped.value === '0:05', 'stopped=' + f.stopped.value);
+  check('leftover7-js: avg watched derives from the same curve as the server',
+    f.avgW.value === '12.3%', 'avg=' + f.avgW.value);
+  // (b) Fractional M:SS time: "0:07.5" must parse (server accepts it),
+  // not drop the row — the worst drop stays at 7.5s -> 0:07.
+  t1.value = '0:07.5';
+  fireInput(t1);
+  check('leftover7-js: fractional time 0:07.5 parses and derives 0:07',
+    f.stopped.value === '0:07', 'stopped=' + f.stopped.value);
+  check('leftover7-js: avg watched includes the fractional-time row',
+    f.avgW.value === '14.2%', 'avg=' + f.avgW.value);
+}
+
+
+// ---- Test 9 (LEFTOVER 5): deleting the last top-words row leaves zero rows ----
+// No ghost row, no sixth click: the view shows "not ready yet", and
+// the + button rebuilds a blank row from the group's data-names.
+{
+  const f = buildEditor();
+  const wCard = new El('div'); wCard.setAttribute('class', 'bp-card'); f.form.appendChild(wCard);
+  const wView = new El('table'); wView.setAttribute('class', 'bp-words-view');
+  const wBody = new El('tbody'); wView.appendChild(wBody);
+  [['love', '12'], ['great', '8']].forEach(([w, c]) => {
+    const tr = new El('tr');
+    const td1 = new El('td'); td1.textContent = w; tr.appendChild(td1);
+    const td2 = new El('td'); td2.textContent = c; tr.appendChild(td2);
+    wBody.appendChild(tr);
+  });
+  wCard.appendChild(wView);
+  const wGroup = new El('div');
+  wGroup.setAttribute('class', 'ed-rows dp-group');
+  wGroup.setAttribute('data-kind', 'words');
+  wGroup.setAttribute('data-names', 'words[word][],words[cnt][]');
+  const delBtns = [];
+  [['love', '12'], ['great', '8']].forEach(([w, c]) => {
+    const row = new El('div'); row.setAttribute('class', 'ed-row');
+    const del = new El('button'); del.setAttribute('class', 'ed-del'); row.appendChild(del); delBtns.push(del);
+    row.appendChild(inputEl('words[word][]', w, 'in ed-label'));
+    row.appendChild(inputEl('words[cnt][]', c, 'in ed-val'));
+    wGroup.appendChild(row);
+  });
+  wCard.appendChild(wGroup);
+  const addBtn = new El('button');
+  addBtn.setAttribute('class', 'btn btn-addword dp-add');
+  addBtn.setAttribute('data-table', 'words');
+  wCard.appendChild(addBtn);
+  loadApp(f.doc);
+  const click = (el) => el.dispatchEvent(makeEvent('click', { target: el }));
+  const edRows = () => wGroup.querySelectorAll('.ed-row');
+  const viewRows = () => wBody.querySelectorAll('tr');
+  click(delBtns[0]);
+  check('leftover5-js: deleting one of two words rows removes it',
+    edRows().length === 1 && viewRows().length === 1, 'ed=' + edRows().length + ' view=' + viewRows().length);
+  click(delBtns[1]);
+  check('leftover5-js: deleting the last words row leaves zero rows (no ghost)',
+    edRows().length === 0 && viewRows().length === 0, 'ed=' + edRows().length + ' view=' + viewRows().length);
+  const emptyP = wCard.querySelector('.bp-words-empty');
+  check('leftover5-js: zero words rows shows the "not ready yet" state',
+    emptyP !== null && emptyP.textContent.indexOf('not ready yet') !== -1,
+    'empty=' + (emptyP ? emptyP.textContent : 'none'));
+  click(addBtn);
+  check('leftover5-js: + Add rebuilds one blank row after delete-all',
+    edRows().length === 1 && edRows()[0].querySelectorAll('input').length === 2,
+    'ed=' + edRows().length);
+  const ins = edRows()[0].querySelectorAll('input');
+  ins[0].value = 'amazing'; fireInput(ins[0]);
+  ins[1].value = '5'; fireInput(ins[1]);
+  check('leftover5-js: typing in the rebuilt row restores the view table',
+    viewRows().length === 1 && viewRows()[0].querySelectorAll('td')[0].textContent === 'amazing'
+    && viewRows()[0].querySelectorAll('td')[1].textContent === '5',
+    'view=' + viewRows().length);
+}
+
+// ---- Test 10 (LEFTOVER 4): an empty chart section still previews ----
+// A board whose series/retention start empty renders an empty chart
+// frame in Editor Mode; typing the first points must draw the chart
+// (line + axis labels) before Save — no Save-and-reload round trip.
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  form.appendChild(inputEl('metrics[video_duration_s]', '47.97'));
+  form.appendChild(inputEl('metrics[avg_watched_pct]', '9%'));
+  form.appendChild(inputEl('metrics[most_stopped_at]', '0:01'));
+  form.appendChild(inputEl('metrics[watched_full_pct]', '1%'));
+  form.appendChild(inputEl('metrics[most_liked_at]', '0:00'));
+  const touched = new El('input');
+  touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+  form.appendChild(touched);
+  const mkTable = (kind, n) => {
+    const g = new El('table');
+    g.setAttribute('class', 'tbl dp-table dp-group');
+    g.setAttribute('data-kind', kind);
+    const body = new El('tbody'); g.appendChild(body);
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const tr = new El('tr');
+      tr.appendChild(inputEl(kind + '[a][]', ''));
+      tr.appendChild(inputEl(kind + '[b][]', ''));
+      body.appendChild(tr); rows.push(tr);
+    }
+    form.appendChild(g);
+    return rows;
+  };
+  const mkFrame = (attrs) => {
+    const svg = new El('svg');
+    for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
+    svg.viewBox = { baseVal: { width: 640, height: 180 } };
+    const line = new El('polyline'); line.setAttribute('class', 'chart-line'); svg.appendChild(line);
+    const area = new El('polygon'); area.setAttribute('class', 'chart-area'); svg.appendChild(area);
+    return { svg, line, area };
+  };
+  // Empty views frame: 3 gridlines + 5 blank axis texts + empty line/area.
+  const v = mkFrame({ 'data-chart': 'views' });
+  for (let i = 0; i < 3; i++) { const ln = new El('line'); ln.setAttribute('class', 'chart-grid'); v.svg.appendChild(ln); }
+  const vAxes = [];
+  for (let i = 0; i < 5; i++) { const t = new El('text'); t.setAttribute('class', 'chart-axis'); t.textContent = ''; v.svg.appendChild(t); vAxes.push(t); }
+  editor.appendChild(v.svg);
+  const sRows = mkTable('series', 2);
+  // Empty retention frame: line/area empty, duration known.
+  const r = mkFrame({ 'data-chart': 'pct', 'data-curve': 'retention', 'data-duration': '47.97' });
+  editor.appendChild(r.svg);
+  const rRows = mkTable('retention', 2);
+  loadApp(doc);
+  // (a) Typing the first two views points draws the line + axis labels.
+  const sIns0 = sRows[0].querySelectorAll('input');
+  const sIns1 = sRows[1].querySelectorAll('input');
+  sIns0[0].value = 'Aug 4'; fireInput(sIns0[0]);
+  sIns0[1].value = '490000'; fireInput(sIns0[1]);
+  sIns1[0].value = 'Aug 5'; fireInput(sIns1[0]);
+  sIns1[1].value = '350000'; fireInput(sIns1[1]);
+  check('leftover4-js: typing into an empty views chart draws the line',
+    v.line.getAttribute('points') !== null && v.line.getAttribute('points') !== '',
+    'points=' + v.line.getAttribute('points'));
+  check('leftover4-js: views axis labels follow the typed max',
+    vAxes[0].textContent === '490K' && vAxes[1].textContent === '326.7K'
+    && vAxes[3].textContent === 'Aug 4' && vAxes[4].textContent === 'Aug 5',
+    'axes=' + vAxes.map(a => a.textContent).join('|'));
+  // (b) Typing the first two retention points draws the curve.
+  const rIns0 = rRows[0].querySelectorAll('input');
+  const rIns1 = rRows[1].querySelectorAll('input');
+  rIns0[0].value = '0'; fireInput(rIns0[0]);
+  rIns0[1].value = '100'; fireInput(rIns0[1]);
+  rIns1[0].value = '7'; fireInput(rIns1[0]);
+  rIns1[1].value = '18'; fireInput(rIns1[1]);
+  check('leftover4-js: typing into an empty retention chart draws the curve',
+    r.line.getAttribute('points') !== null && r.line.getAttribute('points') !== '',
+    'points=' + r.line.getAttribute('points'));
+}
+
+// ---- Test 11 (LEFTOVER 4): viewer types + gender donut preview from empty ----
+// Sections that start empty have editor rows but no view elements;
+// typing must BUILD the preview (segments / donut), not silently no-op.
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const touched = new El('input');
+  touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+  form.appendChild(touched);
+  const mkAud = (kind, labels) => {
+    const card = new El('div'); card.setAttribute('class', 'bp-card'); form.appendChild(card);
+    const g = new El('div');
+    g.setAttribute('class', 'ed-rows dp-group');
+    g.setAttribute('data-kind', kind);
+    g.setAttribute('data-names', 'audience[' + kind + '][label][],audience[' + kind + '][pct][]');
+    const vals = [];
+    labels.forEach(l => {
+      const row = new El('div'); row.setAttribute('class', 'ed-row');
+      row.appendChild(inputEl('audience[' + kind + '][label][]', l, 'in ed-label'));
+      const v = inputEl('audience[' + kind + '][pct][]', '', 'in ed-val'); row.appendChild(v);
+      g.appendChild(row); vals.push(v);
+    });
+    card.appendChild(g);
+    return { card, g, vals };
+  };
+  const vt = mkAud('viewer_type', ['New viewers', 'Returning viewers', 'Non-followers', 'Followers']);
+  const gd = mkAud('gender', ['Male', 'Female', 'Other']);
+  // Gender legend rows exist (server renders them with the card head
+  // in this fixture) but the Other one is a button, not a .bp-legend-row.
+  const legM = new El('div'); legM.setAttribute('class', 'bp-legend-row');
+  const legMb = new El('b'); legMb.textContent = ''; legM.appendChild(legMb);
+  gd.card.insertBefore(legM, gd.g);
+  const legF = new El('div'); legF.setAttribute('class', 'bp-legend-row');
+  const legFb = new El('b'); legFb.textContent = ''; legF.appendChild(legFb);
+  gd.card.insertBefore(legF, gd.g);
+  const legO = new El('button'); legO.setAttribute('class', 'bp-legend-btn');
+  const legOb = new El('b'); legOb.textContent = ''; legO.appendChild(legOb);
+  gd.card.insertBefore(legO, gd.g);
+  loadApp(doc);
+  // (a) Typing viewer-type pcts builds the two segments.
+  vt.vals[0].value = '83'; fireInput(vt.vals[0]);
+  vt.vals[1].value = '17'; fireInput(vt.vals[1]);
+  const segs = vt.card.querySelectorAll('.bp-seg');
+  check('leftover4-js: typing viewer types builds the segments',
+    segs.length === 2, 'segs=' + segs.length);
+  check('leftover4-js: segment bars mirror the typed split',
+    segs[0].querySelector('.bp-seg-a').style.width === '83%'
+    && segs[0].querySelector('.bp-seg-b').style.width === '17%',
+    'a=' + segs[0].querySelector('.bp-seg-a').style.width);
+  // (b) Typing gender pcts builds the donut with correct segments.
+  gd.vals[0].value = '37'; fireInput(gd.vals[0]);
+  gd.vals[1].value = '61'; fireInput(gd.vals[1]);
+  gd.vals[2].value = '2'; fireInput(gd.vals[2]);
+  const donut = gd.card.querySelector('svg.donut');
+  check('leftover4-js: typing gender pcts builds the donut',
+    donut !== null && donut.querySelectorAll('circle').length === 3,
+    'donut=' + (donut ? donut.querySelectorAll('circle').length : 'none'));
+  const c0 = donut ? donut.querySelectorAll('circle')[0] : null;
+  check('leftover4-js: donut first segment matches 37% of the half-circle',
+    c0 !== null && c0.getAttribute('stroke-dasharray') === '72.1 122.7',
+    'dash=' + (c0 ? c0.getAttribute('stroke-dasharray') : 'none'));
+  // (c) The Other legend button (not a .bp-legend-row) updates too.
+  check('leftover4-js: Other gender legend button mirrors its pct',
+    legOb.textContent === '2%', 'other=' + legOb.textContent);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');
 process.exit(fail === 0 ? 0 : 1);

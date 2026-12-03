@@ -325,6 +325,11 @@ fails += not check('editor shows the Draft pill too', 'bp-draft' in ed2)
 ed5 = load('/tmp/insight-verify/min5-editor.html')
 fails += not check('minimal board editor has no amber tint (nothing temporary)', 'ed-temp' not in ed5)
 fails += not check('minimal board editor shows no Draft pill', 'bp-draft' not in ed5)
+fails += not check('leftover4: empty-section editor renders chart frames to type into', 'data-chart="views"' in ed5 and 'data-curve="retention"' in ed5 and 'data-curve="likes"' in ed5)
+fails += not check('leftover4: empty frames have no dots until points are typed', ed5.count('chart-point') == 0)
+fails += not check('leftover6: minimal board Inspiration period is a single day (no chart)', '2026-12-03 07:49:00 → 2026-12-03 07:49:00' in ed5)
+mn5 = load('/tmp/insight-verify/min-overview.html')
+fails += not check('leftover4: empty-section view mode shows no chart svg (Not available instead)', 'data-chart="views"' not in mn5 and 'data-curve="retention"' not in mn5)
 # Fix round (Bug 2/3/4/5/6/8): editor touched tracking + typeable dates,
 # end-anchored curve labels, review loading state + sticky Generate bar.
 fails += not check('editor carries the touched tracker (Draft lifecycle)', 'id="editor-touched"' in ed2)
@@ -342,7 +347,8 @@ fails += not check('fmt_play_time: small total keeps seconds (29h:10m:00s)', '29
 _sec = ov.split('View data for other posts')[1] if 'View data for other posts' in ov else ''
 fails += not check('bug10: sibling list shows the shared thumbnail exactly once', _sec.count('demo.png') == 1)
 fails += not check('retention preview is centred + narrow + uncropped', 'width:46%' in css and 'object-fit:contain' in css)
-fails += not check('retention curve dots hidden in view mode, scrubber inset', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point{display:none}' in css and 'width:calc(100% - 28px)' in css)
+fails += not check('curve dots hidden in view mode (retention/likes + views), scrubber inset', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point' in css and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point' in css and 'width:calc(100% - 28px)' in css)
+fails += not check('duration badge is a small bottom-right pill (never over the thumbnail caption)', '.bp-dur{position:absolute; right:6px; bottom:6px' in css and 'border-radius:999px' in css)
 fails += not check('likes curve right labels are end-anchored (not clipped)', 'text-anchor="end">100%' in en and 'text-anchor="end">50%' in en)
 fails += not check('review screen has the fetch loading state element', 'id="fetch-status"' in rv and 'Fetching video' in rv)
 fails += not check('review Generate sits in the sticky bar and is primary', 'review-generate-bar' in rv and 'btn btn-block btn-primary' in rv)

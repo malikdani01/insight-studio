@@ -11,33 +11,45 @@ final class Chart {
      * the reference royal blue in Light theme, the bright blue in
      * Dark theme. */
     public static function area(array $points, int $w = 640, int $h = 180, bool $dark = false): string {
-        if (count($points) < 2) return '';
         $accent = $dark ? '#5aa9ff' : '#0d6efd';
-        $vals = array_column($points, 'value');
+        // Fewer than 2 points: render the empty frame (gridlines +
+        // empty line/area, no dots, no labels) instead of nothing, so
+        // Editor Mode always has a chart to draw into as the user
+        // types the first points. Gridline positions never depend on
+        // the max (it cancels out of the grid math); only the labels do.
+        $has = count($points) >= 2;
+        $vals = $has ? array_column($points, 'value') : [1];
         $max = max($vals);
         $max = $max > 0 ? $max : 1;
         $pad = 8;
         $y = fn($v) => $h - 24 - ($v / $max) * ($h - 40);
         $xs = []; $ys = [];
-        foreach ($points as $i => $p) {
-            $xs[] = $pad + ($i / (count($points) - 1)) * ($w - 2 * $pad);
-            $ys[] = $y((float)$p['value']);
+        if ($has) {
+            foreach ($points as $i => $p) {
+                $xs[] = $pad + ($i / (count($points) - 1)) * ($w - 2 * $pad);
+                $ys[] = $y((float)$p['value']);
+            }
         }
-        $line = implode(' ', array_map(fn($x, $y) => sprintf('%.1f,%.1f', $x, $y), $xs, $ys));
-        $area = sprintf('%.1f,%.1f ', $xs[0], $h - 20) . $line . sprintf(' %.1f,%.1f', end($xs), $h - 20);
+        $line = $has ? implode(' ', array_map(fn($x, $y) => sprintf('%.1f,%.1f', $x, $y), $xs, $ys)) : '';
+        $area = $has ? sprintf('%.1f,%.1f ', $xs[0], $h - 20) . $line . sprintf(' %.1f,%.1f', end($xs), $h - 20) : '';
         $dots = '';
-        foreach ($points as $i => $p) {
-            $dots .= sprintf('<circle class="chart-point chart-point-drag" data-i="%d" data-label="%s" data-value="%s" cx="%.1f" cy="%.1f" r="4.5"/>',
-                $i, e((string)$p['label']), e((string)$p['value']), $xs[$i], $ys[$i]);
+        if ($has) {
+            foreach ($points as $i => $p) {
+                $dots .= sprintf('<circle class="chart-point chart-point-drag" data-i="%d" data-label="%s" data-value="%s" cx="%.1f" cy="%.1f" r="4.5"/>',
+                    $i, e((string)$p['label']), e((string)$p['value']), $xs[$i], $ys[$i]);
+            }
         }
         $grid = '';
         foreach ([1.0, 2 / 3, 1 / 3] as $f) {
             $gy = $y($max * $f);
             $grid .= sprintf('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" class="chart-grid"/>', $pad, $gy, $w - $pad, $gy);
-            $grid .= sprintf('<text x="%d" y="%.1f" class="chart-axis" text-anchor="end">%s</text>', $w - 2, $gy + 4, e(fmt_axis($max * $f)));
+            $grid .= sprintf('<text x="%d" y="%.1f" class="chart-axis" text-anchor="end">%s</text>', $w - 2, $gy + 4, $has ? e(fmt_axis($max * $f)) : '');
         }
-        $labels = sprintf('<text x="%.1f" y="%d" class="chart-axis">%s</text>', $xs[0], $h - 4, e($points[0]['label']))
-            . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e(end($points)['label']));
+        $labels = $has
+            ? sprintf('<text x="%.1f" y="%d" class="chart-axis">%s</text>', $xs[0], $h - 4, e($points[0]['label']))
+                . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e(end($points)['label']))
+            : sprintf('<text x="%.1f" y="%d" class="chart-axis"></text>', (float)$pad, $h - 4)
+                . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end"></text>', (float)($w - $pad), $h - 4);
         return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\">"
             . "<defs><linearGradient id=\"ag\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
             . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".35\"/>"
@@ -55,17 +67,24 @@ final class Chart {
      * slider in the view reads the same points from a data attribute.
      */
     public static function pctCurve(array $points, float $duration, string $id, int $w = 640, int $h = 200, bool $dark = false): string {
-        if (count($points) < 1 || $duration <= 0) return '';
         $accent = $dark ? '#5aa9ff' : '#0d6efd';
+        // No points (or no duration yet): render the empty frame
+        // (gridlines + 100%/50% scale labels, empty line/area, no dots)
+        // instead of nothing, so Editor Mode always has a curve to draw
+        // into as the user types the first points. The 100%/50% labels
+        // are scale-fixed, so they stay correct on an empty frame.
+        $has = count($points) >= 1 && $duration > 0;
         $pad = 10;
-        $x = fn(float $t) => $pad + min(1, max(0, $t / $duration)) * ($w - 2 * $pad);
+        $x = fn(float $t) => $pad + min(1, max(0, $t / ($duration > 0 ? $duration : 1))) * ($w - 2 * $pad);
         $y = fn(float $pct) => $h - 30 - (min(100, max(0, $pct)) / 100) * ($h - 56);
-        $line = implode(' ', array_map(fn($p) => sprintf('%.1f,%.1f', $x((float)$p['t']), $y((float)$p['pct'])), $points));
-        $area = sprintf('%.1f,%.1f ', $x((float)$points[0]['t']), $h - 26) . $line . sprintf(' %.1f,%.1f', $x((float)end($points)['t']), $h - 26);
+        $line = $has ? implode(' ', array_map(fn($p) => sprintf('%.1f,%.1f', $x((float)$p['t']), $y((float)$p['pct'])), $points)) : '';
+        $area = $has ? sprintf('%.1f,%.1f ', $x((float)$points[0]['t']), $h - 26) . $line . sprintf(' %.1f,%.1f', $x((float)end($points)['t']), $h - 26) : '';
         $dots = '';
-        foreach ($points as $i => $p) {
-            $dots .= sprintf('<circle class="chart-point chart-point-drag" data-kind="%s" data-i="%d" data-t="%s" data-pct="%s" cx="%.1f" cy="%.1f" r="5"/>',
-                e($id), $i, e((string)$p['t']), e((string)$p['pct']), $x((float)$p['t']), $y((float)$p['pct']));
+        if ($has) {
+            foreach ($points as $i => $p) {
+                $dots .= sprintf('<circle class="chart-point chart-point-drag" data-kind="%s" data-i="%d" data-t="%s" data-pct="%s" cx="%.1f" cy="%.1f" r="5"/>',
+                    e($id), $i, e((string)$p['t']), e((string)$p['pct']), $x((float)$p['t']), $y((float)$p['pct']));
+            }
         }
         $grid = '<line x1="10" y1="26" x2="' . ($w - 10) . '" y2="26" class="chart-grid"/>'
             . '<line x1="10" y1="' . (($h - 30 + 26) / 2) . '" x2="' . ($w - 10) . '" y2="' . (($h - 30 + 26) / 2) . '" class="chart-grid"/>';
