@@ -216,6 +216,30 @@ function fmt_axis($v): string {
     if ($v >= 1000) return trim_num($v / 1000) . 'K';
     return (string)(int)round($v);
 }
+/** A date/datetime -> short "Aug 4" (no year, no time) — the same style
+ * as the views-chart axis labels. Non-dates pass through unchanged. */
+function fmt_short_date($d): string {
+    if ($d === null || trim((string)$d) === '') return '';
+    $ts = is_numeric($d) ? (int)$d : strtotime((string)$d);
+    if ($ts === false) return (string)$d;
+    return date('M j', $ts);
+}
+/** A period span -> human, like the views-chart axis: "Aug 4 → Aug 10".
+ * Same-day (or single-date) periods show the day once; a span across
+ * years keeps both years ("Dec 30, 2025 → Jan 2, 2026"). Never a raw
+ * timestamp — the live board showed "2026-08-04 14:55:00 → …". */
+function fmt_period($start, $end): string {
+    $s = fmt_short_date($start);
+    $e = fmt_short_date($end);
+    if ($s === '' && $e === '') return '—';
+    if ($e === '' || $s === $e) return $s !== '' ? $s : $e;
+    $tsS = is_numeric($start) ? (int)$start : strtotime((string)$start);
+    $tsE = is_numeric($end) ? (int)$end : strtotime((string)$end);
+    if ($tsS !== false && $tsE !== false && date('Y', $tsS) !== date('Y', $tsE)) {
+        return date('M j, Y', $tsS) . ' → ' . date('M j, Y', $tsE);
+    }
+    return $s . ' → ' . $e;
+}
 /** Per-field provenance label. Manual values are never called verified/fetched. */
 function provenance_label(string $source): string {
     return match ($source) {

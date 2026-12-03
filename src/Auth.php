@@ -8,14 +8,24 @@ declare(strict_types=1);
 // (display name + record-only email) but their password_hash is a random
 // unusable value; it is never checked anywhere.
 final class Auth {
-    public static function startSession(): void {
+    /**
+     * Start the session. $readOnly opens it read-and-close: the data is
+     * loaded into $_SESSION, then the lock is released immediately.
+     * Thumbnail requests (storage route) only READ the session
+     * (Auth::user() → $_SESSION['uid']), and a normal session_start
+     * holds the lock for the whole request — so while the board page
+     * was still generating HTML, its thumbnail request queued behind
+     * it and the hero painted blank white on first paint. Read-only
+     * sessions never block on each other.
+     */
+    public static function startSession(bool $readOnly = false): void {
         if (session_status() === PHP_SESSION_ACTIVE) return;
         session_name(SESSION_NAME);
         session_set_cookie_params([
             'lifetime' => 0, 'path' => '/', 'httponly' => true,
             'samesite' => 'Lax', 'secure' => (defined('APP_ENV') && APP_ENV === 'production'),
         ]);
-        session_start();
+        session_start($readOnly ? ['read_and_close' => true] : []);
     }
 
     public static function user(): ?array {

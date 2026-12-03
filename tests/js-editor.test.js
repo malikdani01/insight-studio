@@ -1002,5 +1002,108 @@ function buildEditor2() {
     legOb.textContent === '2%', 'other=' + legOb.textContent);
 }
 
+// ---- Test 12 (REMAINING 1): the review banner only claims a playable
+// preview while the video actually loads. The live build's banner said
+// "Playable video ready" over a black "Unable to play media" frame —
+// the banner must downgrade to the honest note and the thumbnail still
+// the moment the player errors.
+// (a) While the video is still loading, the claim stands.
+{
+  const doc = makeDocument();
+  const review = new El('div');
+  review.setAttribute('id', 'fetch-review');
+  const banner = new El('div');
+  banner.setAttribute('id', 'fetch-banner');
+  banner.setAttribute('class', 'flash ok');
+  banner.textContent = 'Public video details imported. Playable video ready.';
+  review.appendChild(banner);
+  const video = new El('video');
+  video.setAttribute('id', 'review-video');
+  video.setAttribute('src', 'https://cdn.example.com/play.mp4');
+  video.setAttribute('referrerpolicy', 'no-referrer');
+  review.appendChild(video);
+  const note = new El('p');
+  note.setAttribute('id', 'review-video-note');
+  note.textContent = 'Preview plays from the fetched link.';
+  review.appendChild(note);
+  const fb = new El('div');
+  fb.setAttribute('id', 'review-video-fallback');
+  fb.hidden = true;
+  const fbImg = new El('img'); fbImg.setAttribute('src', 'https://cdn.example.com/c.jpg');
+  fb.appendChild(fbImg);
+  const fbNote = new El('p');
+  fbNote.textContent = 'No playable preview was returned for this link.';
+  fb.appendChild(fbNote);
+  review.appendChild(fb);
+  doc.body.appendChild(review);
+  loadApp(doc);
+  check('rem1-js: banner keeps the playable claim while the video loads',
+    banner.textContent.indexOf('Playable video ready') !== -1 && fb.hidden === true,
+    'banner=' + banner.textContent);
+  video.dispatchEvent(makeEvent('error', { target: video }));
+  check('rem1-js: a video load error downgrades the banner + shows the thumbnail fallback',
+    banner.textContent === 'Public video details imported.' && video.hidden === true
+    && fb.hidden === false && note.hidden === true,
+    'banner=' + banner.textContent + ' video.hidden=' + video.hidden + ' fb.hidden=' + fb.hidden);
+}
+// (b) A video that already errored before init shows the fallback at once.
+{
+  const doc = makeDocument();
+  const review = new El('div');
+  review.setAttribute('id', 'fetch-review');
+  const banner = new El('div');
+  banner.setAttribute('id', 'fetch-banner');
+  banner.textContent = 'Public video details imported. Playable video ready.';
+  review.appendChild(banner);
+  const video = new El('video');
+  video.setAttribute('id', 'review-video');
+  video.error = { code: 4 };
+  review.appendChild(video);
+  const fb = new El('div');
+  fb.setAttribute('id', 'review-video-fallback');
+  fb.hidden = true;
+  review.appendChild(fb);
+  doc.body.appendChild(review);
+  loadApp(doc);
+  check('rem1-js: a video already errored at init shows the fallback immediately',
+    banner.textContent === 'Public video details imported.' && video.hidden === true && fb.hidden === false,
+    'banner=' + banner.textContent);
+}
+
+// ---- Test 13 (REMAINING 5): the first click on a Likes point's delete
+// button deletes the row. Live bug: mousedown on the button blurred the
+// time input first, the blur-sort re-appended the rows, and the click
+// landed where the button used to be — so the first delete missed.
+{
+  const f = buildEditor2();
+  const delBtns = [];
+  f.likes.rows.forEach((tr) => {
+    const td = new El('td');
+    const del = new El('button');
+    del.setAttribute('class', 'btn btn-danger btn-sm dp-del');
+    del.setAttribute('type', 'button');
+    td.appendChild(del); tr.appendChild(td); delBtns.push(del);
+  });
+  loadApp(f.doc);
+  const domTimes = () => f.likes.g.querySelector('tbody').querySelectorAll('tr')
+    .map((tr) => tr.querySelectorAll('input')[0].value);
+  // Scramble the times so a sort would visibly move the rows.
+  f.likes.rows[0].querySelectorAll('input')[0].value = '40';
+  f.likes.rows[1].querySelectorAll('input')[0].value = '0';
+  // A real pointer mouses down on the delete button first (blurring
+  // the time input), then the click lands. The sort must NOT run under
+  // the pointer.
+  delBtns[1].dispatchEvent(makeEvent('mousedown', { target: delBtns[1] }));
+  f.likes.rows[1].querySelectorAll('input')[0].dispatchEvent(
+    makeEvent('focusout', { target: f.likes.rows[1].querySelectorAll('input')[0], relatedTarget: delBtns[1] }));
+  check('rem5-js: blurring into a delete button does not re-sort the rows',
+    domTimes().join(',') === '40,0', 'times=' + domTimes().join(','));
+  delBtns[1].dispatchEvent(makeEvent('click', { target: delBtns[1] }));
+  const remaining = f.likes.g.querySelectorAll('tr');
+  check('rem5-js: the first click on a Likes delete button deletes the row',
+    remaining.length === 1 && remaining[0].querySelectorAll('input')[0].value === '40',
+    'rows=' + remaining.length);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');
 process.exit(fail === 0 ? 0 : 1);

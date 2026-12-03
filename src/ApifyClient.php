@@ -90,6 +90,17 @@ final class ApifyClient {
         if (($mapped['video_preview_url'] ?? '') === '') {
             error_log('Insight Studio fetch: no playable video URL in Apify item for ' . $url
                 . ' (item keys: ' . implode(',', array_keys($item)) . '; preview fields: ' . self::previewFieldReport($item) . ')');
+        } else {
+            // Log WHICH field supplied the preview — host + first path
+            // segment only, never the full URL or query tokens (those
+            // are expiring CDN credentials). A player that later fails
+            // to load can be traced to the field instead of guessed at.
+            $pu = $mapped['video_preview_url'];
+            $phost = parse_url($pu, PHP_URL_HOST) ?: '';
+            $ppath = parse_url($pu, PHP_URL_PATH) ?: '';
+            $pfirst = explode('/', trim($ppath, '/'))[0] ?? '';
+            error_log('Insight Studio fetch: playable preview from ' . self::previewFieldUsed($item)
+                . ' host=' . $phost . ' path=/' . $pfirst . '/... for ' . $url);
         }
         return ['ok' => true, 'data' => $mapped];
     }
@@ -115,6 +126,33 @@ final class ApifyClient {
     }
 
     /**
+     * The preview fields, in preference order (direct play first, low
+     * quality last), labelled for the server log. previewUrl() and
+     * previewFieldUsed() share this list so the logged field is always
+     * the one that actually supplied the URL.
+     */
+    private static function previewCandidates(array $item): array {
+        $video = is_array($item['video'] ?? null) ? $item['video'] : [];
+        $videoMeta = is_array($item['videoMeta'] ?? null) ? $item['videoMeta'] : [];
+        return [
+            'video.playAddr' => $video['playAddr'] ?? null,
+            'videoMeta.playAddr' => $videoMeta['playAddr'] ?? null,
+            'video.downloadAddr' => $video['downloadAddr'] ?? null,
+            'videoMeta.downloadAddr' => $videoMeta['downloadAddr'] ?? null,
+            'video.playUrl' => $video['playUrl'] ?? null,
+            'videoMeta.playUrl' => $videoMeta['playUrl'] ?? null,
+            'videoUrl' => $item['videoUrl'] ?? null,
+            'playAddr' => $item['playAddr'] ?? null,
+            'downloadAddr' => $item['downloadAddr'] ?? null,
+            'playUrl' => $item['playUrl'] ?? null,
+            'mediaUrls' => $item['mediaUrls'] ?? null,
+            'video.playAddrLow' => $video['playAddrLow'] ?? null,
+            'videoMeta.playAddrLow' => $videoMeta['playAddrLow'] ?? null,
+            'video(string)' => is_string($item['video'] ?? null) ? $item['video'] : null,
+        ];
+    }
+
+    /**
      * The playable video URL for an actor item. Tries every field name
      * the actor is known to return, nested under video / videoMeta and
      * at the top level, in preference order (direct play first, low
@@ -122,21 +160,21 @@ final class ApifyClient {
      * the review screen then says so honestly instead of guessing.
      */
     public static function previewUrl(array $item): string {
-        $video = is_array($item['video'] ?? null) ? $item['video'] : [];
-        $videoMeta = is_array($item['videoMeta'] ?? null) ? $item['videoMeta'] : [];
-        $candidates = [
-            $video['playAddr'] ?? null, $videoMeta['playAddr'] ?? null,
-            $video['downloadAddr'] ?? null, $videoMeta['downloadAddr'] ?? null,
-            $video['playUrl'] ?? null, $videoMeta['playUrl'] ?? null,
-            $item['videoUrl'] ?? null,
-            $item['playAddr'] ?? null, $item['downloadAddr'] ?? null, $item['playUrl'] ?? null,
-            $item['mediaUrls'] ?? null,
-            $video['playAddrLow'] ?? null, $videoMeta['playAddrLow'] ?? null,
-            is_string($item['video'] ?? null) ? $item['video'] : null,
-        ];
-        foreach ($candidates as $c) {
+        foreach (self::previewCandidates($item) as $c) {
             $u = self::firstUrl($c);
             if ($u !== '') return $u;
+        }
+        return '';
+    }
+
+    /**
+     * Which preview field supplied the URL ('' when none did). Logged
+     * by fetchVideo so a broken player can be traced to the field
+     * instead of guessed at.
+     */
+    public static function previewFieldUsed(array $item): string {
+        foreach (self::previewCandidates($item) as $label => $c) {
+            if (self::firstUrl($c) !== '') return $label;
         }
         return '';
     }
@@ -230,6 +268,9 @@ final class ApifyClient {
             // Playable preview for the post-fetch review screen only.
             // Expiring CDN link — never persisted on the board.
             'video_preview_url' => $preview,
+            // Which actor field supplied it — logged by fetchVideo and
+            // carried through the review so a broken player is traceable.
+            'video_preview_field' => self::previewFieldUsed($item),
             'duration_s' => isset($duration) && is_numeric($duration) ? (float)$duration : null,
             // createTime is a UTC epoch: keep the TIME, converted to the
             // app timezone (APP_TZ), so the board shows "Posted on

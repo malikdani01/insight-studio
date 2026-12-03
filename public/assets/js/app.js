@@ -50,6 +50,27 @@ document.addEventListener('DOMContentLoaded', () => {
       if (panes.link) panes.link.hidden = true;
       if (panes.form) panes.form.scrollIntoView();
     });
+
+    // The banner claims "Playable video ready" only while the preview
+    // actually loads: the <video> now sends no Referer (TikTok's CDN
+    // rejects the hotlink otherwise), but if the player still errors,
+    // the banner must not lie about it — it downgrades to the honest
+    // note and the thumbnail still takes over.
+    const rVideo = document.getElementById('review-video');
+    const rBanner = document.getElementById('fetch-banner');
+    const rNote = document.getElementById('review-video-note');
+    const rFallback = document.getElementById('review-video-fallback');
+    if (rVideo && rBanner) {
+      const downgrade = () => {
+        rVideo.hidden = true;
+        if (rNote) rNote.hidden = true;
+        if (rFallback) rFallback.hidden = false;
+        rBanner.textContent = 'Public video details imported.';
+      };
+      rVideo.addEventListener('error', downgrade);
+      rVideo.addEventListener('loadeddata', () => { rVideo.dataset.playable = '1'; });
+      if (rVideo.error) downgrade();
+    }
   }
 
   // Fetch loading state (the fetch is a normal POST, so the button shows
@@ -243,6 +264,15 @@ document.addEventListener('DOMContentLoaded', () => {
     video.addEventListener('play', () => wrap.classList.add('playing'));
     video.addEventListener('pause', () => wrap.classList.remove('playing'));
     video.addEventListener('ended', () => wrap.classList.remove('playing'));
+    // A session CDN preview (data-preview-video): if the player cannot
+    // load it (TikTok's CDN rejects the hotlink), hide the black frame
+    // + play button and show the thumbnail still instead.
+    if (video.dataset.previewVideo !== undefined) {
+      const fb = wrap.querySelector('[data-preview-fallback]');
+      const fail = () => { video.hidden = true; if (btn) btn.hidden = true; if (fb) fb.hidden = false; };
+      video.addEventListener('error', fail);
+      if (video.error) fail();
+    }
   });
 
   // ---------- Editor Mode (only when .editor-on is present) ----------
@@ -846,9 +876,26 @@ document.addEventListener('DOMContentLoaded', () => {
       };
       rows.sort((a, b) => tOf(a) - tOf(b)).forEach(r => body.appendChild(r));
     };
+    // A mousedown on a row button (delete / + Add) blurs the input
+    // FIRST, and re-sorting the rows under the pointer moves the button
+    // away — the click then lands where the button used to be, so the
+    // first delete misses (live bug: a Likes point needed two clicks).
+    // Remember the mousedown and skip the sort until the click lands;
+    // relatedTarget covers the same case when the button takes focus.
+    // The flag is consumed by the next focusout or click, so it never
+    // stays armed and swallows a later sort.
+    let rowBtnArmed = false;
+    editor.addEventListener('mousedown', (ev) => {
+      if (ev.target && ev.target.closest && ev.target.closest('.dp-del, .ed-del, .dp-add')) rowBtnArmed = true;
+    });
     editor.addEventListener('focusout', (ev) => {
       const g = ev.target.closest ? ev.target.closest('.dp-group') : null;
-      if (g && g.dataset.kind) sortTableRows(g.dataset.kind);
+      if (!g || !g.dataset.kind) return;
+      const rt = ev.relatedTarget;
+      const toBtn = rowBtnArmed || (rt && rt.closest && rt.closest('.dp-del, .ed-del, .dp-add'));
+      rowBtnArmed = false;
+      if (toBtn) return;
+      sortTableRows(g.dataset.kind);
     });
 
     // --- Drag dots ---
@@ -1019,6 +1066,9 @@ document.addEventListener('DOMContentLoaded', () => {
       return row;
     };
     document.addEventListener('click', (ev) => {
+      // Consume the row-button mousedown flag (see the focusout guard):
+      // the click has landed, so a later blur must sort again.
+      rowBtnArmed = false;
       const addBtn = ev.target.closest('.dp-add');
       if (addBtn) {
         const kind = addBtn.dataset.table;

@@ -172,6 +172,11 @@ select.in option{background:var(--opt-bg)}
 .board-num{width:52px; height:52px; min-width:52px; border-radius:16px; border:1px solid var(--border);
   background:var(--card2); display:grid; place-items:center;
   font-family:"Instrument Serif", Georgia, serif; font-size:24px; color:var(--text)}
+/* Archive list card thumbnail: the stored thumbnail_path, rendered
+   (the live list showed only "01" + title, no image). A grey box of
+   the same size keeps the rows aligned when a board has no thumbnail. */
+.board-thumb{width:52px; height:52px; min-width:52px; border-radius:12px; object-fit:cover; display:block}
+.board-thumb-ph{background:var(--card2)}
 .board-title{font-weight:600; font-size:16px; line-height:1.35; overflow-wrap:anywhere}
 .board-meta{color:var(--muted); font-size:13px; margin-top:5px}
 .board-actions{display:flex; gap:8px; margin-left:auto}
@@ -308,9 +313,10 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 /* Hero thumbnail — measured from the reference screenshot: ~21% of the
    screen width (small centred portrait, ~5:6), NOT the ~51% / 200px box
    the live page had (the user's phone complaint: ~3x too tall).
-   Duration badge is a small pill at the thumbnail's bottom-right
-   corner — the old full-width bottom-centre badge sat on top of the
-   caption text printed on the thumbnail image itself. */
+   Duration badge is a small pill at the thumbnail's TOP-right corner
+   — the bottom-right badge still sat on the caption text printed on
+   the thumbnail image itself ("YOU ARE WA[47.97s]D"), and the top of
+   the image carries no caption text. */
 .bp-thumb{width:88px; max-width:22vw; aspect-ratio:5/6; margin:0 auto; border-radius:12px;
   overflow:hidden; position:relative; background:var(--card)}
 .bp-thumb img{width:100%; height:100%; object-fit:cover; display:block}
@@ -337,7 +343,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-custom-in{width:100%; max-width:420px; margin-top:8px}
 .bp-thumb .bp-ph-play{font-size:22px}
 .bp-ph-play{font-size:34px; color:var(--muted2)}
-.bp-dur{position:absolute; right:6px; bottom:6px; color:#fff;
+.bp-dur{position:absolute; right:6px; top:6px; color:#fff;
   font-weight:700; font-size:11px; line-height:1; padding:3px 6px; border-radius:999px;
   background:rgba(0,0,0,.65)}
 .bp-posted{color:var(--text); font-size:15px; margin:14px 0 12px}

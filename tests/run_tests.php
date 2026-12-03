@@ -1071,5 +1071,31 @@ check('derived summaries re-derive on a later curve-only edit', $dk['ok'] === tr
     && ($g5['metrics']['most_stopped_at'] ?? null) === '0:07'
     && ($g5['metrics']['watched_full_pct'] ?? null) == 40);
 
+// --- REMAINING 1-5 fix round (live re-test of the f602510 build,
+// same link ZN8xMtU87). Fail-first: these checks fail until the fixes
+// land, then stay as regression guards.
+// REMAINING 1: the review screen must know WHICH actor field supplied
+// the playable preview (server log: host + path shape only, never the
+// URL or query tokens), and the stashed URL must reach the review
+// <video> unchanged.
+check('rem1: previewFieldUsed names the field that supplied the URL',
+    ApifyClient::previewFieldUsed(['video' => ['playAddr' => '', 'downloadAddr' => 'https://x/dl.mp4']]) === 'video.downloadAddr'
+    && ApifyClient::previewFieldUsed(['videoUrl' => 'https://x/v.mp4']) === 'videoUrl'
+    && ApifyClient::previewFieldUsed(['mediaUrls' => ['https://x/m1.mp4']]) === 'mediaUrls'
+    && ApifyClient::previewFieldUsed([]) === '');
+check('rem1: mapItem records the preview field alongside the URL',
+    ($mA['video_preview_field'] ?? '') === 'videoMeta.playAddr');
+$reviewF = BoardService::reviewFromFetch($mA, 'https://vm.tiktok.com/x');
+check('rem1: reviewFromFetch passes the preview URL + field through unchanged',
+    $reviewF['video_preview_url'] === 'https://cdn.example.com/play.mp4'
+    && ($reviewF['video_preview_field'] ?? '') === 'videoMeta.playAddr');
+// REMAINING 3: the Inspiration Period reads human ("Aug 4 → Aug 10"),
+// never raw timestamps.
+check('rem3: period renders human, same year', fmt_period('2026-08-04 14:55:00', '2026-08-10 14:55:00') === 'Aug 4 → Aug 10');
+check('rem3: period across years keeps both years', fmt_period('2025-12-30 10:00:00', '2026-01-02 10:00:00') === 'Dec 30, 2025 → Jan 2, 2026');
+check('rem3: period single day shows the day once', fmt_period('2026-12-03 07:49:00', '2026-12-03 07:49:00') === 'Dec 3');
+check('rem3: period with no dates shows a dash', fmt_period('', '') === '—');
+check('rem3: period passes a non-date label through', fmt_period('Day 1', 'Day 7') === 'Day 1 → Day 7');
+
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

@@ -875,6 +875,8 @@ final class BoardService {
             'thumbnail_path' => $thumbnailPath,
             // Expiring CDN preview link: review screen only, never stored.
             'video_preview_url' => (string)($d['video_preview_url'] ?? ''),
+            // Which actor field supplied it — for the server log only.
+            'video_preview_field' => (string)($d['video_preview_field'] ?? ''),
             'video_url' => (string)($d['video_url'] ?? $url),
             'duration_s' => isset($d['duration_s']) && is_numeric($d['duration_s']) ? (float)$d['duration_s'] : null,
             'posted_at' => $d['posted_at'] ?? null,

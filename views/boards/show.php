@@ -198,7 +198,13 @@ $preview = function () use ($board, $duration, $previewUrl) {
     // gone or the actor returned no playable URL.
     if ($previewUrl !== '') {
         $thumb = thumb_src($board['thumbnail_path'] ?? '');
-        return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($previewUrl) . '"' . ($thumb !== '' ? ' poster="' . e($thumb) . '"' : '') . ' data-scrub-video></video>'
+        // The CDN link sends NO Referer: TikTok's CDN rejects hotlinked
+        // requests carrying a foreign Referer — that is why the review
+        // player read "Unable to play media" while the banner claimed
+        // it was ready. If the player still errors, JS swaps in the
+        // thumbnail still (data-preview-fallback).
+        return '<div class="bp-video"><video playsinline preload="metadata" referrerpolicy="no-referrer" src="' . e($previewUrl) . '"' . ($thumb !== '' ? ' poster="' . e($thumb) . '"' : '') . ' data-scrub-video data-preview-video></video>'
+            . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
     $thumb = thumb_src($board['thumbnail_path'] ?? '');
@@ -257,7 +263,7 @@ $hic = [
          upload box, no instruction essay, nothing moves. */ ?>
     <?php $edThumb = thumb_src($board['thumbnail_path'] ?? ''); ?>
     <label class="bp-thumb<?= $edThumb === '' ? ' bp-thumb-edit-ph' : '' ?>" for="ed-thumb">
-      <?php if ($edThumb !== ''): ?><img src="<?= e($edThumb) ?>"<?= $heroDimAttrs ?> loading="eager" decoding="async" alt="Current thumbnail"><?php endif; ?>
+      <?php if ($edThumb !== ''): ?><img src="<?= e($edThumb) ?>"<?= $heroDimAttrs ?> loading="eager" decoding="async" fetchpriority="high" alt="Current thumbnail"><?php endif; ?>
       <span class="bp-thumb-tap">Tap to upload</span>
       <input type="file" id="ed-thumb" name="thumbnail" accept="image/*" hidden>
     </label>
@@ -270,7 +276,7 @@ $hic = [
     </div>
   <?php else: ?>
     <?php if ($heroThumb !== ''): ?>
-      <div class="bp-thumb"><img src="<?= e($heroThumb) ?>"<?= $heroDimAttrs ?> loading="eager" decoding="async" alt="Video thumbnail"><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
+      <div class="bp-thumb"><img src="<?= e($heroThumb) ?>"<?= $heroDimAttrs ?> loading="eager" decoding="async" fetchpriority="high" alt="Video thumbnail"><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
     <?php else: ?>
       <div class="bp-thumb bp-thumb-ph"><span class="bp-ph-play">▶</span><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
     <?php endif; ?>
@@ -676,7 +682,7 @@ $emptyTab = function (string $what) use ($board): string {
         $pEnd = BoardService::computePeriodEnd($board['period_start'] ?? null, $board['series']);
     }
   ?>
-  <p class="small">Period: <?= e($board['period_start'] ?? '—') ?> → <?= e($pEnd ?? '—') ?> · Source: <?= e(source_label($board['source_type'], $board['source_label'])) ?></p>
+  <p class="small">Period: <?= e(fmt_period($board['period_start'] ?? null, $pEnd ?? null)) ?> · Source: <?= e(source_label($board['source_type'], $board['source_label'])) ?></p>
   <?php if ($board['video_url'] !== ''): ?><p><a href="<?= e($board['video_url']) ?>" target="_blank" rel="noopener">Open the video ↗</a></p><?php endif; ?>
   <p><a href="/boards">View data for other posts →</a></p>
 </div>

@@ -79,7 +79,7 @@ $_SESSION['fetch_review'] = [
     'title' => 'In a sea of people, my eyes will always search for you. #couplegoals #romanticreels #truelove',
     'author' => 'creator1',
     'thumbnail_url' => 'https://cdn.example.com/cover.jpg',
-    'thumbnail_path' => '',
+    'thumbnail_path' => 'storage/uploads/demo.png',
     'video_preview_url' => 'https://cdn.example.com/play.mp4',
     'video_url' => 'https://vm.tiktok.com/ZN8xFcgbS/',
     'duration_s' => 47.97,
@@ -110,6 +110,7 @@ curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/gen1-overvie
 curl -s -b "$JAR" "$B/boards/1?mode=edit" -o /tmp/insight-verify/min-editor.html
 curl -s -b "$JAR" "$B/boards/5?mode=edit" -o /tmp/insight-verify/min5-editor.html
 curl -s -b "$JAR" "$B/boards/2?tab=overview" -o /tmp/insight-verify/demo2-overview.html
+curl -s -b "$JAR" "$B/boards" -o /tmp/insight-verify/archive.html
 curl -s -b "$JAR" "$B/boards/4?mode=edit" -o /tmp/insight-verify/demo4-editor.html
 # BUG 5: a FAILING editor save (retention t=99, past the duration) must
 # re-render the total-play input as the typed "2107h:42m" — never the
@@ -210,10 +211,17 @@ fails += not check('review screen shows playable preview + read-only values', '<
 fails += not check('review screen honest disclaimer (no auto-generated estimates)', 'not</b> auto-generated' in rv and 'Video links may expire.' in rv)
 fails += not check('review Generate disabled until avg watch filled', 'id="review-generate" disabled' in rv and 'Fill Average watch time (s) to enable' in rv)
 fails += not check('review screen has Review in form button', 'Review in form' in rv)
+# REMAINING 1: the review <video> must not send our origin as Referer
+# to the TikTok CDN (hotlink protection rejects it — the live player
+# read "Unable to play media" while the banner claimed it was ready),
+# and the banner must be able to downgrade to the honest note.
+fails += not check('rem1: review video sends no Referer to the TikTok CDN', 'id="review-video"' in rv and 'referrerpolicy="no-referrer"' in rv)
+fails += not check('rem1: review video has an honest fallback (banner id + thumbnail still)', 'id="fetch-banner"' in rv and 'id="review-video-fallback"' in rv)
 rve = load('/tmp/insight-verify/review-error.html')
 fails += not check('review Generate without avg watch fails and keeps review', 'Could not generate' in rve and 'Public video details imported' in rve)
 rb = load('/tmp/insight-verify/review-board.html')
 fails += not check('review board opens with fetched counts + avg watch 4.2s', '1.4M' in rb and '11K' in rb and '4.2s' in rb and '707' in rb)
+fails += not check('rem1: board preview video sends no Referer and has a thumbnail fallback', 'referrerpolicy="no-referrer"' in rb and 'data-preview-video' in rb and 'data-preview-fallback' in rb)
 fails += not check('review board duration badge exact 47.97s (not 47s)', '47.97s' in rb)
 fails += not check('review board Updated-on is the board date, not the posted date', 'Updated on 8/4/2026' not in rb and ('Updated on ' + __import__('os').environ.get('TODAY', '') + '.') in rb)
 fails += not check('review board shows Draft pill + auto-filled sections, no hint', 'bp-draft' in rb and 'Retention rate' in rb and 'Traffic sources' in rb and 'Complete your board' not in rb)
@@ -226,6 +234,9 @@ fails += not check('hint dismiss hides the hint', 'Complete your board' not in r
 fails += not check('review board avg-watch summary card, no Profile views card', 'bp-sumrow' not in rb and 'of viewers watched the full video' not in rb and 'of 47.97s total duration' not in rb and 'Profile views' not in rb)
 rbi = load('/tmp/insight-verify/review-board-insp.html')
 fails += not check('bug11: provenance kept ONLY in Inspiration', 'Source:' in rbi)
+# REMAINING 3: the Period reads human ("Aug 4 → Aug 10"), never raw
+# timestamps ("2026-08-04 05:55:00 → 2026-08-10 05:55:00").
+fails += not check('rem3: Inspiration Period reads human, not raw timestamps', 'Aug 4 → Aug 10' in rbi and '2026-08-04 05:55:00' not in rbi)
 fails += not check('review board keeps fetched author', '@creator1' in rbi)
 fails += not check('hero thumbnail is reference size (~21% width, 5:6)', 'width:88px' in css and 'max-width:22vw' in css and 'aspect-ratio:5/6' in css)
 fails += not check('duration badge fits the small thumbnail', 'font-size:13px' in css)
@@ -327,7 +338,7 @@ fails += not check('minimal board editor has no amber tint (nothing temporary)',
 fails += not check('minimal board editor shows no Draft pill', 'bp-draft' not in ed5)
 fails += not check('leftover4: empty-section editor renders chart frames to type into', 'data-chart="views"' in ed5 and 'data-curve="retention"' in ed5 and 'data-curve="likes"' in ed5)
 fails += not check('leftover4: empty frames have no dots until points are typed', ed5.count('chart-point') == 0)
-fails += not check('leftover6: minimal board Inspiration period is a single day (no chart)', '2026-12-03 07:49:00 → 2026-12-03 07:49:00' in ed5)
+fails += not check('leftover6: minimal board Inspiration period is a single day (no chart)', 'Period: Dec 3 ·' in ed5)
 mn5 = load('/tmp/insight-verify/min-overview.html')
 fails += not check('leftover4: empty-section view mode shows no chart svg (Not available instead)', 'data-chart="views"' not in mn5 and 'data-curve="retention"' not in mn5)
 # Fix round (Bug 2/3/4/5/6/8): editor touched tracking + typeable dates,
@@ -346,9 +357,13 @@ d2 = load('/tmp/insight-verify/demo2-overview.html')
 fails += not check('fmt_play_time: small total keeps seconds (29h:10m:00s)', '29h:10m:00s' in d2)
 _sec = ov.split('View data for other posts')[1] if 'View data for other posts' in ov else ''
 fails += not check('bug10: sibling list shows the shared thumbnail exactly once', _sec.count('demo.png') == 1)
+# REMAINING 4: the archive list card renders the stored thumbnail
+# (boards 2/4/5 carry demo.png in this fixture).
+arc = load('/tmp/insight-verify/archive.html')
+fails += not check('rem4: archive list card shows the stored thumbnail', 'board-thumb' in arc and 'demo.png' in arc)
 fails += not check('retention preview is centred + narrow + uncropped', 'width:46%' in css and 'object-fit:contain' in css)
 fails += not check('curve dots hidden in view mode (retention/likes + views), scrubber inset', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point' in css and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point' in css and 'width:calc(100% - 28px)' in css)
-fails += not check('duration badge is a small bottom-right pill (never over the thumbnail caption)', '.bp-dur{position:absolute; right:6px; bottom:6px' in css and 'border-radius:999px' in css)
+fails += not check('duration badge is a small top-right pill (never over the thumbnail caption)', '.bp-dur{position:absolute; right:6px; top:6px' in css and 'border-radius:999px' in css)
 fails += not check('likes curve right labels are end-anchored (not clipped)', 'text-anchor="end">100%' in en and 'text-anchor="end">50%' in en)
 fails += not check('review screen has the fetch loading state element', 'id="fetch-status"' in rv and 'Fetching video' in rv)
 fails += not check('review Generate sits in the sticky bar and is primary', 'review-generate-bar' in rv and 'btn btn-block btn-primary' in rv)

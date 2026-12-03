@@ -22,10 +22,15 @@ require __DIR__ . '/../src/Chart.php';
 require __DIR__ . '/../src/BoardService.php';
 require __DIR__ . '/../src/View.php';
 
-Auth::startSession();
+// The URI is parsed before the session starts: thumbnail requests
+// (/storage/uploads/…) open the session read-and-close (see
+// Auth::startSession) so they never queue behind the page request
+// that holds the session lock — that lock is why the hero thumbnail
+// painted blank white on first paint after each tab navigation.
+$uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+Auth::startSession(str_starts_with($uri, '/storage/uploads/'));
 
 // Static files: let the built-in server serve them directly.
-$uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 if (PHP_SAPI === 'cli-server') {
     $file = __DIR__ . $uri;
     if ($uri !== '/' && is_file($file) && !str_ends_with($uri, '.php')) {
@@ -404,7 +409,11 @@ if ($path === '/boards/fetch/generate' && $method === 'POST') {
     // board's Retention/Likes cards (review/board use only — never
     // stored on the board; it falls back to the thumbnail still when
     // the session is gone).
-    if (($review['video_preview_url'] ?? '') !== '') $_SESSION['board_preview'][$id] = $review['video_preview_url'];
+    if (($review['video_preview_url'] ?? '') !== '') {
+        $_SESSION['board_preview'][$id] = $review['video_preview_url'];
+        error_log('Insight Studio fetch: preview stashed in session for board ' . $id
+            . ' (field: ' . ($review['video_preview_field'] ?? 'unknown') . ')');
+    }
     Audit::log($wid, (int)$user['id'], 'board.create', 'board', $id,
         'link fetch + review; average watch time entered by user from their own record');
     flash('ok', 'Board saved from the fetched video. Sections the fetch cannot provide are filled with placeholder values — open Editor Mode and replace them with your real TikTok Studio numbers (Draft pill clears as you correct each one).');

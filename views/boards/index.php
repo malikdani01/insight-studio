@@ -27,6 +27,12 @@
   <?php foreach ($list['rows'] as $b): $i++; ?>
     <div class="card flat board-row">
       <span class="board-num"><?= str_pad((string)$i, 2, '0', STR_PAD_LEFT) ?></span>
+      <?php $bt = thumb_src($b['thumbnail_path'] ?? ''); ?>
+      <?php if ($bt !== ''): ?>
+        <img class="board-thumb" src="<?= e($bt) ?>" alt="" width="52" height="52" loading="lazy">
+      <?php else: ?>
+        <span class="board-thumb board-thumb-ph" aria-hidden="true"></span>
+      <?php endif; ?>
       <div class="grow">
         <div class="board-title"><?= e($b['title']) ?></div>
         <div class="board-meta">Updated <?= e(date('j M Y', strtotime($b['updated_at']))) ?> ·

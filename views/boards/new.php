@@ -255,7 +255,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
        data-duration="<?= e($review['duration_s'] === null ? '' : (string)$review['duration_s']) ?>"
        data-posted-at="<?= e($review['posted_at'] ?? '') ?>">
     <?php if (($review['video_preview_url'] ?? '') !== ''): ?>
-    <div class="flash ok">Public video details imported. Playable video ready.</div>
+    <div class="flash ok" id="fetch-banner">Public video details imported. Playable video ready.</div>
     <?php else: ?>
     <div class="flash ok">Public video details imported.</div>
     <?php endif; ?>
@@ -266,8 +266,22 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     <?php if (($review['author'] ?? '') !== ''): ?><p class="small">Author: <b>@<?= e($review['author']) ?></b></p><?php endif; ?>
     <?php $reviewThumb = thumb_src($review['thumbnail_path'] ?? ''); ?>
     <?php if (($review['video_preview_url'] ?? '') !== ''): ?>
-      <video class="review-video" controls playsinline preload="metadata" <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video>
-      <p class="small">Preview plays from the fetched link (0:00 / <?= $review['duration_s'] !== null ? e(fmt_duration($review['duration_s'])) : '—' ?>). The preview link expires — it is shown here only, never stored on the board.</p>
+      <?php /* The CDN link sends NO Referer: TikTok's CDN rejects
+         hotlinked requests carrying a foreign Referer — that is why
+         the live player read "Unable to play media" while the banner
+         claimed it was ready. The banner's claim is verified by JS
+         (onloadeddata / onerror): if the player errors, the banner
+         downgrades to the honest note and the thumbnail still below
+         takes over — a banner that lies about playability is worse
+         than no banner. */ ?>
+      <video id="review-video" class="review-video" controls playsinline preload="metadata" referrerpolicy="no-referrer" <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video>
+      <p class="small" id="review-video-note">Preview plays from the fetched link (0:00 / <?= $review['duration_s'] !== null ? e(fmt_duration($review['duration_s'])) : '—' ?>). The preview link expires — it is shown here only, never stored on the board.</p>
+      <?php if ($reviewThumb !== ''): ?>
+      <div id="review-video-fallback" hidden>
+        <img class="review-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail">
+        <p class="small">No playable preview was returned for this link — the thumbnail above is the fetched cover image.</p>
+      </div>
+      <?php endif; ?>
     <?php elseif ($reviewThumb !== ''): ?>
       <img class="review-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail">
       <p class="small">No playable preview was returned for this link — the thumbnail above is the fetched cover image.</p>
