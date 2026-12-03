@@ -477,11 +477,11 @@ document.addEventListener('DOMContentLoaded', () => {
           const big = tvCard.querySelector('.bp-big');
           if (big) big.textContent = fmtCompact(tvInput.value);
           const deltaInput = editor.querySelector('[name="metrics[total_viewers_delta]"]');
-          const deltaB = tvCard.querySelector('.bp-delta b');
-          if (deltaInput && deltaB) deltaB.textContent = '+' + fmtCompact(deltaInput.value);
           const labelInput = editor.querySelector('[name="metrics[total_viewers_delta_label]"]');
-          const muted = tvCard.querySelector('.bp-delta .bp-muted');
-          if (labelInput && muted) muted.textContent = '(' + labelInput.value + ')';
+          const deltaTxt = tvCard.querySelector('.bp-delta-txt');
+          // Round 6: the delta is one text node (.bp-delta-txt) — mirror
+          // the whole phrase (value + label) in one write.
+          if (deltaInput && labelInput && deltaTxt) deltaTxt.textContent = '+' + fmtCompact(deltaInput.value) + ' (' + labelInput.value + ')';
         }
       }
       editor.querySelectorAll('.dp-group').forEach((g) => {
@@ -593,7 +593,9 @@ document.addEventListener('DOMContentLoaded', () => {
           // .bp-legend-row) — the old selector never updated Other.
           card.querySelectorAll('.bp-legend-row, .bp-legend-btn').forEach((row, i) => {
             const r = rows[i]; if (!r) return;
-            const b = row.querySelector('b'); if (b) b.textContent = trimPct(r.pct);
+            // Round 6: label + value are one text node (.bp-legend-txt)
+            // — mirror the whole phrase, not just the pct.
+            const txt = row.querySelector('.bp-legend-txt'); if (txt) txt.textContent = r.label + ' ' + trimPct(r.pct);
           });
           if (svg) {
             const C = Math.PI * 62;

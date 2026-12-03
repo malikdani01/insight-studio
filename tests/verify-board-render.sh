@@ -255,8 +255,11 @@ fails += not check('bug9: overview has NO bottom summary cards (real TikTok has 
 fails += not check('bug9: retention filmstrip removed', 'bp-filmstrip' not in ov)
 fails += not check('overview chart right labels 24.3K/16.2K/8.1K', all(x in ov for x in ['24.3K', '16.2K', '8.1K']))
 fails += not check('bug16: eligibility notice never shown on Overview', 'not eligible for recommendation in the For You feed' not in ov and 'bp-notice' not in ov)
-fails += not check('bug2: typed retention summaries win on display', 'On average, viewers watched <b>9%</b>' in ov and 'Most viewers stopped watching at <b>0:01</b>' in ov)
-fails += not check('r3-4: the three summary sentences keep their spaces around the value', 'On average, viewers watched <b>9%</b> of your video.' in ov and 'Most viewers stopped watching at <b>0:01</b>. Check out the moment' in ov and 'watched9%' not in ov and 'at0:01' not in ov)
+fails += not check('bug2: typed retention summaries win on display', 'On average, viewers watched 9% of your video.' in ov and 'Most viewers stopped watching at 0:01.' in ov)
+# Round 6: the sentences are ONE text node now (the <b> around the
+# value split them into three nodes and the live page text read
+# "watched9%of"). Assert the plain spaced sentence, not <b> markup.
+fails += not check('r3-4: the three summary sentences keep their spaces around the value', 'On average, viewers watched 9% of your video.' in ov and 'Most viewers stopped watching at 0:01. Check out the moment' in ov and 'watched9%' not in ov and 'at0:01' not in ov)
 # Round 4 REMAINING 1: rendered TEXT (tags stripped) keeps a space
 # between every label and its value — the live test read "Total
 # views1.4M" from the tiles although the screenshot showed a gap (the
@@ -341,6 +344,12 @@ fails += not check('bug11: provenance kept ONLY in Inspiration', 'Source:' in rb
 # timestamps ("2026-08-04 05:55:00 → 2026-08-10 05:55:00").
 fails += not check('rem3: Inspiration Period reads human, not raw timestamps', 'Aug 4 → Aug 10' in rbi and '2026-08-04 05:55:00' not in rbi)
 fails += not check('review board keeps fetched author', '@creator1' in rbi)
+# Round 6 (REMAINING 3): the caption lived only on the post-fetch
+# review screen (session data) and in the tab title — the board
+# page never showed it. It is stored data (title) and now renders
+# in the Inspiration notes card on every load.
+fails += not check('r6-3: caption (stored title) renders in the Inspiration notes card on a fresh load', 'In a sea of people' in rbi)
+fails += not check('r6-3: Inspiration notes card still shows the stored description too', 'Fetched from TikTok link. Author: @creator1' in rbi)
 fails += not check('hero thumbnail is reference size (~21% width, 5:6)', 'width:88px' in css and 'max-width:22vw' in css and 'aspect-ratio:5/6' in css)
 fails += not check('duration badge fits the small thumbnail', 'font-size:13px' in css)
 fails += not check('key metrics tiles are compact with short NA', 'min-height:76px' in css and 'white-space:nowrap' in css)
@@ -391,7 +400,7 @@ fails += not check('rem4: review player never crops (contain)', '.review-video' 
 en = load('/tmp/insight-verify/demo-engagement.html')
 fails += not check('engagement top words always shows', 'Top words used in comments' in en and 'Top word insights are not ready yet' in en)
 fails += not check('engagement likes card + scrubber', 'Most viewers liked this video at' in en and '00:00 (82%)' in en)
-fails += not check('r3-4: the likes sentence keeps its space around the value', bool(re.search(r'Most viewers liked this video at <b>[^<]+</b>\.', en)) and 'at0:00' not in en)
+fails += not check('r3-4: the likes sentence keeps its space around the value', bool(re.search(r'Most viewers liked this video at 0:00\.', en)) and 'at0:00' not in en)
 fails += not check('r4-1: engagement rendered text keeps the likes sentence spaced',
     'at 0:00' in text_of(en) and 'at0:00' not in text_of(en))
 fails += not check('bug14: NO Shares card on Engagement (real TikTok has none)', '<h2>Shares</h2>' not in en and 'bp-source' not in en)
@@ -497,6 +506,10 @@ fails += not check('bug5: failing save re-renders total play as typed 2107h:42m,
 ed4 = load('/tmp/insight-verify/demo4-editor.html')
 _si = ed4.find('value="Sound"')
 fails += not check('bug8: stored 0.0% traffic row shows a visible 0 in the editor', _si >= 0 and 'value="0"' in ed4[_si:_si+300])
+# Round 6 (REMAINING 4): the summary inputs had no label, so their
+# accessible name fell back to the stale placeholder ("0:07" /
+# "0:26"). They now carry the field's own aria-label.
+fails += not check('r6-4: editor summary inputs carry field aria-labels, not stale placeholder names', 'aria-label="Most viewers stopped watching at"' in ed4 and 'aria-label="Most viewers liked this video at"' in ed4 and 'aria-label="Average watched percent"' in ed4)
 # Round 4 REMAINING 3: the other two live-reported empty boxes — Traffic
 # Following and viewer-type Followers — also render "0" after reload.
 _fi = ed4.find('value="Following"')

@@ -993,6 +993,13 @@ final class BoardService {
         if (($review['video_path'] ?? '') === '' && ($review['video_preview_url'] ?? '') !== '') {
             Database::pdo()->prepare('UPDATE analytics_boards SET video_preview_url=? WHERE id=?')
                 ->execute([(string)$review['video_preview_url'], $id]);
+            // Zero-bug loop round 6: the live log showed only the
+            // session stash ("preview stashed in session") and never
+            // said whether the column was written — log the store
+            // (host only, never the URL) so a missing player on a
+            // fresh load is diagnosable from the log alone.
+            error_log('Insight Studio fetch: video_preview_url stored on board ' . $id
+                . ' (host ' . (string)(parse_url((string)$review['video_preview_url'], PHP_URL_HOST) ?? '?') . ').');
         }
         // AUTO-FILL ON GENERATE: same as the form — every section the
         // fetch could not provide is filled with placeholder values

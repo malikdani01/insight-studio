@@ -750,6 +750,13 @@ $rb = BoardService::find($wid, $rid);
 check('review board stores fetched counts + avg watch', ($rb['metrics']['views'] ?? null) == 1400000 && ($rb['metrics']['likes'] ?? null) == 11600 && ($rb['metrics']['avg_watch_time_s'] ?? null) == 4.2 && ($rb['metrics']['new_followers'] ?? null) == 707);
 check('review board keeps real thumbnail path', ($rb['thumbnail_path'] ?? '') === 'storage/uploads/thumb_0-abcdef123456.jpg');
 check('review board stores author in description', str_contains($rb['description'], '@creator1'));
+// Zero-bug loop round 6 (REMAINING 1c): a review whose download
+// failed (no video_path) but with a hotlink preview URL must persist
+// that URL ON the board — the live log showed only the session stash,
+// never a column write. $review carries video_preview_url and no
+// video_path, so $rb is exactly that case.
+check('r6-1c: createFromReview persists video_preview_url on the board when there is no downloaded video',
+    ($rb['video_preview_url'] ?? '') === 'https://cdn.example.com/play.mp4');
 // AUTO-FILL ON GENERATE: the review board opens complete — the
 // sections the fetch could not provide are filled as placeholders
 // (provenance 'temporary'), never overwriting the fetched values.
@@ -1510,6 +1517,73 @@ if (method_exists(ApifyClient::class, 'setApiTransport')) {
 check('r5-A: a failed actor 2 never fails the fetch — actor 1 data is kept',
     $r5FetchA2Fails !== null && ($r5FetchA2Fails['ok'] ?? false)
     && ($r5FetchA2Fails['data']['video_preview_url'] ?? '') === 'https://v16-webapp-prime.us.tiktok.com/video/tos/abc/play.mp4');
+// Zero-bug loop round 6 (REMAINING 1a): the two actors take DIFFERENT
+// video-URL input fields. clockworks/tiktok-scraper has no `videoUrls`
+// field in its input schema — its field is `postURLs`. Sending
+// videoUrls to it made the run fail with zero items (live: 2026-12-03
+// 20:57 UTC). The transport records the run-creation body per actor.
+$r6Bodies = [];
+$r6Transport = function (string $method, string $path, ?array $body) use (&$r6Bodies, $r5Item1, $r5Item2): array {
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path, $m)) {
+        $actor = rawurldecode($m[1]);
+        $r6Bodies[$actor] = $body;
+        $tag = $actor === 'socialscrapers/tiktok-scraper' ? 'a1' : 'a2';
+        return ['ok' => true, 'data' => ['data' => ['id' => 'run-' . $tag, 'defaultDatasetId' => 'ds-' . $tag]]];
+    }
+    if ($method === 'GET' && preg_match('#^/v2/actor-runs/run-a\\d+$#', $path)) {
+        return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    }
+    if ($method === 'GET' && preg_match('#^/v2/datasets/(ds-a\\d+)/items$#', $path, $m)) {
+        return ['ok' => true, 'data' => [$m[1] === 'ds-a1' ? $r5Item1 : $r5Item2]];
+    }
+    return ['ok' => false, 'error' => 'r6_unexpected_call'];
+};
+$r6Fetch = null;
+if (method_exists(ApifyClient::class, 'setApiTransport')) {
+    ApifyClient::setApiTransport($r6Transport);
+    $r6Fetch = ApifyClient::fetchVideo('https://vm.tiktok.com/ZN8xMtU87/');
+    ApifyClient::setApiTransport(null);
+}
+check('r6-1a: actor 1 run input uses videoUrls, actor 2 uses postURLs',
+    ($r6Fetch['ok'] ?? false)
+    && ($r6Bodies['socialscrapers/tiktok-scraper'] ?? []) === ['videoUrls' => ['https://vm.tiktok.com/ZN8xMtU87/']]
+    && ($r6Bodies['clockworks/tiktok-scraper'] ?? []) === ['postURLs' => ['https://vm.tiktok.com/ZN8xMtU87/']]);
+// Round 6: actor 2's run FAILING on poll (with Apify's status message)
+// also never fails the fetch — the old bare 'apify_run_failed' carried
+// no reason; the run status + message now reach the server log.
+$r6TransportA2RunFails = function (string $method, string $path, ?array $body) use ($r5Item1): array {
+    if ($method === 'POST' && str_contains($path, 'clockworks')) {
+        return ['ok' => true, 'data' => ['data' => ['id' => 'run-a2', 'defaultDatasetId' => 'ds-a2']]];
+    }
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path)) {
+        return ['ok' => true, 'data' => ['data' => ['id' => 'run-a1', 'defaultDatasetId' => 'ds-a1']]];
+    }
+    if ($method === 'GET' && str_contains($path, '/v2/actor-runs/run-a2')) {
+        return ['ok' => true, 'data' => ['data' => ['status' => 'FAILED', 'statusMessage' => 'Input validation failed: unknown field videoUrls']]];
+    }
+    if ($method === 'GET' && str_contains($path, '/v2/actor-runs/')) {
+        return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    }
+    if ($method === 'GET' && str_contains($path, '/v2/datasets/')) {
+        return ['ok' => true, 'data' => [$r5Item1]];
+    }
+    return ['ok' => false, 'error' => 'r6_unexpected_call'];
+};
+$r6FetchA2RunFails = null;
+if (method_exists(ApifyClient::class, 'setApiTransport')) {
+    ApifyClient::setApiTransport($r6TransportA2RunFails);
+    $r6FetchA2RunFails = ApifyClient::fetchVideo('https://vm.tiktok.com/ZN8xMtU87/');
+    ApifyClient::setApiTransport(null);
+}
+check('r6-1a: an actor 2 run that FAILS on poll never fails the fetch — actor 1 data is kept',
+    $r6FetchA2RunFails !== null && ($r6FetchA2RunFails['ok'] ?? false)
+    && ($r6FetchA2RunFails['data']['video_preview_url'] ?? '') === 'https://v16-webapp-prime.us.tiktok.com/video/tos/abc/play.mp4');
+// Round 6 (REMAINING 1b): the download tries EVERY candidate field,
+// not just the first — downloadAddr is in the candidate list alongside
+// playUrl (preference order: downloadAddr first, then playUrl).
+$r6DlUrls = ApifyClient::previewUrls(['video' => ['playUrl' => 'https://cdn.example.com/play.mp4', 'downloadAddr' => 'https://cdn.example.com/dl.mp4']]);
+check('r6-1b: previewUrls includes downloadAddr alongside playUrl',
+    $r6DlUrls === ['https://cdn.example.com/dl.mp4', 'https://cdn.example.com/play.mp4']);
 Settings::delete('apify_api_key');
 
 // r5-B: the downloader retries with header variants on a 403. Fixture

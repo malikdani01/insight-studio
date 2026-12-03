@@ -19,6 +19,12 @@ final class ApifyClient {
      * both actors every time and so do we now; the review page already
      * claimed that. Actor 2 is a preview source only — counts, title,
      * author, duration and posted date always stay actor 1's.
+     *
+     * The two actors take DIFFERENT video-URL input fields (zero-bug
+     * loop round 6 — the live actor-2 failure): socialscrapers takes
+     * `videoUrls`, clockworks takes `postURLs` (its input schema has
+     * no videoUrls field at all, verified against Apify's public actor
+     * build metadata). runInput() below picks the field per actor.
      */
     public const SECOND_ACTOR_ID = 'clockworks/tiktok-scraper';
 
@@ -151,6 +157,39 @@ final class ApifyClient {
     }
 
     /**
+     * Per-actor run input (zero-bug loop round 6): the two actors take
+     * DIFFERENT video-URL fields. socialscrapers/tiktok-scraper
+     * accepts `videoUrls`; clockworks/tiktok-scraper has NO videoUrls
+     * field in its input schema (34 fields, none named videoUrls) —
+     * its video-URL field is `postURLs` ("Add the URLs of tiktok
+     * videos you want to scrape"), verified against Apify's public
+     * actor build metadata. Sending videoUrls to clockworks meant the
+     * run had nothing to scrape and failed (apify_run_failed) with
+     * zero items — the live failure at 2026-12-03 20:57 UTC. Unknown
+     * actor ids default to videoUrls (actor 1's shape).
+     */
+    private static function runInput(string $actorId, string $url): array {
+        if (str_contains(strtolower($actorId), 'clockworks')) {
+            return ['postURLs' => [$url]];
+        }
+        return ['videoUrls' => [$url]];
+    }
+
+    /**
+     * Scrub an Apify error message for the server log: strip anything
+     * that looks like a URL (never log full URLs or query tokens) and
+     * any token-shaped run, collapse whitespace, cap the length. The
+     * API key is never in a response body; the token scrub is
+     * defensive only.
+     */
+    private static function sanitizeApifyMessage(string $msg): string {
+        $msg = preg_replace('#https?://\S+#', '[url]', $msg) ?? $msg;
+        $msg = preg_replace('/[A-Za-z0-9_\-]{30,}/', '[token]', $msg) ?? $msg;
+        $msg = preg_replace('/\s+/', ' ', trim($msg)) ?? '';
+        return mb_substr($msg, 0, 200);
+    }
+
+    /**
      * Run ONE actor for a video URL and return its first dataset item.
      * $maxPolls bounds the wait (actor 1 gets the full ~60s, the
      * second actor a shorter ~36s — it runs on every fetch now, and
@@ -158,9 +197,7 @@ final class ApifyClient {
      * @return array{ok:bool,error?:string,item?:array}
      */
     private static function runActor(string $actorId, string $url, int $maxPolls = 20): array {
-        $run = self::api('POST', '/v2/acts/' . rawurlencode($actorId) . '/runs', [
-            'videoUrls' => [$url],
-        ]);
+        $run = self::api('POST', '/v2/acts/' . rawurlencode($actorId) . '/runs', self::runInput($actorId, $url));
         if (!$run['ok']) return ['ok' => false, 'error' => $run['error'] ?? 'apify_http_error'];
         $runId = $run['data']['data']['id'] ?? null;
         $datasetId = $run['data']['data']['defaultDatasetId'] ?? null;
@@ -174,7 +211,14 @@ final class ApifyClient {
             if (!$st['ok']) return ['ok' => false, 'error' => $st['error'] ?? 'apify_http_error'];
             if (($st['data']['data']['status'] ?? '') === 'SUCCEEDED') break;
             if (in_array($st['data']['data']['status'] ?? '', ['FAILED', 'ABORTED', 'TIMED-OUT'], true)) {
-                return ['ok' => false, 'error' => 'apify_run_failed'];
+                // The old code returned a bare 'apify_run_failed' —
+                // not enough to diagnose anything. Carry the run
+                // status + Apify's own status message (sanitized) so
+                // the server log says WHY the run failed.
+                $status = (string)($st['data']['data']['status'] ?? '');
+                $smsg = $st['data']['data']['statusMessage'] ?? '';
+                $detail = is_string($smsg) && $smsg !== '' ? ': ' . self::sanitizeApifyMessage($smsg) : '';
+                return ['ok' => false, 'error' => 'apify_run_failed: ' . $status . $detail];
             }
         }
         $items = self::api('GET', '/v2/datasets/' . rawurlencode($datasetId) . '/items');
@@ -474,7 +518,20 @@ final class ApifyClient {
         $err = curl_error($ch);
         curl_close($ch);
         if ($raw === false || $code >= 400) {
-            return ['ok' => false, 'error' => 'apify_http_' . $code . ($err ? ': ' . $err : '')];
+            // The old code returned only 'apify_http_<code>' — the
+            // reason for the failure stayed inside Apify's response
+            // body and the log could not say why a run was rejected
+            // (e.g. a wrong input field). Carry Apify's own error
+            // message, sanitized — never a URL, never a token, never
+            // the key.
+            $msg = $err;
+            if (is_string($raw) && $raw !== '') {
+                $dec = json_decode($raw, true);
+                $em = is_array($dec['error'] ?? null) ? ($dec['error']['message'] ?? '') : (is_string($dec['error'] ?? null) ? (string)$dec['error'] : '');
+                if (is_string($em) && $em !== '') $msg = $em;
+            }
+            $msg = self::sanitizeApifyMessage((string)$msg);
+            return ['ok' => false, 'error' => 'apify_http_' . $code . ($msg !== '' ? ': ' . $msg : '')];
         }
         $data = json_decode((string)$raw, true);
         return ['ok' => true, 'data' => $data];

@@ -33,6 +33,17 @@ final class MediaDownload {
             return null;
         }
         $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+        // Prove the URL is sent EXACTLY as the actor returned it (no
+        // query-param stripping, no re-encoding): log the query-param
+        // NAMES once, never the values (expiring CDN credentials).
+        // curl_init($url) below passes the URL through untouched; this
+        // line is the audit trail for it.
+        if ($scheme === 'http' || $scheme === 'https') {
+            parse_str((string)(parse_url($url, PHP_URL_QUERY) ?? ''), $qp);
+            error_log('Insight Studio video download for board ' . $boardId . ': host '
+                . (string)(parse_url($url, PHP_URL_HOST) ?? '?') . ', query params ['
+                . implode(',', array_keys($qp)) . '] — URL sent exactly as returned by the actor.');
+        }
         // file:// fixtures (tests) have no headers to vary — one
         // attempt, exactly as before.
         if ($scheme === 'file') {

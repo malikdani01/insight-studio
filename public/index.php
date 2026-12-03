@@ -366,6 +366,10 @@ if ($path === '/boards' && $method === 'POST') {
             $_SESSION['board_preview'][$id] = $reviewForPreview['video_preview_url'];
             Database::pdo()->prepare('UPDATE analytics_boards SET video_preview_url=? WHERE id=?')
                 ->execute([(string)$reviewForPreview['video_preview_url'], $id]);
+            // Round 6: log the column store (host only) — the live log
+            // showed only the session stash, never the DB write.
+            error_log('Insight Studio fetch: video_preview_url stored on board ' . $id
+                . ' (host ' . (string)(parse_url((string)$reviewForPreview['video_preview_url'], PHP_URL_HOST) ?? '?') . ').');
         }
         unset($_SESSION['fetch_review'], $_SESSION['fetch_review_errors']);
         $aiNote = '';

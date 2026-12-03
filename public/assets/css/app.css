@@ -478,7 +478,9 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-delta{margin-top:8px}
 .bp-delta-ic{display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%;
   background:var(--bp-accent); color:#fff; font-size:13px; font-weight:700; margin-right:4px; vertical-align:-5px}
-.bp-delta b{color:var(--bp-accent)}
+/* Round 6: the delta value + label are one text node in .bp-delta-txt
+   (the old <b> + .bp-muted split read as "+1.5K(vs 1d ago)"). */
+.bp-delta-txt{font-weight:600; color:var(--bp-accent)}
 .bp-muted{color:var(--muted2)}
 .bp-seg{margin:16px 0}
 .bp-seg-head{display:flex; justify-content:space-between; font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px}
@@ -490,13 +492,17 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-seg-b{background:var(--bp-accent-light)}
 .bp-seg-labels{display:flex; justify-content:space-between; font-size:15px; color:var(--muted); margin-top:8px}
 .bp-donut-wrap{text-align:center; margin:8px 0 4px}
-.bp-legend-row{display:flex; justify-content:space-between; align-items:center; gap:10px;
+/* Round 6: label + value are one text node in .bp-legend-txt (the old
+   label span + <b> pct read as "Male37%"). The pct sits next to its
+   label; the dot's own margin-right spaces it. The Other button keeps
+   its chevron at the right via margin-left:auto. */
+.bp-legend-row{display:flex; justify-content:flex-start; align-items:center; gap:0;
   padding:14px 2px; border-top:1px solid var(--border); font-size:16px; color:var(--text)}
-.bp-legend-row b{font-weight:700}
-.bp-legend-btn{display:flex; justify-content:space-between; align-items:center; width:100%; gap:10px;
+.bp-legend-txt{font-weight:600}
+.bp-legend-btn{display:flex; justify-content:flex-start; align-items:center; width:100%; gap:0;
   padding:14px 2px; border:none; border-top:1px solid var(--border); background:none;
   color:var(--text); font-size:16px; text-align:left; cursor:pointer}
-.bp-legend-btn b{font-weight:700}
+.bp-legend-btn .bp-chev{margin-left:auto}
 .dot{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px}
 .bp-loc{margin:14px 0}
 .bp-loc-head{display:flex; justify-content:space-between; align-items:center; gap:10px;

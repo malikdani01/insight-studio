@@ -398,17 +398,23 @@ $emptyTab = function (string $what) use ($board): string {
 <div class="bp-card">
   <div class="bp-card-head"><h2>Retention rate</h2><span class="bp-info" title="Retention rate">ⓘ</span><?= $edit ? $provBadge(['retention','metrics.avg_watched_pct','metrics.most_stopped_at']) : '' ?></div>
   <?php if ($edit): ?>
-    <p>On average, viewers watched <input class="in in-inline<?= $t('metrics.avg_watched_pct') ?>" name="metrics[avg_watched_pct]" type="text" inputmode="decimal" style="width:70px" value="<?= e($edVal('avg_watched_pct')) ?>" placeholder="—"> of your video.</p>
-    <p>Most viewers stopped watching at <input class="in in-inline<?= $t('metrics.most_stopped_at') ?>" name="metrics[most_stopped_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_stopped_at', $m['most_stopped_at'] ?? '')) ?>" placeholder="0:07">.</p>
+    <p>On average, viewers watched <input class="in in-inline<?= $t('metrics.avg_watched_pct') ?>" name="metrics[avg_watched_pct]" type="text" inputmode="decimal" style="width:70px" value="<?= e($edVal('avg_watched_pct')) ?>" placeholder="—" aria-label="Average watched percent"> of your video.</p>
+    <p>Most viewers stopped watching at <input class="in in-inline<?= $t('metrics.most_stopped_at') ?>" name="metrics[most_stopped_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_stopped_at', $m['most_stopped_at'] ?? '')) ?>" placeholder="0:07" aria-label="Most viewers stopped watching at">.</p>
     <label class="tap-upload tap-upload-video" for="ed-video">Tap to upload video
       <input type="file" id="ed-video" name="video" accept="video/*" hidden>
     </label>
   <?php else: ?>
+    <?php /* Zero-bug loop round 6: the value is NOT wrapped in <b>
+         here on purpose. A <b> splits the sentence into three text
+         nodes ("watched ", "9%", " of …") and the live page-text
+         extraction concatenates inline nodes with no separator, so it
+         read "watched9%of" although the source carried literal
+         spaces. One text node per sentence keeps the spaces. */ ?>
     <?php if (($m['avg_watched_pct'] ?? null) !== null && ($m['avg_watched_pct'] ?? '') !== ''): ?>
-      <p class="bp-lead">On average, viewers watched <b><?= e($trimPct($m['avg_watched_pct'])) ?></b> of your video.</p>
+      <p class="bp-lead">On average, viewers watched <?= e($trimPct($m['avg_watched_pct'])) ?> of your video.</p>
     <?php endif; ?>
     <?php if (($m['most_stopped_at'] ?? '') !== ''): ?>
-      <p class="bp-sub">Most viewers stopped watching at <b><?= e($m['most_stopped_at']) ?></b>. Check out the moment in your video where most viewers lost interest.</p>
+      <p class="bp-sub">Most viewers stopped watching at <?= e($m['most_stopped_at']) ?>. Check out the moment in your video where most viewers lost interest.</p>
     <?php endif; ?>
   <?php endif; ?>
   <?= $preview() ?>
@@ -491,7 +497,12 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if (($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== ''): ?>
     <div class="bp-big"><?= e(fmt_num($m['total_viewers'])) ?></div>
     <?php if (($m['total_viewers_delta'] ?? null) !== null && ($m['total_viewers_delta'] ?? '') !== ''): ?>
-      <p class="bp-delta"><span class="bp-delta-ic" aria-hidden="true">↑</span> <b>+<?= e(fmt_axis($m['total_viewers_delta'])) ?></b> <span class="bp-muted">(<?= e($m['total_viewers_delta_label'] ?? 'vs 1d ago') ?>)</span></p>
+      <?php /* Round 6: the delta is ONE text node inside .bp-delta-txt
+           (same reason as the retention sentences — a <b> around the
+           value + a span around the label read as "+1.5K(vs 1d ago)"
+           in the live page text). The editor live preview mirrors into
+           .bp-delta-txt; see app.js refreshPreviews. */ ?>
+      <p class="bp-delta"><span class="bp-delta-ic" aria-hidden="true">↑</span> <span class="bp-delta-txt">+<?= e(fmt_axis($m['total_viewers_delta'])) ?> (<?= e($m['total_viewers_delta_label'] ?? 'vs 1d ago') ?>)</span></p>
     <?php endif; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
@@ -537,10 +548,16 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if (!empty($aud['gender'])): ?>
     <div class="bp-donut-wrap"><?= Chart::donut($aud['gender'], $darkTheme) ?></div>
     <?php foreach ($aud['gender'] as $i => $r): ?>
+      <?php /* Round 6: label + value are ONE text node inside
+           .bp-legend-txt — a <b> around the pct + a separate label
+           span read as "Male37%" in the live page text. The dot is a
+           separate empty span; the pct sits next to its label (like
+           the reference legend) instead of at the far right. The
+           editor live preview mirrors into .bp-legend-txt. */ ?>
       <?php if ($r['label'] === 'Other'): ?>
-        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Other"><span><span class="dot" style="background:<?= e($genderColors[2]) ?>"></span> <?= e($r['label']) ?></span> <span><b><?= e($trimPct($r['pct'])) ?></b> <span class="bp-chev" aria-hidden="true">›</span></span></button>
+        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Other"><span class="dot" style="background:<?= e($genderColors[2]) ?>"></span><span class="bp-legend-txt"><?= e($r['label']) ?> <?= e($trimPct($r['pct'])) ?></span><span class="bp-chev" aria-hidden="true">›</span></button>
       <?php else: ?>
-        <div class="bp-legend-row"><span><span class="dot" style="background:<?= e($genderColors[$i % 4]) ?>"></span> <?= e($r['label']) ?></span> <b><?= e($trimPct($r['pct'])) ?></b></div>
+        <div class="bp-legend-row"><span class="dot" style="background:<?= e($genderColors[$i % 4]) ?>"></span><span class="bp-legend-txt"><?= e($r['label']) ?> <?= e($trimPct($r['pct'])) ?></span></div>
       <?php endif; ?>
     <?php endforeach; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
@@ -620,9 +637,9 @@ $emptyTab = function (string $what) use ($board): string {
 <div class="bp-card">
   <div class="bp-card-head"><h2>Likes</h2><span class="bp-info" title="Likes">ⓘ</span><?= $edit ? $provBadge(['engagement.likes','metrics.most_liked_at']) : '' ?></div>
   <?php if ($edit): ?>
-    <p>Most viewers liked this video at <input class="in in-inline<?= $t('metrics.most_liked_at') ?>" name="metrics[most_liked_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_liked_at', $m['most_liked_at'] ?? '')) ?>" placeholder="0:26">.</p>
+    <p>Most viewers liked this video at <input class="in in-inline<?= $t('metrics.most_liked_at') ?>" name="metrics[most_liked_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_liked_at', $m['most_liked_at'] ?? '')) ?>" placeholder="0:26" aria-label="Most viewers liked this video at">.</p>
   <?php elseif (($m['most_liked_at'] ?? '') !== ''): ?>
-    <p class="bp-sub">Most viewers liked this video at <b><?= e($m['most_liked_at']) ?></b>. Check out the moment where most viewers liked your video.</p>
+    <p class="bp-sub">Most viewers liked this video at <?= e($m['most_liked_at']) ?>. Check out the moment where most viewers liked your video.</p>
   <?php endif; ?>
   <?= $preview() ?>
   <?php if ((!empty($board['engagement']['likes']) && $duration !== null) || $edit): ?>
@@ -672,8 +689,16 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if ($edit): ?>
     <label class="fl" for="ed-desc">Notes</label>
     <textarea class="in" id="ed-desc" name="description" rows="4"><?= e((string)$ev('description', $board['description'])) ?></textarea>
-  <?php elseif ($board['description'] !== ''): ?>
-    <p class="bp-sub"><?= e($board['description']) ?></p>
+  <?php elseif (($board['title'] ?? '') !== '' || $board['description'] !== ''): ?>
+    <?php /* Zero-bug loop round 6: the video caption (stored title)
+         renders here on EVERY load, from the database. Before this,
+         the caption showed only on the post-fetch review screen
+         (.review-title, fed by $_SESSION['fetch_review']) and in the
+         browser tab title — a fresh load of the board showed nothing
+         but "No notes yet". A plain paragraph, never a heading: the
+         board title is never rendered as a heading. */ ?>
+    <?php if (($board['title'] ?? '') !== ''): ?><p class="bp-sub"><?= e($board['title']) ?></p><?php endif; ?>
+    <?php if ($board['description'] !== ''): ?><p class="bp-sub"><?= e($board['description']) ?></p><?php endif; ?>
   <?php else: ?>
     <p><span class="na">No notes yet for this board.</span></p>
   <?php endif; ?>

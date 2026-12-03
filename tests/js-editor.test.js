@@ -610,8 +610,7 @@ function buildEditor2() {
   const tvCard = new El('div'); tvCard.setAttribute('class', 'bp-card'); form.appendChild(tvCard);
   const big = new El('div'); big.setAttribute('class', 'bp-big'); big.textContent = '1.2M'; tvCard.appendChild(big);
   const delta = new El('div'); delta.setAttribute('class', 'bp-delta');
-  const deltaB = new El('b'); deltaB.textContent = '+1.5K'; delta.appendChild(deltaB);
-  const deltaMuted = new El('span'); deltaMuted.setAttribute('class', 'bp-muted'); deltaMuted.textContent = '(vs 1d ago)'; delta.appendChild(deltaMuted);
+  const deltaTxt = new El('span'); deltaTxt.setAttribute('class', 'bp-delta-txt'); deltaTxt.textContent = '+1.5K (vs 1d ago)'; delta.appendChild(deltaTxt);
   tvCard.appendChild(delta);
   const tvInput = inputEl('metrics[total_viewers]', '1200000'); tvCard.appendChild(tvInput);
   const tvDelta = inputEl('metrics[total_viewers_delta]', '1500'); tvCard.appendChild(tvDelta);
@@ -648,8 +647,8 @@ function buildEditor2() {
   tvDelta.value = '2000';
   fireInput(tvDelta);
   check('bug8-js: total viewers preview mirrors the summary inputs',
-    big.textContent === '1.3M' && deltaB.textContent === '+2K',
-    'big=' + big.textContent + ' delta=' + deltaB.textContent);
+    big.textContent === '1.3M' && deltaTxt.textContent === '+2K (vs 1d ago)',
+    'big=' + big.textContent + ' delta=' + deltaTxt.textContent);
   wInputs[1].value = '9';
   fireInput(wInputs[1]);
   const wViewRows = wBody.querySelectorAll('tr');
@@ -686,8 +685,7 @@ function buildEditor2() {
   const tvCard = new El('div'); tvCard.setAttribute('class', 'bp-card'); f.form.appendChild(tvCard);
   const big = new El('div'); big.setAttribute('class', 'bp-big'); big.textContent = '1.2M'; tvCard.appendChild(big);
   const delta = new El('div'); delta.setAttribute('class', 'bp-delta');
-  const deltaB = new El('b'); deltaB.textContent = '+1.5K'; delta.appendChild(deltaB);
-  const deltaMuted = new El('span'); deltaMuted.setAttribute('class', 'bp-muted'); deltaMuted.textContent = '(vs 1d ago)'; delta.appendChild(deltaMuted);
+  const deltaTxt = new El('span'); deltaTxt.setAttribute('class', 'bp-delta-txt'); deltaTxt.textContent = '+1.5K (vs 1d ago)'; delta.appendChild(deltaTxt);
   tvCard.appendChild(delta);
   const tvInput = inputEl('metrics[total_viewers]', '1200000'); tvCard.appendChild(tvInput);
   const tvDelta = inputEl('metrics[total_viewers_delta]', '1500'); tvCard.appendChild(tvDelta);
@@ -968,13 +966,16 @@ function buildEditor2() {
   // Gender legend rows exist (server renders them with the card head
   // in this fixture) but the Other one is a button, not a .bp-legend-row.
   const legM = new El('div'); legM.setAttribute('class', 'bp-legend-row');
-  const legMb = new El('b'); legMb.textContent = ''; legM.appendChild(legMb);
+  const legMdot = new El('span'); legMdot.setAttribute('class', 'dot'); legM.appendChild(legMdot);
+  const legMtxt = new El('span'); legMtxt.setAttribute('class', 'bp-legend-txt'); legMtxt.textContent = 'Male'; legM.appendChild(legMtxt);
   gd.card.insertBefore(legM, gd.g);
   const legF = new El('div'); legF.setAttribute('class', 'bp-legend-row');
-  const legFb = new El('b'); legFb.textContent = ''; legF.appendChild(legFb);
+  const legFdot = new El('span'); legFdot.setAttribute('class', 'dot'); legF.appendChild(legFdot);
+  const legFtxt = new El('span'); legFtxt.setAttribute('class', 'bp-legend-txt'); legFtxt.textContent = 'Female'; legF.appendChild(legFtxt);
   gd.card.insertBefore(legF, gd.g);
   const legO = new El('button'); legO.setAttribute('class', 'bp-legend-btn');
-  const legOb = new El('b'); legOb.textContent = ''; legO.appendChild(legOb);
+  const legOdot = new El('span'); legOdot.setAttribute('class', 'dot'); legO.appendChild(legOdot);
+  const legOtxt = new El('span'); legOtxt.setAttribute('class', 'bp-legend-txt'); legOtxt.textContent = 'Other'; legO.appendChild(legOtxt);
   gd.card.insertBefore(legO, gd.g);
   loadApp(doc);
   // (a) Typing viewer-type pcts builds the two segments.
@@ -1001,7 +1002,7 @@ function buildEditor2() {
     'dash=' + (c0 ? c0.getAttribute('stroke-dasharray') : 'none'));
   // (c) The Other legend button (not a .bp-legend-row) updates too.
   check('leftover4-js: Other gender legend button mirrors its pct',
-    legOb.textContent === '2%', 'other=' + legOb.textContent);
+    legOtxt.textContent === 'Other 2%', 'other=' + legOtxt.textContent);
 }
 
 // ---- Test 12 (REMAINING 1): the review banner only claims a playable
@@ -1293,9 +1294,9 @@ function buildLikesEditor() {
   [['Male', '50'], ['Female', '48'], ['Other', '2']].forEach(([lab, pct]) => {
     const row = new El('div');
     row.setAttribute('class', 'bp-legend-row');
-    const span = new El('span'); span.textContent = lab;
-    const b = new El('b'); b.textContent = pct + '%';
-    row.appendChild(span); row.appendChild(b);
+    const dot = new El('span'); dot.setAttribute('class', 'dot');
+    const txt = new El('span'); txt.setAttribute('class', 'bp-legend-txt'); txt.textContent = lab + ' ' + pct + '%';
+    row.appendChild(dot); row.appendChild(txt);
     card.appendChild(row); legendRows.push(row);
   });
   const g = new El('div');
@@ -1327,9 +1328,8 @@ function buildLikesEditor() {
     labelIns.map((i) => i.value).join(',') === 'Male,Female,Other',
     'labels=' + labelIns.map((i) => i.value).join(','));
   check('r3-2-js: typing gender percentages mirrors the pcts into the legend, labels intact',
-    legendRows.map((r) => r.querySelector('span').textContent).join(',') === 'Male,Female,Other'
-    && legendRows.map((r) => r.querySelector('b').textContent).join(',') === '37%,61%,2%',
-    'legend=' + legendRows.map((r) => r.querySelector('span').textContent + '=' + r.querySelector('b').textContent).join(','));
+    legendRows.map((r) => r.querySelector('.bp-legend-txt').textContent).join(',') === 'Male 37%,Female 61%,Other 2%',
+    'legend=' + legendRows.map((r) => r.querySelector('.bp-legend-txt').textContent).join(','));
 }
 
 // ---- Zero-bug loop round 4: REMAINING 2 — a delete-click after a time
