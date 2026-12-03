@@ -29,6 +29,19 @@
 </div>
 
 <div class="card">
+  <h3>Appearance</h3>
+  <p>Light or Dark — applies to the whole site, including the analytics board pages. Light is the default (white cards, black text, blue bars). Dark is the black-page board (black page, #1c1c1e cards, #5aa9ff bars). The choice is saved for the workspace and remembered on every device you sign in on — tap once and the page re-renders in the new theme right away.</p>
+  <form method="post" action="/settings/theme">
+    <?= Csrf::field() ?>
+    <div class="seg" role="group" aria-label="Appearance">
+      <button type="submit" name="theme" value="light" class="<?= ($theme ?? 'light') === 'light' ? 'on' : '' ?>">☀ Light</button>
+      <button type="submit" name="theme" value="dark" class="<?= ($theme ?? 'light') === 'dark' ? 'on' : '' ?>">☾ Dark</button>
+    </div>
+  </form>
+  <p class="small">Current: <b><?= ($theme ?? 'light') === 'dark' ? 'Dark' : 'Light' ?></b></p>
+</div>
+
+<div class="card">
   <h3>Profile</h3>
   <form method="post" action="/settings/profile">
     <?= Csrf::field() ?>

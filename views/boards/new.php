@@ -9,6 +9,10 @@
 // script in app.js works here too.
 $errors = $errors ?? [];
 $old = $oldInput ?? null;
+$review = $review ?? null; // Post-fetch review (link mode): fetched public
+// details awaiting the one missing value (average watch time). No board
+// exists yet — Generate from the review creates it.
+$reviewErrors = $reviewErrors ?? [];
 $ov = function (string $path, $fallback = '') use ($old) {
     if ($old === null) return $fallback;
     $parts = explode('.', $path);
@@ -56,14 +60,17 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
 <p class="lede">Enter the full record from your own TikTok Studio — every section below. Charts are generated only from data you actually enter. Anything missing shows as “Not available from this data source” — nothing is invented.</p>
 
 <div class="seg" role="tablist">
-  <button type="button" class="on" data-mode="form">Form</button>
-  <button type="button" data-mode="link">TikTok link</button>
+  <button type="button" class="<?= $review ? '' : 'on' ?>" data-mode="form">Form</button>
+  <button type="button" class="<?= $review ? 'on' : '' ?>" data-mode="link">TikTok link</button>
 </div>
 
-<div id="pane-form">
+<div id="pane-form" <?= $review ? 'hidden' : '' ?>>
   <form method="post" action="/boards" enctype="multipart/form-data">
     <?= Csrf::field() ?>
     <input type="hidden" name="mode" value="form">
+    <?php if ($review && ($review['thumbnail_path'] ?? '') !== ''): ?>
+    <input type="hidden" name="review_thumbnail_path" value="<?= e($review['thumbnail_path']) ?>">
+    <?php endif; ?>
     <?php if ($errors): ?>
       <div class="flash err"><b>Could not save — please fix these (nothing was saved):</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
     <?php endif; ?>
@@ -156,8 +163,8 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <div class="field-note">Maximum location rows stored from your own data (CSV import or the fields below).</div>
     </div>
 
-    <div class="card">
-      <p class="eyebrow" style="margin-top:0">Viewer Split Overrides</p>
+    <details class="card">
+      <summary>Viewer Split Overrides</summary>
       <p class="small">Shortcuts — enter only values from your own records. If you fill the full Viewer types / Gender / Locations rows below instead, those win over these shortcuts.</p>
       <div class="grid2">
         <div><label class="fl" for="ov_new">New viewers %</label><input class="in" id="ov_new" name="ov_new_viewers" type="number" min="0" max="100" step="0.1" value="<?= e($ov('ov_new_viewers')) ?>"></div>
@@ -166,7 +173,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       </div>
       <label class="fl" for="ov_locations">Locations (your own data, one per line: Country: pct)</label>
       <textarea class="in" id="ov_locations" name="ov_locations" rows="3" placeholder="Pakistan: 100"><?= e($ov('ov_locations')) ?></textarea>
-    </div>
+    </details>
 
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Viewers — full detail</p>
@@ -233,7 +240,57 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
   </div>
 </div>
 
-<div id="pane-link" hidden>
+<div id="pane-link" <?= $review ? '' : 'hidden' ?>>
+  <?php if ($review): ?>
+  <?php $reviewDesc = ($review['author'] ?? '') !== '' ? 'Fetched from TikTok link. Author: @' . $review['author'] : 'Fetched from TikTok link.'; ?>
+  <div class="card" id="fetch-review"
+       data-title="<?= e($review['title']) ?>"
+       data-video-url="<?= e($review['video_url']) ?>"
+       data-description="<?= e($reviewDesc) ?>"
+       data-views="<?= e($review['views'] === null ? '' : (string)$review['views']) ?>"
+       data-likes="<?= e($review['likes'] === null ? '' : (string)$review['likes']) ?>"
+       data-comments="<?= e($review['comments'] === null ? '' : (string)$review['comments']) ?>"
+       data-shares="<?= e($review['shares'] === null ? '' : (string)$review['shares']) ?>"
+       data-saves="<?= e($review['saves'] === null ? '' : (string)$review['saves']) ?>"
+       data-duration="<?= e($review['duration_s'] === null ? '' : (string)$review['duration_s']) ?>"
+       data-posted-at="<?= e($review['posted_at'] ?? '') ?>">
+    <div class="flash ok">Public video details imported. Playable video ready.</div>
+    <?php if ($reviewErrors): ?>
+      <div class="flash err"><b>Could not generate — please fix these:</b><br><?= implode('<br>', array_map(fn($x) => e($x), $reviewErrors)) ?></div>
+    <?php endif; ?>
+    <?php if (($review['title'] ?? '') !== ''): ?><p class="review-title"><?= e($review['title']) ?></p><?php endif; ?>
+    <?php if (($review['author'] ?? '') !== ''): ?><p class="small">Author: <b>@<?= e($review['author']) ?></b></p><?php endif; ?>
+    <?php if (($review['video_preview_url'] ?? '') !== ''): ?>
+      <video class="review-video" controls playsinline preload="metadata" <?= ($review['thumbnail_path'] ?? '') !== '' ? 'poster="/' . e($review['thumbnail_path']) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video>
+      <p class="small">Preview plays from the fetched link (0:00 / <?= $review['duration_s'] !== null ? e(fmt_duration($review['duration_s'])) : '—' ?>). The preview link expires — it is shown here only, never stored on the board.</p>
+    <?php elseif (($review['thumbnail_path'] ?? '') !== ''): ?>
+      <img class="review-thumb" src="/<?= e($review['thumbnail_path']) ?>" alt="Video thumbnail">
+      <p class="small">No playable preview was returned for this link — the thumbnail above is the fetched cover image.</p>
+    <?php endif; ?>
+    <div class="kv">
+      <div><span class="k">Views</span><span class="v"><?= $review['views'] === null ? '—' : e(fmt_full($review['views'])) ?></span></div>
+      <div><span class="k">Likes</span><span class="v"><?= $review['likes'] === null ? '—' : e(fmt_full($review['likes'])) ?></span></div>
+      <div><span class="k">Comments</span><span class="v"><?= $review['comments'] === null ? '—' : e(fmt_full($review['comments'])) ?></span></div>
+      <div><span class="k">Shares</span><span class="v"><?= $review['shares'] === null ? '—' : e(fmt_full($review['shares'])) ?></span></div>
+      <div><span class="k">Saves</span><span class="v"><?= $review['saves'] === null ? '—' : e(fmt_full($review['saves'])) ?></span></div>
+      <div><span class="k">Duration</span><span class="v"><?= $review['duration_s'] === null ? '—' : e(fmt_duration($review['duration_s'])) ?></span></div>
+      <div><span class="k">Uploaded at</span><span class="v"><?= ($review['posted_at'] ?? null) ? e(posted_label($review['posted_at'])) : '—' ?></span></div>
+    </div>
+    <p class="small review-disclaimer">Watch-time, retention, audience and time-based graphs are <b>not</b> auto-generated here — a link fetch cannot provide them. Enter them from your own TikTok Studio record, in the form below or in Editor Mode after generating. Video links may expire.</p>
+    <form method="post" action="/boards/fetch/generate">
+      <?= Csrf::field() ?>
+      <label class="fl" for="review-avg-watch">Average watch time (s)</label>
+      <input class="in" id="review-avg-watch" name="avg_watch_time_s" type="text" inputmode="decimal" required placeholder="e.g. 4.2 — from your own TikTok Studio record">
+      <label class="fl" for="review-new-followers">New followers (optional)</label>
+      <input class="in" id="review-new-followers" name="new_followers" type="text" inputmode="decimal" placeholder="e.g. 707">
+      <div style="height:14px"></div>
+      <button class="btn btn-block" type="submit" id="review-generate" disabled>✦ &nbsp;Generate analytics</button>
+      <p class="small" id="review-generate-note" style="text-align:center">Fill Average watch time (s) to enable</p>
+    </form>
+    <button class="btn btn-block btn-ghost" type="button" id="review-in-form">Review in form</button>
+    <p class="small" style="text-align:center">“Review in form” opens the full form with every fetched value pre-filled — only Average watch time and New followers stay blank for you to enter.</p>
+  </div>
+  <?php endif; ?>
   <form method="post" action="/boards/fetch">
     <?= Csrf::field() ?>
     <div class="card">

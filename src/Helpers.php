@@ -184,5 +184,23 @@ function source_to_provenance(string $type): string {
 function metric_or_na($v, callable $fmt): string {
     return ($v === null || $v === '') ? '<span class="na">' . e(na_short()) . '</span>' : e($fmt($v));
 }
+/**
+ * Site theme: 'light' (default) or 'dark'. Stored per workspace in the
+ * settings table — it survives refresh/reload/reopen and applies on
+ * every device the user signs in on — and mirrored in the is_theme
+ * cookie so the login/setup pages (no workspace loaded) render in the
+ * chosen theme too. The analytics board pages follow the same value:
+ * light = white cards, black text, blue bars/curves; dark = black page,
+ * #1c1c1e cards, #5aa9ff bars. There is ONE board template; the CSS
+ * switches on the data-theme attribute (see app.css).
+ */
+function app_theme(): string {
+    if (Auth::user() !== null) {
+        $t = Settings::get('theme', '');
+        if ($t === 'light' || $t === 'dark') return $t;
+    }
+    $c = $_COOKIE['is_theme'] ?? '';
+    return ($c === 'dark' || $c === 'light') ? $c : 'light';
+}
 function today_utc(): string { return gmdate('Y-m-d'); }
 function now_utc(): string { return gmdate('Y-m-d H:i:s'); }

@@ -10,6 +10,48 @@ document.addEventListener('DOMContentLoaded', () => {
     if (panes.link) panes.link.hidden = mode !== 'link';
   }));
 
+  // Post-fetch review screen (Create → TikTok link): Generate stays
+  // disabled until average watch time is filled; "Review in form"
+  // pre-fills the full form with the fetched values (only Average watch
+  // time and New followers stay blank, as on the reference).
+  const review = document.getElementById('fetch-review');
+  if (review) {
+    const avg = document.getElementById('review-avg-watch');
+    const gen = document.getElementById('review-generate');
+    const note = document.getElementById('review-generate-note');
+    const toggleGen = () => {
+      const v = avg ? parseFloat(avg.value) : NaN;
+      const ok = !!(avg && avg.value.trim() !== '' && !isNaN(v) && v > 0);
+      if (gen) gen.disabled = !ok;
+      if (note) note.hidden = ok;
+    };
+    if (avg) { avg.addEventListener('input', toggleGen); toggleGen(); }
+    const inForm = document.getElementById('review-in-form');
+    if (inForm) inForm.addEventListener('click', () => {
+      const d = review.dataset;
+      const setVal = (name, val) => {
+        const el = document.querySelector('#pane-form [name="' + name + '"]');
+        if (el && val !== undefined && val !== null && val !== '') el.value = val;
+      };
+      setVal('title', d.title);
+      setVal('video_url', d.videoUrl);
+      setVal('description', d.description);
+      setVal('views', d.views);
+      setVal('likes', d.likes);
+      setVal('comments', d.comments);
+      setVal('shares', d.shares);
+      setVal('saves', d.saves);
+      setVal('video_duration_s', d.duration);
+      if (d.postedAt) setVal('uploaded_at', d.postedAt.replace(' ', 'T').slice(0, 16));
+      setVal('country_preset', 'Tier 1 mostly');
+      setVal('country_limit', '6');
+      segBtns.forEach(b => b.classList.toggle('on', b.dataset.mode === 'form'));
+      if (panes.form) panes.form.hidden = false;
+      if (panes.link) panes.link.hidden = true;
+      if (panes.form) panes.form.scrollIntoView();
+    });
+  }
+
   // Delete confirmation (server also requires POST + CSRF + permission).
   document.querySelectorAll('[data-confirm]').forEach(el => {
     el.addEventListener('submit', (ev) => {
@@ -192,6 +234,18 @@ document.addEventListener('DOMContentLoaded', () => {
         form.querySelectorAll('[name="' + CSS.escape(el.name) + '"]').forEach((other) => {
           if (other !== el) other.value = el.value;
         });
+        // Posted-on and Updated-on share one value (reference): changing
+        // the posted date updates the Updated-on date, and vice versa.
+        // (Programmatic .value sets don't fire input events, so this
+        // cannot loop.)
+        if (el.name === 'posted_date') {
+          const u = form.querySelector('[name="metrics_updated_on"]');
+          if (u && el.value) u.value = el.value;
+        }
+        if (el.name === 'metrics_updated_on') {
+          const p = form.querySelector('[name="posted_date"]');
+          if (p && el.value) p.value = el.value;
+        }
       });
     }
 
@@ -267,6 +321,26 @@ document.addEventListener('DOMContentLoaded', () => {
       // Live chart redraw when a data-points input changes.
       const group = ev.target.closest('.dp-group');
       if (group && group.dataset.kind) redrawChart(group.dataset.kind);
+      // Viewer types auto-complement to 100% (last-edited wins):
+      // New ↔ Returning, Followers ↔ Non-followers.
+      if (group && group.dataset.kind === 'viewer_type' && ev.target.classList.contains('ed-val')) {
+        const row = ev.target.closest('.ed-row');
+        const labelEl = row && row.querySelector('.ed-label');
+        const label = labelEl ? labelEl.value.trim() : '';
+        const pair = { 'New viewers': 'Returning viewers', 'Returning viewers': 'New viewers',
+          'Followers': 'Non-followers', 'Non-followers': 'Followers' }[label];
+        const v = parseFloat(ev.target.value);
+        if (pair && !isNaN(v)) {
+          group.querySelectorAll('.ed-row').forEach(r => {
+            const l = r.querySelector('.ed-label');
+            if (r !== row && l && l.value.trim() === pair) {
+              const inp = r.querySelector('.ed-val');
+              if (inp) inp.value = String(Math.max(0, Math.min(100, Math.round((100 - v) * 10) / 10)));
+            }
+          });
+          refreshBars();
+        }
+      }
     });
 
     // --- Redraw a chart from its table rows ---
@@ -347,6 +421,35 @@ document.addEventListener('DOMContentLoaded', () => {
         c.setAttribute('r', 5);
         svg.appendChild(c);
       });
+      // Derived values (reference editor): the curve is the source of
+      // truth — reshaping it recomputes its summary numbers live, so a
+      // dragged curve never contradicts its own summary. The server does
+      // the same on Save when the submitted curve differs from the
+      // stored one (BoardService::deriveFromCurves).
+      if (form) {
+        const setMetric = (name, val) => {
+          const el = form.querySelector('[name="metrics[' + name + ']"]');
+          if (el) el.value = val;
+        };
+        if (curveId === 'retention') {
+          let area = 0, prevT = 0, prevP = rows[0].pct;
+          rows.forEach(r => { area += (r.t - prevT) * (prevP + r.pct) / 2; prevT = r.t; prevP = r.pct; });
+          if (prevT < duration) area += (duration - prevT) * prevP;
+          setMetric('avg_watched_pct', String(Math.round(area / duration * 10) / 10) + '%');
+          let worst = 0, worstT = null;
+          for (let i = 1; i < rows.length; i++) {
+            const drop = rows[i - 1].pct - rows[i].pct;
+            if (drop > worst) { worst = drop; worstT = rows[i].t; }
+          }
+          if (worstT !== null) setMetric('most_stopped_at', fmtMmss(worstT));
+          setMetric('watched_full_pct', String(Math.round(rows[rows.length - 1].pct * 10) / 10) + '%');
+        }
+        if (curveId === 'likes') {
+          let peak = rows[0];
+          rows.forEach(r => { if (r.pct > peak.pct) peak = r; });
+          setMetric('most_liked_at', fmtMmss(peak.t));
+        }
+      }
     };
 
     // --- Drag dots ---

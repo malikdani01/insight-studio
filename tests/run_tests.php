@@ -184,6 +184,26 @@ check('actor defaults to socialscrapers/tiktok-scraper', ApifyClient::actorId(''
 check('masked key is empty when no key is set', ApifyClient::maskedKey() === '');
 check('Apify unconfigured again after key deleted', !ApifyClient::configured());
 
+// --- Apify item mapping: author / duration / cover / preview live under
+// different keys per actor version — all shapes must map, none invented.
+$itemA = ['text' => 'In a sea of people… #couplegoals', 'authorMeta' => ['name' => 'creator1'],
+    'videoMeta' => ['duration' => 47.97, 'coverUrl' => 'https://cdn.example.com/cover.jpg', 'playAddr' => 'https://cdn.example.com/play.mp4'],
+    'createTime' => 1785381300, 'playCount' => 1400000, 'diggCount' => 11600, 'commentCount' => 66, 'shareCount' => 1233, 'collectCount' => 738];
+$mA = ApifyClient::mapItem($itemA, 'https://vm.tiktok.com/x');
+check('mapItem reads authorMeta.name', $mA['author'] === 'creator1');
+check('mapItem reads videoMeta.duration', $mA['duration_s'] == 47.97);
+check('mapItem reads videoMeta.coverUrl', $mA['thumbnail_url'] === 'https://cdn.example.com/cover.jpg');
+check('mapItem reads videoMeta.playAddr as preview only', $mA['video_preview_url'] === 'https://cdn.example.com/play.mp4');
+check('mapItem reads public counts', $mA['views'] === 1400000 && $mA['likes'] === 11600 && $mA['comments'] === 66 && $mA['shares'] === 1233 && $mA['saves'] === 738);
+$itemB = ['desc' => 'Alt caption', 'author' => ['uniqueId' => 'altuser', 'nickname' => 'Alt'],
+    'video' => ['duration' => 25.7, 'cover' => 'https://cdn.example.com/c2.jpg', 'playAddr' => 'https://cdn.example.com/p2.mp4'],
+    'playCount' => 248, 'diggCount' => 40, 'commentCount' => 3, 'shareCount' => 2, 'collectCount' => 1];
+$mB = ApifyClient::mapItem($itemB, 'https://vm.tiktok.com/y');
+check('mapItem falls back to author.uniqueId', $mB['author'] === 'altuser');
+check('mapItem falls back to video.duration/cover/playAddr', $mB['duration_s'] == 25.7 && $mB['thumbnail_url'] === 'https://cdn.example.com/c2.jpg' && $mB['video_preview_url'] === 'https://cdn.example.com/p2.mp4');
+$mC = ApifyClient::mapItem([], 'https://vm.tiktok.com/z');
+check('mapItem with an empty item invents nothing', $mC['author'] === '' && $mC['duration_s'] === null && $mC['views'] === null && $mC['thumbnail_url'] === '' && $mC['video_preview_url'] === '');
+
 // --- Gemini: key resolution, prompt, response validation, fallback ---
 // No real Gemini key exists; tests use fake values only, and the HTTP
 // transport is injected (no network is ever called).
@@ -429,6 +449,13 @@ $chg = BoardService::updateAnalysis($wid, $uid, $g2, [
 ]);
 $g3 = BoardService::find($wid, $fetched);
 check('graph change point stores new pct', $chg['ok'] === true && $g3['retention'][1]['pct'] == 65);
+// Derived values: the changed curve recomputes its summaries —
+// area under [[0,100],[7,65],[25,50]] over 25.7s = 64.1%, steepest
+// drop (35) at 0:07, last point 50% watched full.
+check('changed retention curve derives avg watched / most stopped / watched full', $chg['ok'] === true
+    && ($g3['metrics']['avg_watched_pct'] ?? null) == 64.1
+    && ($g3['metrics']['most_stopped_at'] ?? null) === '0:07'
+    && ($g3['metrics']['watched_full_pct'] ?? null) == 50);
 $viewsDel = BoardService::updateAnalysis($wid, $uid, $g3, [
     'series' => [['label' => '5h', 'value' => '859'], ['label' => '8h', 'value' => '1283']],
 ]);
@@ -437,11 +464,6 @@ check('views series points saved', $viewsDel['ok'] === true && count($g4['series
 
 // --- Editor Mode: validation rejects bad data and saves nothing (discard) ---
 $before = BoardService::find($wid, $b1);
-$bad1 = BoardService::updateAnalysis($wid, $uid, $before, [
-    'metrics' => ['views' => '9k'],
-    'audience' => ['gender' => [['label' => 'Male', 'pct' => '60'], ['label' => 'Female', 'pct' => '30']]],
-]);
-check('gender total 90% rejected', $bad1['ok'] === false && !empty($bad1['errors']));
 $bad2 = BoardService::updateAnalysis($wid, $uid, $before, [
     'retention' => [['t' => '0', 'pct' => '150']],
 ]);
@@ -454,6 +476,40 @@ $bad4 = BoardService::updateAnalysis($wid, $uid, $before, ['posted_date' => 'not
 check('bad posted date rejected', $bad4['ok'] === false);
 $unchanged = BoardService::find($wid, $b1);
 check('failed saves change nothing (discard)', ($unchanged['metrics']['views'] ?? null) == 5000 && count($unchanged['search']) === 1);
+
+// --- Group totals are WARNINGS, not blocks (the reference editor saves
+// totals like 101.3% with no error — a real record with a rounding gap
+// must always be saveable). ---
+$warn1 = BoardService::updateAnalysis($wid, $uid, $before, [
+    'metrics' => ['views' => '9k'],
+    'audience' => ['gender' => [['label' => 'Male', 'pct' => '60'], ['label' => 'Female', 'pct' => '30']]],
+]);
+check('gender total 90% saves with a warning, not a block', $warn1['ok'] === true && !empty($warn1['warnings']) && str_contains(implode(' ', $warn1['warnings']), 'Gender must total 100%'));
+$warned = BoardService::find($wid, $b1);
+check('warning save stores the values', ($warned['metrics']['views'] ?? null) == 9000 && ($warned['audience']['gender'][0]['pct'] ?? null) == 60);
+check('validateWarnings flags viewer-type pair totals', str_contains(implode(' ', BoardService::validateWarnings([
+    'audience' => ['viewer_type' => [['label' => 'New viewers', 'pct' => '80'], ['label' => 'Returning viewers', 'pct' => '10']]],
+])), 'New viewers + Returning viewers must total 100%'));
+check('validateWarnings is empty when totals are 100%', BoardService::validateWarnings([
+    'audience' => ['gender' => [['label' => 'Male', 'pct' => '60'], ['label' => 'Female', 'pct' => '40']]],
+]) === []);
+
+// --- Derived values from curves (pure function; also mirrored in JS) ---
+$drv = BoardService::deriveFromCurves([
+    'metrics' => ['video_duration_s' => 25.7],
+    'retention' => [['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 70], ['t' => 25, 'pct' => 50]],
+    'likes_series' => [['t' => 0, 'pct' => 20], ['t' => 13, 'pct' => 100], ['t' => 25, 'pct' => 0]],
+]);
+check('derive avg watched from curve area', ($drv['metrics']['avg_watched_pct'] ?? null) == 66.5);
+check('derive most stopped at steepest drop', ($drv['metrics']['most_stopped_at'] ?? null) === '0:07');
+check('derive watched full from last retention point', ($drv['metrics']['watched_full_pct'] ?? null) == 50);
+check('derive most liked at likes-curve peak', ($drv['metrics']['most_liked_at'] ?? null) === '0:13');
+check('derive with no curves invents nothing', BoardService::deriveFromCurves(['metrics' => ['video_duration_s' => 25.7]])['metrics'] === ['video_duration_s' => 25.7]);
+
+// --- Header counts: views compact, likes/comments/shares/saves raw ---
+check('header likes show raw, not rounded K', fmt_full(11600) === '11,600');
+check('header views stay compact', fmt_headline(1400000) === '1.4M');
+check('avg watch shows one decimal', fmt_duration(4.2) === '4.2s');
 
 // --- Charts: pct curve + donut render SVG from stored points ---
 check('pct curve renders SVG with data points', str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention'), 'data-t="0"'));
@@ -564,6 +620,42 @@ $fb = BoardService::find($wid, $fetchedBoard);
 $secFb = BoardService::visibleSections($fb);
 check('fetched board hides all detail sections', !$secFb['search'] && !$secFb['retention'] && !$secFb['traffic'] && !$secFb['gender'] && !$secFb['words']);
 check('fetched board keeps public metrics', ($fb['metrics']['views'] ?? null) == 6000);
+
+// --- Post-fetch review flow: review first, board only on Generate ---
+$review = BoardService::reviewFromFetch($mA, 'https://vm.tiktok.com/x', 'storage/thumbs/thumb-0-abc.jpg');
+check('review keeps fetched public fields', $review['views'] === 1400000 && $review['author'] === 'creator1' && $review['thumbnail_path'] === 'storage/thumbs/thumb-0-abc.jpg' && $review['duration_s'] == 47.97 && $review['video_preview_url'] === 'https://cdn.example.com/play.mp4');
+check('review generate requires avg watch', BoardService::validateReviewGenerate($review, '', null) !== []);
+check('review generate rejects avg watch longer than duration', BoardService::validateReviewGenerate($review, '99', null) !== []);
+check('review generate rejects negative new followers', BoardService::validateReviewGenerate($review, '4.2', '-1') !== []);
+check('review generate accepts valid avg watch', BoardService::validateReviewGenerate($review, '4.2', '707') === []);
+$rid = BoardService::createFromReview($wid, $uid, $review, 4.2, 707);
+$rb = BoardService::find($wid, $rid);
+check('review board stores fetched counts + avg watch', ($rb['metrics']['views'] ?? null) == 1400000 && ($rb['metrics']['likes'] ?? null) == 11600 && ($rb['metrics']['avg_watch_time_s'] ?? null) == 4.2 && ($rb['metrics']['new_followers'] ?? null) == 707);
+check('review board keeps real thumbnail path', ($rb['thumbnail_path'] ?? '') === 'storage/thumbs/thumb-0-abc.jpg');
+check('review board stores author in description', str_contains($rb['description'], '@creator1'));
+check('review board invents no retention/traffic/demographics', empty($rb['retention']) && empty($rb['audience']['traffic']) && empty($rb['audience']['gender']));
+check('review board total play stays Not available (never views x avg)', ($rb['metrics']['total_play_time_s'] ?? null) === null);
+$reviewNoAuthor = BoardService::reviewFromFetch($mC, 'https://vm.tiktok.com/z');
+$rid2 = BoardService::createFromReview($wid, $uid, $reviewNoAuthor, 4.2, null);
+$rb2 = BoardService::find($wid, $rid2);
+check('review without author has no dangling Author label', $rb2['description'] === 'Fetched from TikTok link.');
+
+// --- Theme: Light default; workspace setting beats cookie; cookie is
+// the fallback (login/setup pages) ---
+unset($_COOKIE['is_theme']);
+Settings::delete('theme');
+check('theme defaults to light', app_theme() === 'light');
+$_COOKIE['is_theme'] = 'dark';
+check('theme follows cookie when no setting', app_theme() === 'dark');
+$_COOKIE['is_theme'] = 'bogus';
+check('theme defaults to light on a bad cookie', app_theme() === 'light');
+Settings::set('theme', 'dark');
+$_COOKIE['is_theme'] = 'light';
+check('theme setting beats cookie', app_theme() === 'dark');
+Settings::set('theme', 'light');
+check('theme setting light wins over dark cookie', app_theme() === 'light');
+Settings::delete('theme');
+unset($_COOKIE['is_theme']);
 
 // --- CSV: Phase 2 columns parse (retention, likes timing, search, children) ---
 check('CSV timed series parses', CsvImport::parseTimed('0:100;7:18;11:10') !== null && count(CsvImport::parseTimed('0:100;7:18;11:10')) === 3);

@@ -1,10 +1,16 @@
 <?php
-// Phase 2 — Video analysis board detail, DARK theme matching the user's
-// own TikTok Studio screenshots (pure black page, #1c1c1e cards, white
-// text, #5aa9ff bars/curves). Insight Studio branding only (no TikTok
-// logo, never an official TikTok record — the source line is always
-// shown at the bottom). Reference: the user's own TikTok Studio video
-// analysis, used as information hierarchy only.
+// Phase 2 — Video analysis board detail. ONE template, TWO themes: Light
+// by default (white cards, black text, blue bars — the original light
+// reference screenshots), Dark when Settings → Appearance is Dark (black
+// page, #1c1c1e cards, #5aa9ff bars). The theme comes from the
+// data-theme attribute on <html>; the board CSS switches on it.
+// Insight Studio branding only (no TikTok logo, never an official
+// TikTok record — the source line is always shown at the bottom).
+// Board pages are CHROME-FREE (layout hides the top bar, bottom nav,
+// footer and flashes when hideChrome is set) so the user can
+// screen-record the analytics cleanly; the board's OWN header (back
+// arrow, "Video analysis", "TikTok Studio" pill) stays — it is part of
+// the analytics screen itself.
 // View mode: tabs Inspiration / Overview / Viewers / Engagement, charts
 // from stored series only, missing data = "Not available from this data
 // source". Optional sections with no data are hidden entirely — EXCEPT
@@ -199,9 +205,11 @@ $hic = [
     <?php if ($postedLabel !== ''): ?><p class="bp-posted">Posted on <?= e($postedLabel) ?></p><?php endif; ?>
     <div class="bp-counts">
       <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
-        <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><span class="bp-count-num"><?= ($m[$f] ?? null) === null || $m[$f] === '' ? '—' : e(fmt_headline($m[$f])) ?></span><span class="bp-sr"><?= $label ?></span></div>
+        <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><span class="bp-count-num"><?= ($m[$f] ?? null) === null || $m[$f] === '' ? '—' : e($f === 'views' ? fmt_headline($m[$f]) : fmt_full($m[$f])) ?></span><span class="bp-sr"><?= $label ?></span></div>
       <?php endforeach; ?>
     </div>
+    <?php /* Header counts: views compact like the reference (1.4M);
+         likes/comments/shares/saves RAW (11,600 — not rounded to 12K). */ ?>
   <?php endif; ?>
 </div>
 
@@ -306,6 +314,12 @@ $hic = [
         data-points='<?= e(json_encode($board['retention'])) ?>' aria-label="Scrub retention">
       <div class="bp-scrub-labels"><span data-scrub-read="retention"><?= e(fmt_mmss2(0)) ?> (<?= e($trimPct($board['retention'][0]['pct'])) ?>)</span><span><?= e(fmt_mmss2($duration)) ?></span></div>
     </div>
+    <?php /* Filmstrip under the retention graph (reference): the video's
+         own thumbnail frame + start/end times. One frame only — we never
+         invent frames we don't have. */ ?>
+    <?php if (!empty($board['thumbnail_path'])): ?>
+    <div class="bp-filmstrip"><img src="/<?= e($board['thumbnail_path']) ?>" alt="Video frame"><span class="bp-film-time"><?= e(fmt_mmss2(0)) ?></span><span class="bp-film-time"><?= e(fmt_mmss2($duration)) ?></span></div>
+    <?php endif; ?>
     <?php endif; ?>
   <?php elseif (!$edit): ?>
     <p><span class="na"><?= e(na()) ?></span> — no retention curve was provided for this board.</p>
@@ -343,6 +357,31 @@ $hic = [
 <?php endif; ?>
 
 <?php if (!$edit): ?>
+<?php /* Bottom summary cards (friend's Overview): Watched full video +
+   Average watch time. Shown only when the value actually exists — and
+   NO "Profile views" card: the friend's site mislabels the saves count
+   as profile views; we only show profile views if the board really has
+   that metric (it never does today). Average watch time shows the real
+   entered value with one decimal (4.2s), and Total play time elsewhere
+   is the stored value — never recomputed as views × avg watch. */ ?>
+<?php if (($m['watched_full_pct'] ?? null) !== null || ($m['avg_watch_time_s'] ?? null) !== null): ?>
+<div class="bp-sumrow">
+  <?php if (($m['watched_full_pct'] ?? null) !== null && ($m['watched_full_pct'] ?? '') !== ''): ?>
+  <div class="bp-card bp-sumcard"><h3>Watched full video</h3>
+    <div class="bp-big"><?= e(rtrim(rtrim(number_format((float)$m['watched_full_pct'], 2), '0'), '.')) ?>%</div>
+    <div class="bar-track"><div class="bar-fill" style="width:<?= e((string)max(0, min(100, (float)$m['watched_full_pct']))) ?>%"></div></div>
+    <p class="bp-sub"><?= e(rtrim(rtrim(number_format((float)$m['watched_full_pct'], 2), '0'), '.')) ?>% of viewers watched the full video</p>
+  </div>
+  <?php endif; ?>
+  <?php if (($m['avg_watch_time_s'] ?? null) !== null && ($m['avg_watch_time_s'] ?? '') !== ''): ?>
+  <div class="bp-card bp-sumcard"><h3>Average watch time</h3>
+    <div class="bp-big"><?= e(fmt_duration($m['avg_watch_time_s'])) ?></div>
+    <?php if ($duration !== null && $duration > 0): ?><div class="bar-track"><div class="bar-fill" style="width:<?= e((string)max(0, min(100, (float)$m['avg_watch_time_s'] / $duration * 100))) ?>%"></div></div><?php endif; ?>
+    <p class="bp-sub"><?= e(fmt_duration($m['avg_watch_time_s'])) ?><?php if ($duration !== null): ?> of <?= e(fmt_duration($duration)) ?> total duration<?php endif; ?></p>
+  </div>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
 <div class="bp-card bp-link-card">
   <div><h2>Want more traffic?</h2><p class="bp-sub">Use Promote to grow your audience.</p></div><span class="bp-chev" aria-hidden="true">›</span>
 </div>
@@ -553,7 +592,7 @@ $hic = [
 <?php if ($edit): ?>
 </form>
 <div class="bp-card">
-  <p class="small">Save validates everything first: percentages must total ~100% per group, retention and likes % must be 0–100, times must be within the video duration, and dates must be valid. If anything fails, nothing is saved and the errors are shown above.</p>
+  <p class="small">Save validates the hard rules first: percentages must be 0–100, retention and likes % must be 0–100, times must be within the video duration, and dates must be valid. If anything fails, nothing is saved and the errors are shown above. Group totals that don’t add to ~100% are only a <b>warning</b> — the save still goes through and the warning is shown, so a real record with a rounding gap can always be saved. Dragging a curve recomputes its summary values (average watched %, most stopped at, watched full, most liked at) from the curve itself; New/Returning viewer types auto-complement to 100%.</p>
 </div>
 <?php endif; ?>
 

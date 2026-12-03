@@ -1,7 +1,7 @@
 <?php
 // Shared app shell. $body, $title, $user, $role, $active are provided by View::render.
 ?><!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="<?= e($theme ?? 'light') ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/app.css">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#04060c">
+<meta name="theme-color" content="<?= ($theme ?? 'light') === 'dark' ? '#04060c' : '#ffffff' ?>">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,7 +18,7 @@
 </head>
 <body>
 <div class="app<?= !empty($hideChrome) ? ' no-chrome' : '' ?>">
-  <?php if (!empty($user)): ?>
+  <?php if (!empty($user) && empty($hideChrome)): ?>
   <header class="topbar">
     <a href="/dashboard" style="text-decoration:none">
       <span class="brand"><span class="logo">✦</span>
@@ -32,9 +32,15 @@
   </header>
   <?php endif; ?>
 
-  <?php foreach (flashes() as $f): ?>
-    <div class="flash <?= $f['type'] === 'err' ? 'err' : 'ok' ?>"><?= e($f['msg']) ?></div>
+  <?php $flashList = flashes(); // Drain always: on chrome-free board pages
+        // the messages are NOT rendered (a screen recording of the board
+        // must show only the analytics), so they must not leak onto the
+        // next page the user opens. ?>
+  <?php if (empty($hideChrome)): ?>
+  <?php foreach ($flashList as $f): ?>
+    <div class="flash <?= $f['type'] === 'err' ? 'err' : ($f['type'] === 'warn' ? 'warn' : 'ok') ?>"><?= e($f['msg']) ?></div>
   <?php endforeach; ?>
+  <?php endif; ?>
 
   <?= $body ?>
 

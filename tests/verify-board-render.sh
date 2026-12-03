@@ -1,8 +1,10 @@
 #!/bin/bash
-# Local render verification for the dark board rebuild.
-# Boots the app on a throwaway DB, seeds the demo 1.4M board + a
-# fetched-style 248-view board with a long hashtag title, then checks
-# the rendered HTML section order against the reference screenshots.
+# Local render verification for the board pages: light-default theme +
+# Settings toggle, chrome-free boards, post-fetch review flow, summary
+# cards, filmstrip, raw header counts. Boots the app on a throwaway DB,
+# seeds the demo 1.4M board + a fetched-style 248-view board with a long
+# hashtag title, then checks the rendered HTML section order against the
+# reference screenshots.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
@@ -35,6 +37,54 @@ curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF" "$B/boards/demo
 # way the Apify fetch now stores createTime (date + time, app timezone).
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET period_start='2026-12-03 07:49:00' WHERE id=1;"
 mkdir -p /tmp/insight-verify
+# Filmstrip check: give the demo 1.4M board a real thumbnail (the way a
+# fetch download would) so the retention filmstrip renders under the graph.
+mkdir -p "$TMP/app/storage/uploads"
+python3 -c "import base64; open('$TMP/app/storage/uploads/demo.png','wb').write(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))"
+sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/demo.png' WHERE id=4;"
+# Theme toggle (Settings → Appearance): Light is the default; Dark must
+# switch the board too, and the choice must persist.
+curl -s -b "$JAR" -c "$JAR" "$B/settings" -o /tmp/insight-verify/settings-light.html
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "$B/settings" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF&theme=dark" "$B/settings/theme"
+curl -s -b "$JAR" -c "$JAR" "$B/boards/4?tab=overview" -o /tmp/insight-verify/demo-overview-dark.html
+curl -s -b "$JAR" -c "$JAR" "$B/settings" -o /tmp/insight-verify/settings-dark.html
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "$B/settings" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF&theme=light" "$B/settings/theme"
+# Post-fetch review flow (no Apify call): seed a fetch review into the
+# logged-in session, exactly as POST /boards/fetch would store it, then
+# walk review → Generate → board. The session cookie is named
+# insight_studio (not PHPSESSID); the seed runs as a script file
+# because `php -` does not read stdin on this host.
+SESSID=$(awk -F'\t' '/insight_studio/ {print $7}' "$JAR")
+cat > "$TMP/seed-review.php" <<'PHP'
+<?php
+session_id($argv[1]);
+session_start();
+$_SESSION['fetch_review'] = [
+    'tiktok_url' => 'https://vm.tiktok.com/ZN8xFcgbS/',
+    'title' => 'In a sea of people, my eyes will always search for you. #couplegoals #romanticreels #truelove',
+    'author' => 'creator1',
+    'thumbnail_url' => 'https://cdn.example.com/cover.jpg',
+    'thumbnail_path' => '',
+    'video_preview_url' => 'https://cdn.example.com/play.mp4',
+    'video_url' => 'https://vm.tiktok.com/ZN8xFcgbS/',
+    'duration_s' => 47.97,
+    'posted_at' => '2026-08-04 05:55:00',
+    'views' => 1400000, 'likes' => 11600, 'comments' => 66, 'shares' => 1233, 'saves' => 738,
+];
+session_write_close();
+PHP
+php "$TMP/seed-review.php" "$SESSID"
+curl -s -b "$JAR" "$B/boards/new" -o /tmp/insight-verify/review.html
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "$B/boards/new" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+# Generate with no avg watch must fail and keep the review on the page.
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF&avg_watch_time_s=&new_followers=" "$B/boards/fetch/generate"
+curl -s -b "$JAR" "$B/boards/new" -o /tmp/insight-verify/review-error.html
+# Generate with avg watch 4.2 creates the board and opens it.
+NEWURL=$(curl -s -b "$JAR" -c "$JAR" -o /dev/null -w '%{redirect_url}' -X POST -d "csrf=$CSRF&avg_watch_time_s=4.2&new_followers=707" "$B/boards/fetch/generate")
+curl -s -b "$JAR" "$NEWURL" -o /tmp/insight-verify/review-board.html
+curl -s -b "$JAR" "$NEWURL?tab=inspiration" -o /tmp/insight-verify/review-board-insp.html
 curl -s -b "$JAR" "$B/boards/4?tab=overview" -o /tmp/insight-verify/demo-overview.html
 curl -s -b "$JAR" "$B/boards/4?tab=viewers" -o /tmp/insight-verify/demo-viewers.html
 curl -s -b "$JAR" "$B/boards/4?tab=engagement" -o /tmp/insight-verify/demo-engagement.html
@@ -69,20 +119,53 @@ order = ['Video analysis', 'bp-thumb', 'Posted on Aug 4, 2026', 'bp-counts', 'bp
          'Chart shows the data trend', 'Retention rate', 'On average, viewers watched',
          'Traffic sources', 'Search queries', 'Want more traffic?', 'View data for other posts']
 fails += not check('overview sections in reference order', in_order(ov, order))
-fails += not check('overview headline 1.4M/11K/66/1,233/738', all(x in ov for x in ['1.4M', '11K', '1,233', '738']))
+fails += not check('overview headline 1.4M/11,000/66/1,233/738 (likes raw, not 12K)', all(x in ov for x in ['1.4M', '11,000', '1,233', '738']))
 fails += not check('overview key metrics grid (first card blue)', 'bp-km-cell first' in ov and '0.63%' in ov and '707' in ov)
+fails += not check('overview avg watch shows one decimal (4.2s, not 4s)', '4.2s' in ov)
+fails += not check('overview bottom summary cards, no Profile views card', 'Watched full video' in ov and 'Average watch time' in ov and 'Profile views' not in ov)
+fails += not check('overview retention filmstrip under the graph', 'bp-filmstrip' in ov)
 fails += not check('overview chart right labels 24.3K/16.2K/8.1K', all(x in ov for x in ['24.3K', '16.2K', '8.1K']))
 fails += not check('overview notice text', 'not eligible for recommendation in the For You feed' in ov)
 fails += not check('overview retention scrubber 00:00 (100%) / 00:48', '00:00 (100%)' in ov and '00:48' in ov)
 fails += not check('overview no giant title element', '<h2' not in ov.split('bp-hero')[1].split('bp-tabs')[0] if 'bp-hero' in ov else False)
 fails += not check('overview no Stored metrics / Edit board details', 'Stored metrics' not in ov and 'Edit board details' not in ov)
-fails += not check('overview dark wrapper', 'class="board-page"' in ov)
+fails += not check('overview board wrapper', 'class="board-page"' in ov)
 fails += not check('overview source line kept', 'Source: DEMO DATA' in ov)
 fails += not check('overview date-only posted shows no time', 'Posted on Aug 4, 2026</p>' in ov)
 fails += not check('board page has no floating bottom nav', 'class="bottomnav"' not in ov)
 fails += not check('board page has no big disclaimer paragraph', 'independent analytics workspace' not in ov)
 fails += not check('board page uses no-chrome shell (no nav bottom padding)', 'class="app no-chrome"' in ov)
+# Chrome-free on EVERY board render: no top bar, no bottom nav, no
+# footer — the user screen-records the board, so no site chrome may
+# leak through in view mode, any tab, or Editor Mode.
+for label, html in [('overview', ov)]:
+    fails += not check('chrome-free: ' + label, 'class="topbar"' not in html and 'Studio Panel' not in html and 'INSIGHT OS' not in html and 'class="bottomnav"' not in html and 'class="foot"' not in html)
+# Light is the default theme; Dark is one Settings tap away and the
+# board follows it (ONE template, data-theme drives the CSS).
+fails += not check('board defaults to Light theme', 'data-theme="light"' in ov)
 with open('/tmp/app-css-check.css') as f: css = f.read()
+fails += not check('light board CSS: white cards, blue bars', '--bp-accent:#2563eb' in css and '--card:#ffffff' in css)
+fails += not check('dark board CSS override present', 'html[data-theme="dark"] .board-page' in css and '#1c1c1e' in css)
+dk = load('/tmp/insight-verify/demo-overview-dark.html')
+fails += not check('dark theme renders when selected in Settings', 'data-theme="dark"' in dk)
+stl = load('/tmp/insight-verify/settings-light.html')
+fails += not check('settings shows Appearance toggle + Light default', 'Appearance' in stl and 'Current: <b>Light</b>' in stl)
+std = load('/tmp/insight-verify/settings-dark.html')
+fails += not check('settings shows Dark as current after toggle', 'Current: <b>Dark</b>' in std)
+# Post-fetch review flow (seeded session, no Apify call).
+rv = load('/tmp/insight-verify/review.html')
+fails += not check('review screen shows success + caption + author', 'Public video details imported. Playable video ready.' in rv and 'In a sea of people' in rv and '@creator1' in rv)
+fails += not check('review screen shows playable preview + read-only values', '<video' in rv and '1,400,000' in rv and '11,600' in rv and '47.97s' in rv and 'Aug 4, 2026, 5:55 AM' in rv)
+fails += not check('review screen honest disclaimer (no auto-generated estimates)', 'not</b> auto-generated' in rv and 'Video links may expire.' in rv)
+fails += not check('review Generate disabled until avg watch filled', 'id="review-generate" disabled' in rv and 'Fill Average watch time (s) to enable' in rv)
+fails += not check('review screen has Review in form button', 'Review in form' in rv)
+rve = load('/tmp/insight-verify/review-error.html')
+fails += not check('review Generate without avg watch fails and keeps review', 'Could not generate' in rve and 'Public video details imported' in rve)
+rb = load('/tmp/insight-verify/review-board.html')
+fails += not check('review board opens with fetched counts + avg watch 4.2s', '1.4M' in rb and '11,600' in rb and '4.2s' in rb and '707' in rb)
+fails += not check('review board avg-watch summary card, no Profile views card', 'Average watch time' in rb and 'Profile views' not in rb)
+rbi = load('/tmp/insight-verify/review-board-insp.html')
+fails += not check('review board keeps fetched author', '@creator1' in rbi)
 fails += not check('hero thumbnail is reference size (~21% width, 5:6)', 'width:88px' in css and 'max-width:22vw' in css and 'aspect-ratio:5/6' in css)
 fails += not check('duration badge fits the small thumbnail', 'font-size:13px' in css)
 fails += not check('key metrics tiles are compact with short NA', 'min-height:84px' in css and 'white-space:nowrap' in css)
@@ -108,5 +191,9 @@ fails += not check('minimal board hashtag title never rendered as a heading', '#
 ed = load('/tmp/insight-verify/min-editor.html')
 fails += not check('editor mode opens with red Save + data points', 'bp-save' in ed and 'Data points' in ed and 'id="editor-form"' in ed)
 fails += not check('editor has all sections stacked', all(x in ed for x in ['Key metrics', 'Retention rate', 'Traffic sources', 'Search queries', 'Total viewers', 'Gender', 'Age', 'Locations', 'Top words used in comments', 'Likes']))
+# Chrome-free on every board render (viewers / engagement / minimal /
+# editor): no top bar, no bottom nav, no footer, no brand text.
+for label, html in [('viewers', vw), ('engagement', en), ('minimal', mn), ('editor', ed), ('review-board', rb)]:
+    fails += not check('chrome-free: ' + label, 'class="topbar"' not in html and 'Studio Panel' not in html and 'INSIGHT OS' not in html and 'class="bottomnav"' not in html and 'class="foot"' not in html)
 print('FAILURES: %d' % fails)
 PY

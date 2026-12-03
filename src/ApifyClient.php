@@ -82,15 +82,49 @@ final class ApifyClient {
         if (!$items['ok']) return $items;
         $item = $items['data'][0] ?? null;
         if (!$item) return ['ok' => false, 'error' => 'apify_no_data'];
-        return ['ok' => true, 'data' => [
+        return ['ok' => true, 'data' => self::mapItem($item, $url)];
+    }
+
+    /**
+     * Map one Apify actor item to our public-fields shape. Pure function
+     * (unit-tested with fixtures) because the actor's response shape
+     * varies: author lives under authorMeta.name / author.uniqueId /
+     * authorMeta.nickName depending on the actor version, duration under
+     * videoMeta.duration or video.duration, the cover under
+     * videoMeta.coverUrl / covers.default / video.cover, and the playable
+     * video under video.playAddr / videoMeta.playAddr (an expiring CDN
+     * link — shown on the review screen only, never stored as the
+     * board's video). Anything the actor does not give stays null/'' —
+     * never invented.
+     */
+    public static function mapItem(array $item, string $url): array {
+        $authorMeta = is_array($item['authorMeta'] ?? null) ? $item['authorMeta'] : [];
+        $author = is_array($item['author'] ?? null) ? $item['author'] : [];
+        $authorName = $authorMeta['name'] ?? $author['uniqueId'] ?? $authorMeta['nickName']
+            ?? $authorMeta['uniqueId'] ?? $author['nickname'] ?? '';
+        if (!is_string($authorName)) $authorName = '';
+        $videoMeta = is_array($item['videoMeta'] ?? null) ? $item['videoMeta'] : [];
+        $video = is_array($item['video'] ?? null) ? $item['video'] : [];
+        $covers = is_array($item['covers'] ?? null) ? $item['covers'] : [];
+        $duration = $videoMeta['duration'] ?? $video['duration'] ?? $item['duration'] ?? null;
+        $thumb = $videoMeta['coverUrl'] ?? $covers['default'] ?? $item['coverUrl'] ?? $video['cover']
+            ?? $videoMeta['cover'] ?? $video['originCover'] ?? $video['dynamicCover'] ?? '';
+        if (!is_string($thumb)) $thumb = '';
+        $preview = $video['playAddr'] ?? $videoMeta['playAddr'] ?? $video['downloadAddr']
+            ?? $videoMeta['downloadAddr'] ?? '';
+        if (!is_string($preview)) $preview = '';
+        return [
             'title' => $item['text'] ?? $item['desc'] ?? '',
-            'author' => $item['authorMeta']['name'] ?? $item['author']['uniqueId'] ?? '',
+            'author' => trim($authorName),
             'video_url' => $url,
             // Cover image: the board hero renders this instead of the grey
             // placeholder (stored locally by the fetch route — never
             // hotlinked, and never invented when the actor gives none).
-            'thumbnail_url' => $item['videoMeta']['coverUrl'] ?? $item['covers']['default'] ?? $item['coverUrl'] ?? $item['video']['cover'] ?? '',
-            'duration_s' => isset($item['videoMeta']['duration']) ? (float)$item['videoMeta']['duration'] : null,
+            'thumbnail_url' => $thumb,
+            // Playable preview for the post-fetch review screen only.
+            // Expiring CDN link — never persisted on the board.
+            'video_preview_url' => $preview,
+            'duration_s' => isset($duration) && is_numeric($duration) ? (float)$duration : null,
             // createTime is a UTC epoch: keep the TIME, converted to the
             // app timezone (APP_TZ), so the board shows "Posted on
             // Dec 3, 2026, 7:49 AM" like the reference — not date-only.
@@ -100,7 +134,7 @@ final class ApifyClient {
             'comments' => isset($item['commentCount']) ? (int)$item['commentCount'] : null,
             'shares' => isset($item['shareCount']) ? (int)$item['shareCount'] : null,
             'saves' => isset($item['collectCount']) ? (int)$item['collectCount'] : null,
-        ]];
+        ];
     }
 
     private static function api(string $method, string $path, ?array $body = null): array {

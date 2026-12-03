@@ -72,7 +72,10 @@ function store_upload(string $field, array $allowed, int $maxBytes): ?string {
  */
 function fetch_thumbnail_to_storage(string $url, int $boardId): ?string {
     if (!filter_var($url, FILTER_VALIDATE_URL)
-        || !preg_match('#^https?://#i', $url)) return null;
+        || !preg_match('#^https?://#i', $url)) {
+        error_log('InsightStudio thumbnail download skipped: invalid URL for board ' . $boardId);
+        return null;
+    }
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_FOLLOWLOCATION => true,
@@ -81,15 +84,29 @@ function fetch_thumbnail_to_storage(string $url, int $boardId): ?string {
     ]);
     $raw = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $cerr = curl_error($ch);
     curl_close($ch);
-    if ($raw === false || $code !== 200 || strlen((string)$raw) < 1024 || strlen((string)$raw) > 5 * 1024 * 1024) return null;
+    if ($raw === false || $code !== 200) {
+        error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': HTTP ' . $code . ($cerr !== '' ? ' (' . $cerr . ')' : '') . ' — the CDN may block this host; keeping the grey placeholder.');
+        return null;
+    }
+    if (strlen((string)$raw) < 1024 || strlen((string)$raw) > 5 * 1024 * 1024) {
+        error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': unexpected size ' . strlen((string)$raw) . ' bytes.');
+        return null;
+    }
     $info = @getimagesizefromstring((string)$raw);
-    if ($info === false) return null;
+    if ($info === false) {
+        error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': response is not a valid image.');
+        return null;
+    }
     $ext = match ($info['mime'] ?? '') {
         'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif',
         default => null,
     };
-    if ($ext === null) return null;
+    if ($ext === null) {
+        error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': unsupported image type ' . ($info['mime'] ?? '?') . '.');
+        return null;
+    }
     $name = 'thumb_' . $boardId . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
     $dest = APP_ROOT . '/storage/uploads/' . $name;
     if (file_put_contents($dest, $raw) === false) return null;
@@ -202,7 +219,14 @@ if ($path === '/boards' && $method === 'GET') {
 
 if ($path === '/boards/new' && $method === 'GET') {
     Auth::requireRole(['owner', 'admin', 'editor']);
-    View::render('boards/new', ['active' => 'analytics'], 'Generate TikTok analytics');
+    // Post-fetch review (link mode): a successful fetch leaves the
+    // review here until the user fills average watch time and generates,
+    // or reviews it in the full form. Errors from a failed Generate are
+    // shown with the review and then cleared.
+    $reviewErrs = $_SESSION['fetch_review_errors'] ?? [];
+    unset($_SESSION['fetch_review_errors']);
+    View::render('boards/new', ['active' => 'analytics', 'review' => $_SESSION['fetch_review'] ?? null,
+        'reviewErrors' => $reviewErrs], 'Generate TikTok analytics');
     exit;
 }
 
@@ -219,7 +243,8 @@ if ($path === '/boards' && $method === 'POST') {
         $input = BoardService::parseCreateForm($_POST);
         $errs = BoardService::validateAnalysis($input, null);
         if ($errs) {
-            View::render('boards/new', ['active' => 'analytics', 'errors' => $errs, 'oldInput' => $input], 'Generate TikTok analytics');
+            View::render('boards/new', ['active' => 'analytics', 'errors' => $errs, 'oldInput' => $input,
+                'review' => $_SESSION['fetch_review'] ?? null], 'Generate TikTok analytics');
             exit;
         }
         $norm = BoardService::normalizeForCreate($input);
@@ -229,10 +254,20 @@ if ($path === '/boards' && $method === 'POST') {
         $video = store_upload('video', ['video/mp4', 'video/webm', 'video/quicktime'], 50 * 1024 * 1024);
         $res = BoardService::createFromForm($wid, (int)$user['id'], $norm, $mode);
         $id = $res['id'];
+        // Fetched thumbnail carried over from "Review in form": the
+        // review downloaded the cover before any board existed; keep it
+        // when the user did not upload one here. Strict shape check —
+        // the value came from a hidden field, never trust it blindly.
+        $reviewThumb = (string)($_POST['review_thumbnail_path'] ?? '');
+        if (!$thumb && $reviewThumb !== '' && preg_match('#^storage/thumbs/thumb-[0-9]+-[a-f0-9]+\.(jpg|png|webp|gif)$#', $reviewThumb)
+            && is_file(APP_ROOT . '/public/' . $reviewThumb)) {
+            $thumb = $reviewThumb;
+        }
         if ($thumb || $video) {
             Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=?, video_path=? WHERE id=?')
                 ->execute([$thumb ?? '', $video ?? '', $id]);
         }
+        unset($_SESSION['fetch_review'], $_SESSION['fetch_review_errors']);
         $aiNote = '';
         if ($res['ai_notes']) {
             $src = $res['ai_source'] ?? 'none';
@@ -250,6 +285,11 @@ if ($path === '/boards' && $method === 'POST') {
         } else {
             flash('ok', 'Board saved as Manual entry — your own record, not verified by TikTok.');
         }
+        // Group totals that don't add to ~100% are a WARNING, not a
+        // block (see BoardService::validateWarnings) — shown here so the
+        // user sees them, without stopping the save.
+        $warns = BoardService::validateWarnings($input);
+        if ($warns) flash('warn', 'Saved, but please check: ' . implode(' ', $warns));
         redirect('/boards/' . $id);
     } catch (Throwable $e) {
         flash('err', $e->getMessage());
@@ -263,6 +303,7 @@ if ($path === '/boards/fetch' && $method === 'POST') {
     $url = trim($_POST['tiktok_url'] ?? '');
     $res = (new TikTokApifyProvider())->fetchPost($url);
     if (!$res['ok']) {
+        unset($_SESSION['fetch_review'], $_SESSION['fetch_review_errors']);
         $msg = $res['error'] === 'not_configured'
             ? 'TikTok link fetch is not configured. Set the key in Admin Panel → Apify settings, or as APIFY_API_KEY / APIFY_ACTOR_ID environment variables.'
             : 'Fetch failed: ' . $res['error'];
@@ -270,27 +311,41 @@ if ($path === '/boards/fetch' && $method === 'POST') {
         redirect('/boards/new');
     }
     $d = $res['data'];
-    $id = BoardService::create($wid, (int)$user['id'], [
-        'title' => $d['title'] !== '' ? $d['title'] : 'TikTok video',
-        'description' => 'Fetched from TikTok link. Author: ' . ($d['author'] ?? ''),
-        'source_type' => 'integration', 'video_url' => $d['video_url'] ?? $url,
-        'status' => 'published',
-        'period_start' => $d['posted_at'] ?? null, 'period_end' => $d['posted_at'] ?? null,
-    ], [
-        'views' => $d['views'], 'likes' => $d['likes'], 'comments' => $d['comments'],
-        'shares' => $d['shares'], 'saves' => $d['saves'], 'video_duration_s' => $d['duration_s'],
-    ], [], [], []);
-    // Real cover image: download the thumbnail Apify returned so the
-    // board hero shows the video's own thumbnail (grey placeholder only
-    // when the download fails — never invented).
+    // Post-fetch REVIEW (friend-site flow): do NOT create the board yet.
+    // The user reviews the fetched public details on the Create page,
+    // fills the one value the fetch cannot provide (average watch time),
+    // then Generate creates the board. The cover is downloaded now (id 0
+    // — no board exists yet) so the review and the board keep the real
+    // thumbnail; the grey placeholder is used only when it fails.
+    $thumb = '';
     if (!empty($d['thumbnail_url'])) {
-        $thumb = fetch_thumbnail_to_storage((string)$d['thumbnail_url'], (int)$id);
-        if ($thumb !== null) {
-            Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=? WHERE id=?')
-                ->execute([$thumb, $id]);
-        }
+        $thumb = fetch_thumbnail_to_storage((string)$d['thumbnail_url'], 0) ?? '';
     }
-    flash('ok', 'Fetched public fields only. Detailed data shows as Not available.');
+    $_SESSION['fetch_review'] = BoardService::reviewFromFetch($d, $url, $thumb);
+    redirect('/boards/new');
+}
+
+// Generate from the post-fetch review screen: average watch time (the
+// one required value the fetch cannot provide) + optional new
+// followers. Only the fetched public fields + the entered values are
+// stored — retention, traffic, demographics, search and likes-timing
+// stay Not available until the user enters them from their own record.
+if ($path === '/boards/fetch/generate' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $review = $_SESSION['fetch_review'] ?? null;
+    if (!$review) { flash('err', 'No fetched video to generate from — fetch a TikTok link first.'); redirect('/boards/new'); }
+    $errs = BoardService::validateReviewGenerate($review, $_POST['avg_watch_time_s'] ?? null, $_POST['new_followers'] ?? null);
+    if ($errs) {
+        $_SESSION['fetch_review_errors'] = $errs;
+        redirect('/boards/new');
+    }
+    $id = BoardService::createFromReview($wid, (int)$user['id'], $review,
+        (float)$_POST['avg_watch_time_s'], $_POST['new_followers'] ?? null);
+    unset($_SESSION['fetch_review'], $_SESSION['fetch_review_errors']);
+    Audit::log($wid, (int)$user['id'], 'board.create', 'board', $id,
+        'link fetch + review; average watch time entered by user from their own record');
+    flash('ok', 'Board saved from the fetched video. Retention, traffic and audience show as Not available until you enter them from your own TikTok Studio record (Editor Mode).');
     redirect('/boards/' . $id);
 }
 
@@ -456,6 +511,9 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
         exit;
     }
     flash('ok', 'Saved. Manually entered values are labelled "Manual entry — from your own TikTok Studio record".');
+    // Group totals that don't add to ~100% are a WARNING, not a block —
+    // the save already went through; the user sees what to check.
+    if (!empty($res['warnings'])) flash('warn', 'Saved, but please check: ' . implode(' ', $res['warnings']));
     redirect('/boards/' . $m[1]);
 }
 if (preg_match('#^/boards/(\d+)/edit$#', $path, $m) && $method === 'POST') {
@@ -627,6 +685,24 @@ if ($path === '/settings/profile' && $method === 'POST') {
     Database::pdo()->prepare("UPDATE users SET display_name=?, updated_at=datetime('now') WHERE id=?")
         ->execute([$name, $user['id']]);
     flash('ok', 'Profile saved.');
+    redirect('/settings');
+}
+
+// ---------- Appearance: Light / Dark (Settings page) ----------
+// One tap switches the whole site — including the analytics board
+// pages — and the page re-renders in the new theme immediately (the
+// redirect below). Saved in the settings table (workspace-wide, so it
+// survives refresh/reload/reopen and applies on every device the user
+// signs in on) and mirrored in a long-lived cookie so the login/setup
+// pages use it too. Default is Light.
+if ($path === '/settings/theme' && $method === 'POST') {
+    Csrf::requireValid();
+    $t = $_POST['theme'] ?? '';
+    if (!in_array($t, ['light', 'dark'], true)) { flash('err', 'Unknown theme — choose Light or Dark.'); redirect('/settings'); }
+    Settings::set('theme', $t);
+    setcookie('is_theme', $t, ['expires' => time() + 365 * 86400, 'path' => '/', 'samesite' => 'Lax']);
+    Audit::log($wid, (int)$user['id'], 'settings.theme', 'settings', null, 'Appearance set to ' . $t);
+    flash('ok', 'Appearance set to ' . ucfirst($t) . ' mode.');
     redirect('/settings');
 }
 

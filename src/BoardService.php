@@ -694,32 +694,26 @@ final class BoardService {
             if (($p['label'] ?? '') === '' || ($p['value'] ?? '') === '') continue;
             if (!is_numeric($p['value']) || (float)$p['value'] < 0) { $errs[] = 'Views-over-time values must be numbers ≥ 0.'; break; }
         }
-        // Audience groups: each filled group must total ~100%.
-        $sumCheck = function (array $rows, string $name) use (&$errs) {
-            $vals = [];
+        // Audience groups: each filled group must total ~100%. These are
+        // WARNINGS, not hard errors (see validateWarnings): the reference
+        // editor saves totals like 101.3% anyway and shows no error, so
+        // blocking the save here would stop the user correcting a board
+        // from their real record. Per-value 0–100 checks below stay hard.
+        $rangeCheck = function (array $rows, string $name) use (&$errs) {
             foreach ($rows as $r) {
                 if (($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
                 if (!is_numeric($r['pct']) || (float)$r['pct'] < 0 || (float)$r['pct'] > 100) { $errs[] = "{$name}: each % must be 0–100."; return; }
-                $vals[] = (float)$r['pct'];
-            }
-            if (count($vals) >= 2) {
-                $s = array_sum($vals);
-                if ($s < 99 || $s > 101) $errs[] = "{$name} must total 100% (currently " . rtrim(rtrim(number_format($s, 1), '0'), '.') . "%).";
             }
         };
         foreach (['gender' => 'Gender', 'age' => 'Age', 'traffic' => 'Traffic sources', 'location' => 'Locations'] as $k => $name) {
-            $sumCheck($input['audience'][$k] ?? [], $name);
+            $rangeCheck($input['audience'][$k] ?? [], $name);
         }
-        // Viewer types are two pairs; each pair must total ~100% when filled.
         $vt = $input['audience']['viewer_type'] ?? [];
         foreach ([['New viewers', 'Returning viewers'], ['Followers', 'Non-followers']] as $pair) {
-            $vals = [];
             foreach ($vt as $r) {
-                if (in_array($r['label'] ?? '', $pair, true) && ($r['pct'] ?? '') !== '') $vals[] = (float)$r['pct'];
-            }
-            if (count($vals) === 2) {
-                $s = array_sum($vals);
-                if ($s < 99 || $s > 101) $errs[] = implode(' + ', $pair) . ' must total 100%.';
+                if (in_array($r['label'] ?? '', $pair, true) && ($r['pct'] ?? '') !== '') {
+                    if (!is_numeric($r['pct']) || (float)$r['pct'] < 0 || (float)$r['pct'] > 100) { $errs[] = implode(' + ', $pair) . ': each % must be 0–100.'; break; }
+                }
             }
         }
         foreach (($input['search'] ?? []) as $r) {
@@ -748,6 +742,200 @@ final class BoardService {
     }
 
     /**
+     * Group-total WARNINGS (not errors): a filled group whose % values
+     * do not total ~100%. Shown visibly after a save but never blocking
+     * it — the reference editor saves totals like 101.3% with no error,
+     * and the user must be able to save a board whose real record has a
+     * rounding gap. Returns strings like "Gender must total 100%
+     * (currently 90%)."
+     */
+    public static function validateWarnings(array $input): array {
+        $input = self::normalizeAnalysisInput($input);
+        $warn = [];
+        $sum = function (array $rows, string $name) use (&$warn) {
+            $vals = [];
+            foreach ($rows as $r) {
+                if (($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
+                if (!is_numeric($r['pct'])) return;
+                $vals[] = (float)$r['pct'];
+            }
+            if (count($vals) >= 2) {
+                $s = array_sum($vals);
+                if ($s < 99 || $s > 101) $warn[] = "{$name} must total 100% (currently " . rtrim(rtrim(number_format($s, 1), '0'), '.') . "%).";
+            }
+        };
+        foreach (['gender' => 'Gender', 'age' => 'Age', 'traffic' => 'Traffic sources', 'location' => 'Locations'] as $k => $name) {
+            $sum($input['audience'][$k] ?? [], $name);
+        }
+        $vt = $input['audience']['viewer_type'] ?? [];
+        foreach ([['New viewers', 'Returning viewers'], ['Followers', 'Non-followers']] as $pair) {
+            $vals = [];
+            foreach ($vt as $r) {
+                if (in_array($r['label'] ?? '', $pair, true) && ($r['pct'] ?? '') !== '') $vals[] = (float)$r['pct'];
+            }
+            if (count($vals) === 2) {
+                $s = array_sum($vals);
+                if ($s < 99 || $s > 101) $warn[] = implode(' + ', $pair) . ' must total 100%.';
+            }
+        }
+        return $warn;
+    }
+
+    /**
+     * Derived values from the curves, the way the reference editor works:
+     * the CURVE is the source of truth and its summary numbers are
+     * recomputed from it — a reshaped curve never contradicts its own
+     * summary. Pure function (also mirrored in JS for the live editor).
+     * - avg_watched_pct: area under the retention curve / duration
+     *   (trapezoid; flat extension to t=0 and t=duration), 1 decimal.
+     * - most_stopped_at: time of the steepest drop between two
+     *   consecutive retention points (M:SS); unchanged when the curve
+     *   never drops.
+     * - watched_full_pct: pct of the last retention point.
+     * - most_liked_at: time of the highest likes point (M:SS).
+     * Only curves present in $input are used; a missing/empty curve
+     * leaves its summary values untouched. Nothing is invented: no
+     * curve, no derivation.
+     */
+    public static function deriveFromCurves(array $input): array {
+        return self::deriveLikes(self::deriveRetention($input));
+    }
+
+    /** Retention half of deriveFromCurves (see above). */
+    public static function deriveRetention(array $input): array {
+        $dur = isset($input['metrics']['video_duration_s']) && is_numeric($input['metrics']['video_duration_s'])
+            ? (float)$input['metrics']['video_duration_s'] : null;
+        $ret = self::timedRows($input['retention'] ?? []);
+        if ($ret && $dur !== null && $dur > 0) {
+            $area = 0.0; $prevT = 0.0; $prevP = $ret[0]['pct'];
+            foreach ($ret as $p) {
+                $area += ($p['t'] - $prevT) * ($prevP + $p['pct']) / 2;
+                $prevT = $p['t']; $prevP = $p['pct'];
+            }
+            if ($prevT < $dur) $area += ($dur - $prevT) * $prevP;
+            $input['metrics']['avg_watched_pct'] = round($area / $dur, 1);
+            $worst = 0.0; $worstT = null;
+            for ($i = 1; $i < count($ret); $i++) {
+                $drop = $ret[$i - 1]['pct'] - $ret[$i]['pct'];
+                if ($drop > $worst) { $worst = $drop; $worstT = $ret[$i]['t']; }
+            }
+            if ($worstT !== null) $input['metrics']['most_stopped_at'] = fmt_mmss($worstT);
+            $input['metrics']['watched_full_pct'] = round($ret[count($ret) - 1]['pct'], 1);
+        }
+        return $input;
+    }
+
+    /** Likes half of deriveFromCurves (see above). */
+    public static function deriveLikes(array $input): array {
+        $likes = self::timedRows($input['likes_series'] ?? []);
+        if ($likes) {
+            $peak = $likes[0];
+            foreach ($likes as $p) if ($p['pct'] > $peak['pct']) $peak = $p;
+            $input['metrics']['most_liked_at'] = fmt_mmss($peak['t']);
+        }
+        return $input;
+    }
+
+    /** Normalize timed rows (t/pct) to sorted float pairs, skipping blanks. */
+    private static function timedRows(array $rows): array {
+        $out = [];
+        foreach ($rows as $p) {
+            if (($p['t'] ?? '') === '' || ($p['pct'] ?? '') === '' || $p['t'] === null || $p['pct'] === null) continue;
+            if (!is_numeric($p['t']) || !is_numeric($p['pct'])) continue;
+            $out[] = ['t' => (float)$p['t'], 'pct' => (float)$p['pct']];
+        }
+        usort($out, fn($a, $b) => $a['t'] <=> $b['t']);
+        return $out;
+    }
+
+    /**
+     * Post-fetch review flow (friend-site flow): normalize an Apify fetch
+     * result into the review shape the Create page shows BEFORE any board
+     * exists. No board is created here — the user reviews the fetched
+     * public details, fills the one missing required value (average
+     * watch time), then Generate creates the board (createFromReview).
+     * The thumbnail is downloaded to local storage by the route first;
+     * its local path rides along so the board keeps the real thumbnail.
+     */
+    public static function reviewFromFetch(array $d, string $url, string $thumbnailPath = ''): array {
+        return [
+            'tiktok_url' => $url,
+            'title' => (string)($d['title'] ?? ''),
+            'author' => (string)($d['author'] ?? ''),
+            'thumbnail_url' => (string)($d['thumbnail_url'] ?? ''),
+            'thumbnail_path' => $thumbnailPath,
+            // Expiring CDN preview link: review screen only, never stored.
+            'video_preview_url' => (string)($d['video_preview_url'] ?? ''),
+            'video_url' => (string)($d['video_url'] ?? $url),
+            'duration_s' => isset($d['duration_s']) && is_numeric($d['duration_s']) ? (float)$d['duration_s'] : null,
+            'posted_at' => $d['posted_at'] ?? null,
+            'views' => $d['views'] ?? null,
+            'likes' => $d['likes'] ?? null,
+            'comments' => $d['comments'] ?? null,
+            'shares' => $d['shares'] ?? null,
+            'saves' => $d['saves'] ?? null,
+        ];
+    }
+
+    /**
+     * Validate the review screen's Generate: average watch time is the
+     * one required value the fetch cannot provide. It must be a number,
+     * greater than 0, and no longer than the video itself. New followers
+     * is optional but must be a number ≥ 0 when given.
+     */
+    public static function validateReviewGenerate(array $review, $avgWatch, $newFollowers): array {
+        $errs = [];
+        if ($avgWatch === null || trim((string)$avgWatch) === '' || !is_numeric($avgWatch)) {
+            $errs[] = 'Average watch time (s) is required — the fetch cannot provide it; enter it from your own TikTok Studio record.';
+        } else {
+            $v = (float)$avgWatch;
+            if ($v <= 0) $errs[] = 'Average watch time (s) must be greater than 0.';
+            elseif (($review['duration_s'] ?? null) !== null && $v > (float)$review['duration_s']) {
+                $errs[] = 'Average watch time (s) cannot be longer than the video duration (' . fmt_duration($review['duration_s']) . ').';
+            }
+        }
+        if ($newFollowers !== null && trim((string)$newFollowers) !== '') {
+            if (!is_numeric($newFollowers) || (float)$newFollowers < 0) $errs[] = 'New followers must be a number ≥ 0.';
+        }
+        return $errs;
+    }
+
+    /**
+     * Create the board from a reviewed fetch + the average watch time the
+     * user entered. Only the fetched public fields + the entered average
+     * watch time (+ optional new followers) are stored. Total play time,
+     * watched-full %, retention, traffic, demographics, search and
+     * likes-timing are NOT derived or filled here — they stay Not
+     * available until the user enters them from their own TikTok Studio
+     * record (form / Editor Mode). Returns the new board id.
+     */
+    public static function createFromReview(int $wsId, int $userId, array $review, float $avgWatch, $newFollowers): int {
+        $posted = $review['posted_at'] ?? null;
+        $id = self::create($wsId, $userId, [
+            'title' => ($review['title'] ?? '') !== '' ? (string)$review['title'] : 'TikTok video',
+            // Author only when the fetch actually returned one — never a
+            // dangling blank "Author:" (the live-board complaint).
+            'description' => ($review['author'] ?? '') !== ''
+                ? 'Fetched from TikTok link. Author: @' . $review['author']
+                : 'Fetched from TikTok link.',
+            'source_type' => 'integration', 'video_url' => (string)($review['video_url'] ?? $review['tiktok_url'] ?? ''),
+            'status' => 'published',
+            'period_start' => $posted, 'period_end' => $posted,
+        ], [
+            'views' => $review['views'] ?? null, 'likes' => $review['likes'] ?? null,
+            'comments' => $review['comments'] ?? null, 'shares' => $review['shares'] ?? null,
+            'saves' => $review['saves'] ?? null, 'video_duration_s' => $review['duration_s'] ?? null,
+            'avg_watch_time_s' => $avgWatch,
+            'new_followers' => ($newFollowers === null || trim((string)$newFollowers) === '') ? null : $newFollowers,
+        ], [], [], []);
+        if (($review['thumbnail_path'] ?? '') !== '') {
+            Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=? WHERE id=?')
+                ->execute([$review['thumbnail_path'], $id]);
+        }
+        return $id;
+    }
+
+    /**
      * Apply a validated editor save. $board is BoardService::find() output.
      * $input is the same shape validateAnalysis() takes. Returns the
      * validateAnalysis result; on success the board is updated in one
@@ -757,10 +945,35 @@ final class BoardService {
     public static function updateAnalysis(int $wsId, int $userId, array $board, array $input): array {
         $id = (int)$board['id'];
         $input = self::normalizeAnalysisInput($input);
+        // Derived values (reference editor): when the submitted retention
+        // or likes curve DIFFERS from the stored one, the curve is the
+        // source of truth and its summary numbers are recomputed from it.
+        // When a curve is unchanged, the submitted summary values stand —
+        // so opening the editor and saving without touching a curve
+        // changes nothing (no-op saves stay no-ops).
+        // The curve is over the BOARD's video: when the submission does
+        // not carry a duration (a partial save only sends the curve),
+        // use the stored one — otherwise derivation has nothing to
+        // divide by and silently does nothing. Same value written back
+        // is not recorded as a change.
+        if (!isset($input['metrics']['video_duration_s']) || $input['metrics']['video_duration_s'] === '' || $input['metrics']['video_duration_s'] === null) {
+            $input['metrics']['video_duration_s'] = $board['metrics']['video_duration_s'] ?? null;
+        }
+        if (array_key_exists('retention', $input)) {
+            $newRet = self::timedRows($input['retention']);
+            $oldRet = self::timedRows($board['retention'] ?? []);
+            if ($newRet && json_encode($newRet) !== json_encode($oldRet)) $input = self::deriveRetention($input);
+        }
+        if (array_key_exists('likes_series', $input)) {
+            $newLk = self::timedRows($input['likes_series']);
+            $oldLk = self::timedRows($board['engagement']['likes'] ?? []);
+            if ($newLk && json_encode($newLk) !== json_encode($oldLk)) $input = self::deriveLikes($input);
+        }
         $oldDur = isset($board['metrics']['video_duration_s']) && $board['metrics']['video_duration_s'] !== null
             ? (float)$board['metrics']['video_duration_s'] : null;
         $errs = self::validateAnalysis($input, $oldDur);
-        if ($errs) return ['ok' => false, 'errors' => $errs, 'changed' => []];
+        if ($errs) return ['ok' => false, 'errors' => $errs, 'warnings' => [], 'changed' => []];
+        $warnings = self::validateWarnings($input);
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
@@ -960,7 +1173,7 @@ final class BoardService {
                     'Editor Mode: ' . implode('; ', $diffs) . ' — manual entry (from user\'s own TikTok Studio record; overridden values are corrections, never TikTok-verified)');
             }
             $pdo->commit();
-            return ['ok' => true, 'errors' => [], 'changed' => array_values(array_unique($changed))];
+            return ['ok' => true, 'errors' => [], 'warnings' => $warnings, 'changed' => array_values(array_unique($changed))];
         } catch (Throwable $e) {
             $pdo->rollBack();
             throw $e;

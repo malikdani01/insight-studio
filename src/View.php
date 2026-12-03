@@ -7,6 +7,9 @@ final class View {
         $user = Auth::user();
         $role = Auth::role();
         $active = $data['active'] ?? '';
+        $theme = app_theme(); // Light by default; Settings → Appearance
+        // switches it (workspace setting + cookie) and every page —
+        // including the chrome-free board pages — follows it.
         $content = APP_ROOT . '/views/' . $template . '.php';
         if (!is_file($content)) { http_response_code(500); echo 'Missing view: ' . e($template); exit; }
         ob_start();
