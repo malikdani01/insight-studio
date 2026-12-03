@@ -220,7 +220,11 @@ final class BoardService {
      */
     public static function starterLikes(float $duration, ?string $mostLikedAt): array {
         $peak = ($mostLikedAt !== null && trim($mostLikedAt) !== '') ? parse_mmss($mostLikedAt) : null;
-        $peak = $peak ?? $duration;
+        // No most-liked time given: peak mid-video (a curve peaking at
+        // 0:00 looks suspicious — the reference peaks mid-video). 4/7 of
+        // the duration is a sample point of the 8-point curve, so the
+        // peak lands exactly on a point.
+        $peak = $peak ?? $duration * 4 / 7;
         $rows = [];
         for ($i = 0; $i <= 7; $i++) {
             $t = round($duration * $i / 7, 1);
@@ -805,13 +809,16 @@ final class BoardService {
      * Only curves present in $input are used; a missing/empty curve
      * leaves its summary values untouched. Nothing is invented: no
      * curve, no derivation.
+     * $skip lists metric names a typed summary must keep: a value the
+     * user explicitly typed wins over a curve-derived recompute
+     * (recompute only when the user changed the curve itself).
      */
-    public static function deriveFromCurves(array $input): array {
-        return self::deriveLikes(self::deriveRetention($input));
+    public static function deriveFromCurves(array $input, array $skip = []): array {
+        return self::deriveLikes(self::deriveRetention($input, $skip), $skip);
     }
 
     /** Retention half of deriveFromCurves (see above). */
-    public static function deriveRetention(array $input): array {
+    public static function deriveRetention(array $input, array $skip = []): array {
         $dur = isset($input['metrics']['video_duration_s']) && is_numeric($input['metrics']['video_duration_s'])
             ? (float)$input['metrics']['video_duration_s'] : null;
         $ret = self::timedRows($input['retention'] ?? []);
@@ -822,25 +829,25 @@ final class BoardService {
                 $prevT = $p['t']; $prevP = $p['pct'];
             }
             if ($prevT < $dur) $area += ($dur - $prevT) * $prevP;
-            $input['metrics']['avg_watched_pct'] = round($area / $dur, 1);
+            if (!in_array('avg_watched_pct', $skip, true)) $input['metrics']['avg_watched_pct'] = round($area / $dur, 1);
             $worst = 0.0; $worstT = null;
             for ($i = 1; $i < count($ret); $i++) {
                 $drop = $ret[$i - 1]['pct'] - $ret[$i]['pct'];
                 if ($drop > $worst) { $worst = $drop; $worstT = $ret[$i]['t']; }
             }
-            if ($worstT !== null) $input['metrics']['most_stopped_at'] = fmt_mmss($worstT);
-            $input['metrics']['watched_full_pct'] = round($ret[count($ret) - 1]['pct'], 1);
+            if ($worstT !== null && !in_array('most_stopped_at', $skip, true)) $input['metrics']['most_stopped_at'] = fmt_mmss($worstT);
+            if (!in_array('watched_full_pct', $skip, true)) $input['metrics']['watched_full_pct'] = round($ret[count($ret) - 1]['pct'], 1);
         }
         return $input;
     }
 
     /** Likes half of deriveFromCurves (see above). */
-    public static function deriveLikes(array $input): array {
+    public static function deriveLikes(array $input, array $skip = []): array {
         $likes = self::timedRows($input['likes_series'] ?? []);
         if ($likes) {
             $peak = $likes[0];
             foreach ($likes as $p) if ($p['pct'] > $peak['pct']) $peak = $p;
-            $input['metrics']['most_liked_at'] = fmt_mmss($peak['t']);
+            if (!in_array('most_liked_at', $skip, true)) $input['metrics']['most_liked_at'] = fmt_mmss($peak['t']);
         }
         return $input;
     }
@@ -1002,8 +1009,8 @@ final class BoardService {
             }
             // --- Likes / shares timing curves. ---
             if (empty($eng['likes']) && $dur !== null && $dur > 0) {
-                self::saveEngagement($id, 'likes', self::starterLikes($dur, '0:00'));
-                if (($m['most_liked_at'] ?? '') === '') $fillMetrics['most_liked_at'] = '0:00';
+                self::saveEngagement($id, 'likes', self::starterLikes($dur, null));
+                if (($m['most_liked_at'] ?? '') === '') $fillMetrics['most_liked_at'] = fmt_mmss($dur * 4 / 7);
                 $filled[] = 'likes timing'; $prov[] = 'engagement.likes';
                 if (array_key_exists('most_liked_at', $fillMetrics)) $prov[] = 'metrics.most_liked_at';
             }
@@ -1120,6 +1127,35 @@ final class BoardService {
         return false;
     }
 
+    /**
+     * Editor 'touched' input → list of touched field keys. Accepts the
+     * comma-separated string the editor sends, or an array.
+     */
+    public static function touchedKeys($raw): array {
+        if (is_array($raw)) $parts = array_map(fn($v) => trim((string)$v), $raw);
+        elseif (is_string($raw) && trim($raw) !== '') $parts = array_map('trim', explode(',', $raw));
+        else $parts = [];
+        return array_values(array_unique(array_filter($parts)));
+    }
+
+    /**
+     * Touched field keys → provenance keys (the names field_sources
+     * uses). Editor kinds map: series→series.views, retention→retention,
+     * likes_series→engagement.likes, shares_series→engagement.shares,
+     * search→search, children→locations.children, words→top_words;
+     * metrics.* and audience.* pass through unchanged.
+     */
+    public static function touchedProvenanceKeys(array $touched): array {
+        $map = ['series' => 'series.views', 'retention' => 'retention', 'likes_series' => 'engagement.likes',
+            'shares_series' => 'engagement.shares', 'search' => 'search', 'children' => 'locations.children', 'words' => 'top_words'];
+        $out = [];
+        foreach ($touched as $t) {
+            if (isset($map[$t])) $out[] = $map[$t];
+            elseif (str_starts_with($t, 'metrics.') || str_starts_with($t, 'audience.')) $out[] = $t;
+        }
+        return array_values(array_unique($out));
+    }
+
     /** True when any of the given section keys is a temporary placeholder. */
     public static function sectionIsTemporary(array $sources, array $keys): bool {
         foreach ($keys as $k) if (($sources[$k] ?? '') === 'temporary') return true;
@@ -1136,6 +1172,13 @@ final class BoardService {
     public static function updateAnalysis(int $wsId, int $userId, array $board, array $input): array {
         $id = (int)$board['id'];
         $input = self::normalizeAnalysisInput($input);
+        // Fields the user typed in (hidden 'touched' input from the
+        // editor): a typed summary always wins over a curve recompute,
+        // and a placeholder the user reviewed and saved — even with the
+        // same value — counts as corrected (its Draft marker clears).
+        $touched = self::touchedKeys($input['touched'] ?? '');
+        $skipMetrics = [];
+        foreach ($touched as $t) if (str_starts_with($t, 'metrics.')) $skipMetrics[] = substr($t, 8);
         // Derived values (reference editor): when the submitted retention
         // or likes curve DIFFERS from the stored one, the curve is the
         // source of truth and its summary numbers are recomputed from it.
@@ -1153,12 +1196,12 @@ final class BoardService {
         if (array_key_exists('retention', $input)) {
             $newRet = self::timedRows($input['retention']);
             $oldRet = self::timedRows($board['retention'] ?? []);
-            if ($newRet && json_encode($newRet) !== json_encode($oldRet)) $input = self::deriveRetention($input);
+            if ($newRet && json_encode($newRet) !== json_encode($oldRet)) $input = self::deriveRetention($input, $skipMetrics);
         }
         if (array_key_exists('likes_series', $input)) {
             $newLk = self::timedRows($input['likes_series']);
             $oldLk = self::timedRows($board['engagement']['likes'] ?? []);
-            if ($newLk && json_encode($newLk) !== json_encode($oldLk)) $input = self::deriveLikes($input);
+            if ($newLk && json_encode($newLk) !== json_encode($oldLk)) $input = self::deriveLikes($input, $skipMetrics);
         }
         $oldDur = isset($board['metrics']['video_duration_s']) && $board['metrics']['video_duration_s'] !== null
             ? (float)$board['metrics']['video_duration_s'] : null;
@@ -1350,11 +1393,29 @@ final class BoardService {
                     $metaKeys[$f] . ': ' . $show($oldV) . ' → ' . $show($v));
                 $meta[$f] = $v;
             }
+            if (array_key_exists('posted_date', $input)) {
+                // The period for a video board is its posted day: the
+                // end follows the posted date (a stale end made
+                // Inspiration read "Aug 15 → Aug 4").
+                $meta['period_end'] = $metaVals['period_start'] ?? null;
+            }
             if ($meta) {
                 $sets = []; $params = [];
                 foreach ($meta as $f => $v) { $sets[] = "{$f}=?"; $params[] = $v; }
                 $params[] = $id;
                 $pdo->prepare('UPDATE analytics_boards SET ' . implode(',', $sets) . ", updated_at=datetime('now') WHERE id=?")->execute($params);
+            }
+            // Touched-but-unchanged: the user reviewed this field in the
+            // editor and saved it — a placeholder value that happens to
+            // equal the real one (avg 9%, stopped 0:01) is still a
+            // correction, not a leftover, so its Draft marker clears.
+            $oldSources = $board['field_sources'] ?? [];
+            foreach (self::touchedProvenanceKeys($touched) as $k) {
+                if (($oldSources[$k] ?? '') === 'temporary' && !isset($provMap[$k])) {
+                    $provMap[$k] = 'corrected';
+                    $changed[] = $k;
+                    $diffs[] = $k . ': confirmed (value unchanged)';
+                }
             }
             if ($changed) {
                 // Corrected vs filled: a changed field that had a stored

@@ -65,8 +65,8 @@ final class Chart {
         }
         $grid = '<line x1="10" y1="26" x2="' . ($w - 10) . '" y2="26" class="chart-grid"/>'
             . '<line x1="10" y1="' . (($h - 30 + 26) / 2) . '" x2="' . ($w - 10) . '" y2="' . (($h - 30 + 26) / 2) . '" class="chart-grid"/>';
-        $labels = sprintf('<text x="%d" y="%d" class="chart-axis">100%%</text>', $w - 2, 30)
-            . sprintf('<text x="%d" y="%d" class="chart-axis">50%%</text>', $w - 2, (int)(($h - 30 + 26) / 2) + 4);
+        $labels = sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">100%%</text>', $w - 2, 30)
+            . sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">50%%</text>', $w - 2, (int)(($h - 30 + 26) / 2) + 4);
         // No bottom time labels inside the SVG: the scrubber row under the
         // curve shows "00:00 (100%)" / duration, as in the reference.
         return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\">"

@@ -219,7 +219,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <input class="in" id="custom_text" name="custom_text" maxlength="500" value="<?= e($ov('custom_text')) ?>" placeholder="Custom text (optional)">
     </div>
 
-    <button class="btn btn-block" type="submit" name="generate" value="exact">✦ &nbsp;Generate analytics</button>
+    <button class="btn btn-block btn-primary" type="submit" name="generate" value="exact">✦ &nbsp;Generate analytics</button>
     <div style="height:10px"></div>
     <button class="btn btn-block btn-ghost" type="submit" name="generate" value="ai">✦ &nbsp;Generate AI — starter curves from my numbers</button>
     <div style="height:10px"></div>
@@ -254,7 +254,11 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
        data-saves="<?= e($review['saves'] === null ? '' : (string)$review['saves']) ?>"
        data-duration="<?= e($review['duration_s'] === null ? '' : (string)$review['duration_s']) ?>"
        data-posted-at="<?= e($review['posted_at'] ?? '') ?>">
+    <?php if (($review['video_preview_url'] ?? '') !== ''): ?>
     <div class="flash ok">Public video details imported. Playable video ready.</div>
+    <?php else: ?>
+    <div class="flash ok">Public video details imported.</div>
+    <?php endif; ?>
     <?php if ($reviewErrors): ?>
       <div class="flash err"><b>Could not generate — please fix these:</b><br><?= implode('<br>', array_map(fn($x) => e($x), $reviewErrors)) ?></div>
     <?php endif; ?>
@@ -277,7 +281,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <div><span class="k">Duration</span><span class="v"><?= $review['duration_s'] === null ? '—' : e(fmt_duration($review['duration_s'])) ?></span></div>
       <div><span class="k">Uploaded at</span><span class="v"><?= ($review['posted_at'] ?? null) ? e(posted_label($review['posted_at'])) : '—' ?></span></div>
     </div>
-    <p class="small review-disclaimer">Watch-time, retention, audience and time-based graphs are <b>not</b> auto-generated here — a link fetch cannot provide them. Enter them from your own TikTok Studio record, in the form below or in Editor Mode after generating. Video links may expire.</p>
+    <p class="small review-disclaimer">The values above are the fetched public counts — not estimates. Watch-time, retention, audience and time-based graphs are <b>not</b> auto-generated here — a link fetch cannot provide them. Enter them from your own TikTok Studio record, in the form below or in Editor Mode after generating. Video links may expire.</p>
     <form method="post" action="/boards/fetch/generate">
       <?= Csrf::field() ?>
       <label class="fl" for="review-avg-watch">Average watch time (s)</label>
@@ -285,9 +289,11 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <label class="fl" for="review-new-followers">New followers (optional)</label>
       <input class="in" id="review-new-followers" name="new_followers" type="text" inputmode="decimal" placeholder="e.g. 707">
       <div style="height:14px"></div>
-      <button class="btn btn-block" type="submit" id="review-generate" disabled>✦ &nbsp;Generate analytics</button>
-      <p class="small" id="review-generate-note" style="text-align:center">Fill Average watch time (s) to enable</p>
-      <p class="small" style="text-align:center">Generate opens the complete analytic: sections the fetch cannot provide are filled with placeholder values (marked Draft) to correct in Editor Mode from your real TikTok Studio record.</p>
+      <div class="review-generate-bar">
+        <button class="btn btn-block btn-primary" type="submit" id="review-generate" disabled>✦ &nbsp;Generate analytics</button>
+        <p class="small" id="review-generate-note" style="text-align:center">Fill Average watch time (s) to enable</p>
+        <p class="small" style="text-align:center">Generate opens the complete analytic: sections the fetch cannot provide are filled with placeholder values (marked Draft) to correct in Editor Mode from your real TikTok Studio record.</p>
+      </div>
     </form>
     <button class="btn btn-block btn-ghost" type="button" id="review-in-form">Review in form</button>
     <p class="small" style="text-align:center">“Review in form” opens the full form with every fetched value pre-filled — only Average watch time and New followers stay blank for you to enter.</p>
@@ -300,6 +306,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <input class="in" id="tiktok_url" name="tiktok_url" type="url" required placeholder="https://www.tiktok.com/@creator/video/…">
       <div style="height:14px"></div>
       <button class="btn" type="submit" <?= ApifyClient::configured() ? '' : 'disabled' ?>>Fetch video</button>
+      <p class="small" id="fetch-status" hidden>Fetching video… This can take 10–30 seconds… Running both Apify actors and downloading the playable video.</p>
       <p style="margin-top:14px">Each fetch runs both Apify actors and uses your Apify balance. Download links expire after a few hours.</p>
       <?php if (!ApifyClient::configured()): ?>
         <div class="flash err">TikTok link fetch is not configured: set the key in <a href="/admin/apify">Admin Panel → Apify settings</a>, or as <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> environment variables. A link fetch only provides public fields (title, thumbnail, duration, posted date, author, views, likes, comments, shares, saves) — detailed data (retention, traffic, demographics) is not available from a link and will show as Not available.</div>

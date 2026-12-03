@@ -36,6 +36,8 @@ $mode = $mode ?? 'view';
 $edit = ($mode === 'edit' && Auth::canEdit());
 $errors = $errors ?? [];
 $old = $oldInput ?? null; // editor input to re-populate after a validation failure
+$saved = $saved ?? false;
+$previewUrl = $previewUrl ?? '';
 $duration = isset($m['video_duration_s']) && $m['video_duration_s'] !== null ? (float)$m['video_duration_s'] : null;
 $posted = $board['period_start'] ?? substr((string)$board['created_at'], 0, 10);
 // "Updated on" is the date the analytics were last refreshed — the
@@ -49,6 +51,10 @@ $updatedOn = !empty($board['metrics_updated_on']) ? $board['metrics_updated_on']
 // an <img> — a stale path renders the clean grey placeholder instead
 // of a broken-image icon (see thumb_src()).
 $heroThumb = thumb_src($board['thumbnail_path'] ?? '');
+// Width/height attributes for the hero <img> (see thumb_dims): the
+// header never paints a blank strip while the image decodes.
+$heroDims = thumb_dims($board['thumbnail_path'] ?? '');
+$heroDimAttrs = $heroDims[0] ? ' width="' . $heroDims[0] . '" height="' . $heroDims[1] . '"' : '';
 // "Complete your board" hint (view mode only): which real TikTok
 // Studio numbers are still missing, so the user knows what to copy
 // from the second phone in Editor Mode. Never auto-filled.
@@ -82,7 +88,9 @@ $ev = function (string $path, $fallback) use ($old) {
     foreach ($parts as $p) { if (!is_array($v) || !array_key_exists($p, $v)) return $fallback; $v = $v[$p]; }
     return $v;
 };
-$fmtN = fn($v) => $v === null || $v === '' ? '' : (string)$v;
+// Editor numbers: exact stored numbers, rounded to 2 decimals max so
+// no float artefact (92.6999969482422) ever shows in an input.
+$fmtN = fn($v) => fmt_ed_num($v);
 // Editor display values: exact stored numbers (no rounding loss), human
 // durations ("1d:5h:13m", "21s") — the editor accepts those formats back.
 $edVal = function (string $field) use ($m, $ev) {
@@ -157,10 +165,19 @@ $hasGenderOther = in_array('Other', array_column($aud['gender'] ?? [], 'label'),
 // else a dark placeholder. No fake video is ever shown. A stored path
 // is only rendered when the file actually exists (thumb_src /
 // upload_src) — a stale path falls through to the placeholder.
-$preview = function () use ($board, $duration) {
+$preview = function () use ($board, $duration, $previewUrl) {
     $videoSrc = upload_src($board['video_path'] ?? '', ['mp4', 'webm', 'mov']);
     if ($videoSrc !== '') {
         return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
+            . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
+    }
+    // Playable preview from the Apify fetch (expiring CDN link, this
+    // session only — never stored): a real <video> player, like the
+    // reference. Falls back to the thumbnail still when the session is
+    // gone or the actor returned no playable URL.
+    if ($previewUrl !== '') {
+        $thumb = thumb_src($board['thumbnail_path'] ?? '');
+        return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($previewUrl) . '"' . ($thumb !== '' ? ' poster="' . e($thumb) . '"' : '') . ' data-scrub-video></video>'
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
     $thumb = thumb_src($board['thumbnail_path'] ?? '');
@@ -185,6 +202,7 @@ $hic = [
 <?php if ($edit): ?>
 <form id="editor-form" method="post" action="/boards/<?= (int)$board['id'] ?>/analysis" enctype="multipart/form-data">
 <?= Csrf::field() ?>
+<input type="hidden" id="editor-touched" name="touched" value="">
 <?php endif; ?>
 
 <div class="bp-head">
@@ -200,6 +218,11 @@ $hic = [
   </div>
 </div>
 
+<?php /* Save confirmation: board pages are chrome-free (flashes are
+     hidden with the chrome), so the toast renders on the board itself
+     after ?saved=1. */ ?>
+<?php if (!$edit && $saved): ?><div class="bp-toast" role="status">Saved.</div><?php endif; ?>
+
 <?php if ($errors): ?>
   <div class="flash err"><b>Could not save — please fix these:</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
 <?php endif; ?>
@@ -213,12 +236,12 @@ $hic = [
          upload box, no instruction essay, nothing moves. */ ?>
     <?php $edThumb = thumb_src($board['thumbnail_path'] ?? ''); ?>
     <label class="bp-thumb<?= $edThumb === '' ? ' bp-thumb-edit-ph' : '' ?>" for="ed-thumb">
-      <?php if ($edThumb !== ''): ?><img src="<?= e($edThumb) ?>" alt="Current thumbnail"><?php endif; ?>
+      <?php if ($edThumb !== ''): ?><img src="<?= e($edThumb) ?>"<?= $heroDimAttrs ?> loading="eager" decoding="async" alt="Current thumbnail"><?php endif; ?>
       <span class="bp-thumb-tap">Tap to upload</span>
       <input type="file" id="ed-thumb" name="thumbnail" accept="image/*" hidden>
     </label>
     <input class="in bp-title-in" name="title" required maxlength="255" value="<?= e((string)$ev('title', $board['title'])) ?>" placeholder="Video title" aria-label="Video title">
-    <p class="bp-posted">Posted on <input class="in in-inline" name="posted_date" type="date" value="<?= e((string)$ev('posted_date', substr((string)$posted, 0, 10))) ?>" aria-label="Posted on"></p>
+    <p class="bp-posted">Posted on <input class="in in-inline" name="posted_date" type="text" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" value="<?= e((string)$ev('posted_date', substr((string)$posted, 0, 10))) ?>" aria-label="Posted on"> <button type="button" class="date-pick-btn" data-date-target="posted_date" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="posted_date" tabindex="-1" aria-hidden="true"></p>
     <div class="bp-counts">
       <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
         <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><input class="in ed-count<?= $t('metrics.' . $f) ?>" name="metrics[<?= $f ?>]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.' . $f, $m[$f] ?? null))) ?>" placeholder="0" aria-label="<?= $label ?>"></div>
@@ -226,7 +249,7 @@ $hic = [
     </div>
   <?php else: ?>
     <?php if ($heroThumb !== ''): ?>
-      <div class="bp-thumb"><img src="<?= e($heroThumb) ?>" alt="Video thumbnail"><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
+      <div class="bp-thumb"><img src="<?= e($heroThumb) ?>"<?= $heroDimAttrs ?> loading="eager" decoding="async" alt="Video thumbnail"><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
     <?php else: ?>
       <div class="bp-thumb bp-thumb-ph"><span class="bp-ph-play">▶</span><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
     <?php endif; ?>
@@ -309,7 +332,8 @@ $emptyTab = function (string $what) use ($board): string {
          input below, and the SAME 5 tiles with the values as inputs
          INSIDE the tiles. Video duration stays editable below the tiles
          (it has no tile in view mode). */ ?>
-    <p class="bp-sub bp-updated">Updated on <input class="in in-inline" id="ed-updated" name="metrics_updated_on" type="date" value="<?= e((string)$ev('metrics_updated_on', $updatedOn)) ?>" aria-label="Updated on"></p>
+    <?php $updatedOnInput = $ev('metrics_updated_on', $board['metrics_updated_on'] ?? ''); ?>
+    <p class="bp-sub bp-updated">Updated on <input class="in in-inline" id="ed-updated" name="metrics_updated_on" type="text" inputmode="numeric" autocomplete="off" placeholder="Auto — today" pattern="\d{4}-\d{2}-\d{2}" value="<?= e((string)$updatedOnInput) ?>" aria-label="Updated on"> <button type="button" class="date-pick-btn" data-date-target="metrics_updated_on" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="metrics_updated_on" tabindex="-1" aria-hidden="true"></p>
     <input class="in bp-custom-in" id="ed-custom" name="custom_text" maxlength="500" value="<?= e((string)$ev('custom_text', $board['custom_text'] ?? '')) ?>" placeholder="Custom text (optional)" aria-label="Custom text (optional)">
     <div class="bp-km">
       <div class="bp-km-cell first"><span class="bp-km-label">Video views</span><input class="in ed-tile<?= $t('metrics.views') ?>" name="metrics[views]" type="text" inputmode="decimal" value="<?= e($edVal('views')) ?>" placeholder="0" aria-label="Video views"></div>
@@ -380,7 +404,7 @@ $emptyTab = function (string $what) use ($board): string {
     <?php if (!empty($board['thumbnail_path'])): ?>
     <?php $filmThumb = thumb_src($board['thumbnail_path']); ?>
     <?php if ($filmThumb !== ''): ?>
-    <div class="bp-filmstrip"><img src="<?= e($filmThumb) ?>" alt="Video frame"><span class="bp-film-time"><?= e(fmt_mmss2(0)) ?></span><span class="bp-film-time"><?= e(fmt_mmss2($duration)) ?></span></div>
+    <div class="bp-filmstrip"><img src="<?= e($filmThumb) ?>"<?= $heroDimAttrs ?> loading="lazy" decoding="async" alt="Video frame"><span class="bp-film-time"><?= e(fmt_mmss2(0)) ?></span><span class="bp-film-time"><?= e(fmt_mmss2($duration)) ?></span></div>
     <?php endif; ?>
     <?php endif; ?>
     <?php endif; ?>
@@ -581,7 +605,7 @@ $emptyTab = function (string $what) use ($board): string {
 <div class="bp-card">
   <div class="bp-card-head"><h2>Top words used in comments</h2><span class="bp-info" title="Top words used in comments">ⓘ</span><?= $edit ? $provBadge(['top_words']) : '' ?></div>
   <?php if (!empty($board['words'])): ?>
-    <div class="table-wrap"><table class="tbl"><thead><tr><th>Word</th><th>Count</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="tbl bp-words-view"><thead><tr><th>Word</th><th>Count</th></tr></thead><tbody>
       <?php foreach ($board['words'] as $w): ?><tr><td><?= e($w['word']) ?></td><td><?= e((string)$w['cnt']) ?></td></tr><?php endforeach; ?>
     </tbody></table></div>
   <?php else: ?><p class="bp-sub">Top word insights are not ready yet. Please check back later.</p><?php endif; ?>

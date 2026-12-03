@@ -109,6 +109,22 @@ h2.serif{font-family:"Instrument Serif", Georgia, serif; font-weight:400; font-s
 .btn:disabled{opacity:.45; cursor:not-allowed}
 .btn-ghost{background:var(--card); color:var(--text); border-color:var(--border)}
 .btn-primary{background:var(--bp-accent, #2563eb); color:#fff; border-color:transparent}
+.btn-primary:disabled{opacity:.5; filter:saturate(.3)}
+/* Sticky Generate bar on the post-fetch review screen (friend-site
+   pattern): the Generate button stays pinned to the bottom of the
+   viewport while the review scrolls, and its disabled state is
+   unmistakable (faded blue) vs enabled (solid blue). */
+.review-generate-bar{position:sticky; bottom:0; z-index:5; background:var(--bg); padding:10px 0 6px; margin:0 -2px}
+.review-generate-bar .btn{margin-bottom:6px}
+/* Save confirmation toast (board pages are chrome-free, so the flash
+   never shows there — this renders on the board itself after ?saved=1). */
+.bp-toast{position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:60;
+  background:#16a34a; color:#fff; font-weight:600; font-size:14px; padding:10px 18px;
+  border-radius:999px; box-shadow:0 4px 18px rgba(0,0,0,.25)}
+/* Date fields are plain text inputs (typeable on a phone) with a small
+   calendar button that opens the native picker into the text field. */
+.date-pick-btn{background:none; border:none; font-size:16px; cursor:pointer; padding:4px 2px; vertical-align:middle}
+.date-native{position:absolute; width:1px; height:1px; opacity:0; pointer-events:none}
 .btn-danger{background:transparent; color:var(--danger); border-color:rgba(248,113,113,.4)}
 .btn-block{width:100%}
 .btn-sm{padding:9px 16px; font-size:14px}
@@ -303,8 +319,10 @@ label.bp-thumb-edit-ph{background:#000}
 label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size:13px; font-weight:600}
 .bp-thumb-edit-ph{display:grid; place-items:center; align-content:center}
 /* Editor count boxes under the hero icons + tile inputs: white, blue
-   border, centred — the reference editor's small input boxes. */
-.ed-count{width:100%; text-align:center; font-weight:600; font-size:15px; padding:7px 4px;
+   border, centred — the reference editor's small input boxes. Long
+   numbers must fit whole (1,400,000 is 7 digits): small font, tight
+   padding, and the column grid lets them grow instead of clipping. */
+.ed-count{width:100%; min-width:0; text-align:center; font-weight:600; font-size:13px; padding:7px 2px;
   background:var(--card); border:1px solid var(--bp-accent); border-radius:8px; color:var(--text)}
 .ed-tile{width:100%; font-weight:700; font-size:20px; padding:6px 8px; margin-top:4px;
   background:var(--card); border:1px solid var(--bp-accent); border-radius:8px; color:var(--text)}

@@ -107,6 +107,33 @@ function fetch_thumbnail_to_storage(string $url, int $boardId): ?string {
         error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': unsupported image type ' . ($info['mime'] ?? '?') . '.');
         return null;
     }
+    // Downscale huge covers so the hero paints fast on first paint:
+    // max 800px wide, JPEG quality 80 (photos); PNG/WebP scaled
+    // in-format; GIF kept as-is (animation). The <img> also carries
+    // width/height attributes (see show.php), so the header never shows
+    // a blank strip while the image decodes.
+    if ($ext !== 'gif' && function_exists('imagecreatefromstring')) {
+        $img = @imagecreatefromstring((string)$raw);
+        if ($img !== false) {
+            $w = imagesx($img); $h = imagesy($img);
+            if ($w > 800) {
+                $nw = 800; $nh = max(1, (int)round($h * 800 / $w));
+                $dst = imagecreatetruecolor($nw, $nh);
+                if ($ext === 'png' || $ext === 'webp') {
+                    imagealphablending($dst, false); imagesavealpha($dst, true);
+                    imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
+                }
+                imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+                ob_start();
+                $okEnc = $ext === 'jpg' ? imagejpeg($dst, null, 80)
+                    : ($ext === 'png' ? imagepng($dst, null, 6) : imagewebp($dst, null, 80));
+                $enc = ob_get_clean();
+                if ($okEnc && is_string($enc) && $enc !== '') $raw = $enc;
+                imagedestroy($dst);
+            }
+            imagedestroy($img);
+        }
+    }
     $name = 'thumb_' . $boardId . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
     $dest = APP_ROOT . '/storage/uploads/' . $name;
     if (file_put_contents($dest, $raw) === false) return null;
@@ -373,6 +400,11 @@ if ($path === '/boards/fetch/generate' && $method === 'POST') {
     $id = BoardService::createFromReview($wid, (int)$user['id'], $review,
         (float)$_POST['avg_watch_time_s'], $_POST['new_followers'] ?? null);
     unset($_SESSION['fetch_review'], $_SESSION['fetch_review_errors']);
+    // The expiring playable preview link is kept in the session for the
+    // board's Retention/Likes cards (review/board use only — never
+    // stored on the board; it falls back to the thumbnail still when
+    // the session is gone).
+    if (($review['video_preview_url'] ?? '') !== '') $_SESSION['board_preview'][$id] = $review['video_preview_url'];
     Audit::log($wid, (int)$user['id'], 'board.create', 'board', $id,
         'link fetch + review; average watch time entered by user from their own record');
     flash('ok', 'Board saved from the fetched video. Sections the fetch cannot provide are filled with placeholder values — open Editor Mode and replace them with your real TikTok Studio numbers (Draft pill clears as you correct each one).');
@@ -475,7 +507,8 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
     // Siblings for the "View data for other posts" card (thumbnails).
     $list = BoardService::list($wid, '', '', 1, 4);
     $siblings = array_slice(array_values(array_filter($list['rows'], fn($r) => (int)$r['id'] !== (int)$m[1])), 0, 3);
-    View::render('boards/show', ['board' => $board, 'siblings' => $siblings, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode, 'hideChrome' => true], $board['title']);
+    View::render('boards/show', ['board' => $board, 'siblings' => $siblings, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode, 'hideChrome' => true,
+        'saved' => isset($_GET['saved']), 'previewUrl' => $_SESSION['board_preview'][(int)$m[1]] ?? ''], $board['title']);
     exit;
 }
 // Phase 2 — Editor Mode save: POST /boards/{id}/analysis.
@@ -518,6 +551,11 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
         'search' => $zip2($_POST['search'] ?? [], 'label', 'pct'),
         'children' => $zip3($_POST['children'] ?? [], 'parent', 'label', 'pct'),
         'words' => $zip2($_POST['words'] ?? [], 'word', 'cnt'),
+        // Hidden editor input: which fields the user actually typed in
+        // (comma list) — a typed summary wins over a curve recompute,
+        // and a placeholder reviewed + saved unchanged still counts as
+        // corrected (its Draft marker clears).
+        'touched' => trim((string)($_POST['touched'] ?? '')),
     ];
     $aud = [];
     foreach (['gender', 'age', 'location', 'traffic', 'viewer_type'] as $k) {
@@ -544,7 +582,9 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
     // Group totals that don't add to ~100% are a WARNING, not a block —
     // the save already went through; the user sees what to check.
     if (!empty($res['warnings'])) flash('warn', 'Saved, but please check: ' . implode(' ', $res['warnings']));
-    redirect('/boards/' . $m[1]);
+    // ?saved=1: board pages are chrome-free (flashes are hidden with
+    // the chrome), so the confirmation renders on the board itself.
+    redirect('/boards/' . $m[1] . '?saved=1');
 }
 if (preg_match('#^/boards/(\d+)/edit$#', $path, $m) && $method === 'POST') {
     Auth::requireRole(['owner', 'admin', 'editor']);

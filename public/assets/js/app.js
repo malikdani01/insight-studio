@@ -52,6 +52,20 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Fetch loading state (the fetch is a normal POST, so the button shows
+  // progress until the review screen loads): "Fetching video… This can
+  // take 10–30 seconds… Running both Apify actors and downloading the
+  // playable video." — the friend-site wording pattern.
+  const fetchForm = document.querySelector('form[action="/boards/fetch"]');
+  if (fetchForm) {
+    fetchForm.addEventListener('submit', () => {
+      const btn = fetchForm.querySelector('button[type="submit"]');
+      if (btn) { btn.disabled = true; btn.textContent = 'Fetching video…'; }
+      const st = document.getElementById('fetch-status');
+      if (st) st.hidden = false;
+    });
+  }
+
   // Delete confirmation (server also requires POST + CSRF + permission).
   document.querySelectorAll('[data-confirm]').forEach(el => {
     el.addEventListener('submit', (ev) => {
@@ -151,6 +165,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const m = Math.floor(s / 60), sec = s % 60;
     return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
   };
+  // Server-matching format for summary times ("0:07", not "00:07") —
+  // the same value must read the same in view mode and in the editor.
+  const fmtMss = (s) => {
+    s = Math.round(Math.max(0, s || 0));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  };
   const parseMmss = (v) => {
     if (v == null || v === '') return null;
     if (!isNaN(parseFloat(v)) && !String(v).includes(':')) return parseFloat(v);
@@ -226,27 +246,75 @@ document.addEventListener('DOMContentLoaded', () => {
   if (editor) {
     const form = document.getElementById('editor-form');
 
-    // Same field shown twice (headline counts + key metrics): keep them in sync.
+    // --- Touched tracking (Bug 2 / Bug 8c): which fields the user
+    // actually typed in. A placeholder value the user reviews and saves
+    // unchanged is still a correction (its Draft marker must clear), and
+    // a summary the user typed must never be overwritten by a curve
+    // recompute. Only real typing marks a field touched — programmatic
+    // .value sets (mirroring, auto-complement, redraws) don't fire input
+    // events, so they never mark anything.
+    const touchedInput = document.getElementById('editor-touched');
+    const touchedSet = new Set();
+    const sectionKeyFor = (el) => {
+      const m = el.name.match(/^metrics\[([^\]]+)\]/);
+      if (m) return 'metrics.' + m[1];
+      const a = el.name.match(/^audience\[([^\]]+)\]/);
+      if (a) return 'audience.' + a[1];
+      const g = el.closest ? el.closest('.dp-group') : null;
+      if (g && g.dataset.kind) return g.dataset.kind;
+      return el.name || '';
+    };
+    const markTouched = (el) => {
+      const key = sectionKeyFor(el);
+      if (!key) return;
+      touchedSet.add(key);
+      if (touchedInput) touchedInput.value = [...touchedSet].sort().join(',');
+    };
+
+    // Duplicated scalar fields only (headline counts <-> key-metrics
+    // tiles share names like metrics[views]). List rows share ONE name
+    // per column (series[value][], retention[pct][]...) — syncing those
+    // overwrote the WHOLE list with a single row's value (Bug 1).
+    // Never sync [] names.
     if (form) {
       form.addEventListener('input', (ev) => {
         const el = ev.target;
         if (!el.name) return;
-        form.querySelectorAll('[name="' + CSS.escape(el.name) + '"]').forEach((other) => {
-          if (other !== el) other.value = el.value;
-        });
-        // Posted-on and Updated-on are DIFFERENT values on a fetched
-        // board (Updated-on = when the analytics were last refreshed).
-        // In Editor Mode only, changing the posted date by hand also
-        // updates the Updated-on field (the reference editor's
-        // convenience) — but editing Updated-on never rewrites the
-        // posted date. (Programmatic .value sets don't fire input
-        // events, so this cannot loop.)
-        if (el.name === 'posted_date') {
-          const u = form.querySelector('[name="metrics_updated_on"]');
-          if (u && el.value) u.value = el.value;
+        if (!el.name.endsWith('[]')) {
+          form.querySelectorAll('[name="' + CSS.escape(el.name) + '"]').forEach((other) => {
+            if (other !== el) other.value = el.value;
+          });
+        }
+        markTouched(el);
+        // Posted-on and Updated-on are fully independent values: editing
+        // one must never move the other (the old code copied posted_date
+        // into metrics_updated_on on every keystroke).
+        // A duration change rescales every time-based chart (retention,
+        // likes, shares) to the new length — the old code read only the
+        // static svg dataset duration, so likes kept ending at the old time.
+        if (el.name === 'metrics[video_duration_s]') {
+          ['retention', 'likes_series', 'shares_series'].forEach(redrawChart);
         }
       });
     }
+
+    // Date fields are plain text inputs (typeable on a phone) with a
+    // small calendar button that opens the native picker and copies the
+    // chosen date back into the text field.
+    editor.querySelectorAll('.date-pick-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const native = editor.querySelector('[data-date-source="' + btn.dataset.dateTarget + '"]');
+        if (!native) return;
+        if (native.showPicker) { try { native.showPicker(); return; } catch (e) { /* fall through */ } }
+        native.click();
+      });
+    });
+    editor.querySelectorAll('.date-native').forEach((native) => {
+      native.addEventListener('change', () => {
+        const target = form ? form.querySelector('[name="' + native.dataset.dateSource + '"]') : null;
+        if (target && native.value) { target.value = native.value; markTouched(target); }
+      });
+    });
 
     // Tap-to-upload labels show the chosen file name.
     editor.querySelectorAll('.tap-upload input[type="file"]').forEach((input) => {
@@ -315,11 +383,98 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       });
     };
+    // Live previews: mirror the editor rows into the card's view
+    // rendering (traffic/age/search/location bars, viewer-type segments,
+    // gender legend + donut, top-words table) as the user types.
+    const clampPct = (v) => Math.max(0, Math.min(100, parseFloat(v) || 0));
+    const trimPct = (v) => (Math.round(clampPct(v) * 10) / 10) + '%';
+    const refreshPreviews = () => {
+      editor.querySelectorAll('.dp-group').forEach((g) => {
+        const kind = g.dataset.kind;
+        const card = g.closest('.bp-card');
+        if (!card || !kind) return;
+        const rows = [...g.querySelectorAll('tr, .ed-row')].map((r) => {
+          const ins = r.querySelectorAll('input');
+          return ins.length >= 2 ? { label: ins[0].value, pct: clampPct(ins[1].value), raw: ins[1].value } : null;
+        }).filter(Boolean);
+        if (kind === 'viewer_type') {
+          card.querySelectorAll('.bp-seg').forEach((seg, i) => {
+            const a = rows[i * 2], b = rows[i * 2 + 1];
+            if (!a) return;
+            const head = seg.querySelectorAll('.bp-seg-head span');
+            if (head[0]) head[0].textContent = trimPct(a.pct);
+            if (head[1] && b) head[1].textContent = trimPct(b.pct);
+            const barA = seg.querySelector('.bp-seg-a'); if (barA) barA.style.width = a.pct + '%';
+            const barB = seg.querySelector('.bp-seg-b'); if (barB) barB.style.width = (b ? b.pct : 0) + '%';
+            const labs = seg.querySelectorAll('.bp-seg-labels span');
+            if (labs[0]) labs[0].textContent = a.label;
+            if (labs[1] && b) labs[1].textContent = b.label;
+          });
+          return;
+        }
+        if (kind === 'gender') {
+          card.querySelectorAll('.bp-legend-row').forEach((row, i) => {
+            const r = rows[i]; if (!r) return;
+            const b = row.querySelector('b'); if (b) b.textContent = trimPct(r.pct);
+          });
+          const svg = card.querySelector('svg.donut');
+          if (svg) {
+            const C = Math.PI * 62;
+            let off = 0;
+            svg.querySelectorAll('circle').forEach((c, i) => {
+              const r = rows[i]; if (!r) return;
+              const len = r.pct / 100 * C;
+              c.setAttribute('stroke-dasharray', len.toFixed(1) + ' ' + (C - len).toFixed(1));
+              c.setAttribute('stroke-dashoffset', (-off).toFixed(1));
+              off += len;
+            });
+          }
+          return;
+        }
+        if (kind === 'words') {
+          const viewRows = card.querySelectorAll('.bp-words-view tbody tr');
+          rows.forEach((r, i) => {
+            const vr = viewRows[i]; if (!vr) return;
+            const cells = vr.querySelectorAll('td');
+            if (cells[0]) cells[0].textContent = r.label;
+            if (cells[1]) cells[1].textContent = r.raw;
+          });
+          return;
+        }
+        if (kind === 'locations') {
+          card.querySelectorAll('.bp-loc').forEach((loc, i) => {
+            const r = rows[i]; if (!r) return;
+            const head = loc.querySelector('.bp-loc-head');
+            const span = head ? head.querySelector('span') : null;
+            const b = head ? head.querySelector('b') : null;
+            if (span) span.textContent = r.label;
+            if (b) b.textContent = r.pct.toFixed(1) + '%';
+            const fill = loc.querySelector('.bar-fill');
+            if (fill) fill.style.width = r.pct + '%';
+          });
+          return;
+        }
+        if (kind === 'traffic' || kind === 'age' || kind === 'search') {
+          card.querySelectorAll('.bar-row').forEach((br, i) => {
+            const r = rows[i]; if (!r) return;
+            const span = br.querySelector('.bar-head span');
+            const b = br.querySelector('.bar-head b');
+            if (span) span.textContent = r.label;
+            if (b) b.textContent = r.pct.toFixed(1) + '%';
+            const fill = br.querySelector('.bar-fill');
+            if (fill) fill.style.width = r.pct + '%';
+          });
+        }
+      });
+    };
     editor.addEventListener('input', (ev) => {
       if (ev.target.classList.contains('ed-val')) refreshBars();
       // Live chart redraw when a data-points input changes.
       const group = ev.target.closest('.dp-group');
       if (group && group.dataset.kind) redrawChart(group.dataset.kind);
+      // In-editor previews mirror the typed values live (bars, viewer
+      // types, top words) — the old editor never updated them.
+      refreshPreviews();
       // Viewer types auto-complement to 100% (last-edited wins):
       // New ↔ Returning, Followers ↔ Non-followers.
       if (group && group.dataset.kind === 'viewer_type' && ev.target.classList.contains('ed-val')) {
@@ -379,7 +534,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!curveId) return;
       const svg = document.querySelector('svg[data-curve="' + curveId + '"]');
       if (!svg) return;
-      const duration = parseFloat(svg.dataset.duration) || 0;
+      // Duration comes from the duration input (live), not the static
+      // svg dataset — a duration edit rescales every curve to the new
+      // length. The dataset is kept in step for drag/dblclick handlers.
+      const durInput = form ? form.querySelector('[name="metrics[video_duration_s]"]') : null;
+      const duration = (durInput && parseFloat(durInput.value) > 0)
+        ? parseFloat(durInput.value) : (parseFloat(svg.dataset.duration) || 0);
+      svg.dataset.duration = String(duration);
       if (duration <= 0) return;
       let rows = readRows(kind)
         .map(r => ({ t: parseMmss(r.a), pct: parseFloat(r.b) }))
@@ -424,9 +585,11 @@ document.addEventListener('DOMContentLoaded', () => {
       // truth — reshaping it recomputes its summary numbers live, so a
       // dragged curve never contradicts its own summary. The server does
       // the same on Save when the submitted curve differs from the
-      // stored one (BoardService::deriveFromCurves).
+      // stored one (BoardService::deriveFromCurves). A summary the user
+      // TYPED is never overwritten by a recompute (Bug 8c).
       if (form) {
         const setMetric = (name, val) => {
+          if (touchedSet.has('metrics.' + name)) return;
           const el = form.querySelector('[name="metrics[' + name + ']"]');
           if (el) el.value = val;
         };
@@ -440,13 +603,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const drop = rows[i - 1].pct - rows[i].pct;
             if (drop > worst) { worst = drop; worstT = rows[i].t; }
           }
-          if (worstT !== null) setMetric('most_stopped_at', fmtMmss(worstT));
+          if (worstT !== null) setMetric('most_stopped_at', fmtMss(worstT));
           setMetric('watched_full_pct', String(Math.round(rows[rows.length - 1].pct * 10) / 10) + '%');
         }
         if (curveId === 'likes') {
           let peak = rows[0];
           rows.forEach(r => { if (r.pct > peak.pct) peak = r; });
-          setMetric('most_liked_at', fmtMmss(peak.t));
+          setMetric('most_liked_at', fmtMss(peak.t));
         }
       }
     };
@@ -628,7 +791,9 @@ document.addEventListener('DOMContentLoaded', () => {
           redrawChart('retention');
         } else {
           const likeInput = form.querySelector('[name="metrics[most_liked_at]"]');
-          const peak = likeInput ? (parseMmss(likeInput.value) ?? duration) : duration;
+          // No most-liked time given: peak mid-video (a curve peaking
+          // at 0:00 looks suspicious — the reference peaks mid-video).
+          const peak = likeInput ? (parseMmss(likeInput.value) ?? duration * 4 / 7) : duration * 4 / 7;
           const rows = [];
           for (let i = 0; i <= 7; i++) {
             const t = Math.round((duration * i / 7) * 10) / 10;

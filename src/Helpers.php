@@ -57,6 +57,31 @@ function thumb_src(?string $path): string {
     if (@getimagesize($full) === false) return '';
     return '/' . $path;
 }
+/**
+ * Width/height of a stored thumbnail ([w, h], or [null, null] when
+ * there is no safe image). Emitted as <img> width/height attributes
+ * so the hero never paints a blank strip while the image decodes.
+ */
+function thumb_dims(?string $path): array {
+    if ($path === null || $path === '') return [null, null];
+    if (!preg_match('#^storage/uploads/[A-Za-z0-9._-]+\.(jpg|jpeg|png|webp|gif)$#i', $path)) return [null, null];
+    $info = @getimagesize(APP_ROOT . '/' . $path);
+    if ($info === false) return [null, null];
+    return [(int)$info[0], (int)$info[1]];
+}
+/**
+ * Editor-number format: round to 2 decimals max. Kills float artefacts
+ * (92.6999969482422 → "92.7") without losing real precision (0.63%
+ * stays "0.63", 1400000 stays "1400000"). Use for every numeric value
+ * shown inside an editor input.
+ */
+function fmt_ed_num($v): string {
+    if ($v === null || $v === '') return '';
+    if (!is_numeric($v)) return (string)$v;
+    $r = round((float)$v, 2);
+    if ($r == (int)$r) return (string)(int)$r;
+    return rtrim(rtrim(number_format($r, 2), '0'), '.');
+}
 /** Public URL for a stored upload (video) — exists + allowed extension only. */
 function upload_src(?string $path, array $exts): string {
     if ($path === null || $path === '') return '';

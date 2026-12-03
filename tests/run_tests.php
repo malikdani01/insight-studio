@@ -769,5 +769,141 @@ check('CSV location children parse', CsvImport::parseLocationChildren('United St
 check('CSV bad timed series errors', CsvImport::parseTimed('0:150') === null);
 check('CSV template has phase 2 columns', str_contains(CsvImport::template(), 'retention') && str_contains(CsvImport::template(), 'total_viewers'));
 
+// --- BUG FIX ROUND (2026-12-03, live test on /boards/2): per-row editing,
+// Draft lifecycle, date independence, typed-wins derivation, placeholder
+// invariants, formatting, persistence ---
+// BUG 1 (server round-trip): distinct per-row values save independently
+// for EVERY list. (The browser-side cause is the JS same-name sync —
+// see tests/js-editor.test.js, which fails first on the unfixed app.js;
+// this PHP test proves the server round-trips them correctly.)
+$prId = BoardService::createFromReview($wid, $uid, $review, 4.2, 707);
+$pb = BoardService::find($wid, $prId);
+$resRows = BoardService::updateAnalysis($wid, $uid, $pb, [
+    'title' => $pb['title'], 'description' => '', 'posted_date' => '2026-08-04',
+    'metrics_updated_on' => '', 'custom_text' => '', 'notice' => '',
+    'metrics' => array_merge($pb['metrics'], []),
+    'series' => [['label' => 'Aug 4', 'value' => 100], ['label' => 'Aug 5', 'value' => 200], ['label' => 'Aug 6', 'value' => 300]],
+    'retention' => [['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18], ['t' => 27, 'pct' => 2]],
+    'likes_series' => [['t' => 0, 'pct' => 82], ['t' => 5, 'pct' => 10], ['t' => 10, 'pct' => 1]],
+    'shares_series' => [['t' => 0, 'pct' => 50], ['t' => 10, 'pct' => 30], ['t' => 20, 'pct' => 5]],
+    'audience' => [
+        'traffic' => [['label' => 'For You', 'pct' => 70], ['label' => 'Search', 'pct' => 20], ['label' => 'Personal profile', 'pct' => 9], ['label' => 'Following', 'pct' => 1]],
+        'gender' => [['label' => 'Male', 'pct' => 40], ['label' => 'Female', 'pct' => 58], ['label' => 'Other', 'pct' => 2]],
+        'age' => [['label' => '18-24', 'pct' => 20], ['label' => '25-34', 'pct' => 30], ['label' => '35-44', 'pct' => 50]],
+        'location' => [['label' => 'Egypt', 'pct' => 30], ['label' => 'United States', 'pct' => 25], ['label' => 'Other', 'pct' => 45]],
+        'viewer_type' => [['label' => 'New viewers', 'pct' => 60], ['label' => 'Returning viewers', 'pct' => 40], ['label' => 'Non-followers', 'pct' => 70], ['label' => 'Followers', 'pct' => 30]],
+    ],
+    'search' => [['label' => 'love', 'pct' => 12], ['label' => 'romantic', 'pct' => 8]],
+    'children' => [['parent' => 'United States', 'label' => 'Austin', 'pct' => 15], ['parent' => 'United States', 'label' => 'Atlanta', 'pct' => 5]],
+    'words' => [['word' => 'love', 'cnt' => 20], ['word' => 'best', 'cnt' => 9]],
+]);
+check('bug1: per-row editor save succeeds', $resRows['ok'] === true, json_encode($resRows['errors'] ?? []));
+$pb2 = BoardService::find($wid, $prId);
+check('bug1: views-chart rows keep distinct values', array_column($pb2['series'], 'value') === [100.0, 200.0, 300.0] || array_column($pb2['series'], 'value') == [100, 200, 300]);
+check('bug1: views-chart labels keep distinct values', array_column($pb2['series'], 'label') === ['Aug 4', 'Aug 5', 'Aug 6']);
+check('bug1: retention rows keep distinct pcts', array_column($pb2['retention'], 'pct') == [100, 18, 2]);
+check('bug1: traffic rows keep distinct pcts', array_column($pb2['audience']['traffic'], 'pct') == [70, 20, 9, 1]);
+check('bug1: gender rows keep distinct pcts', array_column($pb2['audience']['gender'], 'pct') == [40, 58, 2]);
+check('bug1: age rows keep distinct pcts', array_column($pb2['audience']['age'], 'pct') == [20, 30, 50]);
+check('bug1: location rows keep distinct pcts', array_column($pb2['audience']['location'], 'pct') == [30, 25, 45]);
+check('bug1: viewer-type pairs keep distinct pcts (incl. Followers/Non-followers)', array_column($pb2['audience']['viewer_type'], 'pct') == [60, 40, 70, 30]);
+check('bug1: search rows keep distinct pcts', array_column($pb2['search'], 'pct') == [12, 8]);
+check('bug1: city rows keep distinct pcts', array_column($pb2['children']['United States'], 'pct') == [15, 5]);
+check('bug1: top-word counts keep distinct values', array_column($pb2['words'], 'cnt') == [20, 9]);
+check('bug1: likes rows keep distinct pcts', array_column($pb2['engagement']['likes'], 'pct') == [82, 10, 1]);
+check('bug1: shares rows keep distinct pcts', array_column($pb2['engagement']['shares'], 'pct') == [50, 30, 5]);
+// BUG 2: Draft clears when placeholder values are CONFIRMED even when the
+// corrected value happens to equal the placeholder (avg 9%, stopped
+// 0:01, liked 0:00 all coincide with the real record for this video).
+// The editor reports which fields the user touched; touched placeholder
+// fields flip provenance even with an unchanged value.
+$drId = BoardService::createFromReview($wid, $uid, $review, 4.2, 707);
+$dr = BoardService::find($wid, $drId);
+check('bug2: review board starts as Draft', BoardService::hasTemporary($dr));
+$drAvg = (float)($dr['metrics']['avg_watched_pct'] ?? 0);
+$drStop = (string)($dr['metrics']['most_stopped_at'] ?? '');
+$drLiked = (string)($dr['metrics']['most_liked_at'] ?? '');
+$resTouch = BoardService::updateAnalysis($wid, $uid, $dr, [
+    'title' => $dr['title'], 'description' => '', 'posted_date' => '2026-08-04',
+    'metrics_updated_on' => '', 'custom_text' => '', 'notice' => '',
+    'metrics' => array_merge($dr['metrics'], ['avg_watched_pct' => $drAvg, 'most_stopped_at' => $drStop, 'most_liked_at' => $drLiked]),
+    'touched' => 'metrics.avg_watched_pct,metrics.most_stopped_at,metrics.most_liked_at',
+]);
+check('bug2: touched-but-unchanged save succeeds', $resTouch['ok'] === true, json_encode($resTouch['errors'] ?? []));
+$dr2 = BoardService::find($wid, $drId);
+check('bug2: touched placeholder flips to corrected even with same value', ($dr2['field_sources']['metrics.avg_watched_pct'] ?? '') === 'corrected' && ($dr2['field_sources']['metrics.most_stopped_at'] ?? '') === 'corrected' && ($dr2['field_sources']['metrics.most_liked_at'] ?? '') === 'corrected');
+// BUG 3 + BUG 7: Posted and Updated are fully independent; the period
+// end follows the posted date (never stale / never before the start).
+$dtId = BoardService::createFromReview($wid, $uid, $review, 4.2, 707);
+$dt = BoardService::find($wid, $dtId);
+$resDt = BoardService::updateAnalysis($wid, $uid, $dt, [
+    'title' => $dt['title'], 'description' => '', 'posted_date' => '2026-08-15',
+    'metrics_updated_on' => '', 'custom_text' => '', 'notice' => '',
+    'metrics' => $dt['metrics'],
+]);
+check('bug3/7: moving posted date succeeds', $resDt['ok'] === true, json_encode($resDt['errors'] ?? []));
+$dt2 = BoardService::find($wid, $dtId);
+check('bug7: period end follows the posted date', ($dt2['period_start'] ?? '') === '2026-08-15' && ($dt2['period_end'] ?? '') === '2026-08-15');
+check('bug3: moving posted date does not move Updated-on', empty($dt2['metrics_updated_on']));
+$resDt2 = BoardService::updateAnalysis($wid, $uid, $dt2, [
+    'title' => $dt2['title'], 'description' => '', 'posted_date' => '2026-08-15',
+    'metrics_updated_on' => '2026-12-02', 'custom_text' => '', 'notice' => '',
+    'metrics' => $dt2['metrics'],
+]);
+$dt3 = BoardService::find($wid, $dtId);
+check('bug3: editing Updated-on does not move the posted date', ($dt3['period_start'] ?? '') === '2026-08-15' && ($dt3['metrics_updated_on'] ?? '') === '2026-12-02');
+// BUG 8c: an explicitly typed summary wins over a curve recompute.
+$twId = BoardService::createFromReview($wid, $uid, $review, 4.2, 707);
+$tw = BoardService::find($wid, $twId);
+$resTw = BoardService::updateAnalysis($wid, $uid, $tw, [
+    'title' => $tw['title'], 'description' => '', 'posted_date' => '2026-08-04',
+    'metrics_updated_on' => '', 'custom_text' => '', 'notice' => '',
+    'metrics' => array_merge($tw['metrics'], ['avg_watched_pct' => 25.5, 'watched_full_pct' => 7, 'most_stopped_at' => '0:05']),
+    'retention' => [['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 80], ['t' => 27, 'pct' => 80]],
+    'touched' => 'metrics.avg_watched_pct,metrics.watched_full_pct,metrics.most_stopped_at,retention',
+]);
+check('bug8c: typed summary save succeeds', $resTw['ok'] === true, json_encode($resTw['errors'] ?? []));
+$tw2 = BoardService::find($wid, $twId);
+check('bug8c: typed avg-watched wins over curve recompute', abs((float)($tw2['metrics']['avg_watched_pct'] ?? 0) - 25.5) < 0.01, 'got ' . ($tw2['metrics']['avg_watched_pct'] ?? 'null'));
+check('bug8c: typed watched-full wins over curve recompute', abs((float)($tw2['metrics']['watched_full_pct'] ?? 0) - 7) < 0.01, 'got ' . ($tw2['metrics']['watched_full_pct'] ?? 'null'));
+check('bug8c: typed most-stopped wins over curve recompute', ($tw2['metrics']['most_stopped_at'] ?? '') === '0:05', 'got ' . ($tw2['metrics']['most_stopped_at'] ?? 'null'));
+// Placeholder invariants (comparison): groups sum to 100%, chart sums
+// to the total, likes curve peaks mid-video.
+$iv = BoardService::find($wid, $rid);
+$psum = fn(array $rows) => array_sum(array_map(fn($r) => (float)($r['pct'] ?? 0), $rows));
+check('invariants: placeholder traffic sums to 100', abs($psum($iv['audience']['traffic'] ?? []) - 100) < 0.01);
+check('invariants: placeholder gender sums to 100', abs($psum($iv['audience']['gender'] ?? []) - 100) < 0.01);
+check('invariants: placeholder age sums to 100', abs($psum($iv['audience']['age'] ?? []) - 100) < 0.01);
+check('invariants: placeholder locations sum to 100', abs($psum($iv['audience']['location'] ?? []) - 100) < 0.01);
+check('invariants: placeholder viewer-type pairs sum to 100', abs($psum(array_slice($iv['audience']['viewer_type'] ?? [], 0, 2)) - 100) < 0.01 && abs($psum(array_slice($iv['audience']['viewer_type'] ?? [], 2, 2)) - 100) < 0.01);
+check('invariants: placeholder cities sum to 100', abs($psum($iv['children']['United States'] ?? []) - 100) < 0.01);
+check('invariants: views chart sums to total views', abs(array_sum(array_column($iv['series'], 'value')) - 1400000) / 1400000 < 0.001, 'sum=' . array_sum(array_column($iv['series'], 'value')));
+$lkPeak = null; $lkMax = -1;
+foreach ($iv['engagement']['likes'] ?? [] as $p) if ((float)$p['pct'] > $lkMax) { $lkMax = (float)$p['pct']; $lkPeak = (float)$p['t']; }
+check('invariants: placeholder likes curve peaks mid-video', $lkPeak !== null && $lkPeak >= 0.4 * 47.97 && $lkPeak <= 0.6 * 47.97, 'peak t=' . var_export($lkPeak, true));
+$slDef = BoardService::starterLikes(48.0, null);
+$slPeak = null; $slMax = -1;
+foreach ($slDef as $p) if ((float)$p['pct'] > $slMax) { $slMax = (float)$p['pct']; $slPeak = (float)$p['t']; }
+check('invariants: starter likes with no peak time peaks mid-video', $slPeak !== null && $slPeak >= 0.4 * 48.0 && $slPeak <= 0.6 * 48.0, 'peak t=' . var_export($slPeak, true));
+// BUG 9 + formatting: header counts compact without decimals, duration
+// keeps its decimals, editor display never shows float artefacts.
+check('bug9: header likes 11600 formats as 11K', fmt_headline(11600) === '11K');
+check('bug9: header views 1400000 formats as 1.4M', fmt_headline(1400000) === '1.4M');
+check('bug9: duration 47.97 shows as 47.97s', fmt_duration(47.97) === '47.97s');
+check('bug9: duration 47 shows as 47s', fmt_duration(47) === '47s');
+check('bug9: editor display rounds float artefacts to 2 decimals max', fmt_ed_num(92.6999969482422) === '92.7' && fmt_ed_num(0.63) === '0.63' && fmt_ed_num(1400000) === '1400000' && fmt_ed_num(11.1) === '11.1');
+// BUG 6: percentage-curve right labels are end-anchored (never clipped).
+check('bug6: pctCurve right labels are end-anchored', str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 10, 'pct' => 50]], 10.0, 'retention'), 'text-anchor="end"'));
+// Persistence (comparison g): a saved board survives a fresh read.
+$psId = BoardService::createFromReview($wid, $uid, $review, 4.2, 707);
+$ps = BoardService::find($wid, $psId);
+BoardService::updateAnalysis($wid, $uid, $ps, [
+    'title' => $ps['title'], 'description' => '', 'posted_date' => '2026-08-04',
+    'metrics_updated_on' => '', 'custom_text' => '', 'notice' => '',
+    'metrics' => array_merge($ps['metrics'], ['views' => 1500000]),
+]);
+$ps2 = BoardService::find($wid, $psId);
+check('persistence: saved board survives a fresh read', ($ps2['metrics']['views'] ?? null) == 1500000 && !empty($ps2['series']));
+
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

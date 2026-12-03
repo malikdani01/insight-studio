@@ -298,6 +298,15 @@ fails += not check('editor shows the Draft pill too', 'bp-draft' in ed2)
 ed5 = load('/tmp/insight-verify/min5-editor.html')
 fails += not check('minimal board editor has no amber tint (nothing temporary)', 'ed-temp' not in ed5)
 fails += not check('minimal board editor shows no Draft pill', 'bp-draft' not in ed5)
+# Fix round (Bug 2/3/4/5/6/8): editor touched tracking + typeable dates,
+# end-anchored curve labels, review loading state + sticky Generate bar.
+fails += not check('editor carries the touched tracker (Draft lifecycle)', 'id="editor-touched"' in ed2)
+fails += not check('editor posted date is typeable text + picker button', 'name="posted_date" type="text"' in ed2 and 'date-pick-btn' in ed2)
+fails += not check('editor Updated-on is typeable text (not pre-filled with posted date)', 'name="metrics_updated_on" type="text"' in ed2)
+fails += not check('likes curve right labels are end-anchored (not clipped)', 'text-anchor="end">100%' in en and 'text-anchor="end">50%' in en)
+fails += not check('review screen has the fetch loading state element', 'id="fetch-status"' in rv and 'Fetching video' in rv)
+fails += not check('review Generate sits in the sticky bar and is primary', 'review-generate-bar' in rv and 'btn btn-block btn-primary' in rv)
+fails += not check('hero img carries width/height (no blank strip on first paint)', 'width="1" height="1"' in ov)
 # Chrome-free on every board render (viewers / engagement / minimal /
 # editor): no top bar, no bottom nav, no footer, no brand text.
 for label, html in [('viewers', vw), ('engagement', en), ('minimal', mn), ('editor', ed), ('review-board', rb)]:

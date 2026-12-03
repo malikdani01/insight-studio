@@ -132,6 +132,29 @@ ck "editor mode shows red Save" "Save" "http://localhost:8123/boards/1?mode=edit
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
 curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF&title=Smoke+board&metrics%5Bviews%5D=6000&metrics%5Blikes%5D=300" "http://localhost:8123/boards/1/analysis"
 ck "editor save shows corrected views" "6,000" "http://localhost:8123/boards/1"
+# Editor round-trip (Bug 1): distinct per-row values stay distinct —
+# one edit must never overwrite a whole list. Distinct traffic splits
+# (60/20/15/5) and distinct chart points (490000/350000/168000) are
+# posted, then read back from the editor page.
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST \
+  --data-urlencode "csrf=$CSRF" --data-urlencode "title=Smoke board" --data-urlencode "posted_date=2026-08-04" \
+  --data-urlencode "metrics[views]=6000" --data-urlencode "metrics[likes]=300" \
+  --data-urlencode "series[label][]=Aug 4" --data-urlencode "series[value][]=490000" \
+  --data-urlencode "series[label][]=Aug 5" --data-urlencode "series[value][]=350000" \
+  --data-urlencode "series[label][]=Aug 6" --data-urlencode "series[value][]=168000" \
+  --data-urlencode "audience[traffic][label][]=For You" --data-urlencode "audience[traffic][pct][]=60" \
+  --data-urlencode "audience[traffic][label][]=Search" --data-urlencode "audience[traffic][pct][]=20" \
+  --data-urlencode "audience[traffic][label][]=Personal profile" --data-urlencode "audience[traffic][pct][]=15" \
+  --data-urlencode "audience[traffic][label][]=Following" --data-urlencode "audience[traffic][pct][]=5" \
+  "http://localhost:8123/boards/1/analysis"
+ED_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit")
+if echo "$ED_BODY" | grep -q 'value="490000"' && echo "$ED_BODY" | grep -q 'value="350000"' && echo "$ED_BODY" | grep -q 'value="168000"'; then echo "PASS editor round-trip: chart points stay distinct"; pass=$((pass+1)); else echo "FAIL editor round-trip: chart points stay distinct"; fail=$((fail+1)); fi
+if echo "$ED_BODY" | grep -q 'value="60"' && echo "$ED_BODY" | grep -q 'value="20"' && echo "$ED_BODY" | grep -q 'value="15"' && echo "$ED_BODY" | grep -q 'value="5"'; then echo "PASS editor round-trip: traffic rows stay distinct"; pass=$((pass+1)); else echo "FAIL editor round-trip: traffic rows stay distinct"; fail=$((fail+1)); fi
+if echo "$ED_BODY" | grep -q 'id="editor-touched"'; then echo "PASS editor carries the touched tracker"; pass=$((pass+1)); else echo "FAIL editor carries the touched tracker"; fail=$((fail+1)); fi
+if echo "$ED_BODY" | grep -q 'date-pick-btn'; then echo "PASS editor date fields have the picker button"; pass=$((pass+1)); else echo "FAIL editor date fields have the picker button"; fail=$((fail+1)); fi
+SAVED_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?saved=1")
+if echo "$SAVED_BODY" | grep -q 'bp-toast' && echo "$SAVED_BODY" | grep -q 'Saved\.'; then echo "PASS save shows the Saved toast on the board"; pass=$((pass+1)); else echo "FAIL save shows the Saved toast on the board"; fail=$((fail+1)); fi
 # Thumbnail manual upload (correction): replace the thumbnail in Editor Mode.
 printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > "$TMP/thumb.png"
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')

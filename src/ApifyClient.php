@@ -119,9 +119,12 @@ final class ApifyClient {
         }
         $thumb = $videoMeta['coverUrl'] ?? $covers['default'] ?? $item['coverUrl'] ?? $video['cover']
             ?? $videoMeta['cover'] ?? $video['originCover'] ?? $video['dynamicCover'] ?? '';
+        // Some actor versions return URLs as single-element arrays.
+        if (is_array($thumb)) $thumb = (string)($thumb[0] ?? '');
         if (!is_string($thumb)) $thumb = '';
         $preview = $video['playAddr'] ?? $videoMeta['playAddr'] ?? $video['downloadAddr']
             ?? $videoMeta['downloadAddr'] ?? '';
+        if (is_array($preview)) $preview = (string)($preview[0] ?? '');
         if (!is_string($preview)) $preview = '';
         return [
             'title' => $item['text'] ?? $item['desc'] ?? '',
