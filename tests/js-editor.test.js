@@ -484,24 +484,34 @@ function buildEditor() {
 // ---- Test 3: typing a series time must NOT mangle rows ----
 // (BUG 4: the old redrawChart wrote sorted rows back into the inputs
 // on every keystroke — "11" became "1", "18" became "35.3258".)
-// Round 8: the table DOES sort live on the keystroke now (a typed
-// time lands in its sorted place at once) — sorting only reorders DOM
-// nodes, never rewrites input values, so the values stay intact.
+// Round 9: sorting NEVER happens on the keystroke. Round 8 sorted a
+// typed time's row live on every 'input' event, and the live re-test
+// proved it eats the next keystroke in a real browser: typing "48"
+// left "4", typing "11" left "1" (a Playwright fill never sees it,
+// which is why the round-8 harness checks passed). The row stays put
+// while typing; sorting happens only on commit (blur / change / Enter).
 {
   const f = buildEditor();
   loadApp(f.doc);
   const times = f.rRows.map((tr) => tr.querySelectorAll('input')[0]);
   const pcts = f.rRows.map((tr) => tr.querySelectorAll('input')[1]);
-  // Type "11" one keystroke at a time into the middle row's time.
-  times[1].value = '1'; fireInput(times[1]);
-  times[1].value = '11'; fireInput(times[1]);
+  const domOrder = () => f.rRows[0].parentNode.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
+  // Type "48" one keystroke at a time into the middle row's time.
+  times[1].value = '4'; fireInput(times[1]);
+  check('bug4-js: first keystroke lands, row does not move mid-typing',
+    times[1].value === '4' && domOrder().join(',') === '0,4,27',
+    'value=' + times[1].value + ' dom=' + domOrder().join(','));
+  times[1].value = '48'; fireInput(times[1]);
   check('bug4-js: typing a retention time does not mangle rows',
-    times.map((t) => t.value).join(',') === '0,11,27' &&
+    times.map((t) => t.value).join(',') === '0,48,27' &&
     pcts.map((p) => p.value).join(',') === '100,18,2',
     'times=' + times.map((t) => t.value).join(',') + ' pcts=' + pcts.map((p) => p.value).join(','));
-  const domOrder = f.rRows[0].parentNode.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
-  check('bug4-js: typing a retention time sorts the table live (0,11,27)',
-    domOrder.join(',') === '0,11,27', 'dom=' + domOrder.join(','));
+  check('bug4-js: no mid-typing sort — the 48s row stays 2nd until commit',
+    domOrder().join(',') === '0,48,27', 'dom=' + domOrder().join(','));
+  // Commit with a blur: the row moves to its sorted place at once.
+  times[1].dispatchEvent(makeEvent('focusout', { target: times[1] }));
+  check('bug4-js: blur sorts the retention table by time',
+    domOrder().join(',') === '0,27,48', 'dom=' + domOrder().join(','));
   // Sorting also happens on blur (for programmatic sets that never
   // fire 'input'): scramble the times, then focusout.
   times[0].value = '27'; times[1].value = '7'; times[2].value = '0';
@@ -1120,8 +1130,9 @@ function buildEditor2() {
 // rows they now sit on. Live bug: typing 48 into a Likes point left
 // the old row in place while the 48 point appeared as an extra row,
 // and the dots kept their pre-sort indexes, so the next drag /
-// double-tap edited the wrong row. Round 8: the sort now lands on the
-// keystroke itself, so DOM order IS sorted order while typing.
+// double-tap edited the wrong row. Round 9: the sort lands on COMMIT
+// (blur / change / Enter), never on the keystroke — DOM order is typed
+// order while typing, sorted order after the blur.
 function buildLikesEditor() {
   const doc = makeDocument();
   const editor = new El('div');
@@ -1174,22 +1185,33 @@ function buildLikesEditor() {
   check('rem5-js: dots match the table before any edit',
     dotTimes().join(',') === domTimes().join(','), 'dots=' + dotTimes().join(',') + ' rows=' + domTimes().join(','));
   // Type "48" into the fifth point's time, one keystroke at a time.
-  // Round 8: the table sorts LIVE on the keystroke now (the row is
-  // already last, DOM index 7, before any blur) — so the 48s dot must
-  // carry data-i=7, its DOM row. The invariant that matters is
-  // unchanged: the dot addresses the row it sits on, so the next
-  // drag / double-tap edits the RIGHT row (a dot stamped with the
-  // wrong index was the old live bug: the old row stayed and a "new"
-  // point appeared).
+  // Round 9: NO sort while typing — the row stays 5th and the value
+  // lands whole ("48", not "4"). Round 8 sorted live on the keystroke
+  // and the live re-test proved it eats the next keystroke in a real
+  // browser; the stub never saw it because it sets .value directly.
+  // The invariant that matters is unchanged: the dot addresses the
+  // row it sits on, so the next drag / double-tap edits the RIGHT row
+  // (a dot stamped with the wrong index was the old live bug: the old
+  // row stayed and a "new" point appeared).
   const t4 = f.rows[4].querySelectorAll('input')[0];
   t4.value = '4'; fireInput(t4);
+  check('rem5-js: first keystroke lands, row does not move mid-typing',
+    t4.value === '4' && domTimes().join(',') === '0,6.8,13.7,20.5,4,34.2,41.1,47.9',
+    'value=' + t4.value + ' times=' + domTimes().join(','));
   t4.value = '48'; fireInput(t4);
   check('rem5-js: typing a Likes time never duplicates a row',
     f.body.querySelectorAll('tr').length === 8, 'rows=' + f.body.querySelectorAll('tr').length);
   check('rem5-js: the edited row keeps its own pct while typing',
-    domPcts().join(',') === '20,40,60,80,80,40,0,100', 'pcts=' + domPcts().join(','));
+    domPcts().join(',') === '20,40,60,80,100,80,40,0', 'pcts=' + domPcts().join(','));
+  check('rem5-js: no mid-typing sort — the 48s row stays 5th until commit',
+    domTimes().join(',') === '0,6.8,13.7,20.5,48,34.2,41.1,47.9', 'times=' + domTimes().join(','));
+  // Commit with a blur: the row moves last and the dots re-stamp to
+  // the new DOM order — the 48s dot must carry data-i=7, its DOM row.
+  t4.dispatchEvent(makeEvent('focusout', { target: t4 }));
+  check('rem5-js: blur sorts the table (48 last)',
+    domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9,48', 'times=' + domTimes().join(','));
   const dot48 = f.svg.querySelectorAll('circle.chart-point').find((c) => c.getAttribute('data-t') === '48');
-  check('rem5-js: the 48s dot points at its DOM row (data-i=7), its sorted position',
+  check('rem5-js: after the blur sort the 48s dot points at its DOM row (data-i=7)',
     dot48 && dot48.getAttribute('data-i') === '7',
     'dot48 data-i=' + (dot48 ? dot48.getAttribute('data-i') : 'missing'));
   // Double-tapping that dot must delete the 48s row — not the row
@@ -1200,10 +1222,9 @@ function buildLikesEditor() {
     'times=' + domTimes().join(','));
 }
 {
-  // Blur-sort (round 8: already sorted by the input handler on the
-  // keystroke, so the blur is a no-op) — the row is at its sorted
-  // place, no copy is left behind, and the dots still line up with
-  // the rows afterwards.
+  // Blur-sort — the row is still in typed order while typing; the
+  // blur is what moves it to its sorted place, no copy is left behind,
+  // and the dots still line up with the rows afterwards.
   const f = buildLikesEditor();
   loadApp(f.doc);
   const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
@@ -1359,18 +1380,25 @@ function buildLikesEditor() {
   loadApp(f.doc);
   const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
   const delBtns = f.body.querySelectorAll('.dp-del');
-  // Type 48 into the 5th point's time (was 27.4). Round 8: the row
-  // sorts live, so it is already last before the mousedown.
+  // Type 48 into the 5th point's time (was 27.4). Round 9: the row
+  // does NOT sort while typing — it stays 5th until the edit is
+  // committed. The blur-skip guard still matters for programmatic
+  // edits that never fire 'input', and the delete-click re-sort
+  // still runs.
   const t4 = f.rows[4].querySelectorAll('input')[0];
   t4.value = '4'; fireInput(t4);
   t4.value = '48'; fireInput(t4);
-  // Blur INTO the 47.9s row's delete button (delBtns[7], captured
-  // before the sort moved the rows), then the click lands and deletes
-  // the 47.9s point. Nothing must move between mousedown and click.
+  check('r4-2-js: typing 48 leaves the value whole and the row unmoved',
+    t4.value === '48' && domTimes().join(',') === '0,6.8,13.7,20.5,48,34.2,41.1,47.9',
+    'value=' + t4.value + ' times=' + domTimes().join(','));
+  // Blur INTO the 47.9s row's delete button (delBtns[7] — the rows
+  // never moved, so it is still the 47.9s button), then the click
+  // lands and deletes the 47.9s point. Nothing must move between
+  // mousedown and click.
   delBtns[7].dispatchEvent(makeEvent('mousedown', { target: delBtns[7] }));
   t4.dispatchEvent(makeEvent('focusout', { target: t4, relatedTarget: delBtns[7] }));
   check('r4-2-js: blurring into a delete button still skips the sort (button must not move)',
-    domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9,48',
+    domTimes().join(',') === '0,6.8,13.7,20.5,48,34.2,41.1,47.9',
     'times=' + domTimes().join(','));
   delBtns[7].dispatchEvent(makeEvent('click', { target: delBtns[7] }));
   check('r4-2-js: after the delete-click lands the table is sorted at once (48 last, no duplicate)',
@@ -1546,44 +1574,74 @@ function buildLikesEditor() {
     f.avgW.value !== '8.7%', 'avg=' + f.avgW.value);
 }
 
-// ---- Zero-bug loop round 8: a typed curve time must re-sort its table
-// AT ONCE, while the input still has focus — not only on blur/change.
-// Live bug (test 7): typing 48 into a Likes point left the row 5th
-// (0, 6.8, 13.4, 20.1, 48, 33.6, 40.3, 47) until a further edit —
-// focus never left the input, so neither the focusout nor the change
-// sort had fired. Fail-first: these checks fail before the fix (the
-// row stays 5th after fireInput alone) and pass after it.
+// ---- Zero-bug loop round 9: a typed curve time must sort ONLY when
+// the edit is COMMITTED (blur / change / Enter) — never on the
+// keystroke. Round 8 sorted on every 'input' event and the live
+// re-test proved it eats the next keystroke in a real browser:
+// typing "48" left "4", typing "11" left "1" (a Playwright fill never
+// sees it, which is why the round-8 harness checks passed). Fail-first:
+// typing must leave the value whole and the row unmoved; a blur or an
+// Enter then moves it to its sorted place at once.
 {
   const f = buildLikesEditor();
   loadApp(f.doc);
   const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
   // Type "48" into the fifth point's time, one keystroke at a time,
-  // with NO blur and NO change event — the row must move at once.
+  // with NO blur and NO change event — the value must land whole and
+  // the row must NOT move yet.
   const t4 = f.rows[4].querySelectorAll('input')[0];
   t4.value = '4'; fireInput(t4);
+  check('r9-js: first keystroke lands, row does not move mid-typing',
+    t4.value === '4' && domTimes().join(',') === '0,6.8,13.7,20.5,4,34.2,41.1,47.9',
+    'value=' + t4.value + ' times=' + domTimes().join(','));
   t4.value = '48'; fireInput(t4);
-  check('r8-js: typing a Likes time re-sorts the table at once (no blur, no duplicate)',
+  check('r9-js: typing "48" key-by-key lands exactly, no duplicate row',
+    t4.value === '48' && f.body.querySelectorAll('tr').length === 8,
+    'value=' + t4.value + ' rows=' + f.body.querySelectorAll('tr').length);
+  check('r9-js: no mid-typing sort — the 48s row stays 5th until commit',
+    domTimes().join(',') === '0,6.8,13.7,20.5,48,34.2,41.1,47.9',
+    'times=' + domTimes().join(','));
+  // Commit with a blur: the row moves to the end at once, and the
+  // dots re-stamp to the new DOM order (data-i is the DOM row index).
+  t4.dispatchEvent(makeEvent('focusout', { target: t4 }));
+  check('r9-js: blur sorts the table at once (48 last, no duplicate)',
     f.body.querySelectorAll('tr').length === 8 && domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9,48',
     'rows=' + f.body.querySelectorAll('tr').length + ' times=' + domTimes().join(','));
-  // The dots re-stamp to the new DOM order: the 48s dot points at DOM
-  // row 7 (its row now), so a double-tap still deletes the right row.
   const dot48 = f.svg.querySelectorAll('circle.chart-point').find((c) => c.getAttribute('data-t') === '48');
-  check('r8-js: after the live sort the 48s dot points at its new DOM row (data-i=7)',
+  check('r9-js: after the blur sort the 48s dot points at its new DOM row (data-i=7)',
     dot48 && dot48.getAttribute('data-i') === '7',
     'dot48 data-i=' + (dot48 ? dot48.getAttribute('data-i') : 'missing'));
   dot48.dispatchEvent(makeEvent('dblclick', { target: dot48 }));
-  check('r8-js: double-tap on the 48s dot after the live sort deletes the 48s row',
+  check('r9-js: double-tap on the 48s dot after the blur sort deletes the 48s row',
     f.body.querySelectorAll('tr').length === 7 && domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9',
+    'times=' + domTimes().join(','));
+  // Enter commits too: type 48 into the 5th row (now 34.2s) and press
+  // Enter — the row must sort at once, before any implicit submit.
+  const t4b = f.body.querySelectorAll('tr')[4].querySelectorAll('input')[0];
+  t4b.value = '4'; fireInput(t4b);
+  t4b.value = '48'; fireInput(t4b);
+  check('r9-js: Enter path — still unmoved while typing',
+    domTimes().join(',') === '0,6.8,13.7,20.5,48,41.1,47.9',
+    'times=' + domTimes().join(','));
+  t4b.dispatchEvent(makeEvent('keydown', { target: t4b, key: 'Enter' }));
+  check('r9-js: Enter sorts the table at once (48 last)',
+    domTimes().join(',') === '0,6.8,13.7,20.5,41.1,47.9,48',
     'times=' + domTimes().join(','));
 }
 {
-  // Same for Retention: a typed time lands in its sorted place at once.
+  // Same for Retention: typing leaves the value whole and the row
+  // unmoved; a blur sorts it into place.
   const f = buildEditor();
   loadApp(f.doc);
   const domTimes = () => f.rRows[0].parentNode.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
   const times = f.rRows.map((tr) => tr.querySelectorAll('input')[0]);
+  times[1].value = '4'; fireInput(times[1]);
   times[1].value = '48'; fireInput(times[1]);
-  check('r8-js: typing a Retention time re-sorts the table at once (no blur)',
+  check('r9-js: typing "48" into a Retention time lands exactly, row unmoved',
+    times[1].value === '48' && domTimes().join(',') === '0,48,27',
+    'value=' + times[1].value + ' times=' + domTimes().join(','));
+  times[1].dispatchEvent(makeEvent('focusout', { target: times[1] }));
+  check('r9-js: blur sorts the Retention table (48 last)',
     domTimes().join(',') === '0,27,48', 'times=' + domTimes().join(','));
 }
 

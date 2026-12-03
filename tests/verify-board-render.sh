@@ -163,6 +163,18 @@ session_write_close();
 PHP
 php "$TMP/seed-review3.php" "$SESSID"
 curl -s -b "$JAR" "$B/boards/new" -o /tmp/insight-verify/review-none.html
+# Zero-bug loop round 9, BUG 3 fixture: a copy of the demo 1.4M board
+# whose US location label was re-typed "United states" (lowercase s)
+# while its city rows stay parented under "United States" — the exact
+# case mismatch a hand edit in the editor produces. Before the fix the
+# cities silently vanished from view mode (exact array-key lookup)
+# while still showing in the editor; the render must find them.
+R9ID=$(sqlite3 "$TMP/app.sqlite" "INSERT INTO analytics_boards (workspace_id, user_id, title, description, source_type, source_label, status, period_start, period_end, created_at, updated_at) SELECT workspace_id, user_id, 'Case-mismatch board', '', 'integration', '', 'published', period_start, period_end, datetime('now'), datetime('now') FROM analytics_boards WHERE id=4; SELECT last_insert_rowid();")
+sqlite3 "$TMP/app.sqlite" "INSERT INTO board_metrics (board_id, views, likes, comments, shares, saves, video_duration_s) SELECT $R9ID, views, likes, comments, shares, saves, video_duration_s FROM board_metrics WHERE board_id=4;"
+sqlite3 "$TMP/app.sqlite" "INSERT INTO audience_breakdown (board_id, kind, label, pct, sort_order) SELECT $R9ID, kind, label, pct, sort_order FROM audience_breakdown WHERE board_id=4;"
+sqlite3 "$TMP/app.sqlite" "INSERT INTO location_children (board_id, parent_label, label, pct, sort_order) SELECT $R9ID, parent_label, label, pct, sort_order FROM location_children WHERE board_id=4;"
+sqlite3 "$TMP/app.sqlite" "UPDATE audience_breakdown SET label='United states' WHERE board_id=$R9ID AND kind='location' AND label='United States';"
+curl -s -b "$JAR" "$B/boards/$R9ID?tab=viewers" -o /tmp/insight-verify/r9-viewers.html
 curl -s -b "$JAR" "$B/boards/4?tab=overview" -o /tmp/insight-verify/demo-overview.html
 curl -s -b "$JAR" "$B/boards/4?tab=viewers" -o /tmp/insight-verify/demo-viewers.html
 curl -s -b "$JAR" "$B/boards/4?tab=engagement" -o /tmp/insight-verify/demo-engagement.html
@@ -378,7 +390,7 @@ fails += not check('duration badge fits the small thumbnail', 'font-size:13px' i
 fails += not check('key metrics tiles are compact with short NA', 'min-height:76px' in css and 'white-space:nowrap' in css)
 vw = load('/tmp/insight-verify/demo-viewers.html')
 order_v = ['Total viewers', '1.2M', '+1.5K', 'Viewer types', 'New viewers', 'Returning viewers',
-           'Gender', 'Male', 'Female', 'Other', 'Age', '18 - 24', 'Locations', 'Egypt',
+           'Gender', 'Male', 'Female', 'Other', 'Age', '18-24', 'Locations', 'Egypt',
            'United States', 'Other', '51.9%']
 fails += not check('viewers sections in reference order', in_order(vw, order_v))
 fails += not check('viewers US row has chevron, Egypt has none', 'data-sheet-open="loc-united-states"' in vw and 'data-sheet-open="loc-egypt"' not in vw)
@@ -388,6 +400,21 @@ fails += not check('viewers segmented bars', 'bp-seg-a' in vw and 'bp-seg-b' in 
 fails += not check('bug12: viewers use royal + light blue, never slate/black', '#0d6efd' in vw and '#5b7ba6' not in vw and '#3a3a3c' not in vw and '--bp-royal:#0d6efd' in css)
 fails += not check('bug13: cities Other row opens an Others sheet (top 5)', 'data-sheet-open="others-cities"' in vw and "didn't rank within the top 5" in vw)
 fails += not check('bug13: age rows are whole numbers (6%, not 6.0%)', '6.0%' not in vw and '14.0%' not in vw)
+# Round 9, BUG 4: age buckets render exactly as stored ("18-24",
+# "25-34", "35-44", "45-54") — never with spaces around the dash.
+fails += not check('r9-4: age buckets render as "18-24" (no spaces around the dash)',
+    '18-24' in vw and '25-34' in vw and '35-44' in vw and '45-54' in vw
+    and '18 - 24' not in vw and '25 - 34' not in vw and '35 - 44' not in vw and '45 - 54' not in vw)
+# Round 9, BUG 3: the cities card must survive a case mismatch between
+# the location label ("United states", re-typed by hand) and the city
+# rows' parent ("United States") — the chevron + sheet + cities render
+# on a FRESH load, and no source footer leaks onto the Viewers tab.
+r9v = load('/tmp/insight-verify/r9-viewers.html')
+fails += not check('r9-3: case-mismatched US location still shows the cities chevron + sheet on a fresh load',
+    'data-sheet-open="loc-united-states"' in r9v and 'data-panel="loc-united-states"' in r9v
+    and 'Austin' in r9v and 'Sauk Rapids' in r9v and '81.0%' in r9v)
+fails += not check('r9-3: no source footer on the Viewers tab (Inspiration only)',
+    'bp-source' not in r9v)
 fails += not check('bug16: eligibility notice never shown on Viewers', 'not eligible for recommendation' not in vw and 'bp-source' not in vw)
 # Round 4 REMAINING 1: viewers rendered text pairs each label with its
 # value (segments, gender legend, delta line).

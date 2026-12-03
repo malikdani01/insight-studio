@@ -781,24 +781,15 @@ document.addEventListener('DOMContentLoaded', () => {
       // Live chart redraw when a data-points input changes.
       const group = ev.target.closest('.dp-group');
       if (group && group.dataset.kind) {
-        // Zero-bug loop round 8: a curve time typed in the table must
-        // land in its sorted place AT ONCE, not only on blur/change —
-        // the live re-test typed 48 into a Likes point and the row
-        // stayed 5th until a further edit, because focus never left
-        // the input (so neither the focusout nor the change sort had
-        // fired; a Playwright fill behaves the same way). Sorting only
-        // reorders DOM nodes — it never rewrites input values (the
-        // Bug 4 mangle came from redrawChart's old write-back, which
-        // is gone) — and focus follows the moved element, so typing
-        // continues into the same input. Only the time input (first
-        // input of its row) sorts; a pct edit leaves the order alone.
-        // Sort BEFORE redrawChart so the drag dots re-stamp to the new
-        // DOM order (data-i is the DOM row index).
-        if (group.dataset.kind === 'retention' || group.dataset.kind === 'likes_series' || group.dataset.kind === 'shares_series') {
-          const row = ev.target.closest('tr, .ed-row');
-          const ins = row ? row.querySelectorAll('input') : [];
-          if (ins.length && ins[0] === ev.target) sortTableRows(group.dataset.kind);
-        }
+        // Zero-bug loop round 9: NEVER sort on the keystroke. Round 8
+        // sorted a curve time's row on every 'input' event, and the
+        // live re-test proved it eats the next keystroke in a real
+        // browser: typing "48" left "4", typing "11" left "1" — the
+        // DOM reorder under the focused input drops the following
+        // keypress (a Playwright fill never sees it, which is why the
+        // round-8 harness checks passed). Sorting happens only when
+        // the edit is COMMITTED — focusout / change / Enter (see the
+        // handlers below) — so multi-digit times always land whole.
         redrawChart(group.dataset.kind);
       }
       // In-editor previews mirror the typed values live (bars, viewer
@@ -1024,8 +1015,24 @@ document.addEventListener('DOMContentLoaded', () => {
       redrawChart(g.dataset.kind);
     });
 
-    // --- Drag dots ---
-    // During a drag we move the dot + line in place (no full redraw, which
+    // Enter in a curve time input commits the edit: sort now, before
+    // the implicit form submit serializes the rows (the server sorts
+    // timed rows too, but the DOM order is what the drag dots index).
+    // Only the time input (first input of its row) sorts; a pct edit
+    // leaves the order alone.
+    editor.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter') return;
+      const g = ev.target && ev.target.closest ? ev.target.closest('.dp-group') : null;
+      if (!g || !g.dataset.kind) return;
+      const row = ev.target.closest('tr, .ed-row');
+      const ins = row ? row.querySelectorAll('input') : [];
+      if (ins.length && ins[0] === ev.target) {
+        sortTableRows(g.dataset.kind);
+        redrawChart(g.dataset.kind);
+      }
+    });
+
+    // --- Drag dots ---    // During a drag we move the dot + line in place (no full redraw, which
     // would destroy the dot under the pointer); on release we redraw fully
     // so the table and the chart are in the same (time) order again.
     let drag = null;

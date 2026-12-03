@@ -175,6 +175,20 @@ $trimPct = fn($v) => rtrim(rtrim(number_format((float)$v, 1), '0'), '.') . '%';
 // 10, folds the rest into Other, and always renders Other last.
 $locRows = sort_location_rows($aud['location'] ?? []);
 $slug = fn($s) => trim(preg_replace('/[^a-z0-9]+/i', '-', strtolower(trim((string)$s))), '-');
+// City drill-down is keyed by the location's parent label, typed by
+// hand in the editor — so the lookup is case/whitespace-insensitive:
+// "United states" must still find children stored under
+// "United States", or the cities silently vanish from view mode while
+// still showing in the editor (live bug, round 9). Parents that
+// normalize to the same key merge (a duplicated parent can only come
+// from a mistyped re-entry).
+$normLoc = fn($s) => strtolower(trim((string)preg_replace('/\s+/', ' ', (string)$s)));
+$childrenByLoc = [];
+foreach (($board['children'] ?? []) as $par => $list) {
+    $k = $normLoc($par);
+    $childrenByLoc[$k] = array_merge($childrenByLoc[$k] ?? [], $list);
+}
+$childrenFor = fn($label) => $childrenByLoc[$normLoc($label)] ?? [];
 $hasGenderOther = in_array('Other', array_column($aud['gender'] ?? [], 'label'), true);
 // Video preview (retention + likes cards): real video file with a play
 // overlay, else the thumbnail (tap opens the original link when known),
@@ -570,7 +584,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php if ($sec['age'] || $edit): ?>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Age</h2><?= $edit ? $provBadge(['audience.age']) : '' ?></div>
-  <?php if (!empty($aud['age'])): ?><?= Chart::bars(array_map(fn($r) => ['label' => str_replace('-', ' - ', (string)$r['label']), 'pct' => $r['pct']], $aud['age']), true) ?>
+  <?php if (!empty($aud['age'])): ?><?= Chart::bars($aud['age'], true) ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $audEditor('age', $aud['age'] ?? [], [['label' => '18-24', 'pct' => ''], ['label' => '25-34', 'pct' => ''], ['label' => '35-44', 'pct' => ''], ['label' => '45-54', 'pct' => ''], ['label' => '55+', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.age'])) ?>
@@ -582,7 +596,7 @@ $emptyTab = function (string $what) use ($board): string {
 <div class="bp-card">
   <div class="bp-card-head"><h2>Locations</h2><span class="bp-info" title="Locations">ⓘ</span><?= $edit ? $provBadge(['audience.location','locations.children']) : '' ?></div>
   <?php if (!empty($locRows)): ?>
-    <?php foreach ($locRows as $loc): $isOther = strtolower(trim((string)$loc['label'])) === 'other'; $hasCities = !empty($board['children'][$loc['label']]); $slugLoc = $slug($loc['label']); ?>
+    <?php foreach ($locRows as $loc): $isOther = strtolower(trim((string)$loc['label'])) === 'other'; $hasCities = !empty($childrenFor($loc['label'])); $slugLoc = $slug($loc['label']); ?>
     <div class="bp-loc">
       <div class="bp-loc-head"><span><?= e($loc['label']) ?></span> <?php if ($isOther): ?><button type="button" class="bp-loc-open" data-sheet-open="others" data-sheet-title="Others"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php elseif ($hasCities): ?><button type="button" class="bp-loc-open" data-sheet-open="loc-<?= e($slugLoc) ?>" data-sheet-title="<?= e($loc['label']) ?>"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php else: ?><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b><?php endif; ?></div>
       <div class="bar-track"><div class="bar-fill" style="width:<?= e((string)max(0, min(100, (float)$loc['pct']))) ?>%"></div></div>
@@ -732,7 +746,7 @@ $emptyTab = function (string $what) use ($board): string {
 $sheetPanels = '';
 $hasCitiesOther = false;
 foreach ($locRows as $loc) {
-    if (!empty($board['children'][$loc['label']])) {
+    if (!empty($childrenFor($loc['label']))) {
         // City rows: the "Other" row inside a country sheet opens the
         // cities-level Others sheet ("didn't rank within the top 5"),
         // exactly like the countries-level Other opens the top-10 one.
@@ -740,7 +754,7 @@ foreach ($locRows as $loc) {
         // Cities sort by share, descending — "Other" always last
         // however big it is (real TikTok: Other 81.0% is the last row,
         // after New York 1.4%, not 4th).
-        foreach (sort_rows_desc($board['children'][$loc['label']], true) as $c) {
+        foreach (sort_rows_desc($childrenFor($loc['label']), true) as $c) {
             $pct = max(0, min(100, (float)($c['pct'] ?? 0)));
             $isCityOther = strtolower(trim((string)($c['label'] ?? ''))) === 'other';
             if ($isCityOther) $hasCitiesOther = true;

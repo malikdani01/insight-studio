@@ -618,6 +618,34 @@ check('r4-3: editor format renders stored 0 / 0.0 as "0" (fmt_ed_num)',
 check('r4-3: other zero points persist as 0 too (likes 25.7s, retention 25.7s)',
     ($zeroed['engagement']['likes'][1]['pct'] ?? null) == 0 && ($zeroed['retention'][1]['pct'] ?? null) == 0);
 
+// --- Zero-bug loop round 9, BUG 2: the exact six live traffic rows
+// (Search 95.2, For You 4.4, Other 0.3, Personal profile 0.1, Sound
+// 0.0, Following 0.0) must ALL survive a save round-trip. Live
+// report (test 8): Sound vanished after Save + editor reload while
+// Following (also 0.0) survived. No server or JS path could be made
+// to reproduce it — the save filter passes 0.0, the editor has no
+// row-removal path except the delete button, and a real-Chromium
+// repro of the exact live flow (edit 4 rows, add Other + Sound, save,
+// reload) kept all six — so this pins the correct behaviour end to
+// end, same pattern as the round-3 labels / round-4 zero-values
+// incidents, both also unreproducible locally.
+$six = BoardService::updateAnalysis($wid, $uid, $before, [
+    'audience' => [
+        'traffic' => [['label' => 'Search', 'pct' => '95.2'], ['label' => 'For You', 'pct' => '4.4'], ['label' => 'Other', 'pct' => '0.3'], ['label' => 'Personal profile', 'pct' => '0.1'], ['label' => 'Sound', 'pct' => '0.0'], ['label' => 'Following', 'pct' => '0.0']],
+    ],
+]);
+$sixed = BoardService::find($wid, $b1);
+check('r9-2: six-row traffic save ok', $six['ok'] === true, json_encode($six['errors'] ?? []));
+check('r9-2: all six traffic rows persist incl. Sound 0.0',
+    count($sixed['audience']['traffic'] ?? []) === 6
+    && $zpct($sixed['audience']['traffic'] ?? [], 'Search') == 95.2
+    && $zpct($sixed['audience']['traffic'] ?? [], 'For You') == 4.4
+    && $zpct($sixed['audience']['traffic'] ?? [], 'Other') == 0.3
+    && $zpct($sixed['audience']['traffic'] ?? [], 'Personal profile') == 0.1
+    && $zpct($sixed['audience']['traffic'] ?? [], 'Sound') === 0.0
+    && $zpct($sixed['audience']['traffic'] ?? [], 'Following') === 0.0,
+    json_encode($sixed['audience']['traffic'] ?? []));
+
 // --- Derived values from curves (pure function; also mirrored in JS) ---
 $drv = BoardService::deriveFromCurves([
     'metrics' => ['video_duration_s' => 25.7],
