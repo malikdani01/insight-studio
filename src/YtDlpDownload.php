@@ -64,6 +64,18 @@ final class YtDlpDownload {
             error_log('Insight Studio yt-dlp skipped for board ' . $boardId . ': binary not found at ' . $bin . '.');
             return null;
         }
+        // The standalone binary is a zipapp with a `#!/usr/bin/env
+        // python3` shebang: with no Python interpreter in the image
+        // it dies instantly with exit 127 ("env: 'python3': No such
+        // file or directory") and no video is ever attempted (round
+        // 11, live Render log 2026-12-04). Fail fast with a clear log
+        // line instead of a bare exit 127. Runs through the same
+        // runner seam so tests stay hermetic.
+        [$pyCode] = ($runner ?? self::defaultRunner(...))('command -v python3');
+        if ($pyCode !== 0) {
+            error_log('Insight Studio yt-dlp skipped for board ' . $boardId . ': python3 interpreter missing in image (yt-dlp needs it to run).');
+            return null;
+        }
         $dir = $dir ?? (APP_ROOT . '/storage/uploads');
         if (!is_dir($dir)) return null;
         $work = sys_get_temp_dir() . '/isyt_' . bin2hex(random_bytes(6));

@@ -1734,6 +1734,10 @@ $ytLastCmd = '';
 $ytMakeRunner = function (string $kind) use (&$ytLastCmd): callable {
     return function (string $cmd) use ($kind, &$ytLastCmd): array {
         $ytLastCmd = $cmd;
+        // The python3 pre-flight (round 11): the stub machine has an
+        // interpreter, so it answers positively; the missing-python3
+        // path has its own dedicated runner + check below.
+        if (str_starts_with($cmd, 'command -v python3')) return [0, '/usr/bin/python3'];
         if (!preg_match("/--output '([^']+)'/", $cmd, $m)) return [1, 'ERROR: no output'];
         $out = str_replace('%(ext)s', $kind === 'webm' ? 'webm' : 'mp4', $m[1]);
         if ($kind === 'mp4') file_put_contents($out, pack('N', 24) . 'ftypisom' . pack('N', 0) . 'isomiso2' . str_repeat("\0", 2048));
@@ -1783,6 +1787,19 @@ $ytNeverRunner = function (string $cmd) use (&$ytNeverCalled): array { $ytNeverC
 check('ytdlp: a missing binary degrades cleanly without ever running anything',
     YtDlpDownload::download($ytUrl, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytNeverRunner, '/nonexistent/yt-dlp') === null
     && $ytNeverCalled === false);
+// Round 11: the live Render log showed exit 127 — `env: 'python3':
+// No such file or directory` — because the image had the yt-dlp
+// binary but no Python interpreter. The pre-flight must catch that
+// and skip cleanly WITHOUT ever invoking yt-dlp.
+$ytPyCalls = [];
+$ytNoPythonRunner = function (string $cmd) use (&$ytPyCalls): array {
+    $ytPyCalls[] = $cmd;
+    if (str_starts_with($cmd, 'command -v python3')) return [1, ''];
+    return [0, ''];
+};
+check('ytdlp: a missing python3 interpreter is skipped cleanly and yt-dlp never runs',
+    YtDlpDownload::download($ytUrl, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytNoPythonRunner, $ytBin) === null
+    && $ytPyCalls === ['command -v python3']);
 $ytNeverCalled = false;
 check('ytdlp: a non-TikTok URL is rejected without ever running anything',
     YtDlpDownload::download('https://www.youtube.com/watch?v=1', 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytNeverRunner, $ytBin) === null

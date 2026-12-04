@@ -4,7 +4,7 @@
 FROM php:8.3-apache
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libsqlite3-dev curl ca-certificates \
+    && apt-get install -y --no-install-recommends libsqlite3-dev curl ca-certificates python3-minimal \
     && docker-php-ext-install pdo_sqlite \
     && a2enmod rewrite \
     && rm -rf /var/lib/apt/lists/*
@@ -13,6 +13,11 @@ RUN apt-get update \
 # standalone binary, PINNED to the version proven against the live
 # link (2026.11.23) with a SHA-256 check. It lives in the image so it
 # survives container restarts (Render Free has no persistent disk).
+# The binary is a zipapp with a `#!/usr/bin/env python3` shebang, so
+# the image MUST also carry a Python interpreter — python3-minimal
+# (apt layer above) is enough; no ffmpeg is needed (single combined
+# mp4 download, no merge). Missing python3 = instant exit 127 and
+# no video is ever attempted (round 11, live log 2026-12-04).
 # If TikTok changes break extraction, bump the version + hash together.
 RUN curl -fsSL -o /usr/local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp \
     && echo 'e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256  /usr/local/bin/yt-dlp' | sha256sum -c - \
