@@ -278,8 +278,13 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          link, no "Unable to play media". The JS error fallback still
          applies if the stored file ever fails. No poster (round 16):
          the wide TikTok cover crops left/right under cover — the
-         paused player shows the video's own first frame instead. */ ?>
-      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" data-scrub-video src="<?= e($reviewVideo) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
+         paused player shows the video's own first frame instead.
+         Round 17: the thumbnail <img> covers the video until it
+         fires loadeddata/canplay (JS hides it on the event) — the
+         review preview must never first-paint a black rectangle
+         (loop test 16: black right after Fetch, self-healing after
+         ~60s). The img never covers the video while it plays. */ ?>
+      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" data-scrub-video src="<?= e($reviewVideo) ?>"></video><?php if ($reviewThumb !== ''): ?><img id="review-video-thumb" class="review-video-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail"><?php endif; ?><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
       <?php /* Round 14: the review preview gets the SAME scrubber as the
          board's Retention/Likes previews (grey track, white round
          thumb, time left / duration right) — it follows playback and
@@ -287,7 +292,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <?php if ($review['duration_s'] !== null): ?>
       <div class="bp-scrub" id="review-video-scrub">
         <input type="range" class="bp-range" data-scrub="review" min="0" max="<?= e((string)$review['duration_s']) ?>" step="0.1" value="0" aria-label="Scrub preview">
-        <div class="bp-scrub-labels"><span data-scrub-read="review"><?= e(fmt_mmss2(0)) ?></span> <span><?= e(fmt_mmss2($review['duration_s'])) ?></span></div>
+        <div class="bp-scrub-labels"><span data-scrub-read="review"><?= e(fmt_mmss2(0)) ?></span> <span data-scrub-end="review"><?= e(fmt_mmss2($review['duration_s'])) ?></span></div>
       </div>
       <?php endif; ?>
       <p class="small" id="review-video-note">Preview plays from the stored copy. Stored on the board when you generate — never an expiring link.</p>
@@ -302,11 +307,11 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          expiring CDN link with the JS error fallback, as before. The
          banner above does NOT claim it is ready until the player
          actually loads. */ ?>
-      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" referrerpolicy="no-referrer" data-scrub-video src="<?= e($review['video_preview_url']) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
+      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" referrerpolicy="no-referrer" data-scrub-video src="<?= e($review['video_preview_url']) ?>"></video><?php if ($reviewThumb !== ''): ?><img id="review-video-thumb" class="review-video-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail"><?php endif; ?><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
       <?php if ($review['duration_s'] !== null): ?>
       <div class="bp-scrub" id="review-video-scrub">
         <input type="range" class="bp-range" data-scrub="review" min="0" max="<?= e((string)$review['duration_s']) ?>" step="0.1" value="0" aria-label="Scrub preview">
-        <div class="bp-scrub-labels"><span data-scrub-read="review"><?= e(fmt_mmss2(0)) ?></span> <span><?= e(fmt_mmss2($review['duration_s'])) ?></span></div>
+        <div class="bp-scrub-labels"><span data-scrub-read="review"><?= e(fmt_mmss2(0)) ?></span> <span data-scrub-end="review"><?= e(fmt_mmss2($review['duration_s'])) ?></span></div>
       </div>
       <?php endif; ?>
       <p class="small" id="review-video-note">Preview plays from the fetched link. The preview link may expire — the board keeps it so the player can try it there too, and shows the thumbnail still if it no longer plays.</p>
@@ -326,7 +331,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <div><span class="k">Comments</span><span class="v"><?= $review['comments'] === null ? '—' : e(fmt_full($review['comments'])) ?></span></div>
       <div><span class="k">Shares</span><span class="v"><?= $review['shares'] === null ? '—' : e(fmt_full($review['shares'])) ?></span></div>
       <div><span class="k">Saves</span><span class="v"><?= $review['saves'] === null ? '—' : e(fmt_full($review['saves'])) ?></span></div>
-      <div><span class="k">Duration</span><span class="v"><?= $review['duration_s'] === null ? '—' : e(fmt_duration($review['duration_s'])) ?></span></div>
+      <div><span class="k">Duration</span><span class="v" data-review-duration><?= $review['duration_s'] === null ? '—' : e(fmt_duration($review['duration_s'])) ?></span></div>
       <div><span class="k">Uploaded at</span><span class="v"><?= ($review['posted_at'] ?? null) ? e(posted_label($review['posted_at'])) : '—' ?></span></div>
     </div>
     <p class="small review-disclaimer">The values above are the fetched public counts — not estimates. Watch-time, retention, audience and time-based graphs are <b>not</b> auto-generated here — a link fetch cannot provide them. Enter them from your own TikTok Studio record, in the form below or in Editor Mode after generating. Video links may expire.</p>

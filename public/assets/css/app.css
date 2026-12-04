@@ -348,7 +348,11 @@ label.bp-thumb{cursor:pointer}
    meant to crop portrait). */
 label.bp-thumb{display:block}
 label.bp-thumb img{object-fit:contain; background:#000}
-label.bp-thumb .bp-thumb-tap{position:absolute; left:0; right:0; bottom:0; padding:5px 4px;
+/* Round 17: the tap strip sits at the TOP, not the bottom — the
+   burned caption's lines live in the thumbnail's lower portion, and
+   the bottom strip partly covered the caption's second line (loop
+   test 16). The top strip only ever covers the frame's top edge. */
+label.bp-thumb .bp-thumb-tap{position:absolute; left:0; right:0; top:0; padding:5px 4px;
   background:rgba(0,0,0,.55); color:#fff; font-size:11px; font-weight:600; text-align:center}
 label.bp-thumb-edit-ph{background:#000}
 label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size:13px; font-weight:600}
@@ -459,16 +463,21 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bar-fill{height:100%; background:var(--bp-royal); border-radius:999px}
 /* Retention/Likes video preview — measured from the real recording:
    centred, ~46% of the card width (not full-width), compact. The
-   <video> FILLS its 9:16 frame (cover, player round 13): a 9:16 video
-   fills exactly with no crop and no black bars, and its poster (the
-   1080x1454 thumbnail) fills too — with contain the poster
-   letterboxed with ~35px black bars top and bottom while paused,
-   which is what loop test 12 reported. The still <img> keeps
-   contain: the full frame shows, never side-cropped (the red/green
-   stripe test), like the editor thumbnail. */
+   <video> fills its 9:16 frame: the box is exactly 9:16 (measured in
+   a real browser) and the video is 9:16, so contain == cover here —
+   no crop and no black bars. Contain (round 17) instead of cover
+   (round 13): loop test 16 measured the live box at ~0.52 aspect and
+   saw the FOX watermark + caption edges clipped by cover; with
+   contain a box that is ever off-aspect shows bars instead of
+   cropping the sides. (The round-13 letterbox complaint was about
+   the POSTER — the 1080x1454 cover under contain — and the poster
+   is gone since round 16, so contain on the video itself costs
+   nothing.) The still <img> keeps contain: the full frame shows,
+   never side-cropped (the red/green stripe test), like the editor
+   thumbnail. */
 .bp-video{width:46%; max-width:300px; aspect-ratio:9/16; margin:14px auto 4px; border-radius:12px;
   overflow:hidden; position:relative; background:#000}
-.bp-video video{width:100%; height:100%; object-fit:cover; display:block}
+.bp-video video{width:100%; height:100%; object-fit:contain; display:block}
 .bp-video img{width:100%; height:100%; object-fit:contain; display:block}
 .bp-play{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:none;
   border:none; padding:20px; font-size:44px; color:#fff; text-shadow:0 1px 6px rgba(0,0,0,.6); text-decoration:none; cursor:pointer; line-height:1}
@@ -572,13 +581,22 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 /* The review player is the same tap-to-play overlay as the board
    previews (player round 13): no native controls inside the frame,
    white triangle on top. The wrap owns the 9:16 box; the video fills
-   it (cover — same fill as the board previews, no black bars). */
+   it (contain — round 17, same crop-proofing as the board previews:
+   the box is exactly 9:16 and the video is 9:16, so no bars; a box
+   that is ever off-aspect shows bars instead of cropping sides). */
 .review-video-wrap{position:relative; width:100%; max-width:300px; aspect-ratio:9/16; margin:14px auto 4px;
   border-radius:12px; overflow:hidden; background:#000}
 .review-video-wrap .review-video{width:100%; height:100%; max-width:none; margin:0; aspect-ratio:auto}
 .review-video-wrap.playing .bp-play{display:none}
 .review-video{width:100%; max-width:300px; aspect-ratio:9/16; display:block; margin:14px auto 4px;
-  border-radius:12px; background:#000; object-fit:cover}
+  border-radius:12px; background:#000; object-fit:contain}
+/* Round 17: the loading cover — the fetched thumbnail, shown inside
+   the wrap until the video fires loadeddata/canplay, so the review
+   preview never first-paints a black rectangle (loop test 16: black
+   right after Fetch, self-healing after ~60s). It is hidden by JS on
+   the event, never on a timer, and never covers the video while it
+   plays. Contain, so the full frame shows, never side-cropped. */
+.review-video-thumb{position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; display:block}
 .review-thumb{width:100%; max-width:300px; display:block; margin:14px auto 4px; border-radius:12px}
 .review-disclaimer{margin-top:16px}
 #fetch-review .kv{margin-top:14px}

@@ -439,6 +439,14 @@ fails += not check('review screen honest disclaimer (no auto-generated estimates
 # frozen "(0:00 / …)" time that never updates while the video plays.
 fails += not check('r14: review preview has a scrubber below the video (same look as board scrubbers)',
     'id="review-video-scrub"' in rv and 'data-scrub="review"' in rv and 'data-scrub-read="review"' in rv and '00:48' in rv)
+# Round 17: the review player carries its thumbnail as a loading
+# cover INSIDE the wrap (hidden by JS on loadeddata/canplay, never a
+# black first paint), and the scrubber end label carries a hook so
+# the duration sync can follow the video file, not the actor integer.
+fails += not check('r17: review player has a thumbnail cover inside the wrap (never a black first paint)',
+    'id="review-video-thumb"' in rv and 'class="review-video-thumb"' in rv)
+fails += not check('r17: review scrubber end label is syncable to the video file duration',
+    'data-scrub-end="review"' in rv)
 fails += not check('r14: review note carries no frozen time text (the scrubber is the time display)',
     '(0:00 /' not in rv and 'Preview plays from the stored copy.' in rv)
 fails += not check('review Generate disabled until avg watch filled', 'id="review-generate" disabled' in rv and 'Fill Average watch time (s) to enable' in rv)
@@ -452,6 +460,7 @@ fails += not check('rem1: review carries the stored video into Review in form', 
 fails += not check('rem1: review banner claims playable only because the download is stored', 'Playable video ready.' in rv)
 rvc = load('/tmp/insight-verify/review-cdn.html')
 fails += not check('rem1: CDN fallback review still shows the no-Referer player + honest fallback', 'id="review-video"' in rvc and 'referrerpolicy="no-referrer"' in rvc and 'id="review-video-fallback"' in rvc and 'Trying the fetched preview link' in rvc)
+fails += not check('r17: CDN-fallback review also has the thumbnail cover inside the wrap', 'id="review-video-thumb"' in rvc)
 fails += not check('r14: CDN-fallback review also has the scrubber',
     'id="review-video-scrub"' in rvc and 'data-scrub="review"' in rvc and '(0:00 /' not in rvc)
 rvn = load('/tmp/insight-verify/review-none.html')
@@ -555,14 +564,16 @@ cpanel = vw[cstart:cstart + 3000] if cstart >= 0 else ''
 fails += not check('rem3: US cities sort by share with Other last even when stored unsorted', in_order(cpanel, ['Austin', 'Sauk Rapids', 'Atlanta', 'Cleveland', 'New York', 'Other']))
 # REMAINING 4: the [hidden] attribute must actually hide (the dead
 # player / fallback swap depends on it). The <video> fills its 9:16
-# frame (cover — a 9:16 video fills exactly; round 16 removed the
-# poster, so the paused player shows the video's own first frame
-# instead of the wide cover); the still <img>
-# keeps contain (full frame, never side-cropped), like the editor
-# thumbnail.
+# frame (contain, round 17 — a 9:16 video in an exactly-9:16 box
+# fills exactly with no crop and no bars, and contain never crops
+# the sides if the box is ever off-aspect, which cover did in loop
+# test 16; round 16 removed the poster, so the paused player shows
+# the video's own first frame instead of the wide cover); the still
+# <img> keeps contain (full frame, never side-cropped), like the
+# editor thumbnail.
 fails += not check('rem4: [hidden] always hides, whatever a component rule says', '[hidden]{display:none!important}' in css)
-fails += not check('rem4: retention/likes video fills its frame (cover), still keeps contain (full width)', '.bp-video video{width:100%; height:100%; object-fit:cover' in css and '.bp-video img{width:100%; height:100%; object-fit:contain' in css)
-fails += not check('rem4: review player fills its frame (cover)', '.review-video' in css and 'object-fit:cover' in css)
+fails += not check('rem4: retention/likes video fills its frame (contain, no side crop), still keeps contain (full width)', '.bp-video video{width:100%; height:100%; object-fit:contain' in css and '.bp-video img{width:100%; height:100%; object-fit:contain' in css)
+fails += not check('rem4: review player fills its frame (contain, no side crop)', '.review-video' in css and 'object-fit:contain' in css)
 en = load('/tmp/insight-verify/demo-engagement.html')
 fails += not check('engagement top words always shows', 'Top words used in comments' in en and 'Top word insights are not ready yet' in en)
 fails += not check('engagement likes card + scrubber', 'Most viewers liked this video at' in en and '00:00 (82%)' in en)
@@ -733,22 +744,24 @@ _toast = sv.find('bp-toast')
 _toast_rule = css.split('.bp-toast')[1].split('}')[0] if '.bp-toast' in css else ''
 fails += not check('r4-4: Saved toast is in-flow above the hero, not a fixed pill',
     _toast >= 0 and sv.find('bp-hero', _toast) > _toast and 'position:fixed' not in _toast_rule)
-fails += not check('retention preview is centred + narrow, video fills its frame', 'width:46%' in css and 'object-fit:cover' in css)
+fails += not check('retention preview is centred + narrow, video fills its frame without side crop', 'width:46%' in css and '.bp-video video{width:100%; height:100%; object-fit:contain' in css)
 # REMAINING 1: the three preview slots show the FULL frame. A wide
 # (1080x1454, wider than 9:16) test image renders in the Retention
 # preview, the Likes preview and the editor thumbnail — the still <img>
 # and the editor thumbnail with object-fit:contain, never cover (full
 # width, no side crop), while the <video> itself fills its frame with
-# cover (a 9:16 video fills exactly; round 16 removed the poster — the
-# paused video shows its own first frame instead of the wide cover,
-# which cropped left/right). The hero keeps cover on purpose
-# (portrait crop).
+# contain (round 17: a 9:16 video in an exactly-9:16 box fills
+# exactly; cover cropped the sides in loop test 16. Round 16 removed
+# the poster — the paused video shows its own first frame instead of
+# the wide cover, which cropped left/right). The hero keeps cover on
+# purpose (portrait crop).
 import struct as _struct
 _wide = open('/tmp/insight-verify/wide.bin', 'rb').read(33)
 _ww, _wh = _struct.unpack('>II', _wide[16:24])
 fails += not check('remaining1: stored thumbnail keeps its original aspect (1080x1454)', _ww == 1080 and _wh == 1454)
-fails += not check('remaining1: retention + likes stills use contain (full width, no side crop); video fills with cover', '.bp-video img{width:100%; height:100%; object-fit:contain' in css and '.bp-video video{width:100%; height:100%; object-fit:cover' in css)
+fails += not check('remaining1: retention + likes stills use contain (full width, no side crop); video fills with contain (no side crop)', '.bp-video img{width:100%; height:100%; object-fit:contain' in css and '.bp-video video{width:100%; height:100%; object-fit:contain' in css)
 fails += not check('remaining1: editor thumbnail uses contain (full frame, no top/bottom crop)', 'label.bp-thumb img{object-fit:contain' in css)
+fails += not check('r17: editor thumbnail tap label sits at the TOP (the caption lives in the lower portion)', 'label.bp-thumb .bp-thumb-tap{position:absolute; left:0; right:0; top:0' in css)
 fails += not check('remaining1: editor thumbnail label is a block (the 88px width applies)', 'label.bp-thumb{display:block}' in css)
 fails += not check('remaining1: hero keeps cover on purpose (portrait crop)', '.bp-thumb img{width:100%; height:100%; object-fit:cover' in css)
 _wv = load('/tmp/insight-verify/wide-overview.html')

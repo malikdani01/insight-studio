@@ -63,6 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const rWrap = document.getElementById('review-video-wrap');
     const rScrub = document.getElementById('review-video-scrub');
     const rBtn = document.getElementById('review-video-play');
+    const rThumb = document.getElementById('review-video-thumb');
     if (rVideo && rBanner) {
       const downgrade = () => {
         // Pause first: a hidden video must never keep playing audio
@@ -75,8 +76,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (rFallback) rFallback.hidden = false;
         rBanner.textContent = 'Public video details imported.';
       };
+      // Round 17: the thumbnail cover (new.php) stays visible until
+      // the video has a frame to show — hidden on the event, never on
+      // a timer, so the preview never first-paints black (loop test
+      // 16: black right after Fetch, self-healing after ~60s) and the
+      // img never covers the video while it plays. No poster is
+      // re-added (round 16 proved the poster crops the frame).
+      const hideThumb = () => { if (rThumb) rThumb.hidden = true; };
       rVideo.addEventListener('error', downgrade);
-      rVideo.addEventListener('loadeddata', () => { rVideo.dataset.playable = '1'; });
+      rVideo.addEventListener('loadeddata', () => { rVideo.dataset.playable = '1'; hideThumb(); });
+      rVideo.addEventListener('canplay', hideThumb);
+      rVideo.addEventListener('playing', hideThumb);
+      // Already loaded (cached) before this script ran: the first
+      // frame is there, so the cover has nothing to wait for.
+      if (rVideo.readyState >= 2) hideThumb();
       if (rVideo.error) downgrade();
     }
     // Same tap-to-play behaviour as the board previews (player round
@@ -89,15 +102,24 @@ document.addEventListener('DOMContentLoaded', () => {
         if (rVideo.paused) rVideo.play().catch(() => {}); else rVideo.pause();
       };
       const rSyncLabel = () => rBtn.setAttribute('aria-label', rVideo.paused ? 'Play video' : 'Pause video');
-      rBtn.addEventListener('click', rToggle);
-      rVideo.addEventListener('click', rToggle);
+      // Round 17: ONE delegated handler on the wrap — the button and
+      // the video used to have separate click listeners, and one tap
+      // on the overlay could toggle twice (loop test 16: a button tap
+      // appeared not to pause). A tap anywhere on the player — the
+      // triangle, the frame, the thumbnail cover — bubbles to the
+      // wrap a single time and toggles exactly once.
+      rWrap.addEventListener('click', rToggle);
       rVideo.addEventListener('play', () => { rWrap.classList.add('playing'); rSyncLabel(); });
       rVideo.addEventListener('pause', () => { rWrap.classList.remove('playing'); rSyncLabel(); });
       // Replay from the start: reset the clock explicitly instead of
       // relying on play() seeking back after ended (round 14 — verified
       // in a real browser with a playable video; the scrubber's own
       // ended handler resets its readout to 0 the same way).
-      rVideo.addEventListener('ended', () => { try { rVideo.currentTime = 0; } catch (e) { /* not ready */ } rWrap.classList.remove('playing'); rSyncLabel(); });
+      // Round 17: the reset seeks to 0.01, not exactly 0 — on some
+      // phones a seek to exactly 0 after ended leaves the LAST frame
+      // painted until replay starts (loop test 16); a hair past 0
+      // forces the first frame back. The readout still shows 00:00.
+      rVideo.addEventListener('ended', () => { try { rVideo.currentTime = 0.01; } catch (e) { /* not ready */ } rWrap.classList.remove('playing'); rSyncLabel(); });
     }
   }
 
@@ -299,6 +321,35 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // Round 17: the review player's duration follows the VIDEO FILE,
+  // not the actor's integer. The actor reports duration as an
+  // integer (47 for a 47.97s video), so the fetch player showed
+  // "00:47" while the board players (corrected duration 47.97)
+  // showed "00:48" (loop test 16). On loadedmetadata the scrubber
+  // max + end label + Duration row follow the file's real duration
+  // (47.97 -> "00:48", matching the "47.97s" badge); the same sync
+  // runs at once if the metadata is already loaded. The board
+  // scrubbers are NOT synced — their duration is the user's
+  // corrected value, which stays authoritative. preload="metadata"
+  // is enough: it yields loadedmetadata (and the first frame) — no
+  // need for preload="auto" and its extra download on every fetch
+  // review; the thumbnail cover above hides any wait in any case.
+  const reviewVideo = document.getElementById('review-video');
+  if (reviewVideo) {
+    const syncReviewDuration = () => {
+      const d = reviewVideo.duration;
+      if (!isFinite(d) || d <= 0) return;
+      const slider = document.querySelector('[data-scrub="review"]');
+      if (slider) slider.setAttribute('max', String(d));
+      const end = document.querySelector('[data-scrub-end="review"]');
+      if (end) end.textContent = fmtMmss(d);
+      const durRow = document.querySelector('[data-review-duration]');
+      if (durRow) durRow.textContent = (Math.round(d * 100) / 100).toString() + 's';
+    };
+    reviewVideo.addEventListener('loadedmetadata', syncReviewDuration);
+    if (isFinite(reviewVideo.duration) && reviewVideo.duration > 0) syncReviewDuration();
+  }
+
   // Location / Other bottom sheets (dark, like the reference).
   const sheet = document.getElementById('bp-sheet');
   if (sheet) {
@@ -339,15 +390,20 @@ document.addEventListener('DOMContentLoaded', () => {
       if (video.paused) video.play().catch(() => {}); else video.pause();
     };
     const syncLabel = () => btn.setAttribute('aria-label', video.paused ? 'Play video' : 'Pause video');
-    btn.addEventListener('click', toggle);
-    video.addEventListener('click', toggle);
+    // Round 17: ONE delegated handler on the wrap (same reason as
+    // the review player above) — one tap toggles exactly once.
+    wrap.addEventListener('click', toggle);
     video.addEventListener('play', () => { wrap.classList.add('playing'); syncLabel(); });
     video.addEventListener('pause', () => { wrap.classList.remove('playing'); syncLabel(); });
     // Replay from the start: reset the clock explicitly instead of
     // relying on play() seeking back after ended (round 14 — verified
     // in a real browser with a playable video; the scrubber's own
     // ended handler resets its readout to 0 the same way).
-    video.addEventListener('ended', () => { try { video.currentTime = 0; } catch (e) { /* not ready */ } wrap.classList.remove('playing'); syncLabel(); });
+    // Round 17: the reset seeks to 0.01, not exactly 0 — on some
+    // phones a seek to exactly 0 after ended leaves the LAST frame
+    // painted until replay starts (loop test 16); a hair past 0
+    // forces the first frame back. The readout still shows 00:00.
+    video.addEventListener('ended', () => { try { video.currentTime = 0.01; } catch (e) { /* not ready */ } wrap.classList.remove('playing'); syncLabel(); });
     // Any preview with a thumbnail fallback (stored download or CDN
     // hotlink): if the player cannot load it, hide the black frame
     // and show the thumbnail still — but the triangle STAYS visible
@@ -917,6 +973,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // --- Redraw a chart from its table rows ---
+    // Views chart: plot a time-sorted DISPLAY copy — the table keeps
+    // typed order until blur, so a point sitting out of order
+    // mid-list drew a spike/dip until a delete re-sorted it (round
+    // 17). Display-only: dots keep their DOM row index in data-i, so
+    // drag / delete still hit the right row. Date labels that do not
+    // all parse as dates fall back to DOM order (never scramble).
+    const sortViewsDisplay = (rows) => {
+      const withIdx = rows.map((r, i) => ({ a: r.a, b: r.b, dom: i }));
+      if (withIdx.some((r) => isNaN(Date.parse(r.a)))) return withIdx;
+      return withIdx.sort((x, y) => Date.parse(x.a) - Date.parse(y.a));
+    };
     const redrawChart = (kind) => {
       if (kind === 'views' || kind === 'series') {
         const svg = document.querySelector('svg[data-chart="views"]');
@@ -933,11 +1000,15 @@ document.addEventListener('DOMContentLoaded', () => {
           svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
           return;
         }
-        const vals = rows.map(r => parseFloat(r.b));
+        // Time-sorted display copy (round 17 — see sortViewsDisplay):
+        // the line + dots follow date order even while a point sits
+        // out of order in the table; the table itself is untouched.
+        const sorted = sortViewsDisplay(rows);
+        const vals = sorted.map(r => parseFloat(r.b));
         // 0-based scale, matching Chart::area (gridlines at max, 2/3, 1/3).
         const max = Math.max(...vals, 1);
         const W = 640, H = 180, pad = 8;
-        const xs = rows.map((_, i) => pad + (i / (rows.length - 1)) * (W - 2 * pad));
+        const xs = sorted.map((_, i) => pad + (i / (sorted.length - 1)) * (W - 2 * pad));
         const ys = vals.map(v => H - 24 - (v / max) * (H - 40));
         const line = xs.map((x, i) => x.toFixed(1) + ',' + ys[i].toFixed(1)).join(' ');
         const poly = svg.querySelector('.chart-line');
@@ -951,13 +1022,17 @@ document.addEventListener('DOMContentLoaded', () => {
         // point labels.
         const axes = svg.querySelectorAll('.chart-axis');
         [1, 2 / 3, 1 / 3].forEach((f, i) => { if (axes[i]) axes[i].textContent = fmtAxis(max * f); });
-        if (axes[3]) axes[3].textContent = rows[0].a;
-        if (axes[4]) axes[4].textContent = rows[rows.length - 1].a;
+        if (axes[3]) axes[3].textContent = sorted[0].a;
+        if (axes[4]) axes[4].textContent = sorted[sorted.length - 1].a;
         svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
-        rows.forEach((r, i) => {
+        sorted.forEach((r, i) => {
           const c = document.createElementNS(NS, 'circle');
           c.setAttribute('class', 'chart-point chart-point-drag');
-          c.setAttribute('data-i', i);
+          // data-i is the DOM row index, NOT the sorted position (same
+          // rule as the percentage curves below): the table keeps typed
+          // order until blur, so a dot stamped with its sorted
+          // position would drag / delete the WRONG row.
+          c.setAttribute('data-i', r.dom);
           c.setAttribute('data-label', r.a);
           c.setAttribute('data-value', r.b);
           c.setAttribute('cx', xs[i].toFixed(1));
@@ -1208,13 +1283,21 @@ document.addEventListener('DOMContentLoaded', () => {
         drag.rows[drag.idx].b = String(v);
         const vals = drag.rows.map(r => parseFloat(r.b) || 0);
         const max = Math.max(...vals, 1);
-        const pts = drag.rows.map((r, i) => ({
-          x: 8 + (i / (drag.rows.length - 1)) * 624,
+        // Same time-sorted display order as redrawChart (round 17):
+        // the line must not jump when the drag starts on an
+        // out-of-order table. The dragged dot is found by its DOM
+        // index inside the sorted copy.
+        const sorted = sortViewsDisplay(drag.rows);
+        const pts = sorted.map((r, i) => ({
+          x: 8 + (i / (sorted.length - 1)) * 624,
           y: 156 - (parseFloat(r.b) || 0) / max * 140,
         }));
         moveDotLine(drag.svg, pts, 160);
-        drag.dot.setAttribute('cx', pts[drag.idx].x.toFixed(1));
-        drag.dot.setAttribute('cy', pts[drag.idx].y.toFixed(1));
+        const pos = sorted.findIndex((r) => r.dom === drag.idx);
+        if (pos >= 0) {
+          drag.dot.setAttribute('cx', pts[pos].x.toFixed(1));
+          drag.dot.setAttribute('cy', pts[pos].y.toFixed(1));
+        }
         if (ins[1]) ins[1].value = drag.rows[drag.idx].b;
       } else {
         const duration = parseFloat(drag.svg.dataset.duration) || 0;

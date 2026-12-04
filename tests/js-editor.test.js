@@ -419,7 +419,12 @@ function buildEditor() {
     const ins = f.sRows[i].querySelectorAll('input'); if (ins[1]) ins[1].value = v;
   });
   const dots = f.svgViews.querySelectorAll('circle.chart-point-drag');
-  const dot = dots[1];
+  // Round 17: pick the dot by data-i (its DOM row), not by position
+  // in the list — the chart plots a time-sorted display copy, and an
+  // earlier check in this fixture renamed row 1 to "Oct 9", so the
+  // dots are appended in date order (Aug 4, Aug 6, Oct 9) and
+  // dots[1] is row 2, not row 1.
+  const dot = dots.find((c) => c.getAttribute('data-i') === '1');
   dot.dispatchEvent(makeEvent('pointerdown', { target: dot, clientX: 320, clientY: 90, pointerId: 1 }));
   dot.dispatchEvent(makeEvent('pointermove', { target: dot, clientX: 320, clientY: 86, pointerId: 1 }));
   dot.dispatchEvent(makeEvent('pointerup', { target: dot, pointerId: 1 }));
@@ -1822,11 +1827,14 @@ function buildLikesEditor() {
     'playing=' + wrap.classList.contains('playing') + ' slider=' + slider.value + ' read=' + read.textContent);
   // Round 14: the ended handler resets the video clock itself to 0 —
   // the replay must not depend on play() seeking back after ended.
-  check('player-js: on ended the video clock itself resets to 0 (explicit replay reset)',
-    video.currentTime === 0, 't=' + video.currentTime);
+  // Round 17: the reset is 0.01, not exactly 0 (a hair past 0 forces
+  // the first frame back on phones where a seek to exactly 0 after
+  // ended leaves the last frame painted) — so the pin is < 0.05.
+  check('player-js: on ended the video clock itself resets to ~0 (explicit replay reset)',
+    video.currentTime < 0.05, 't=' + video.currentTime);
   btn.click();
   check('player-js: tapping after ended replays from the start',
-    video.paused === false && video.currentTime === 0 && wrap.classList.contains('playing'),
+    video.paused === false && video.currentTime < 0.05 && wrap.classList.contains('playing'),
     'paused=' + video.paused + ' t=' + video.currentTime);
   // (h) Round 16: the thumb + label sync the instant playback starts,
   // on the same tick — they must not wait for the first timeupdate
@@ -2055,12 +2063,13 @@ function buildLikesEditor() {
   video.currentTime = 47.97;
   video.paused = true;
   video.dispatchEvent(makeEvent('ended', { target: video }));
-  check('player-js: review video ending resets the clock to 0 and the scrubber to 00:00',
-    video.currentTime === 0 && slider.value === '0' && read.textContent === '00:00' && !wrap.classList.contains('playing'),
+  // Round 17: the ended reset is 0.01, not exactly 0 (see Test 16).
+  check('player-js: review video ending resets the clock to ~0 and the scrubber to 00:00',
+    video.currentTime < 0.05 && slider.value === '0' && read.textContent === '00:00' && !wrap.classList.contains('playing'),
     't=' + video.currentTime + ' slider=' + slider.value + ' read=' + read.textContent);
   btn.dispatchEvent(makeEvent('click', { target: btn }));
   check('player-js: tapping the review triangle after ended replays from 0',
-    video.paused === false && video.currentTime === 0 && wrap.classList.contains('playing'),
+    video.paused === false && video.currentTime < 0.05 && wrap.classList.contains('playing'),
     'paused=' + video.paused + ' t=' + video.currentTime);
   video.dispatchEvent(makeEvent('error', { target: video }));
   check('player-js: a review video load error hides the scrubber with the rest of the player',
@@ -2170,6 +2179,253 @@ function buildLikesEditor() {
   p0.dispatchEvent(makeEvent('focusout', { target: p0, relatedTarget: t5 }));
   check('r15-js: the deferred sort runs on the next blur out of the row',
     domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9,48', 'times=' + domTimes().join(','));
+}
+
+// ---- Test 21 (round 17): one tap toggles exactly once — the board
+// and review players used to have separate click listeners on the
+// button AND the video, and one tap on the overlay could toggle twice
+// (loop test 16: a button tap appeared not to pause). Now a single
+// delegated handler sits on the wrap. The stub cannot reproduce the
+// live hit-testing double-fire (a click here targets one element),
+// so this pins the observable invariant instead: each tap — on the
+// triangle, on the frame, on the thumbnail cover — fires exactly one
+// play/pause transition.
+{
+  const doc = makeDocument();
+  const card = new El('div');
+  card.setAttribute('class', 'bp-card');
+  doc.body.appendChild(card);
+  const wrap = new El('div');
+  wrap.setAttribute('class', 'bp-video');
+  card.appendChild(wrap);
+  const video = new El('video');
+  video.setAttribute('data-scrub-video', '');
+  video.setAttribute('src', '/storage/uploads/video_0-abcdef123456.mp4');
+  video.duration = 47.97;
+  wrap.appendChild(video);
+  const fb = new El('img');
+  fb.setAttribute('data-preview-fallback', '');
+  fb.hidden = true;
+  wrap.appendChild(fb);
+  const btn = new El('button');
+  btn.setAttribute('class', 'bp-play');
+  btn.setAttribute('aria-label', 'Play video');
+  wrap.appendChild(btn);
+  loadApp(doc);
+  let plays = 0, pauses = 0;
+  video.addEventListener('play', () => plays++);
+  video.addEventListener('pause', () => pauses++);
+  btn.click();
+  check('r17-js: one tap on the triangle plays exactly once (single delegated toggle)',
+    plays === 1 && pauses === 0 && video.paused === false,
+    'plays=' + plays + ' pauses=' + pauses);
+  video.click();
+  check('r17-js: one tap on the frame pauses exactly once',
+    plays === 1 && pauses === 1 && video.paused === true,
+    'plays=' + plays + ' pauses=' + pauses);
+  fb.click();
+  check('r17-js: one tap on the thumbnail cover inside the wrap also toggles exactly once',
+    plays === 2 && pauses === 1 && video.paused === false,
+    'plays=' + plays + ' pauses=' + pauses);
+}
+
+// ---- Test 22 (round 17): the review thumbnail cover + duration sync.
+// (a) The thumbnail <img> inside the wrap stays visible until the
+// video has a frame (loop test 16: black right after Fetch) and is
+// hidden on loadeddata / canplay / playing — never on a timer — and
+// at once when the video is already loaded (cached).
+// (b) The review duration follows the video FILE, not the actor's
+// integer: 47 reported for a 47.97s file showed "00:47" while the
+// boards showed "00:48" — loadedmetadata (or an already-loaded file)
+// syncs the scrubber max + end label + Duration row to 47.97.
+{
+  const doc = makeDocument();
+  const review = new El('div');
+  review.setAttribute('id', 'fetch-review');
+  review.setAttribute('class', 'card');
+  const banner = new El('div');
+  banner.setAttribute('id', 'fetch-banner');
+  banner.textContent = 'Public video details imported. Playable video ready.';
+  review.appendChild(banner);
+  const wrap = new El('div');
+  wrap.setAttribute('id', 'review-video-wrap');
+  wrap.classList.add('review-video-wrap');
+  const video = new El('video');
+  video.setAttribute('id', 'review-video');
+  video.setAttribute('data-scrub-video', '');
+  video.setAttribute('src', '/storage/uploads/video_0-abcdef123456.mp4');
+  wrap.appendChild(video);
+  const thumb = new El('img');
+  thumb.setAttribute('id', 'review-video-thumb');
+  thumb.setAttribute('class', 'review-video-thumb');
+  thumb.setAttribute('src', '/storage/uploads/demo.png');
+  wrap.appendChild(thumb);
+  const btn = new El('button');
+  btn.setAttribute('id', 'review-video-play');
+  btn.setAttribute('aria-label', 'Play video');
+  btn.textContent = '▶';
+  wrap.appendChild(btn);
+  review.appendChild(wrap);
+  const scrub = new El('div');
+  scrub.setAttribute('id', 'review-video-scrub');
+  scrub.setAttribute('class', 'bp-scrub');
+  const slider = new El('input');
+  slider.setAttribute('type', 'range');
+  slider.setAttribute('class', 'bp-range');
+  slider.setAttribute('data-scrub', 'review');
+  slider.setAttribute('max', '47');
+  slider.value = '0';
+  scrub.appendChild(slider);
+  const labels = new El('div');
+  labels.setAttribute('class', 'bp-scrub-labels');
+  const read = new El('span');
+  read.setAttribute('data-scrub-read', 'review');
+  read.textContent = '00:00';
+  labels.appendChild(read);
+  const end = new El('span');
+  end.setAttribute('data-scrub-end', 'review');
+  end.textContent = '00:47';
+  labels.appendChild(end);
+  scrub.appendChild(labels);
+  review.appendChild(scrub);
+  const kv = new El('div');
+  kv.setAttribute('class', 'kv');
+  const durRow = new El('span');
+  durRow.setAttribute('data-review-duration', '');
+  durRow.textContent = '47s';
+  kv.appendChild(durRow);
+  review.appendChild(kv);
+  doc.body.appendChild(review);
+  loadApp(doc);
+  check('r17-js: review thumbnail cover is visible until the video loads (no black first paint)',
+    thumb.hidden === false, 'hidden=' + thumb.hidden);
+  video.dispatchEvent(makeEvent('loadeddata', { target: video }));
+  check('r17-js: loadeddata hides the thumbnail cover',
+    thumb.hidden === true, 'hidden=' + thumb.hidden);
+  // The cover must also go away on the later frame-ready signals,
+  // not only on loadeddata — show it again and fire them.
+  thumb.hidden = false;
+  video.dispatchEvent(makeEvent('canplay', { target: video }));
+  check('r17-js: canplay hides the thumbnail cover',
+    thumb.hidden === true, 'hidden=' + thumb.hidden);
+  thumb.hidden = false;
+  video.dispatchEvent(makeEvent('playing', { target: video }));
+  check('r17-js: playing hides the thumbnail cover (never covers the video while it plays)',
+    thumb.hidden === true, 'hidden=' + thumb.hidden);
+  // Duration sync: the actor said 47, the file is 47.97.
+  check('r17-js: before metadata, the review scrubber still shows the actor integer (00:47)',
+    slider.getAttribute('max') === '47' && end.textContent === '00:47' && durRow.textContent === '47s',
+    'max=' + slider.getAttribute('max') + ' end=' + end.textContent + ' dur=' + durRow.textContent);
+  video.duration = 47.97;
+  video.dispatchEvent(makeEvent('loadedmetadata', { target: video }));
+  check('r17-js: loadedmetadata syncs the review duration to the file (max 47.97, end 00:48, 47.97s)',
+    slider.getAttribute('max') === '47.97' && end.textContent === '00:48' && durRow.textContent === '47.97s',
+    'max=' + slider.getAttribute('max') + ' end=' + end.textContent + ' dur=' + durRow.textContent);
+}
+{
+  // Already-loaded file (cached metadata before this script ran):
+  // the cover hides at once and the duration syncs at once, with no
+  // event to wait for.
+  const doc = makeDocument();
+  const review = new El('div');
+  review.setAttribute('id', 'fetch-review');
+  review.setAttribute('class', 'card');
+  const banner = new El('div');
+  banner.setAttribute('id', 'fetch-banner');
+  banner.textContent = 'Public video details imported. Playable video ready.';
+  review.appendChild(banner);
+  const wrap = new El('div');
+  wrap.setAttribute('id', 'review-video-wrap');
+  const video = new El('video');
+  video.setAttribute('id', 'review-video');
+  video.duration = 47.97;
+  video.readyState = 4;
+  wrap.appendChild(video);
+  const thumb = new El('img');
+  thumb.setAttribute('id', 'review-video-thumb');
+  wrap.appendChild(thumb);
+  const btn = new El('button');
+  btn.setAttribute('id', 'review-video-play');
+  btn.textContent = '▶';
+  wrap.appendChild(btn);
+  review.appendChild(wrap);
+  const slider = new El('input');
+  slider.setAttribute('data-scrub', 'review');
+  slider.setAttribute('max', '47');
+  slider.value = '0';
+  review.appendChild(slider);
+  const end = new El('span');
+  end.setAttribute('data-scrub-end', 'review');
+  end.textContent = '00:47';
+  review.appendChild(end);
+  doc.body.appendChild(review);
+  loadApp(doc);
+  check('r17-js: an already-loaded review video hides the cover + syncs the duration at once',
+    thumb.hidden === true && slider.getAttribute('max') === '47.97' && end.textContent === '00:48',
+    'hidden=' + thumb.hidden + ' max=' + slider.getAttribute('max') + ' end=' + end.textContent);
+}
+
+// ---- Test 23 (round 17): the views chart plots a time-sorted
+// DISPLAY copy — a point sitting out of order mid-list drew a
+// spike/dip until a delete re-sorted it (loop test 16). The table
+// itself is never reordered here; the dots keep their DOM row index
+// in data-i, so drag / delete still hit the right row.
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const seriesGroup = new El('table');
+  seriesGroup.setAttribute('class', 'tbl dp-table dp-group');
+  seriesGroup.setAttribute('data-kind', 'series');
+  const sBody = new El('tbody'); seriesGroup.appendChild(sBody);
+  const sRows = [];
+  // Deliberately out of order: Aug 6 first, Aug 4 second, Aug 5 last.
+  [['Aug 6', '168000'], ['Aug 4', '490000'], ['Aug 5', '350000']].forEach(([l, v]) => {
+    const tr = new El('tr');
+    tr.appendChild(inputEl('series[label][]', l));
+    tr.appendChild(inputEl('series[value][]', v));
+    sBody.appendChild(tr); sRows.push(tr);
+  });
+  form.appendChild(seriesGroup);
+  const svgViews = new El('svg');
+  svgViews.setAttribute('data-chart', 'views');
+  svgViews.viewBox = { baseVal: { width: 640, height: 180 } };
+  const vLine = new El('polyline'); vLine.setAttribute('class', 'chart-line'); svgViews.appendChild(vLine);
+  const vArea = new El('polygon'); vArea.setAttribute('class', 'chart-area'); svgViews.appendChild(vArea);
+  editor.appendChild(svgViews);
+  loadApp(doc);
+  // Any input in the group redraws the chart (no value change needed).
+  fireInput(sRows[0].querySelectorAll('input')[1]);
+  check('r17-js: views chart plots points in date order, not list order (no spike from an out-of-order row)',
+    vLine.getAttribute('points') === '8.0,16.0 320.0,56.0 632.0,108.0',
+    'points=' + vLine.getAttribute('points'));
+  const dots = svgViews.querySelectorAll('circle.chart-point-drag');
+  const firstDot = dots.find((c) => c.getAttribute('cx') === '8.0');
+  check('r17-js: the first plotted dot is the earliest date but keeps its DOM row index in data-i',
+    dots.length === 3 && firstDot && firstDot.getAttribute('data-i') === '1' && firstDot.getAttribute('data-label') === 'Aug 4',
+    'dots=' + dots.map((c) => c.getAttribute('data-i') + '@' + c.getAttribute('cx')).join(','));
+  const domLabels = sRows.map((tr) => tr.querySelectorAll('input')[0].value);
+  check('r17-js: the display sort never reorders the table itself',
+    domLabels.join(',') === 'Aug 6,Aug 4,Aug 5', 'labels=' + domLabels.join(','));
+  // Dragging the first-plotted dot (Aug 4, DOM row 1) changes only
+  // its own row, and the dot stays in its sorted (first) position.
+  const dragDot = dots.find((c) => c.getAttribute('data-i') === '1');
+  dragDot.dispatchEvent(makeEvent('pointerdown', { target: dragDot, clientX: 8, clientY: 18, pointerId: 1 }));
+  dragDot.dispatchEvent(makeEvent('pointermove', { target: dragDot, clientX: 8, clientY: 30, pointerId: 1 }));
+  dragDot.dispatchEvent(makeEvent('pointerup', { target: dragDot, pointerId: 1 }));
+  const afterDrag = sRows.map((tr) => tr.querySelectorAll('input')[1].value);
+  check('r17-js: dragging an out-of-order views dot changes only its own row',
+    afterDrag[0] === '168000' && afterDrag[1] === '451500' && afterDrag[2] === '350000',
+    'got ' + afterDrag.join(','));
+  const dotsAfter = svgViews.querySelectorAll('circle.chart-point-drag');
+  const moved = dotsAfter.find((c) => c.getAttribute('data-i') === '1');
+  check('r17-js: the dragged dot stays in its sorted position after the drag',
+    moved && moved.getAttribute('cx') === '8.0',
+    'cx=' + (moved && moved.getAttribute('cx')));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');
