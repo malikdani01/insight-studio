@@ -318,11 +318,15 @@ final class BoardService {
             'children' => $children,
         ]);
         $posted = trim((string)($input['posted_date'] ?? ''));
+        // A human-typed date ("12/2/2026") is normalised to ISO here so
+        // what is stored — and validated — is always YYYY-MM-DD.
+        if ($posted !== '') $posted = parse_human_date($posted) ?? $posted;
         $postedTime = trim((string)($input['posted_time'] ?? ''));
         if ($posted !== '' && $postedTime !== '' && preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $postedTime)) {
             $posted .= ' ' . $postedTime . ':00';
         }
         $updatedOn = trim((string)($input['metrics_updated_on'] ?? ''));
+        if ($updatedOn !== '') $updatedOn = parse_human_date($updatedOn) ?? $updatedOn;
         $custom = trim((string)($input['custom_text'] ?? ''));
         $id = self::create($wsId, $userId, [
             'title' => trim((string)$input['title']),
@@ -686,8 +690,8 @@ final class BoardService {
             $errs[] = 'Total viewers delta label must be 40 characters or fewer.';
         }
         if (isset($input['metrics_updated_on']) && trim((string)$input['metrics_updated_on']) !== ''
-            && !preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string)$input['metrics_updated_on']))) {
-            $errs[] = 'Metrics updated date must be YYYY-MM-DD.';
+            && parse_human_date($input['metrics_updated_on']) === null) {
+            $errs[] = 'Metrics updated date not recognised — use YYYY-MM-DD or M/D/YYYY like 12/2/2026.';
         }
         if (isset($input['custom_text']) && strlen((string)$input['custom_text']) > 500) {
             $errs[] = 'Custom text must be 500 characters or fewer.';
@@ -756,8 +760,8 @@ final class BoardService {
             if (!is_numeric($w['cnt']) || (int)$w['cnt'] < 1) { $errs[] = 'Top words: count must be 1 or more.'; break; }
         }
         if (isset($input['posted_date']) && trim((string)$input['posted_date']) !== ''
-            && !preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string)$input['posted_date']))) {
-            $errs[] = 'Posted date must be YYYY-MM-DD.';
+            && parse_human_date($input['posted_date']) === null) {
+            $errs[] = 'Posted date not recognised — use YYYY-MM-DD or M/D/YYYY like 12/2/2026.';
         }
         if (isset($input['posted_time']) && trim((string)$input['posted_time']) !== ''
             && !preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', trim((string)$input['posted_time']))) {
@@ -1306,19 +1310,26 @@ final class BoardService {
         foreach ($touched as $t) if (str_starts_with($t, 'metrics.')) $skipMetrics[] = substr($t, 8);
         // Paste path: the touched tracker only fires on keyboard input
         // events, so a pasted value arrives with an empty touched list.
-        // A submitted summary that differs from the stored one was
-        // typed by the user — it wins over the curve recompute, same
-        // as a touched one. A summary the user already stands behind
-        // (provenance 'corrected') is never overwritten by a later
-        // curve recompute either; blank it in the editor to let the
-        // curve derive it again.
+        // A summary the user typed (or that was set from a real value)
+        // is never overwritten by a curve recompute — derive only when
+        // the field is still empty or a placeholder (loop test 12:
+        // deleting the peak Likes point silently moved "Most liked at"
+        // 0:26 -> 0:20, because only 'corrected' provenance was
+        // protected and a value typed in an earlier session — stored
+        // as 'manual' — was re-derived). So a summary is skipped when
+        // the submitted value is non-empty and either differs from the
+        // stored one (typed/pasted this session) or stands on a real
+        // value (any stored provenance except 'temporary'). Blanking
+        // the field lets the curve derive it again; a placeholder
+        // ('temporary') always re-derives.
         $storedMetrics = $board['metrics'] ?? [];
         $storedSources = $board['field_sources'] ?? [];
         foreach (['avg_watched_pct', 'most_stopped_at', 'watched_full_pct', 'most_liked_at'] as $k) {
             if (in_array($k, $skipMetrics, true)) continue;
             $sub = $input['metrics'][$k] ?? null;
-            if ($sub !== null && $sub !== '' && (string)$sub !== (string)($storedMetrics[$k] ?? null)) { $skipMetrics[] = $k; continue; }
-            if (($storedSources['metrics.' . $k] ?? '') === 'corrected') $skipMetrics[] = $k;
+            if ($sub === null || $sub === '') continue;
+            $prov = $storedSources['metrics.' . $k] ?? '';
+            if ((string)$sub !== (string)($storedMetrics[$k] ?? null) || $prov !== 'temporary') $skipMetrics[] = $k;
         }
         // Derived values (reference editor): when the submitted retention
         // or likes curve DIFFERS from the stored one, the curve is the
@@ -1546,13 +1557,20 @@ final class BoardService {
                 // Posted time rides with the posted date (never
                 // fabricated: a date with no time stays date-only).
                 $posted = trim((string)$input['posted_date']);
+                // A human-typed date ("12/2/2026") is normalised to ISO
+                // here so what is stored is always YYYY-MM-DD.
+                if ($posted !== '') $posted = parse_human_date($posted) ?? $posted;
                 $postedTime = trim((string)($input['posted_time'] ?? ''));
                 if ($posted !== '' && $postedTime !== '' && preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $postedTime)) {
                     $posted .= ' ' . $postedTime . ':00';
                 }
                 $metaVals['period_start'] = $posted !== '' ? $posted : null;
             }
-            if (array_key_exists('metrics_updated_on', $input)) $metaVals['metrics_updated_on'] = trim((string)$input['metrics_updated_on']) !== '' ? trim((string)$input['metrics_updated_on']) : null;
+            if (array_key_exists('metrics_updated_on', $input)) {
+                $updatedOn = trim((string)$input['metrics_updated_on']);
+                if ($updatedOn !== '') $updatedOn = parse_human_date($updatedOn) ?? $updatedOn;
+                $metaVals['metrics_updated_on'] = $updatedOn !== '' ? $updatedOn : null;
+            }
             if (array_key_exists('custom_text', $input)) $metaVals['custom_text'] = trim((string)$input['custom_text']) !== '' ? trim((string)$input['custom_text']) : null;
             if (array_key_exists('thumbnail_path', $input)) $metaVals['thumbnail_path'] = (string)$input['thumbnail_path'];
             if (array_key_exists('video_path', $input)) $metaVals['video_path'] = (string)$input['video_path'];

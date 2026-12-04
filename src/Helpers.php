@@ -252,6 +252,45 @@ function parse_mmss($v): ?float {
     }
     return null;
 }
+/** Parse a human-typed date to ISO "YYYY-MM-DD". Null when it cannot be
+ * recognised — never silently reject a typed date: the editor accepts
+ * what the user types (loop test 12: "12/2/2026" was flagged invalid
+ * because only ISO was accepted, with no format hint).
+ * Slash dates read MONTH-first, matching the app's own display
+ * ("Updated 12/2/2026" = Dec 2) and TikTok Studio: "12/2/2026" is
+ * Dec 2, 2026. A day-first reading is used only when month-first is
+ * impossible ("25/12/2026" -> Dec 25). Dashes read day-first
+ * ("2-12-2026" -> Dec 2), like strtotime. Also ISO and month names
+ * ("2 Dec 2026", "Dec 2, 2026"). */
+function parse_human_date($v): ?string {
+    if ($v === null) return null;
+    $s = trim((string)$v);
+    if ($s === '') return null;
+    // ISO first, validated as a real calendar date.
+    if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $s, $m)
+        && checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+        return sprintf('%04d-%02d-%02d', (int)$m[1], (int)$m[2], (int)$m[3]);
+    }
+    // Slashes or dashes with a 4-digit year: month-first for slashes,
+    // day-first for dashes; fall back to the other order when the
+    // first reading cannot be a real date.
+    if (preg_match('/^(\d{1,2})([\/-])(\d{1,2})\2(\d{4})$/', $s, $m)) {
+        $a = (int)$m[1]; $b = (int)$m[3]; $y = (int)$m[4];
+        $orders = $m[2] === '/' ? [[$a, $b], [$b, $a]] : [[$b, $a], [$a, $b]];
+        foreach ($orders as [$mo, $da]) {
+            if (checkdate($mo, $da, $y)) return sprintf('%04d-%02d-%02d', $y, $mo, $da);
+        }
+        return null;
+    }
+    // Month names ("2 Dec 2026", "Dec 2, 2026") via strtotime — only
+    // when the string actually names a month, so a bare year ("2026")
+    // is not silently read as a date.
+    if (preg_match('/[a-zA-Z]/', $s)) {
+        $ts = strtotime($s);
+        if ($ts !== false) return date('Y-m-d', $ts);
+    }
+    return null;
+}
 /** Seconds -> "M:SS", e.g. 7 -> "0:07". */
 function fmt_mmss($s): string {
     if ($s === null || $s === '') return '—';

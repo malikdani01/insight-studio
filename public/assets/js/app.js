@@ -60,9 +60,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const rBanner = document.getElementById('fetch-banner');
     const rNote = document.getElementById('review-video-note');
     const rFallback = document.getElementById('review-video-fallback');
+    const rWrap = document.getElementById('review-video-wrap');
+    const rBtn = document.getElementById('review-video-play');
     if (rVideo && rBanner) {
       const downgrade = () => {
         rVideo.hidden = true;
+        if (rWrap) rWrap.hidden = true;
         if (rNote) rNote.hidden = true;
         if (rFallback) rFallback.hidden = false;
         rBanner.textContent = 'Public video details imported.';
@@ -70,6 +73,22 @@ document.addEventListener('DOMContentLoaded', () => {
       rVideo.addEventListener('error', downgrade);
       rVideo.addEventListener('loadeddata', () => { rVideo.dataset.playable = '1'; });
       if (rVideo.error) downgrade();
+    }
+    // Same tap-to-play behaviour as the board previews (player round
+    // 13): no native controls inside the frame, white triangle on top,
+    // tap to play (triangle hides), tap again to pause where it
+    // reached, tap again to resume.
+    if (rVideo && rBtn && rWrap) {
+      const rToggle = () => {
+        if (rVideo.hidden || rVideo.error) return;
+        if (rVideo.paused) rVideo.play().catch(() => {}); else rVideo.pause();
+      };
+      const rSyncLabel = () => rBtn.setAttribute('aria-label', rVideo.paused ? 'Play video' : 'Pause video');
+      rBtn.addEventListener('click', rToggle);
+      rVideo.addEventListener('click', rToggle);
+      rVideo.addEventListener('play', () => { rWrap.classList.add('playing'); rSyncLabel(); });
+      rVideo.addEventListener('pause', () => { rWrap.classList.remove('playing'); rSyncLabel(); });
+      rVideo.addEventListener('ended', () => { rWrap.classList.remove('playing'); rSyncLabel(); });
     }
   }
 
@@ -204,15 +223,23 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Scrub sliders (view mode): interpolate % from stored points, update
-  // the readout, and move the video preview to that timestamp.
+  // the readout, and move the video preview to that timestamp. The sync
+  // runs both ways (player round 13): dragging the slider seeks the
+  // video, and while the video plays its timeupdate moves the slider +
+  // readout; on end the scrubber returns to 0 with the replay. No
+  // video: the slider still updates the label.
   document.querySelectorAll('[data-scrub]').forEach((slider) => {
     const kind = slider.dataset.scrub;
     const read = document.querySelector('[data-scrub-read="' + kind + '"]');
     let points = [];
     try { points = JSON.parse(slider.dataset.points || '[]'); } catch (e) { points = []; }
     points = points.map(p => ({ t: parseFloat(p.t), pct: parseFloat(p.pct) })).sort((a, b) => a.t - b.t);
-    const update = () => {
-      const t = parseFloat(slider.value) || 0;
+    const card = slider.closest('.bp-card, .card');
+    const video = card ? card.querySelector('video[data-scrub-video]') : null;
+    let scrubbing = false;
+    // Readout + thumb for a time t, without seeking (shared by the
+    // slider's own input and the video's timeupdate).
+    const showAt = (t) => {
       let pct = points.length ? points[points.length - 1].pct : 0;
       for (let i = 0; i < points.length; i++) {
         if (t <= points[i].t) {
@@ -225,14 +252,28 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
       if (read) read.textContent = fmtMmss(t) + ' (' + (Math.round(pct * 10) / 10) + '%)';
-      const card = slider.closest('.bp-card, .card');
-      const video = card ? card.querySelector('video[data-scrub-video]') : null;
+      slider.value = String(t);
+    };
+    const update = () => {
+      const t = parseFloat(slider.value) || 0;
+      showAt(t);
       if (video && isFinite(video.duration)) {
         try { video.currentTime = Math.min(t, video.duration); } catch (e) { /* not ready */ }
       }
     };
-    slider.addEventListener('input', update);
+    slider.addEventListener('input', () => { scrubbing = true; update(); });
+    slider.addEventListener('change', () => { scrubbing = false; });
+    slider.addEventListener('pointerdown', () => { scrubbing = true; });
+    slider.addEventListener('pointerup', () => { scrubbing = false; });
+    slider.addEventListener('pointercancel', () => { scrubbing = false; });
     update();
+    if (video) {
+      // While the video plays, the thumb + label follow its clock —
+      // but never fight the user mid-drag.
+      video.addEventListener('timeupdate', () => { if (!scrubbing) showAt(video.currentTime || 0); });
+      // The video replays from the start, so the scrubber does too.
+      video.addEventListener('ended', () => showAt(0));
+    }
   });
 
   // Location / Other bottom sheets (dark, like the reference).
@@ -253,27 +294,41 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !sheet.hidden) close(); });
   }
 
-  // Video preview play overlay: tap the triangle to play/pause the
-  // uploaded video; the scrub slider seeks it.
+  // Video preview play overlay (player round 13): a clean screen — no
+  // native controls, no progress/time inside the frame. Tap the white
+  // triangle or the video to play (the triangle hides while playing);
+  // tap again to pause exactly where it reached (the triangle returns);
+  // tap again to resume; on end the triangle returns and tapping
+  // replays from the start. The overlay state follows the video's real
+  // play/pause/ended events, not just the click.
+  // The triangle ALWAYS shows on a still (user reversal 2026-12-04:
+  // he shows the board in screen recordings, so the thumbnail +
+  // triangle look matters even when there is no video) — the round-10
+  // "no dead play button on a still" rule is reversed for this case.
   document.querySelectorAll('.bp-video').forEach((wrap) => {
     const video = wrap.querySelector('video[data-scrub-video]');
     const btn = wrap.querySelector('button.bp-play');
     if (!video || !btn) return;
-    btn.addEventListener('click', () => { video.play().catch(() => {}); });
-    video.addEventListener('click', () => { if (video.paused) video.play().catch(() => {}); else video.pause(); });
-    video.addEventListener('play', () => wrap.classList.add('playing'));
-    video.addEventListener('pause', () => wrap.classList.remove('playing'));
-    video.addEventListener('ended', () => wrap.classList.remove('playing'));
+    const toggle = () => {
+      // A failed/hidden player has no video to play — the triangle
+      // stays visible as the still's look, and tapping it is a no-op.
+      if (video.hidden || video.error) return;
+      if (video.paused) video.play().catch(() => {}); else video.pause();
+    };
+    const syncLabel = () => btn.setAttribute('aria-label', video.paused ? 'Play video' : 'Pause video');
+    btn.addEventListener('click', toggle);
+    video.addEventListener('click', toggle);
+    video.addEventListener('play', () => { wrap.classList.add('playing'); syncLabel(); });
+    video.addEventListener('pause', () => { wrap.classList.remove('playing'); syncLabel(); });
+    video.addEventListener('ended', () => { wrap.classList.remove('playing'); syncLabel(); });
     // Any preview with a thumbnail fallback (stored download or CDN
-    // hotlink): if the player cannot load it, hide the black frame +
-    // play button and show the thumbnail still instead — never a dead
-    // player or a dead play button. (Loop test 9: the triangle looked
-    // inconsistent because the CDN player errored and this hid it;
-    // that is the correct behaviour — a still with no video shows no
-    // triangle at all.)
+    // hotlink): if the player cannot load it, hide the black frame
+    // and show the thumbnail still — but the triangle STAYS visible
+    // on the still (user reversal above): the look is thumbnail +
+    // triangle whether the video plays or not.
     const fb = wrap.querySelector('[data-preview-fallback]');
     if (fb) {
-      const fail = () => { video.hidden = true; if (btn) btn.hidden = true; fb.hidden = false; };
+      const fail = () => { video.hidden = true; fb.hidden = false; };
       video.addEventListener('error', fail);
       if (video.error) fail();
     }
@@ -950,7 +1005,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const setMetric = (name, val) => {
           if (touchedSet.has('metrics.' + name)) return;
           const el = form.querySelector('[name="metrics[' + name + ']"]');
-          if (el) el.value = val;
+          if (!el) return;
+          // A summary the user typed (or that was set from a real
+          // value) is never overwritten by a curve recompute — derive
+          // only when the field is still empty or a placeholder
+          // (.ed-temp). Deleting a curve point must not silently
+          // change a typed summary (loop test 12: deleting the peak
+          // Likes point moved "Most liked at" 0:26 -> 0:20 on its own,
+          // because only touched-this-session was protected).
+          if (el.value !== '' && !el.classList.contains('ed-temp')) return;
+          el.value = val;
         };
         if (curveId === 'retention') {
           let area = 0, prevT = 0, prevP = rows[0].pct;

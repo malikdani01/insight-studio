@@ -191,19 +191,22 @@ foreach (($board['children'] ?? []) as $par => $list) {
 $childrenFor = fn($label) => $childrenByLoc[$normLoc($label)] ?? [];
 $hasGenderOther = in_array('Other', array_column($aud['gender'] ?? [], 'label'), true);
 // Video preview (retention + likes cards): real video file with a play
-// overlay, else the CDN preview player, else the thumbnail still with
-// NO play button — a static image must never carry a dead play
-// control (loop test 9: the triangle looked inconsistent because the
-// CDN player errored and JS hid it; that is correct behaviour, the
-// bug was the still-image branch rendering a ▶ that plays nothing).
-// A stored path is only rendered when the file actually exists
-// (thumb_src / upload_src) — a stale path falls through.
+// overlay, else the CDN preview player, else the thumbnail still WITH
+// the play triangle on top. The triangle ALWAYS shows on a still — user
+// reversal 2026-12-04 (he shows the board in screen recordings, so the
+// thumbnail + triangle look matters even when there is no video): the
+// round-10 rule "never show a dead play button on a still" is reversed
+// for this case. The still's triangle is a <span>, not a <button> —
+// same design, same size, same white colour, but not a control that
+// pretends to play. A stored path is only rendered when the file
+// actually exists (thumb_src / upload_src) — a stale path falls through.
 $preview = function () use ($board, $duration, $previewUrl) {
     $videoSrc = upload_src($board['video_path'] ?? '', ['mp4', 'webm', 'mov']);
     if ($videoSrc !== '') {
         // Poster + hidden thumbnail fallback, like the CDN branch:
         // if the stored file fails to load, JS hides the dead player
-        // + triangle and shows the still instead.
+        // and shows the still — the triangle STAYS visible on the
+        // still (user reversal above).
         $thumb = thumb_src($board['thumbnail_path'] ?? '');
         return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($videoSrc) . '"' . ($thumb !== '' ? ' poster="' . e($thumb) . '"' : '') . ' data-scrub-video></video>'
             . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
@@ -221,18 +224,20 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // requests carrying a foreign Referer — that is why the review
         // player read "Unable to play media" while the banner claimed
         // it was ready. If the player still errors, JS swaps in the
-        // thumbnail still (data-preview-fallback).
+        // thumbnail still (data-preview-fallback) and the triangle
+        // stays visible on it.
         return '<div class="bp-video"><video playsinline preload="metadata" referrerpolicy="no-referrer" src="' . e($previewUrl) . '"' . ($thumb !== '' ? ' poster="' . e($thumb) . '"' : '') . ' data-scrub-video data-preview-video></video>'
             . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
     $thumb = thumb_src($board['thumbnail_path'] ?? '');
     if ($thumb !== '') {
-        // Static still only — no ▶ overlay: there is no video to
-        // play, and a play button that plays nothing is a dead
-        // control. The original link stays reachable from the
-        // Inspiration tab ("Open the video ↗").
-        return '<div class="bp-video"><img src="' . e($thumb) . '" alt="Video preview"></div>';
+        // Static still — the triangle ALWAYS shows on top (user
+        // reversal 2026-12-04, see the $preview comment above). A
+        // <span>, not a <button>: the look is what matters here, and
+        // there is no video to play. The original link stays reachable
+        // from the Inspiration tab ("Open the video ↗").
+        return '<div class="bp-video"><img src="' . e($thumb) . '" alt="Video preview"><span class="bp-play" aria-hidden="true">▶</span></div>';
     }
     return '<div class="bp-video-ph"><span class="bp-ph-play">▶</span><span class="bp-ph-dur">' . ($duration !== null ? e(fmt_duration($duration)) : 'No video uploaded') . '</span></div>';
 };
@@ -288,7 +293,7 @@ $hic = [
       <input type="file" id="ed-thumb" name="thumbnail" accept="image/*" hidden>
     </label>
     <input class="in bp-title-in" name="title" required maxlength="255" value="<?= e((string)$ev('title', $board['title'])) ?>" placeholder="Video title" aria-label="Video title">
-    <p class="bp-posted">Posted on <input class="in in-inline" name="posted_date" type="text" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" value="<?= e((string)$ev('posted_date', substr((string)$posted, 0, 10))) ?>" aria-label="Posted on"> <input class="in in-inline" name="posted_time" type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM" pattern="([01]?\d|2[0-3]):[0-5]\d" style="width:74px" value="<?= e((string)$ev('posted_time', $postedTime)) ?>" aria-label="Posted time"> <button type="button" class="date-pick-btn" data-date-target="posted_date" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="posted_date" tabindex="-1" aria-hidden="true"></p>
+    <p class="bp-posted">Posted on <input class="in in-inline" name="posted_date" type="text" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" title="YYYY-MM-DD, or M/D/YYYY like 12/2/2026" value="<?= e((string)$ev('posted_date', substr((string)$posted, 0, 10))) ?>" aria-label="Posted on"> <input class="in in-inline" name="posted_time" type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM" pattern="([01]?\d|2[0-3]):[0-5]\d" style="width:74px" value="<?= e((string)$ev('posted_time', $postedTime)) ?>" aria-label="Posted time"> <button type="button" class="date-pick-btn" data-date-target="posted_date" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="posted_date" tabindex="-1" aria-hidden="true"></p>
     <div class="bp-counts">
       <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
         <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><input class="in ed-count<?= $t('metrics.' . $f) ?>" name="metrics[<?= $f ?>]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.' . $f, $m[$f] ?? null))) ?>" placeholder="0" aria-label="<?= $label ?>"></div>
@@ -378,7 +383,7 @@ $emptyTab = function (string $what) use ($board): string {
          INSIDE the tiles. Video duration stays editable below the tiles
          (it has no tile in view mode). */ ?>
     <?php $updatedOnInput = $ev('metrics_updated_on', $board['metrics_updated_on'] ?? ''); ?>
-    <p class="bp-sub bp-updated">Updated on <input class="in in-inline" id="ed-updated" name="metrics_updated_on" type="text" inputmode="numeric" autocomplete="off" placeholder="Auto — today" pattern="\d{4}-\d{2}-\d{2}" value="<?= e((string)$updatedOnInput) ?>" aria-label="Updated on"> <button type="button" class="date-pick-btn" data-date-target="metrics_updated_on" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="metrics_updated_on" tabindex="-1" aria-hidden="true"></p>
+    <p class="bp-sub bp-updated">Updated on <input class="in in-inline" id="ed-updated" name="metrics_updated_on" type="text" inputmode="numeric" autocomplete="off" placeholder="Auto — today" title="YYYY-MM-DD, or M/D/YYYY like 12/2/2026 — empty means today" value="<?= e((string)$updatedOnInput) ?>" aria-label="Updated on"> <button type="button" class="date-pick-btn" data-date-target="metrics_updated_on" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="metrics_updated_on" tabindex="-1" aria-hidden="true"></p>
     <input class="in bp-custom-in" id="ed-custom" name="custom_text" maxlength="500" value="<?= e((string)$ev('custom_text', $board['custom_text'] ?? '')) ?>" placeholder="Custom text (optional)" aria-label="Custom text (optional)">
     <div class="bp-km">
       <div class="bp-km-cell first"><span class="bp-km-label">Video views</span><input class="in ed-tile<?= $t('metrics.views') ?>" name="metrics[views]" type="text" inputmode="decimal" value="<?= e($edVal('views')) ?>" placeholder="0" aria-label="Video views"></div>

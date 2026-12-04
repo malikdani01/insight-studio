@@ -183,6 +183,19 @@ curl -s -b "$JAR" "$B/boards/4?tab=engagement" -o /tmp/insight-verify/demo-engag
 curl -s -b "$JAR" "$B/boards/5?tab=overview" -o /tmp/insight-verify/min-overview.html
 curl -s -b "$JAR" "$B/boards/5?tab=viewers" -o /tmp/insight-verify/min-viewers.html
 curl -s -b "$JAR" "$B/boards/5?tab=engagement" -o /tmp/insight-verify/min-engagement.html
+# Player round 13: a still-only board — a copy of the demo 1.4M board
+# WITH retention + likes sections and a thumbnail, but NO video of any
+# kind (no stored download, no CDN preview). Its Retention/Likes
+# previews must render the thumbnail still WITH the play triangle on
+# top (user reversal 2026-12-04: the triangle always shows on a
+# still) and no <video> element.
+STILLID=$(sqlite3 "$TMP/app.sqlite" "INSERT INTO analytics_boards (workspace_id, user_id, title, description, source_type, source_label, status, period_start, period_end, created_at, updated_at) SELECT workspace_id, user_id, 'Still-only board', '', 'integration', '', 'published', period_start, period_end, datetime('now'), datetime('now') FROM analytics_boards WHERE id=4; SELECT last_insert_rowid();")
+sqlite3 "$TMP/app.sqlite" "INSERT INTO board_metrics (board_id, views, likes, comments, shares, saves, video_duration_s, avg_watched_pct, most_stopped_at, most_liked_at) SELECT $STILLID, views, likes, comments, shares, saves, video_duration_s, avg_watched_pct, most_stopped_at, most_liked_at FROM board_metrics WHERE board_id=4;"
+sqlite3 "$TMP/app.sqlite" "INSERT INTO retention_points (board_id, t_seconds, pct, sort_order) SELECT $STILLID, t_seconds, pct, sort_order FROM retention_points WHERE board_id=4;"
+sqlite3 "$TMP/app.sqlite" "INSERT INTO engagement_series (board_id, kind, t_seconds, pct, sort_order) SELECT $STILLID, kind, t_seconds, pct, sort_order FROM engagement_series WHERE board_id=4;"
+sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET video_path='', video_preview_url=NULL, thumbnail_path='storage/uploads/demo.png' WHERE id=$STILLID;"
+curl -s -b "$JAR" "$B/boards/$STILLID?tab=overview" -o /tmp/insight-verify/still-overview.html
+curl -s -b "$JAR" "$B/boards/$STILLID?tab=engagement" -o /tmp/insight-verify/still-engagement.html
 curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/gen1-overview.html
 curl -s -b "$JAR" "$B/boards/1?mode=edit" -o /tmp/insight-verify/min-editor.html
 curl -s -b "$JAR" "$B/boards/5?mode=edit" -o /tmp/insight-verify/min5-editor.html
@@ -338,6 +351,8 @@ fails += not check('settings shows Dark as current after toggle', 'Current: <b>D
 rv = load('/tmp/insight-verify/review.html')
 fails += not check('review screen shows success + caption + author', 'Public video details imported. Playable video ready.' in rv and 'In a sea of people' in rv and '@creator1' in rv)
 fails += not check('review screen shows playable preview + read-only values', '<video' in rv and '1,400,000' in rv and '11,600' in rv and '47.97s' in rv and 'Aug 4, 2026, 5:55 AM' in rv)
+fails += not check('player: review video has no native controls + the triangle overlay (clean screen)',
+    re.search(r'<video[^>]*\bcontrols\b', rv) is None and 'id="review-video-play"' in rv and 'review-video-wrap' in rv)
 fails += not check('review screen honest disclaimer (no auto-generated estimates)', 'not</b> auto-generated' in rv and 'Video links may expire.' in rv)
 fails += not check('review Generate disabled until avg watch filled', 'id="review-generate" disabled' in rv and 'Fill Average watch time (s) to enable' in rv)
 fails += not check('review screen has Review in form button', 'Review in form' in rv)
@@ -442,11 +457,14 @@ cstart = vw.find('data-panel="loc-united-states"')
 cpanel = vw[cstart:cstart + 3000] if cstart >= 0 else ''
 fails += not check('rem3: US cities sort by share with Other last even when stored unsorted', in_order(cpanel, ['Austin', 'Sauk Rapids', 'Atlanta', 'Cleveland', 'New York', 'Other']))
 # REMAINING 4: the [hidden] attribute must actually hide (the dead
-# player / fallback swap depends on it), and the Retention/Likes
-# previews + the review player never crop (contain, not cover).
+# player / fallback swap depends on it). The <video> fills its 9:16
+# frame (cover — a 9:16 video fills exactly, and its portrait poster
+# fills too instead of letterboxing, player round 13); the still <img>
+# keeps contain (full frame, never side-cropped), like the editor
+# thumbnail.
 fails += not check('rem4: [hidden] always hides, whatever a component rule says', '[hidden]{display:none!important}' in css)
-fails += not check('rem4: retention/likes preview never crops (contain)', '.bp-video video, .bp-video img' in css and 'object-fit:contain' in css)
-fails += not check('rem4: review player never crops (contain)', '.review-video' in css and 'object-fit:contain' in css)
+fails += not check('rem4: retention/likes video fills its frame (cover), still keeps contain (full width)', '.bp-video video{width:100%; height:100%; object-fit:cover' in css and '.bp-video img{width:100%; height:100%; object-fit:contain' in css)
+fails += not check('rem4: review player fills its frame (cover)', '.review-video' in css and 'object-fit:cover' in css)
 en = load('/tmp/insight-verify/demo-engagement.html')
 fails += not check('engagement top words always shows', 'Top words used in comments' in en and 'Top word insights are not ready yet' in en)
 fails += not check('engagement likes card + scrubber', 'Most viewers liked this video at' in en and '00:00 (82%)' in en)
@@ -551,6 +569,12 @@ fails += not check('editor posted date is typeable text + picker button', 'name=
 fails += not check('bug7: editor has a typeable posted_time input', 'name="posted_time"' in ed2)
 fails += not check('bug3: editor has Add point buttons for retention + likes', 'data-table="retention"' in ed2 and 'data-table="likes_series"' in ed2)
 fails += not check('editor Updated-on is typeable text (not pre-filled with posted date)', 'name="metrics_updated_on" type="text"' in ed2)
+# Player round 13 (a): the editor date fields accept human dates — no
+# ISO-only pattern attribute, and a visible format hint next to each.
+fails += not check('player: editor date fields take human dates (no pattern, format hint shown)',
+    re.search(r'name="posted_date"[^>]*pattern=', ed2) is None
+    and re.search(r'name="metrics_updated_on"[^>]*pattern=', ed2) is None
+    and 'title="YYYY-MM-DD, or M/D/YYYY like 12/2/2026"' in ed2)
 ef = load('/tmp/insight-verify/editor-fail.html')
 fails += not check('bug5: failing save re-renders total play as typed 2107h:42m, never 35m:07s', 'value="2107h:42m"' in ef and '35m:07s' not in ef)
 ed4 = load('/tmp/insight-verify/demo4-editor.html')
@@ -584,17 +608,20 @@ _toast = sv.find('bp-toast')
 _toast_rule = css.split('.bp-toast')[1].split('}')[0] if '.bp-toast' in css else ''
 fails += not check('r4-4: Saved toast is in-flow above the hero, not a fixed pill',
     _toast >= 0 and sv.find('bp-hero', _toast) > _toast and 'position:fixed' not in _toast_rule)
-fails += not check('retention preview is centred + narrow + uncropped', 'width:46%' in css and 'object-fit:contain' in css)
+fails += not check('retention preview is centred + narrow, video fills its frame', 'width:46%' in css and 'object-fit:cover' in css)
 # REMAINING 1: the three preview slots show the FULL frame. A wide
 # (1080x1454, wider than 9:16) test image renders in the Retention
-# preview, the Likes preview and the editor thumbnail — all with
-# object-fit:contain, never cover — and the stored file keeps its
-# original aspect. The hero keeps cover on purpose (portrait crop).
+# preview, the Likes preview and the editor thumbnail — the still <img>
+# and the editor thumbnail with object-fit:contain, never cover (full
+# width, no side crop), while the <video> itself fills its frame with
+# cover (a 9:16 video fills exactly; its portrait poster fills instead
+# of letterboxing — player round 13). The hero keeps cover on purpose
+# (portrait crop).
 import struct as _struct
 _wide = open('/tmp/insight-verify/wide.bin', 'rb').read(33)
 _ww, _wh = _struct.unpack('>II', _wide[16:24])
 fails += not check('remaining1: stored thumbnail keeps its original aspect (1080x1454)', _ww == 1080 and _wh == 1454)
-fails += not check('remaining1: retention + likes previews use contain (full width, no side crop)', '.bp-video video, .bp-video img{width:100%; height:100%; object-fit:contain' in css)
+fails += not check('remaining1: retention + likes stills use contain (full width, no side crop); video fills with cover', '.bp-video img{width:100%; height:100%; object-fit:contain' in css and '.bp-video video{width:100%; height:100%; object-fit:cover' in css)
 fails += not check('remaining1: editor thumbnail uses contain (full frame, no top/bottom crop)', 'label.bp-thumb img{object-fit:contain' in css)
 fails += not check('remaining1: editor thumbnail label is a block (the 88px width applies)', 'label.bp-thumb{display:block}' in css)
 fails += not check('remaining1: hero keeps cover on purpose (portrait crop)', '.bp-thumb img{width:100%; height:100%; object-fit:cover' in css)
@@ -606,26 +633,37 @@ fails += not check('remaining1: wide image renders in the Likes preview slot', '
 fails += not check('remaining1: wide image renders in the editor thumbnail slot', 'label class="bp-thumb"' in _wed and 'wide.png' in _wed)
 fails += not check('curve dots hidden in view mode (retention/likes + views), scrubber inset', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point' in css and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point' in css and 'width:calc(100% - 28px)' in css)
 fails += not check('duration badge is a small top-right pill (never over the thumbnail caption)', '.bp-dur{position:absolute; right:6px; top:6px' in css and 'border-radius:999px' in css)
-# yt-dlp round: the play triangle is shown exactly when a video can
-# play, never on a static still. Board 4 carries a stored download:
-# Retention (Overview) AND Likes (Engagement) both render the <video>
-# player with the triangle; the stored preview also carries the
-# poster + thumbnail fallback, so a failed load swaps to the still.
+# yt-dlp round: the play triangle shows on every preview — on a video
+# it is the play control, and on a still it always shows too (user
+# reversal 2026-12-04: the thumbnail + triangle look matters even when
+# there is no video). Board 4 carries a stored download: Retention
+# (Overview) AND Likes (Engagement) both render the <video> player
+# with the triangle; the stored preview also carries the poster +
+# thumbnail fallback, so a failed load swaps to the still.
 fails += not check('ytdlp: stored video renders a <video> player in Retention AND Likes',
     ov.count('src="/storage/uploads/video_0-abcdef123456.mp4"') == 1
     and en.count('src="/storage/uploads/video_0-abcdef123456.mp4"') == 1
     and 'bp-play' in ov and 'bp-play' in en)
+fails += not check('player: board videos have no native controls (clean screen, triangle only)',
+    re.search(r'<video[^>]*\bcontrols\b', ov) is None and re.search(r'<video[^>]*\bcontrols\b', en) is None)
 fails += not check('ytdlp: stored video preview carries poster + thumbnail fallback',
     'poster="/storage/uploads/demo.png"' in ov and 'data-preview-fallback' in ov)
 # The CDN-preview board (board 1, hotlink persisted) still renders
 # its player + triangle on a fresh load.
 fails += not check('ytdlp: CDN-preview board still renders the player + play triangle',
     'data-preview-video' in g1 and 'bp-play' in g1)
-# The minimal board (board 5) has a thumbnail but NO video of any
-# kind: its still must carry NO play triangle — a dead play button on
-# a static image is the loop-test-9 complaint.
-fails += not check('ytdlp: a board with no video renders the still with NO play triangle',
-    'demo.png' in mn and 'bp-play' not in mn and 'bp-play' not in me)
+# Player round 13: the still-only board (sections + thumbnail, no
+# video of any kind) renders the thumbnail still WITH the triangle
+# (a <span>, not a button — same look, not a control) and no <video>
+# element, in Retention AND Likes. (The minimal board renders no
+# preview cards at all, so it cannot carry this check.)
+_sto = load('/tmp/insight-verify/still-overview.html')
+_ste = load('/tmp/insight-verify/still-engagement.html')
+fails += not check('player: still-only board renders the thumbnail + triangle, no video, in Retention AND Likes',
+    'demo.png' in _sto and 'bp-play' in _sto and '<video' not in _sto
+    and 'demo.png' in _ste and 'bp-play' in _ste and '<video' not in _ste)
+fails += not check('player: the still triangle is a span, not a button (same look, not a control)',
+    '<span class="bp-play"' in _sto and '<span class="bp-play"' in _ste)
 fails += not check('likes curve right labels are end-anchored (not clipped)', 'text-anchor="end">100%' in en and 'text-anchor="end">50%' in en)
 fails += not check('review screen has the fetch loading state element', 'id="fetch-status"' in rv and 'Fetching video' in rv)
 fails += not check('review Generate sits in the sticky bar and is primary', 'review-generate-bar' in rv and 'btn btn-block btn-primary' in rv)

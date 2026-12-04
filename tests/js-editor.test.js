@@ -105,6 +105,23 @@ class El {
     this.style = {}; this.dataset = {};
     this._value = ''; this.hidden = false; this.disabled = false;
     this.textContent = ''; this.viewBox = null;
+    // Media-element behaviour (player round 13): a stub <video> needs
+    // play()/pause()/paused/currentTime/duration/error like a real one.
+    // play() flips paused, fires 'play', and returns a thenable with
+    // .catch() (real play() returns a promise); pause() flips paused
+    // and fires 'pause'. duration defaults to NaN (not loaded yet).
+    this.paused = true; this.currentTime = 0; this.duration = NaN; this.error = null;
+  }
+  play() {
+    // A real browser restarts from 0 when play() follows ended.
+    if (isFinite(this.duration) && this.currentTime >= this.duration) this.currentTime = 0;
+    this.paused = false;
+    this.dispatchEvent(makeEvent('play', { target: this }));
+    return { catch() {}, then(fn) { if (fn) fn(); return this; } };
+  }
+  pause() {
+    this.paused = true;
+    this.dispatchEvent(makeEvent('pause', { target: this }));
   }
   get id() { return this.attributes.id || ''; }
   set id(v) { this.attributes.id = v; }
@@ -789,6 +806,12 @@ function buildEditor2() {
 {
   const f = buildEditor();
   loadApp(f.doc);
+  // The fixture summaries are auto-filled placeholders (.ed-temp),
+  // not typed values — so a curve edit may still derive them (this
+  // test pins the derivation MATH: floor + fractional times). A typed
+  // summary is protected instead; see Test 17.
+  f.avgW.classList.add('ed-temp');
+  f.stopped.classList.add('ed-temp');
   // (a) Fractional plain-seconds time: worst drop at t=5.7 floors to 0:05.
   const t1 = f.rRows[1].querySelectorAll('input')[0];
   t1.value = '5.7';
@@ -1296,8 +1319,11 @@ function buildLikesEditor() {
   const f = buildLikesEditor();
   loadApp(f.doc);
   const liked = f.form.querySelector('[name="metrics[most_liked_at]"]');
-  // No typing: reshaping the curve so the peak moves to 6.8s must
-  // derive the summary live (peak 100 at 6.8s → "0:06", floored).
+  // No typing: the '0:00' here is the auto-filled placeholder
+  // (.ed-temp), so reshaping the curve so the peak moves to 6.8s
+  // must derive the summary live (peak 100 at 6.8s → "0:06", floored).
+  // A typed value is protected instead; see Test 17.
+  liked.classList.add('ed-temp');
   const p1 = f.rows[1].querySelectorAll('input')[1];
   p1.value = '100'; fireInput(p1);
   check('r3-6-js: untouched most-liked-at still derives from the curve peak',
@@ -1554,6 +1580,10 @@ function buildLikesEditor() {
   });
   f.dur.value = '47';
   f.avgW.value = '8.7%';
+  // The 8.7% is the stored PLACEHOLDER avg (see the test comment
+  // above), so a curve edit may still re-derive it — a typed summary
+  // is protected instead; see Test 17.
+  f.avgW.classList.add('ed-temp');
   f.stopped.value = '0:01';
   f.full.value = '0%';
   f.svgRet.setAttribute('data-duration', '47');
@@ -1646,11 +1676,11 @@ function buildLikesEditor() {
 }
 
 // ---- Test 15 (yt-dlp round): any preview with a thumbnail fallback
-// hides the dead player + play button when the video errors — a
-// stored download as well as a CDN hotlink. (Loop test 9: the
-// triangle looked inconsistent because the CDN player errored and
-// this hid it; that is correct — a still with no video must show no
-// triangle at all.)
+// hides the dead player when the video errors — a stored download as
+// well as a CDN hotlink — but the triangle STAYS visible on the still.
+// (User reversal 2026-12-04: the thumbnail + triangle look matters
+// even when there is no video, so the round-10 "hide the triangle on
+// error" rule is reversed — the still always shows the triangle.)
 {
   const doc = makeDocument();
   const wrap = new El('div');
@@ -1672,9 +1702,216 @@ function buildLikesEditor() {
     btn.hidden !== true && video.hidden !== true && fb.hidden === true,
     'btn.hidden=' + btn.hidden + ' video.hidden=' + video.hidden + ' fb.hidden=' + fb.hidden);
   video.dispatchEvent(makeEvent('error', { target: video }));
-  check('ytdlp-js: a stored video that errors hides the player + triangle and shows the still',
-    video.hidden === true && btn.hidden === true && fb.hidden === false,
+  check('ytdlp-js: a stored video that errors hides the player but KEEPS the triangle on the still',
+    video.hidden === true && btn.hidden !== true && fb.hidden === false,
     'video.hidden=' + video.hidden + ' btn.hidden=' + btn.hidden + ' fb.hidden=' + fb.hidden);
+  // And tapping the triangle on the failed player is a no-op (it must
+  // not try to play a dead video, and the still stays put).
+  btn.click();
+  check('ytdlp-js: tapping the triangle on a failed player does nothing',
+    video.hidden === true && fb.hidden === false && video.paused === true,
+    'video.hidden=' + video.hidden + ' paused=' + video.paused);
+}
+
+// ---- Test 16 (player round 13): tap-to-play/pause + two-way scrubber
+// sync + the always-visible triangle. The video is a clean screen (no
+// native controls in the markup — the render test asserts that); the
+// white triangle is the only control: tap -> plays + hides, tap again
+// -> pauses where it reached + returns, tap again -> resumes; on end
+// the triangle returns and tapping replays from the start.
+{
+  const doc = makeDocument();
+  const card = new El('div');
+  card.setAttribute('class', 'bp-card');
+  doc.body.appendChild(card);
+  // Scrubber: retention points 0s/100% -> 48s/1%.
+  const slider = new El('input');
+  slider.setAttribute('type', 'range');
+  slider.setAttribute('data-scrub', 'retention');
+  slider.setAttribute('data-points', JSON.stringify([{ t: 0, pct: 100 }, { t: 48, pct: 1 }]));
+  slider.value = '0';
+  card.appendChild(slider);
+  const read = new El('span');
+  read.setAttribute('data-scrub-read', 'retention');
+  card.appendChild(read);
+  // Preview: video + fallback + triangle button.
+  const wrap = new El('div');
+  wrap.setAttribute('class', 'bp-video');
+  card.appendChild(wrap);
+  const video = new El('video');
+  video.setAttribute('data-scrub-video', '');
+  video.setAttribute('src', '/storage/uploads/video_0-abcdef123456.mp4');
+  video.duration = 47.97;
+  wrap.appendChild(video);
+  const fb = new El('img');
+  fb.setAttribute('data-preview-fallback', '');
+  fb.hidden = true;
+  wrap.appendChild(fb);
+  const btn = new El('button');
+  btn.setAttribute('class', 'bp-play');
+  btn.setAttribute('aria-label', 'Play video');
+  wrap.appendChild(btn);
+  loadApp(doc);
+  // (a) Initial state: paused, triangle shown, scrubber at 00:00 (100%).
+  check('player-js: initial state is paused with the triangle shown and scrubber at 00:00 (100%)',
+    video.paused === true && !wrap.classList.contains('playing') && read.textContent === '00:00 (100%)',
+    'paused=' + video.paused + ' playing=' + wrap.classList.contains('playing') + ' read=' + read.textContent);
+  // (b) Tap the triangle -> plays, triangle hides (wrap.playing), label flips.
+  btn.click();
+  check('player-js: tapping the triangle plays the video and hides it (wrap.playing)',
+    video.paused === false && wrap.classList.contains('playing') && btn.getAttribute('aria-label') === 'Pause video',
+    'paused=' + video.paused + ' playing=' + wrap.classList.contains('playing') + ' label=' + btn.getAttribute('aria-label'));
+  // (c) While playing, timeupdate moves the scrubber thumb + readout.
+  video.currentTime = 12;
+  video.dispatchEvent(makeEvent('timeupdate', { target: video }));
+  check('player-js: while playing, timeupdate moves the scrubber thumb + readout',
+    slider.value === '12' && read.textContent === '00:12 (75.3%)',
+    'slider=' + slider.value + ' read=' + read.textContent);
+  // (d) Tap the video again -> pauses exactly where it reached, triangle returns.
+  video.click();
+  check('player-js: tapping the video while playing pauses exactly where it reached and shows the triangle',
+    video.paused === true && video.currentTime === 12 && !wrap.classList.contains('playing') && btn.getAttribute('aria-label') === 'Play video',
+    'paused=' + video.paused + ' t=' + video.currentTime + ' playing=' + wrap.classList.contains('playing'));
+  // (e) Tap again -> resumes from where it paused (currentTime unchanged).
+  btn.click();
+  check('player-js: tapping again resumes from where it paused',
+    video.paused === false && video.currentTime === 12 && wrap.classList.contains('playing'),
+    'paused=' + video.paused + ' t=' + video.currentTime);
+  // (f) Dragging the scrubber seeks the video; a timeupdate must not
+  // fight the slider mid-drag, but follows it again after release.
+  video.pause();
+  slider.dispatchEvent(makeEvent('pointerdown', { target: slider }));
+  slider.value = '24';
+  slider.dispatchEvent(makeEvent('input', { target: slider }));
+  check('player-js: dragging the scrubber seeks the video to that time',
+    video.currentTime === 24 && read.textContent === '00:24 (50.5%)',
+    't=' + video.currentTime + ' read=' + read.textContent);
+  video.currentTime = 30;
+  video.dispatchEvent(makeEvent('timeupdate', { target: video }));
+  check('player-js: a timeupdate mid-drag does not fight the slider',
+    slider.value === '24' && read.textContent === '00:24 (50.5%)',
+    'slider=' + slider.value + ' read=' + read.textContent);
+  slider.dispatchEvent(makeEvent('pointerup', { target: slider }));
+  slider.dispatchEvent(makeEvent('change', { target: slider }));
+  video.dispatchEvent(makeEvent('timeupdate', { target: video }));
+  check('player-js: after the drag ends, timeupdate moves the scrubber again',
+    slider.value === '30',
+    'slider=' + slider.value);
+  // (g) Ended -> triangle returns, scrubber resets to 0; tapping
+  // replays from the start.
+  video.currentTime = 47.97;
+  video.paused = true;
+  video.dispatchEvent(makeEvent('ended', { target: video }));
+  check('player-js: on ended the triangle returns and the scrubber resets to 0',
+    !wrap.classList.contains('playing') && slider.value === '0' && read.textContent === '00:00 (100%)' && btn.getAttribute('aria-label') === 'Play video',
+    'playing=' + wrap.classList.contains('playing') + ' slider=' + slider.value + ' read=' + read.textContent);
+  btn.click();
+  check('player-js: tapping after ended replays from the start',
+    video.paused === false && video.currentTime === 0 && wrap.classList.contains('playing'),
+    'paused=' + video.paused + ' t=' + video.currentTime);
+}
+
+// ---- Test 17 (player round 13 + loop test 12b): a typed summary is
+// never overwritten by a curve recompute. Fail-first repro of the live
+// bug: "Most liked at" was typed as 0:26 in an earlier session (a real
+// value, no .ed-temp); deleting the peak Likes point (27.4s/100% —
+// the new peak is 20.5s/80%) must leave it at 0:26, not re-derive it
+// to 0:20. The same deletion with the summary still a placeholder
+// (.ed-temp) DOES re-derive — derive only when empty/placeholder.
+{
+  const f = buildLikesEditor();
+  const liked = f.form.querySelector('[name="metrics[most_liked_at]"]');
+  // Stored real value from an earlier session: typed, not touched
+  // this session, no placeholder marker.
+  liked.value = '0:26';
+  loadApp(f.doc);
+  const peakRow = f.rows[4];
+  const peakDel = peakRow.querySelector('.dp-del');
+  peakDel.dispatchEvent(makeEvent('mousedown', { target: peakDel }));
+  peakDel.dispatchEvent(makeEvent('click', { target: peakDel }));
+  check('player-js: deleting the peak Likes point leaves the typed "Most liked at" at 0:26',
+    liked.value === '0:26' && f.body.querySelectorAll('tr').length === 7,
+    'liked=' + liked.value + ' rows=' + f.body.querySelectorAll('tr').length);
+}
+{
+  const f = buildLikesEditor();
+  const liked = f.form.querySelector('[name="metrics[most_liked_at]"]');
+  // Same value, but still a placeholder (.ed-temp): the curve may
+  // derive it — deleting the peak moves it to the new peak, 0:20.
+  liked.value = '0:26';
+  liked.classList.add('ed-temp');
+  loadApp(f.doc);
+  const peakRow = f.rows[4];
+  const peakDel = peakRow.querySelector('.dp-del');
+  peakDel.dispatchEvent(makeEvent('mousedown', { target: peakDel }));
+  peakDel.dispatchEvent(makeEvent('click', { target: peakDel }));
+  check('player-js: deleting the peak Likes point re-derives a placeholder "Most liked at" to 0:20',
+    liked.value === '0:20' && f.body.querySelectorAll('tr').length === 7,
+    'liked=' + liked.value + ' rows=' + f.body.querySelectorAll('tr').length);
+}
+
+// ---- Test 18 (player round 13): the fetch review preview is the same
+// tap-to-play player — white triangle on top, tap to play (triangle
+// hides), tap again to pause where it reached, tap again to resume;
+// a load error hides the whole wrap + shows the thumbnail fallback.
+{
+  const doc = makeDocument();
+  const review = new El('div');
+  review.setAttribute('id', 'fetch-review');
+  const banner = new El('div');
+  banner.setAttribute('id', 'fetch-banner');
+  banner.textContent = 'Public video details imported. Playable video ready.';
+  review.appendChild(banner);
+  const wrap = new El('div');
+  wrap.setAttribute('id', 'review-video-wrap');
+  wrap.classList.add('review-video-wrap');
+  const video = new El('video');
+  video.setAttribute('id', 'review-video');
+  video.setAttribute('src', 'https://cdn.example.com/play.mp4');
+  video.duration = 47.97;
+  wrap.appendChild(video);
+  const btn = new El('button');
+  btn.setAttribute('id', 'review-video-play');
+  btn.setAttribute('aria-label', 'Play video');
+  btn.textContent = '▶';
+  wrap.appendChild(btn);
+  review.appendChild(wrap);
+  const note = new El('p');
+  note.setAttribute('id', 'review-video-note');
+  note.textContent = 'Preview plays from the fetched link.';
+  review.appendChild(note);
+  const fb = new El('div');
+  fb.setAttribute('id', 'review-video-fallback');
+  fb.hidden = true;
+  review.appendChild(fb);
+  doc.body.appendChild(review);
+  loadApp(doc);
+  check('player-js: review initial state is paused with the triangle shown',
+    video.paused === true && !wrap.classList.contains('playing') && btn.getAttribute('aria-label') === 'Play video',
+    'paused=' + video.paused + ' playing=' + wrap.classList.contains('playing'));
+  btn.dispatchEvent(makeEvent('click', { target: btn }));
+  check('player-js: tapping the review triangle plays + hides it (wrap .playing)',
+    video.paused === false && wrap.classList.contains('playing') && btn.getAttribute('aria-label') === 'Pause video',
+    'paused=' + video.paused + ' playing=' + wrap.classList.contains('playing'));
+  video.currentTime = 12;
+  video.dispatchEvent(makeEvent('click', { target: video }));
+  check('player-js: tapping the review video pauses where it reached + shows the triangle',
+    video.paused === true && video.currentTime === 12 && !wrap.classList.contains('playing') && btn.getAttribute('aria-label') === 'Play video',
+    'paused=' + video.paused + ' t=' + video.currentTime);
+  btn.dispatchEvent(makeEvent('click', { target: btn }));
+  check('player-js: tapping the review triangle again resumes from where it paused',
+    video.paused === false && video.currentTime === 12 && wrap.classList.contains('playing'),
+    'paused=' + video.paused + ' t=' + video.currentTime);
+  // A real browser sets paused=true when the video ends, then fires 'ended'.
+  video.paused = true;
+  video.dispatchEvent(makeEvent('ended', { target: video }));
+  check('player-js: review video ending removes .playing + resets the label',
+    !wrap.classList.contains('playing') && btn.getAttribute('aria-label') === 'Play video',
+    'playing=' + wrap.classList.contains('playing') + ' label=' + btn.getAttribute('aria-label'));
+  video.dispatchEvent(makeEvent('error', { target: video }));
+  check('player-js: a review video load error hides the whole wrap + shows the fallback',
+    wrap.hidden === true && video.hidden === true && fb.hidden === false && banner.textContent === 'Public video details imported.',
+    'wrap.hidden=' + wrap.hidden + ' fb.hidden=' + fb.hidden);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');

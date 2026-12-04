@@ -360,6 +360,18 @@ check('parse_mmss 0:07', parse_mmss('0:07') === 7.0);
 check('parse_mmss 1:05', parse_mmss('1:05') === 65.0);
 check('parse_mmss fractional 0:07.5', parse_mmss('0:07.5') === 7.5);
 check('fmt_mmss floors fractional seconds', fmt_mmss(5.7) === '0:05' && fmt_mmss(26.5) === '0:26' && fmt_mmss(7.0) === '0:07');
+// Player round 13 + loop test 12a: "Updated on" accepts human dates —
+// never silently reject a typed date. Slashes read month-first,
+// matching the app's own "12/2/2026" display and TikTok Studio.
+check('parse_human_date ISO', parse_human_date('2026-12-02') === '2026-12-02');
+check('parse_human_date 12/2/2026 is Dec 2', parse_human_date('12/2/2026') === '2026-12-02');
+check('parse_human_date 25/12/2026 falls back to day-first', parse_human_date('25/12/2026') === '2026-12-25');
+check('parse_human_date 2-12-2026 dashes are day-first', parse_human_date('2-12-2026') === '2026-12-02');
+check('parse_human_date month names', parse_human_date('2 Dec 2026') === '2026-12-02' && parse_human_date('Dec 2, 2026') === '2026-12-02');
+check('parse_human_date junk is null', parse_human_date('not-a-date') === null && parse_human_date('32/13/2026') === null && parse_human_date('2026') === null && parse_human_date('') === null);
+check('validateAnalysis accepts a human updated-on date', BoardService::validateAnalysis(['metrics_updated_on' => '12/2/2026'], null) === []);
+check('validateAnalysis accepts a human posted date', BoardService::validateAnalysis(['posted_date' => '12/2/2026'], null) === []);
+check('validateAnalysis still rejects an unrecognised date', BoardService::validateAnalysis(['metrics_updated_on' => 'not-a-date'], null) !== []);
 // LEFTOVER 7: editor and view must derive the same summaries from the
 // same curve — the JS derive floors and parses fractional times exactly
 // like this PHP derive (the js-editor.test.js Test 8 proves the JS half).
@@ -550,6 +562,53 @@ $viewsDel = BoardService::updateAnalysis($wid, $uid, $durBoard, [
 ]);
 $g4 = BoardService::find($wid, $fetched);
 check('views series points saved', $viewsDel['ok'] === true && count($g4['series']) === 2 && $g4['series'][1]['value'] == 1283);
+
+// Player round 13 + loop test 12b (server half): a summary the user
+// typed (or set from a real value) is never overwritten by a curve
+// recompute — derive only when the field is still empty or a
+// placeholder. Likes curve peaks at 26.9s/99.8% with a typed
+// most_liked_at of 0:26 (provenance 'manual'); deleting the peak
+// point must leave the summary at 0:26, not re-derive it to the new
+// peak at 20.5s (0:20).
+$lkCurve = [['t' => '0', 'pct' => '20'], ['t' => '6.8', 'pct' => '40'], ['t' => '13.7', 'pct' => '60'],
+    ['t' => '20.5', 'pct' => '80'], ['t' => '26.9', 'pct' => '99.8'], ['t' => '34.2', 'pct' => '80'],
+    ['t' => '41.1', 'pct' => '40'], ['t' => '47.9', 'pct' => '0']];
+$lkCurveDel = [['t' => '0', 'pct' => '20'], ['t' => '6.8', 'pct' => '40'], ['t' => '13.7', 'pct' => '60'],
+    ['t' => '20.5', 'pct' => '80'], ['t' => '34.2', 'pct' => '80'],
+    ['t' => '41.1', 'pct' => '40'], ['t' => '47.9', 'pct' => '0']];
+$lk = BoardService::updateAnalysis($wid, $uid, $g4, [
+    'metrics' => ['most_liked_at' => '0:26'],
+    'likes_series' => $lkCurve,
+]);
+$lkBoard = BoardService::find($wid, $fetched);
+check('12b: typed most-liked-at stores as 0:26 with manual provenance', $lk['ok'] === true
+    && ($lkBoard['metrics']['most_liked_at'] ?? '') === '0:26'
+    && ($lkBoard['field_sources']['metrics.most_liked_at'] ?? '') === 'manual', json_encode($lk['errors'] ?? []));
+$lkDel = BoardService::updateAnalysis($wid, $uid, $lkBoard, [
+    'metrics' => ['most_liked_at' => '0:26'],
+    'likes_series' => $lkCurveDel,
+]);
+$lkBoard2 = BoardService::find($wid, $fetched);
+check('12b: deleting the peak Likes point leaves the typed most-liked-at at 0:26', $lkDel['ok'] === true
+    && ($lkBoard2['metrics']['most_liked_at'] ?? '') === '0:26', json_encode($lkDel['errors'] ?? []));
+// Same deletion with the summary still a placeholder ('temporary'):
+// it re-derives to the new peak, 0:20. (Restore the peak first so the
+// delete is a curve change, then delete it again.)
+BoardService::markProvenance($fetched, 'metrics.most_liked_at', 'temporary');
+$lkBack = BoardService::updateAnalysis($wid, $uid, $lkBoard2, [
+    'metrics' => ['most_liked_at' => '0:26'],
+    'likes_series' => $lkCurve,
+]);
+$lkBoard3 = BoardService::find($wid, $fetched);
+check('12b: placeholder most-liked-at re-derives to the restored peak 0:26', $lkBack['ok'] === true
+    && ($lkBoard3['metrics']['most_liked_at'] ?? '') === '0:26', json_encode($lkBack['errors'] ?? []));
+$lkDel2 = BoardService::updateAnalysis($wid, $uid, $lkBoard3, [
+    'metrics' => ['most_liked_at' => '0:26'],
+    'likes_series' => $lkCurveDel,
+]);
+$lkBoard4 = BoardService::find($wid, $fetched);
+check('12b: deleting the peak re-derives a placeholder most-liked-at to 0:20', $lkDel2['ok'] === true
+    && ($lkBoard4['metrics']['most_liked_at'] ?? '') === '0:20', json_encode($lkDel2['errors'] ?? []));
 
 // --- Editor Mode: validation rejects bad data and saves nothing (discard) ---
 $before = BoardService::find($wid, $b1);

@@ -277,7 +277,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          this player is same-origin and always plays — no expiring CDN
          link, no "Unable to play media". The JS error fallback still
          applies if the stored file ever fails. */ ?>
-      <video id="review-video" class="review-video" controls playsinline preload="metadata" <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($reviewVideo) ?>"></video>
+      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($reviewVideo) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
       <p class="small" id="review-video-note">Preview plays from the stored copy (0:00 / <?= $review['duration_s'] !== null ? e(fmt_duration($review['duration_s'])) : '—' ?>). Stored on the board when you generate — never an expiring link.</p>
       <?php if ($reviewThumb !== ''): ?>
       <div id="review-video-fallback" hidden>
@@ -290,7 +290,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          expiring CDN link with the JS error fallback, as before. The
          banner above does NOT claim it is ready until the player
          actually loads. */ ?>
-      <video id="review-video" class="review-video" controls playsinline preload="metadata" referrerpolicy="no-referrer" <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video>
+      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" referrerpolicy="no-referrer" <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
       <p class="small" id="review-video-note">Preview plays from the fetched link (0:00 / <?= $review['duration_s'] !== null ? e(fmt_duration($review['duration_s'])) : '—' ?>). The preview link may expire — the board keeps it so the player can try it there too, and shows the thumbnail still if it no longer plays.</p>
       <?php if ($reviewThumb !== ''): ?>
       <div id="review-video-fallback" hidden>

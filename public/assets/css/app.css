@@ -459,13 +459,22 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bar-fill{height:100%; background:var(--bp-royal); border-radius:999px}
 /* Retention/Likes video preview — measured from the real recording:
    centred, ~46% of the card width (not full-width), compact. The
-   video fits WITHOUT side-cropping (contain on a black background),
-   so on-video captions are never cut off at the edges. */
+   <video> FILLS its 9:16 frame (cover, player round 13): a 9:16 video
+   fills exactly with no crop and no black bars, and its poster (the
+   1080x1454 thumbnail) fills too — with contain the poster
+   letterboxed with ~35px black bars top and bottom while paused,
+   which is what loop test 12 reported. The still <img> keeps
+   contain: the full frame shows, never side-cropped (the red/green
+   stripe test), like the editor thumbnail. */
 .bp-video{width:46%; max-width:300px; aspect-ratio:9/16; margin:14px auto 4px; border-radius:12px;
   overflow:hidden; position:relative; background:#000}
-.bp-video video, .bp-video img{width:100%; height:100%; object-fit:contain; display:block}
+.bp-video video{width:100%; height:100%; object-fit:cover; display:block}
+.bp-video img{width:100%; height:100%; object-fit:contain; display:block}
 .bp-play{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:none;
   border:none; padding:20px; font-size:44px; color:#fff; text-shadow:0 1px 6px rgba(0,0,0,.6); text-decoration:none; cursor:pointer; line-height:1}
+/* The still's triangle is a <span>, not a button — same look, but it
+   is not a control, so it gets the default cursor. */
+.bp-video span.bp-play{cursor:default}
 .board-page a.bp-play{color:#fff}
 .bp-video.playing .bp-play{display:none}
 .bp-video-ph{width:46%; max-width:300px; aspect-ratio:9/16; min-height:240px; margin:14px auto 4px; border-radius:12px;
@@ -560,8 +569,16 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 
 /* ---------- Post-fetch review screen (Create → TikTok link) ---------- */
 .review-title{font-size:16px; font-weight:600; line-height:1.5; overflow-wrap:anywhere; margin:6px 0 2px}
+/* The review player is the same tap-to-play overlay as the board
+   previews (player round 13): no native controls inside the frame,
+   white triangle on top. The wrap owns the 9:16 box; the video fills
+   it (cover — same fill as the board previews, no black bars). */
+.review-video-wrap{position:relative; width:100%; max-width:300px; aspect-ratio:9/16; margin:14px auto 4px;
+  border-radius:12px; overflow:hidden; background:#000}
+.review-video-wrap .review-video{width:100%; height:100%; max-width:none; margin:0; aspect-ratio:auto}
+.review-video-wrap.playing .bp-play{display:none}
 .review-video{width:100%; max-width:300px; aspect-ratio:9/16; display:block; margin:14px auto 4px;
-  border-radius:12px; background:#000; object-fit:contain}
+  border-radius:12px; background:#000; object-fit:cover}
 .review-thumb{width:100%; max-width:300px; display:block; margin:14px auto 4px; border-radius:12px}
 .review-disclaimer{margin-top:16px}
 #fetch-review .kv{margin-top:14px}
