@@ -213,6 +213,20 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // fallback stays — if the stored file fails to load, JS hides
         // the dead player and shows the still, and the triangle STAYS
         // visible on the still (user reversal above).
+        // Round 18 evidence — do NOT "fix" the paused frame again:
+        // the video's TRUE first frame (ffmpeg, keyframe at t=0) IS
+        // the reclining-couple scene with NO caption; the caption
+        // animates in from ~0.3s ("YOU ARE WATER," at t=0.5). The
+        // captioned frame the fetch first-paint shows is TikTok's
+        // dynamicCover (1080x1454, a ~t=1s frame), NOT the first
+        // frame — and the standing-couple bow scene only occurs
+        // mid-video (t≈16/26/44). The board players show the true
+        // first frame at currentTime=0 and after the ended-reset
+        // (verified in a real browser: pixel-matched to t=0, MAD
+        // 7.4 vs 22+ for t=0.5). Seeking the paused player to the
+        // cover moment would lie about the timeline (scrubber reads
+        // 00:00 while the video sits at ~1s), so the paused frame
+        // stays at t=0 by design.
         $thumb = thumb_src($board['thumbnail_path'] ?? '');
         return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
             . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')

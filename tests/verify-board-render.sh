@@ -429,7 +429,12 @@ fails += not check('settings shows Dark as current after toggle', 'Current: <b>D
 # Post-fetch review flow (seeded session, no Apify call).
 rv = load('/tmp/insight-verify/review.html')
 fails += not check('review screen shows success + caption + author', 'Public video details imported. Playable video ready.' in rv and 'In a sea of people' in rv and '@creator1' in rv)
-fails += not check('review screen shows playable preview + read-only values', '<video' in rv and '1,400,000' in rv and '11,600' in rv and '47.97s' in rv and 'Aug 4, 2026, 5:55 AM' in rv)
+fails += not check('review screen shows playable preview + read-only values', '<video' in rv and '47.97s' in rv and 'Aug 4, 2026, 5:55 AM' in rv)
+# Round 18: the review kv grid uses the SAME headline formatting as the
+# board (fmt_headline — 1.4M / 11K, like real TikTok), not the full
+# fmt_full counts (1,400,000 / 11,600) the board never shows. The exact
+# fetched numbers still live in the Review-in-form fields.
+fails += not check('r18: review kv counts match the board headline format (1.4M / 11K, not 1,400,000 / 11,600)', '1.4M' in rv and '11K' in rv and '1,400,000' not in rv and '11,600' not in rv)
 fails += not check('player: review video has no native controls + the triangle overlay (clean screen)',
     re.search(r'<video[^>]*\bcontrols\b', rv) is None and 'id="review-video-play"' in rv and 'review-video-wrap' in rv)
 fails += not check('review screen honest disclaimer (no auto-generated estimates)', 'not</b> auto-generated' in rv and 'Video links may expire.' in rv)
