@@ -1828,6 +1828,40 @@ function buildLikesEditor() {
   check('player-js: tapping after ended replays from the start',
     video.paused === false && video.currentTime === 0 && wrap.classList.contains('playing'),
     'paused=' + video.paused + ' t=' + video.currentTime);
+  // (h) Round 16: the thumb + label sync the instant playback starts,
+  // on the same tick — they must not wait for the first timeupdate
+  // (~250ms after play). Fail-first shape of the loop-test-15 glitch:
+  // the clock is already past the UI (slider stale at 0, read at
+  // 00:00 (100%)) when play fires; the play listener must pull both
+  // to currentTime at once, with no timeupdate dispatched.
+  video.pause();
+  video.currentTime = 12;
+  slider.value = '0';
+  read.textContent = '00:00 (100%)';
+  video.play();
+  check('r16-js: on play the thumb + label sync to currentTime immediately (no timeupdate needed)',
+    slider.value === '12' && read.textContent === '00:12 (75.3%)',
+    'slider=' + slider.value + ' read=' + read.textContent);
+  // (i) Round 16: the scrubbing flag must not stick when a drag is
+  // released OFF the slider — a stuck flag freezes the thumb + label
+  // for the whole playback (timeupdate skips every showAt). A
+  // pointerup anywhere (document level) ends the drag.
+  video.pause();
+  slider.dispatchEvent(makeEvent('pointerdown', { target: slider }));
+  slider.value = '24';
+  slider.dispatchEvent(makeEvent('input', { target: slider }));
+  video.currentTime = 30;
+  video.dispatchEvent(makeEvent('timeupdate', { target: video }));
+  check('r16-js: a timeupdate mid-drag (no release yet) still does not fight the slider',
+    slider.value === '24' && read.textContent === '00:24 (50.5%)',
+    'slider=' + slider.value + ' read=' + read.textContent);
+  // Release OFF the slider: no slider pointerup/change fires, only
+  // the document-level pointerup (the real drag ended elsewhere).
+  doc.dispatchEvent(makeEvent('pointerup', { target: doc.body }));
+  video.dispatchEvent(makeEvent('timeupdate', { target: video }));
+  check('r16-js: a document-level pointerup clears the drag flag, so timeupdate syncs again',
+    slider.value === '30' && read.textContent === '00:30 (38.1%)',
+    'slider=' + slider.value + ' read=' + read.textContent);
 }
 
 // ---- Test 17 (player round 13 + loop test 12b): a typed summary is

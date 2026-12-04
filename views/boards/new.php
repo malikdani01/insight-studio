@@ -276,8 +276,10 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          downloaded the video server-side into our own storage, so
          this player is same-origin and always plays — no expiring CDN
          link, no "Unable to play media". The JS error fallback still
-         applies if the stored file ever fails. */ ?>
-      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" data-scrub-video <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($reviewVideo) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
+         applies if the stored file ever fails. No poster (round 16):
+         the wide TikTok cover crops left/right under cover — the
+         paused player shows the video's own first frame instead. */ ?>
+      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" data-scrub-video src="<?= e($reviewVideo) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
       <?php /* Round 14: the review preview gets the SAME scrubber as the
          board's Retention/Likes previews (grey track, white round
          thumb, time left / duration right) — it follows playback and
@@ -300,7 +302,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          expiring CDN link with the JS error fallback, as before. The
          banner above does NOT claim it is ready until the player
          actually loads. */ ?>
-      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" referrerpolicy="no-referrer" data-scrub-video <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
+      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" referrerpolicy="no-referrer" data-scrub-video src="<?= e($review['video_preview_url']) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
       <?php if ($review['duration_s'] !== null): ?>
       <div class="bp-scrub" id="review-video-scrub">
         <input type="range" class="bp-range" data-scrub="review" min="0" max="<?= e((string)$review['duration_s']) ?>" step="0.1" value="0" aria-label="Scrub preview">

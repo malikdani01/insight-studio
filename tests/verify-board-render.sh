@@ -200,6 +200,67 @@ sqlite3 "$TMP/app.sqlite" "INSERT INTO engagement_series (board_id, kind, t_seco
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET video_path='', video_preview_url=NULL, thumbnail_path='storage/uploads/demo.png' WHERE id=$STILLID;"
 curl -s -b "$JAR" "$B/boards/$STILLID?tab=overview" -o /tmp/insight-verify/still-overview.html
 curl -s -b "$JAR" "$B/boards/$STILLID?tab=engagement" -o /tmp/insight-verify/still-engagement.html
+# Round 16, BUG 1: zero-valued ROW inputs must render "0" after a Save
+# + reload round-trip — the live loop test 15 reported Followers /
+# Traffic Following / Sound blank in the editor after save+reload
+# while view mode showed 0%/0.0% correctly. (The seeded demo board
+# already pins this for stored data — bug8/r4-3 below — but a save
+# round-trip is the case the live test exercised.) Copy the demo
+# board, POST a full analysis update whose zero rows are explicit in
+# every row group, then re-GET the editor: every zero must render
+# value="0". Top words has no zero case by design (validation rejects
+# a 0 count: "count must be 1 or more"). A 0% location row is posted
+# too (Canada) but is NOT asserted: sort_location_rows folds anything
+# past the top 10 into Other by design, so it legitimately disappears
+# as its own row.
+R16ID=$(sqlite3 "$TMP/app.sqlite" "INSERT INTO analytics_boards (workspace_id, user_id, title, description, source_type, source_label, status, period_start, period_end, created_at, updated_at) SELECT workspace_id, user_id, 'Round-16 zero board', '', 'integration', '', 'published', period_start, period_end, datetime('now'), datetime('now') FROM analytics_boards WHERE id=4; SELECT last_insert_rowid();")
+sqlite3 "$TMP/app.sqlite" "INSERT INTO board_metrics (board_id, views, likes, comments, shares, saves, video_duration_s) SELECT $R16ID, views, likes, comments, shares, saves, video_duration_s FROM board_metrics WHERE board_id=4;"
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "$B/boards/$R16ID?mode=edit" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+R16SAVE=$(curl -s -b "$JAR" -c "$JAR" -o /dev/null -w '%{redirect_url}' -X POST \
+  --data-urlencode "csrf=$CSRF" --data-urlencode "title=Round-16 zero board" \
+  --data-urlencode "metrics[video_duration_s]=47.97" \
+  --data-urlencode "audience[viewer_type][label][]=New viewers" --data-urlencode "audience[viewer_type][pct][]=83" \
+  --data-urlencode "audience[viewer_type][label][]=Returning viewers" --data-urlencode "audience[viewer_type][pct][]=17" \
+  --data-urlencode "audience[viewer_type][label][]=Non-followers" --data-urlencode "audience[viewer_type][pct][]=100" \
+  --data-urlencode "audience[viewer_type][label][]=Followers" --data-urlencode "audience[viewer_type][pct][]=0" \
+  --data-urlencode "audience[traffic][label][]=Search" --data-urlencode "audience[traffic][pct][]=95.2" \
+  --data-urlencode "audience[traffic][label][]=For You" --data-urlencode "audience[traffic][pct][]=4.4" \
+  --data-urlencode "audience[traffic][label][]=Other" --data-urlencode "audience[traffic][pct][]=0.3" \
+  --data-urlencode "audience[traffic][label][]=Personal profile" --data-urlencode "audience[traffic][pct][]=0.1" \
+  --data-urlencode "audience[traffic][label][]=Sound" --data-urlencode "audience[traffic][pct][]=0.0" \
+  --data-urlencode "audience[traffic][label][]=Following" --data-urlencode "audience[traffic][pct][]=0.0" \
+  --data-urlencode "audience[gender][label][]=Male" --data-urlencode "audience[gender][pct][]=37" \
+  --data-urlencode "audience[gender][label][]=Female" --data-urlencode "audience[gender][pct][]=63" \
+  --data-urlencode "audience[gender][label][]=Other" --data-urlencode "audience[gender][pct][]=0" \
+  --data-urlencode "audience[age][label][]=18-24" --data-urlencode "audience[age][pct][]=37" \
+  --data-urlencode "audience[age][label][]=25-34" --data-urlencode "audience[age][pct][]=37" \
+  --data-urlencode "audience[age][label][]=35-44" --data-urlencode "audience[age][pct][]=14" \
+  --data-urlencode "audience[age][label][]=45-54" --data-urlencode "audience[age][pct][]=12" \
+  --data-urlencode "audience[age][label][]=55+" --data-urlencode "audience[age][pct][]=0" \
+  --data-urlencode "audience[location][label][]=Egypt" --data-urlencode "audience[location][pct][]=8.6" \
+  --data-urlencode "audience[location][label][]=United States" --data-urlencode "audience[location][pct][]=5.8" \
+  --data-urlencode "audience[location][label][]=United Kingdom" --data-urlencode "audience[location][pct][]=5.6" \
+  --data-urlencode "audience[location][label][]=Indonesia" --data-urlencode "audience[location][pct][]=5.4" \
+  --data-urlencode "audience[location][label][]=Nepal" --data-urlencode "audience[location][pct][]=4.8" \
+  --data-urlencode "audience[location][label][]=Saudi Arabia" --data-urlencode "audience[location][pct][]=4.3" \
+  --data-urlencode "audience[location][label][]=Iraq" --data-urlencode "audience[location][pct][]=4.2" \
+  --data-urlencode "audience[location][label][]=Algeria" --data-urlencode "audience[location][pct][]=3.6" \
+  --data-urlencode "audience[location][label][]=Sri Lanka" --data-urlencode "audience[location][pct][]=2.9" \
+  --data-urlencode "audience[location][label][]=Türkiye" --data-urlencode "audience[location][pct][]=2.9" \
+  --data-urlencode "audience[location][label][]=Other" --data-urlencode "audience[location][pct][]=51.9" \
+  --data-urlencode "audience[location][label][]=Canada" --data-urlencode "audience[location][pct][]=0" \
+  --data-urlencode "search[label][]=romantic videos best romance" --data-urlencode "search[pct][]=6.6" \
+  --data-urlencode "search[label][]=love" --data-urlencode "search[pct][]=0" \
+  --data-urlencode "children[parent][]=United States" --data-urlencode "children[label][]=Austin" --data-urlencode "children[pct][]=8.0" \
+  --data-urlencode "children[parent][]=United States" --data-urlencode "children[label][]=Other" --data-urlencode "children[pct][]=0" \
+  --data-urlencode "words[word][]=ready" --data-urlencode "words[cnt][]=12" \
+  --data-urlencode "retention[t][]=0:00" --data-urlencode "retention[pct][]=100" \
+  --data-urlencode "retention[t][]=0:48" --data-urlencode "retention[pct][]=0" \
+  --data-urlencode "likes_series[t][]=0:00" --data-urlencode "likes_series[pct][]=82" \
+  --data-urlencode "likes_series[t][]=0:06" --data-urlencode "likes_series[pct][]=0" \
+  "$B/boards/$R16ID/analysis")
+echo "$R16SAVE" > /tmp/insight-verify/r16-save-url.txt
+curl -s -b "$JAR" "$B/boards/$R16ID?mode=edit" -o /tmp/insight-verify/r16-editor.html
 curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/gen1-overview.html
 curl -s -b "$JAR" "$B/boards/1?mode=edit" -o /tmp/insight-verify/min-editor.html
 curl -s -b "$JAR" "$B/boards/5?mode=edit" -o /tmp/insight-verify/min5-editor.html
@@ -494,8 +555,9 @@ cpanel = vw[cstart:cstart + 3000] if cstart >= 0 else ''
 fails += not check('rem3: US cities sort by share with Other last even when stored unsorted', in_order(cpanel, ['Austin', 'Sauk Rapids', 'Atlanta', 'Cleveland', 'New York', 'Other']))
 # REMAINING 4: the [hidden] attribute must actually hide (the dead
 # player / fallback swap depends on it). The <video> fills its 9:16
-# frame (cover — a 9:16 video fills exactly, and its portrait poster
-# fills too instead of letterboxing, player round 13); the still <img>
+# frame (cover — a 9:16 video fills exactly; round 16 removed the
+# poster, so the paused player shows the video's own first frame
+# instead of the wide cover); the still <img>
 # keeps contain (full frame, never side-cropped), like the editor
 # thumbnail.
 fails += not check('rem4: [hidden] always hides, whatever a component rule says', '[hidden]{display:none!important}' in css)
@@ -626,6 +688,33 @@ _fi = ed4.find('value="Following"')
 _fo = ed4.find('value="Followers"')
 fails += not check('r4-3: stored 0.0 Following + 0 Followers render "0" in the editor',
     _fi >= 0 and 'value="0"' in ed4[_fi:_fi+300] and _fo >= 0 and 'value="0"' in ed4[_fo:_fo+300])
+# Round 16, BUG 1: zero-valued ROW inputs must render "0" after a Save
+# + reload round-trip — the live loop test 15 reported Followers /
+# Traffic Following / Sound blank in the editor after save+reload
+# while view mode showed 0%/0.0% correctly. Four independent paths
+# (HTTP round-trip, real-Chrome fill flow, real-Chrome key-by-key
+# typing, round 14's six-path probe) could NOT reproduce it — the
+# server renders value="0" for every zero row and the save keeps them
+# — so there is no code fix; this pins the exact live flow so any
+# future regression fails loudly. The fixture POSTs an analysis update
+# with explicit zero rows in every row group, then re-GETs the editor.
+# (A 0% location row is NOT asserted: sort_location_rows folds anything
+# past the top 10 into Other by design. Top words has no zero case by
+# design — validation rejects a 0 count.)
+r16 = load('/tmp/insight-verify/r16-editor.html')
+fails += not check('r16-1: the round-trip save succeeded (redirects to ?saved=1)',
+    'saved=1' in load('/tmp/insight-verify/r16-save-url.txt'))
+def _zero16(name):
+    return len(re.findall(r'name="' + re.escape(name) + r'"[^>]*value="0"', r16))
+fails += not check('r16-1: zero rows render "0" after a Save + reload round-trip (Followers, Sound, Following, gender Other, age 55+, search love, city Other, retention 0:48, likes 0:06)',
+    _zero16('audience[viewer_type][pct][]') == 1
+    and _zero16('audience[traffic][pct][]') == 2
+    and _zero16('audience[gender][pct][]') == 1
+    and _zero16('audience[age][pct][]') == 1
+    and _zero16('search[pct][]') == 1
+    and _zero16('children[pct][]') == 1
+    and _zero16('retention[pct][]') == 1
+    and _zero16('likes_series[pct][]') == 1)
 d2 = load('/tmp/insight-verify/demo2-overview.html')
 fails += not check('fmt_play_time: small total keeps seconds (29h:10m:00s)', '29h:10m:00s' in d2)
 _sec = ov.split('View data for other posts')[1] if 'View data for other posts' in ov else ''
@@ -650,8 +739,9 @@ fails += not check('retention preview is centred + narrow, video fills its frame
 # preview, the Likes preview and the editor thumbnail — the still <img>
 # and the editor thumbnail with object-fit:contain, never cover (full
 # width, no side crop), while the <video> itself fills its frame with
-# cover (a 9:16 video fills exactly; its portrait poster fills instead
-# of letterboxing — player round 13). The hero keeps cover on purpose
+# cover (a 9:16 video fills exactly; round 16 removed the poster — the
+# paused video shows its own first frame instead of the wide cover,
+# which cropped left/right). The hero keeps cover on purpose
 # (portrait crop).
 import struct as _struct
 _wide = open('/tmp/insight-verify/wide.bin', 'rb').read(33)
@@ -674,16 +764,25 @@ fails += not check('duration badge is a small top-right pill (never over the thu
 # reversal 2026-12-04: the thumbnail + triangle look matters even when
 # there is no video). Board 4 carries a stored download: Retention
 # (Overview) AND Likes (Engagement) both render the <video> player
-# with the triangle; the stored preview also carries the poster +
-# thumbnail fallback, so a failed load swaps to the still.
+# with the triangle; the stored preview also carries the hidden
+# thumbnail fallback, so a failed load swaps to the still (round 16
+# removed the poster — the paused player shows the video's own first
+# frame, not the wide cover).
 fails += not check('ytdlp: stored video renders a <video> player in Retention AND Likes',
     ov.count('src="/storage/uploads/video_0-abcdef123456.mp4"') == 1
     and en.count('src="/storage/uploads/video_0-abcdef123456.mp4"') == 1
     and 'bp-play' in ov and 'bp-play' in en)
 fails += not check('player: board videos have no native controls (clean screen, triangle only)',
     re.search(r'<video[^>]*\bcontrols\b', ov) is None and re.search(r'<video[^>]*\bcontrols\b', en) is None)
-fails += not check('ytdlp: stored video preview carries poster + thumbnail fallback',
-    'poster="/storage/uploads/demo.png"' in ov and 'data-preview-fallback' in ov)
+# Round 16: the <video> carries NO poster — the wide TikTok cover
+# (1080x1454, aspect 0.743) cropped ~16% left/right under cover on the
+# paused player, so the paused player shows the video's own first
+# frame instead (exact 9:16, full frame, no bars, no crop). The hidden
+# thumbnail fallback stays for the error case.
+fails += not check('r16-2: board + review players carry no poster (paused player shows the video first frame, full 9:16)',
+    'poster=' not in ov and 'poster=' not in en and 'poster=' not in rv and 'poster=' not in rvc)
+fails += not check('r16-2: stored video preview still carries the hidden thumbnail fallback (error case)',
+    'data-preview-fallback' in ov and 'data-preview-fallback' in en)
 # Round 15 (frozen-picture root cause): the thumbnail fallback must be
 # HIDDEN while the video plays — an <img> over the <video> is exactly
 # what a frozen picture looks like (the video plays underneath it,

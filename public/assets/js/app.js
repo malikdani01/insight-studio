@@ -277,11 +277,23 @@ document.addEventListener('DOMContentLoaded', () => {
     slider.addEventListener('pointerdown', () => { scrubbing = true; });
     slider.addEventListener('pointerup', () => { scrubbing = false; });
     slider.addEventListener('pointercancel', () => { scrubbing = false; });
+    // Round 16: a drag released OFF the slider never fires the
+    // slider's own pointerup, so the flag sticks and every later
+    // timeupdate is skipped — the thumb + label freeze for the whole
+    // playback. A pointerup anywhere ends the drag.
+    document.addEventListener('pointerup', () => { scrubbing = false; });
     update();
     if (video) {
       // While the video plays, the thumb + label follow its clock —
       // but never fight the user mid-drag.
       video.addEventListener('timeupdate', () => { if (!scrubbing) showAt(video.currentTime || 0); });
+      // Round 16: sync the thumb + label the instant playback starts,
+      // on the same tick as the label. The first timeupdate arrives
+      // ~250ms after play(), and until then the thumb sat at its old
+      // position while the video clock had already moved (loop test
+      // 15: the label jumped to 00:00 (92.6%) while the thumb briefly
+      // stayed). Guarded by the same mid-drag rule as timeupdate.
+      video.addEventListener('play', () => { if (!scrubbing) showAt(video.currentTime || 0); });
       // The video replays from the start, so the scrubber does too.
       video.addEventListener('ended', () => showAt(0));
     }

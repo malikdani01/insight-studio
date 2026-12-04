@@ -203,12 +203,18 @@ $hasGenderOther = in_array('Other', array_column($aud['gender'] ?? [], 'label'),
 $preview = function () use ($board, $duration, $previewUrl) {
     $videoSrc = upload_src($board['video_path'] ?? '', ['mp4', 'webm', 'mov']);
     if ($videoSrc !== '') {
-        // Poster + hidden thumbnail fallback, like the CDN branch:
-        // if the stored file fails to load, JS hides the dead player
-        // and shows the still — the triangle STAYS visible on the
-        // still (user reversal above).
+        // NO poster on the <video> (round 16): the TikTok cover is
+        // 1080x1454 (aspect 0.743 — wider than 9:16), so as a poster
+        // under object-fit:cover it crops ~16% left/right on BOTH
+        // players — the caption's edges ("YOU ARE WATER, I CAN'T
+        // HOLD YOU," read "OU ARE WATER, I CAN'T HO"). The paused
+        // video shows its own first frame instead: exact 9:16, full
+        // frame, no side crop, no black bars. The hidden thumbnail
+        // fallback stays — if the stored file fails to load, JS hides
+        // the dead player and shows the still, and the triangle STAYS
+        // visible on the still (user reversal above).
         $thumb = thumb_src($board['thumbnail_path'] ?? '');
-        return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($videoSrc) . '"' . ($thumb !== '' ? ' poster="' . e($thumb) . '"' : '') . ' data-scrub-video></video>'
+        return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
             . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
@@ -220,13 +226,14 @@ $preview = function () use ($board, $duration, $previewUrl) {
     // expired by the time the browser tries it.
     if ($previewUrl !== '') {
         $thumb = thumb_src($board['thumbnail_path'] ?? '');
-        // The CDN link sends NO Referer: TikTok's CDN rejects hotlinked
-        // requests carrying a foreign Referer — that is why the review
-        // player read "Unable to play media" while the banner claimed
-        // it was ready. If the player still errors, JS swaps in the
+        // No poster here either (round 16 — same wide-cover crop as
+        // the stored branch above): the paused player shows the
+        // video's own first frame. The CDN link sends NO Referer:
+        // TikTok's CDN rejects hotlinked requests carrying a foreign
+        // Referer. If the player still errors, JS swaps in the
         // thumbnail still (data-preview-fallback) and the triangle
         // stays visible on it.
-        return '<div class="bp-video"><video playsinline preload="metadata" referrerpolicy="no-referrer" src="' . e($previewUrl) . '"' . ($thumb !== '' ? ' poster="' . e($thumb) . '"' : '') . ' data-scrub-video data-preview-video></video>'
+        return '<div class="bp-video"><video playsinline preload="metadata" referrerpolicy="no-referrer" src="' . e($previewUrl) . '" data-scrub-video data-preview-video></video>'
             . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
