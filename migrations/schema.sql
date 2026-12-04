@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS analytics_boards (
   thumbnail_path TEXT DEFAULT '',
   video_path TEXT DEFAULT '',
   video_preview_url TEXT DEFAULT '',
+  video_width INTEGER,
+  video_height INTEGER,
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published')),
   period_start TEXT,
   period_end TEXT,
@@ -129,6 +131,32 @@ CREATE TABLE IF NOT EXISTS engagement_series (
   sort_order INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_eng_board ON engagement_series(board_id, kind, sort_order);
+-- Round 19 — per-metric trend series for the tappable Key metrics tiles.
+-- time_series stays the VIEWS trend (its only kind); the other four
+-- metrics live here, one row per day: kind 'total_play' (hours/day),
+-- 'avg_watch' (seconds/day), 'watched_full' (%/day), 'new_followers'
+-- (count/day). Mirrors engagement_series (kind-split single table).
+CREATE TABLE IF NOT EXISTS metric_series (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('total_play','avg_watch','watched_full','new_followers')),
+  label TEXT NOT NULL,
+  value REAL NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ms_board ON metric_series(board_id, kind, sort_order);
+-- Round 19 — Creation Inspiration ranked list (manual entry only:
+-- trending posts are not fetchable from the video). Rank is the
+-- stored order (sort_order + 1); title/author/likes all editable.
+CREATE TABLE IF NOT EXISTS inspiration_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT '',
+  likes REAL,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_insp_board ON inspiration_posts(board_id, sort_order);
 CREATE TABLE IF NOT EXISTS search_queries (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   board_id INTEGER NOT NULL REFERENCES analytics_boards(id) ON DELETE CASCADE,

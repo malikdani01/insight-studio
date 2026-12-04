@@ -36,6 +36,19 @@ $src = $board['field_sources'] ?? [];
 $siblings = $siblings ?? [];
 $tab = $tab ?? 'overview';
 $mode = $mode ?? 'view';
+$tile = in_array($tile ?? '', ['views', 'total_play', 'avg_watch', 'watched_full', 'new_followers'], true) ? $tile : 'views';
+// Round 19 — the five Key metrics tiles and their trend series.
+// Views reuses time_series; the other four live in metric_series
+// ($board['trends']). Chart axis formatting is per-kind (Helpers
+// fmt_axis_for). Labels for the editor trend tables.
+$trendDefs = [
+    'views' => ['label' => 'Video views', 'unit' => 'Views'],
+    'total_play' => ['label' => 'Total play time', 'unit' => 'Hours'],
+    'avg_watch' => ['label' => 'Average watch time', 'unit' => 'Seconds'],
+    'watched_full' => ['label' => 'Watched full video', 'unit' => '%'],
+    'new_followers' => ['label' => 'New followers', 'unit' => 'Followers'],
+];
+$chartSeries = $tile === 'views' ? ($board['series'] ?? []) : ($board['trends'][$tile] ?? []);
 $edit = ($mode === 'edit' && Auth::canEdit());
 $errors = $errors ?? [];
 $old = $oldInput ?? null; // editor input to re-populate after a validation failure
@@ -125,7 +138,10 @@ $edVal = function (string $field) use ($m, $ev) {
 // One editable audience row (red X on the left, label + value inputs,
 // blue bar underneath) — matches the reference editor's Age/Locations rows.
 // $temp tints the row's inputs amber when the rows are still placeholders.
-$audEditor = function (string $kind, array $rows, array $defaults = [], bool $temp = false) use ($old, $fmtN) {
+// $reorder adds ↑/↓ move buttons (round 19, GAP 8) — NOT for groups
+// whose order is derived from their values (Traffic / Search /
+// Locations: value-desc auto-sort wins, so they get no manual controls).
+$audEditor = function (string $kind, array $rows, array $defaults = [], bool $temp = false, bool $reorder = true) use ($old, $fmtN) {
     $rws = $old ? ($old['audience'][$kind] ?? []) : $rows;
     if (!$rws) $rws = $defaults;
     // REMAINING 3: no blank row for an empty group — the old fallback
@@ -137,7 +153,12 @@ $audEditor = function (string $kind, array $rows, array $defaults = [], bool $te
     foreach ($rws as $r) {
         $pct = ($r['pct'] ?? '') === '' ? '' : (float)$r['pct'];
         $w = $pct === '' ? 0 : max(0, min(100, $pct));
-        $out .= '<div class="ed-row"><button type="button" class="ed-del" title="Delete row">✕</button>'
+        $move = $reorder
+            ? '<button type="button" class="row-up" title="Move row up" style="width:24px;height:28px;border:none;background:none;cursor:pointer;font-size:14px;padding:0">↑</button>'
+                . '<button type="button" class="row-down" title="Move row down" style="width:24px;height:28px;border:none;background:none;cursor:pointer;font-size:14px;padding:0">↓</button>'
+            : '';
+        $grid = $reorder ? ' style="grid-template-columns:28px 24px 24px minmax(0,1fr) 88px"' : '';
+        $out .= '<div class="ed-row"' . $grid . '><button type="button" class="ed-del" title="Delete row">✕</button>' . $move
             . '<input class="in ed-label' . $tc . '" name="audience[' . e($kind) . '][label][]" value="' . e((string)($r['label'] ?? '')) . '" placeholder="Label">'
             . '<input class="in ed-val' . $tc . '" name="audience[' . e($kind) . '][pct][]" type="text" inputmode="decimal" value="' . e($fmtN($r['pct'] ?? null)) . '" placeholder="0">'
             . '<div class="ed-bar"><div class="ed-bar-fill" style="width:' . e((string)$w) . '%"></div></div></div>';
@@ -147,7 +168,9 @@ $audEditor = function (string $kind, array $rows, array $defaults = [], bool $te
 };
 // One editable data-points table (label/value or time/pct rows, X per row).
 // $temp tints the value inputs amber when the points are still placeholders.
-$dpTable = function (string $kind, array $rows, string $c1, string $c2, string $n1, string $n2, string $inputType = 'text', bool $temp = false) use ($old, $fmtN) {
+// $reorder adds ↑/↓ move buttons per row (round 19, GAP 8) — NOT for
+// Search (value-desc auto-sort wins there).
+$dpTable = function (string $kind, array $rows, string $c1, string $c2, string $n1, string $n2, string $inputType = 'text', bool $temp = false, bool $reorder = true) use ($old, $fmtN) {
     $rws = $old ? ($old[$kind] ?? []) : $rows;
     // REMAINING 3: no blank row for an empty group — the old fallback
     // re-added one empty row after every save + reload (the top-words
@@ -156,9 +179,13 @@ $dpTable = function (string $kind, array $rows, string $c1, string $c2, string $
     $tc = $temp ? ' ed-temp' : '';
     $out = '<div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="' . e($kind) . '" data-names="' . e($kind) . '[' . e($n1) . '][],' . e($kind) . '[' . e($n2) . '][]"><thead><tr><th>' . e($c1) . '</th><th>' . e($c2) . '</th><th></th></tr></thead><tbody>';
     foreach ($rws as $r) {
+        $move = $reorder
+            ? '<button type="button" class="row-up" title="Move point up" style="border:none;background:none;cursor:pointer;font-size:14px;padding:0 2px">↑</button>'
+                . '<button type="button" class="row-down" title="Move point down" style="border:none;background:none;cursor:pointer;font-size:14px;padding:0 2px">↓</button>'
+            : '';
         $out .= '<tr><td><input class="in" name="' . e($kind) . '[' . e($n1) . '][]" value="' . e((string)($r[$n1] ?? '')) . '"></td>'
             . '<td><input class="in' . $tc . '" name="' . e($kind) . '[' . e($n2) . '][]" type="' . e($inputType) . '" inputmode="decimal" value="' . e($fmtN($r[$n2] ?? null)) . '"></td>'
-            . '<td><button type="button" class="btn-icon dp-del" title="Delete point">✕</button></td></tr>';
+            . '<td>' . $move . '<button type="button" class="btn-icon dp-del" title="Delete point">✕</button></td></tr>';
     }
     return $out . '</tbody></table></div>';
 };
@@ -189,7 +216,9 @@ foreach (($board['children'] ?? []) as $par => $list) {
     $childrenByLoc[$k] = array_merge($childrenByLoc[$k] ?? [], $list);
 }
 $childrenFor = fn($label) => $childrenByLoc[$normLoc($label)] ?? [];
-$hasGenderOther = in_array('Other', array_column($aud['gender'] ?? [], 'label'), true);
+$hasGenderOther = count($aud['gender'] ?? []) >= 3; // Round 19: the
+// gender sheet belongs to the THIRD gender row by position, not to a
+// label called 'Other' — a rename must not kill the sheet.
 // Video preview (retention + likes cards): real video file with a play
 // overlay, else the CDN preview player, else the thumbnail still WITH
 // the play triangle on top. The triangle ALWAYS shows on a still — user
@@ -201,6 +230,14 @@ $hasGenderOther = in_array('Other', array_column($aud['gender'] ?? [], 'label'),
 // pretends to play. A stored path is only rendered when the file
 // actually exists (thumb_src / upload_src) — a stale path falls through.
 $preview = function () use ($board, $duration, $previewUrl) {
+    // Round 19: the player box takes the VIDEO'S OWN aspect ratio
+    // (stored columns → ffprobe → thumbnail dims → '' = CSS 9:16
+    // default, which keeps the loop-test portrait video exactly as
+    // it is). The <video>/<img> inside stay object-fit:contain, so
+    // the full picture shows with no cropping — and no black bars
+    // when box and video share the ratio. The top hero thumbnail is
+    // explicitly NOT touched by this (user correction 2026-12-04).
+    $aspect = video_aspect_style($board);
     $videoSrc = upload_src($board['video_path'] ?? '', ['mp4', 'webm', 'mov']);
     if ($videoSrc !== '') {
         // NO poster on the <video> (round 16): the TikTok cover is
@@ -228,7 +265,7 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // 00:00 while the video sits at ~1s), so the paused frame
         // stays at t=0 by design.
         $thumb = thumb_src($board['thumbnail_path'] ?? '');
-        return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
+        return '<div class="bp-video"' . $aspect . '><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
             . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
@@ -247,7 +284,7 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // Referer. If the player still errors, JS swaps in the
         // thumbnail still (data-preview-fallback) and the triangle
         // stays visible on it.
-        return '<div class="bp-video"><video playsinline preload="metadata" referrerpolicy="no-referrer" src="' . e($previewUrl) . '" data-scrub-video data-preview-video></video>'
+        return '<div class="bp-video"' . $aspect . '><video playsinline preload="metadata" referrerpolicy="no-referrer" src="' . e($previewUrl) . '" data-scrub-video data-preview-video></video>'
             . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
@@ -258,9 +295,9 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // <span>, not a <button>: the look is what matters here, and
         // there is no video to play. The original link stays reachable
         // from the Inspiration tab ("Open the video ↗").
-        return '<div class="bp-video"><img src="' . e($thumb) . '" alt="Video preview"><span class="bp-play" aria-hidden="true">▶</span></div>';
+        return '<div class="bp-video"' . $aspect . '><img src="' . e($thumb) . '" alt="Video preview"><span class="bp-play" aria-hidden="true">▶</span></div>';
     }
-    return '<div class="bp-video-ph"><span class="bp-ph-play">▶</span><span class="bp-ph-dur">' . ($duration !== null ? e(fmt_duration($duration)) : 'No video uploaded') . '</span></div>';
+    return '<div class="bp-video-ph"' . $aspect . '><span class="bp-ph-play">▶</span><span class="bp-ph-dur">' . ($duration !== null ? e(fmt_duration($duration)) : 'No video uploaded') . '</span></div>';
 };
 // Headline icons (grey, as in the reference header row).
 $hic = [
@@ -276,6 +313,11 @@ $hic = [
 <form id="editor-form" method="post" action="/boards/<?= (int)$board['id'] ?>/analysis" enctype="multipart/form-data">
 <?= Csrf::field() ?>
 <input type="hidden" id="editor-touched" name="touched" value="">
+<?php /* Round 19: the active Key metrics tile rides along with the
+   save — the redirect after Save keeps ?tile= so the chart the user
+   was editing stays active (JS updates this when a trend pill is
+   tapped; the edit link carries the tile in too). */ ?>
+<input type="hidden" id="editor-tile" name="tile" value="<?= e($tile) ?>">
 <?php endif; ?>
 
 <div class="bp-head">
@@ -283,10 +325,10 @@ $hic = [
   <h1 class="bp-title">Video analysis<?php if (BoardService::hasTemporary($board)): ?> <span class="bp-draft" title="Draft — some values are placeholders. Correct them in Editor Mode from your real TikTok Studio record.">Draft</span><?php endif; ?></h1>
   <div class="bp-head-actions">
     <?php if ($edit): ?>
-      <a class="bp-cancel" href="/boards/<?= (int)$board['id'] ?>">Cancel</a>
+      <a class="bp-cancel" href="/boards/<?= (int)$board['id'] ?><?= $tile !== 'views' ? '?tile=' . e($tile) : '' ?>">Cancel</a>
       <button class="bp-save" type="submit" form="editor-form"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19.5 2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg> Save</button>
     <?php elseif (Auth::canEdit()): ?>
-      <a class="bp-studio" href="/boards/<?= (int)$board['id'] ?>?mode=edit" title="Open Editor Mode" aria-label="Open Editor Mode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19.5 2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg> TikTok Studio</a>
+      <a class="bp-studio" href="/boards/<?= (int)$board['id'] ?>?mode=edit<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" title="Open Editor Mode" aria-label="Open Editor Mode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19.5 2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg> TikTok Studio</a>
     <?php endif; ?>
   </div>
 </div>
@@ -344,10 +386,13 @@ $hic = [
   </div>
 <?php else: ?>
   <div class="bp-tabs" role="tablist" aria-label="Analysis tabs">
-    <a href="/boards/<?= (int)$board['id'] ?>?tab=inspiration" class="<?= $tab === 'inspiration' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'inspiration' ? 'true' : 'false' ?>">Inspiration</a>
-    <a href="/boards/<?= (int)$board['id'] ?>?tab=overview" class="<?= $tab === 'overview' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'overview' ? 'true' : 'false' ?>">Overview</a>
-    <a href="/boards/<?= (int)$board['id'] ?>?tab=viewers" class="<?= $tab === 'viewers' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'viewers' ? 'true' : 'false' ?>">Viewers</a>
-    <a href="/boards/<?= (int)$board['id'] ?>?tab=engagement" class="<?= $tab === 'engagement' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'engagement' ? 'true' : 'false' ?>">Engagement</a>
+    <?php /* Round 19 integration: the tab links carry the active tile
+         along (?tile=), so switching tabs does not silently reset the
+         chart to views — same preservation as the Save redirect. */ ?>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=inspiration<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'inspiration' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'inspiration' ? 'true' : 'false' ?>">Inspiration</a>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=overview<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'overview' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'overview' ? 'true' : 'false' ?>">Overview</a>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=viewers<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'viewers' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'viewers' ? 'true' : 'false' ?>">Viewers</a>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=engagement<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'engagement' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'engagement' ? 'true' : 'false' ?>">Engagement</a>
   </div>
 <?php endif; ?>
 
@@ -419,26 +464,48 @@ $emptyTab = function (string $what) use ($board): string {
     <?php if ($updatedLabel !== ''): ?><p class="bp-sub bp-updated">Updated on <?= e($updatedLabel) ?>.</p><?php endif; ?>
     <?php if (($board['custom_text'] ?? '') !== ''): ?><p class="bp-sub"><?= e($board['custom_text']) ?></p><?php endif; ?>
     <div class="bp-km">
-      <div class="bp-km-cell first"><span class="bp-km-label">Video views</span> <span class="bp-km-val"><?= metric_or_na($m['views'] ?? null, fn($v) => fmt_headline($v)) ?></span></div>
-      <div class="bp-km-cell"><span class="bp-km-label">Total play time</span> <span class="bp-km-val"><?= metric_or_na($m['total_play_time_s'] ?? null, fn($v) => fmt_play_time($v)) ?></span></div>
-      <div class="bp-km-cell"><span class="bp-km-label">Average watch time</span> <span class="bp-km-val"><?= metric_or_na($m['avg_watch_time_s'] ?? null, fn($v) => fmt_duration($v)) ?></span></div>
-      <div class="bp-km-cell"><span class="bp-km-label">Watched full video</span> <span class="bp-km-val"><?= metric_or_na($m['watched_full_pct'] ?? null, fn($v) => rtrim(rtrim(number_format((float)$v, 2), '0'), '.') . '%') ?></span></div>
-      <div class="bp-km-cell"><span class="bp-km-label">New followers</span> <span class="bp-km-val"><?= metric_or_na($m['new_followers'] ?? null, fn($v) => fmt_full($v)) ?></span></div>
+      <?php /* Round 19: tiles are tappable — tapping one switches the
+           chart below to that metric's 7-day trend (?tile=). The blue
+           border + tint (class "first") moves to the tapped tile. */ ?>
+      <?php $tileVals = [
+          'views' => metric_or_na($m['views'] ?? null, fn($v) => fmt_headline($v)),
+          'total_play' => metric_or_na($m['total_play_time_s'] ?? null, fn($v) => fmt_play_time($v)),
+          'avg_watch' => metric_or_na($m['avg_watch_time_s'] ?? null, fn($v) => fmt_duration($v)),
+          'watched_full' => metric_or_na($m['watched_full_pct'] ?? null, fn($v) => rtrim(rtrim(number_format((float)$v, 2), '0'), '.') . '%'),
+          'new_followers' => metric_or_na($m['new_followers'] ?? null, fn($v) => fmt_full($v)),
+      ]; ?>
+      <?php foreach ($trendDefs as $kind => $def): ?>
+        <a class="bp-km-cell<?= $tile === $kind ? ' first' : '' ?>" href="/boards/<?= (int)$board['id'] ?>?tab=overview&amp;tile=<?= e($kind) ?>" aria-label="<?= e($def['label']) ?> trend"><span class="bp-km-label"><?= e($def['label']) ?></span> <span class="bp-km-val"><?= $tileVals[$kind] ?></span></a>
+      <?php endforeach; ?>
     </div>
   <?php endif; ?>
-  <?php if ($sec['series'] || $edit): ?>
+  <?php if ($sec['series'] || $edit || !empty($chartSeries)): ?>
     <?php if ($edit): ?><h3 class="bp-chart-title">Views over time <?= $provBadge(['series.views']) ?></h3><?php endif; ?>
-    <?php if (!empty($board['series']) || $edit): ?>
-      <?= Chart::area($board['series'], 640, 180, $darkTheme) ?>
+    <?php if (!empty($chartSeries) || $edit): ?>
+      <?= Chart::area($chartSeries, 640, 180, $darkTheme, $tile) ?>
       <?php if (!$edit): ?><div class="bp-note">Chart shows the data trend during the first 7 days after posting.</div><?php endif; ?>
     <?php elseif (!$edit): ?>
-      <p><span class="na"><?= e(na()) ?></span> — no views-over-time series was provided for this board.</p>
+      <p><span class="na"><?= e(na()) ?></span> — no <?= e($trendDefs[$tile]['label']) ?> trend was provided for this board.</p>
     <?php endif; ?>
     <?php if ($edit): ?>
       <div class="row between"><h3 style="margin-top:14px">Data points</h3>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="series">+ Add point</button></div>
       <p class="small">Drag dots to reshape. Edit label (date/time) and views value per point.</p>
       <?= $dpTable('series', array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['series']), 'Label (date / hour)', 'Views', 'label', 'value', 'text', BoardService::sectionIsTemporary($src, ['series.views'])) ?>
+      <?php /* Round 19: the other four trend series, editable per day
+           exactly like the views chart. The chart above previews the
+           series picked with the buttons below (views by default). */ ?>
+      <div class="row" style="margin-top:18px;gap:8px;flex-wrap:wrap" role="group" aria-label="Trend chart preview">
+        <?php foreach ($trendDefs as $kind => $def): ?>
+          <button type="button" class="btn <?= $kind === $tile ? 'btn-primary' : 'btn-ghost' ?> btn-sm" data-trend-chart="<?= e($kind) ?>" aria-pressed="<?= $kind === $tile ? 'true' : 'false' ?>"><?= e($def['label']) ?></button>
+        <?php endforeach; ?>
+      </div>
+      <p class="small">Tap a metric above to preview its trend on the chart. Edit each series below — every point stays editable.</p>
+      <?php foreach (['total_play' => 'Total play time (hours per day)', 'avg_watch' => 'Average watch time (seconds per day)', 'watched_full' => 'Watched full video (% per day)', 'new_followers' => 'New followers (per day)'] as $kind => $heading): ?>
+        <h3 style="margin-top:14px"><?= e($heading) ?> <?= $provBadge(['series.' . $kind]) ?></h3>
+        <?= $dpTable('trend_' . $kind, array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['trends'][$kind] ?? []), 'Label (date)', $trendDefs[$kind]['unit'], 'label', 'value', 'text', BoardService::sectionIsTemporary($src, ['series.' . $kind])) ?>
+        <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_<?= e($kind) ?>">+ Add point</button>
+      <?php endforeach; ?>
     <?php endif; ?>
   <?php endif; ?>
 </div>
@@ -495,7 +562,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if (!empty($aud['traffic'])): ?><?= Chart::bars($aud['traffic'], false, true) ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $audEditor('traffic', $aud['traffic'] ?? [], [['label' => 'For You', 'pct' => ''], ['label' => 'Search', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Following', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.traffic'])) ?>
+    <?= $audEditor('traffic', $aud['traffic'] ?? [], [['label' => 'Search', 'pct' => ''], ['label' => 'For You', 'pct' => ''], ['label' => 'Other', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Sound', 'pct' => ''], ['label' => 'Following', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.traffic']), false) ?>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -506,7 +573,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if (!empty($board['search'])): ?><?= Chart::bars($board['search'], false, true) ?>
   <?php elseif (!$edit): ?><p class="bp-sub">Each search query has low traffic at the moment. <span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $dpTable('search', $board['search'], 'Query', '%', 'label', 'pct', 'text', BoardService::sectionIsTemporary($src, ['search'])) ?>
+    <?= $dpTable('search', $board['search'], 'Query', '%', 'label', 'pct', 'text', BoardService::sectionIsTemporary($src, ['search']), false) ?>
     <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="search">+ Add query</button>
   <?php endif; ?>
 </div>
@@ -521,17 +588,21 @@ $emptyTab = function (string $what) use ($board): string {
   <div><h2>Want more traffic?</h2><p class="bp-sub">Use Promote to grow your audience.</p></div><span class="bp-chev" aria-hidden="true">›</span>
 </div>
 <div class="bp-card bp-link-card">
-  <a class="bp-link-row" href="/boards">
-    <span class="bp-link-text">View data for other posts</span>
-    <span class="bp-others">
-      <?php foreach ($siblings as $s): ?>
-        <?php $sThumb = thumb_src($s['thumbnail_path'] ?? ''); ?>
+  <?php /* Round 19 (GAP 11): each sibling thumbnail links to ITS OWN
+       board — the title still links to the archive. (The old markup
+       wrapped everything in one link to /boards, so tapping a
+       thumbnail went to the archive, not the sibling.) */ ?>
+  <a class="bp-link-text" href="/boards">View data for other posts</a>
+  <span class="bp-others">
+    <?php foreach ($siblings as $s): ?>
+      <?php $sThumb = thumb_src($s['thumbnail_path'] ?? ''); ?>
+      <a href="/boards/<?= (int)$s['id'] ?>" aria-label="<?= e(trim((string)($s['title'] ?? '')) !== '' ? 'View data for ' . $s['title'] : 'View data for another post') ?>">
         <?php if ($sThumb !== ''): ?><img class="bp-other-thumb" src="<?= e($sThumb) ?>" alt="">
         <?php else: ?><span class="bp-other-thumb bp-other-ph">▶</span><?php endif; ?>
-      <?php endforeach; ?>
-      <?php if (!$siblings): ?><span class="bp-chev" aria-hidden="true">›</span><?php endif; ?>
-    </span>
-  </a>
+      </a>
+    <?php endforeach; ?>
+    <?php if (!$siblings): ?><span class="bp-chev" aria-hidden="true">›</span><?php endif; ?>
+  </span>
 </div>
 <?php endif; ?>
 </section>
@@ -603,8 +674,12 @@ $emptyTab = function (string $what) use ($board): string {
            separate empty span; the pct sits next to its label (like
            the reference legend) instead of at the far right. The
            editor live preview mirrors into .bp-legend-txt. */ ?>
-      <?php if ($r['label'] === 'Other'): ?>
-        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Other"><span class="dot" style="background:<?= e($genderColors[2]) ?>"></span><span class="bp-legend-txt"><?= e($r['label']) ?> <?= e($trimPct($r['pct'])) ?></span><span class="bp-chev" aria-hidden="true">›</span></button>
+      <?php /* Round 19: the sheet button keys off ROW POSITION (the
+           third gender row), not the label text — under the no-lock
+           rule the user may rename "Other" and the sheet must still
+           open. Title is "Others" (real TikTok), not "Other". */ ?>
+      <?php if ($i === 2): ?>
+        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Others"><span class="dot" style="background:<?= e($genderColors[2]) ?>"></span><span class="bp-legend-txt"><?= e($r['label']) ?> <?= e($trimPct($r['pct'])) ?></span><span class="bp-chev" aria-hidden="true">›</span></button>
       <?php else: ?>
         <div class="bp-legend-row"><span class="dot" style="background:<?= e($genderColors[$i % 4]) ?>"></span><span class="bp-legend-txt"><?= e($r['label']) ?> <?= e($trimPct($r['pct'])) ?></span></div>
       <?php endif; ?>
@@ -619,10 +694,15 @@ $emptyTab = function (string $what) use ($board): string {
 <?php if ($sec['age'] || $edit): ?>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Age</h2><?= $edit ? $provBadge(['audience.age']) : '' ?></div>
-  <?php if (!empty($aud['age'])): ?><?= Chart::bars($aud['age'], true) ?>
+  <?php if (!empty($aud['age'])): ?><?= Chart::bars(array_map(fn($r) => ['label' => fmt_age_label((string)$r['label']), 'pct' => $r['pct']], $aud['age']), true) ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $audEditor('age', $aud['age'] ?? [], [['label' => '18-24', 'pct' => ''], ['label' => '25-34', 'pct' => ''], ['label' => '35-44', 'pct' => ''], ['label' => '45-54', 'pct' => ''], ['label' => '55+', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.age'])) ?>
+    <?= $audEditor('age', $aud['age'] ?? [], [['label' => '18 - 24', 'pct' => ''], ['label' => '25 - 34', 'pct' => ''], ['label' => '35 - 44', 'pct' => ''], ['label' => '45 - 54', 'pct' => ''], ['label' => '55+', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.age'])) ?>
+    <?php /* Round 19 Age total: live running total of the five age
+         buckets (JS updates it as he types). Display only — no bucket
+         is ever auto-adjusted; on Save the existing group-total
+         warning fires if the five do not sum to ~100%. */ ?>
+    <div class="small" data-age-total>Age total: —</div>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -639,24 +719,51 @@ $emptyTab = function (string $what) use ($board): string {
     <?php endforeach; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
-    <?= $audEditor('location', $aud['location'] ?? [], [], BoardService::sectionIsTemporary($src, ['audience.location'])) ?>
+    <?= $audEditor('location', $aud['location'] ?? [], [], BoardService::sectionIsTemporary($src, ['audience.location']), false) ?>
     <h3 style="margin-top:14px">City drill-down (country → cities)</h3>
     <?php
       $crows = [];
       if ($old) { $crows = $old['children'] ?? []; }
       else { foreach ($board['children'] as $par => $list) foreach ($list as $c) $crows[] = ['parent' => $par, 'label' => $c['label'], 'pct' => $c['pct']]; }
       // REMAINING 3: no blank row for an empty drill-down (same ghost
-      // row as top words) — "+ Add city" rebuilds one from data-names.
+      // row as top words) — "+ Add country" rebuilds a blank group.
+      // Round 19 (GAP 15): cities are grouped UNDER their country —
+      // country name + % first, then that country's cities. The group
+      // heading input is un-named (display/sync only); each city row
+      // carries its parent in a hidden input, so the posted shape
+      // (children[parent/label/pct][]) is unchanged.
+      $cityGroups = [];
+      foreach ($crows as $c) {
+          $par = (string)($c['parent'] ?? '');
+          if (!isset($cityGroups[$par])) $cityGroups[$par] = [];
+          $cityGroups[$par][] = $c;
+      }
+      // No blank group for an empty drill-down (REMAINING 3: the old
+      // flat table rendered zero rows when empty — "+ Add country"
+      // rebuilds a blank group when needed).
+      $locPctByName = [];
+      foreach ($aud['location'] ?? [] as $lr) $locPctByName[$normLoc($lr['label'] ?? '')] = $lr['pct'] ?? null;
     ?>
-    <div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="children" data-names="children[parent][],children[label][],children[pct][]"><thead><tr><th>Country</th><th>City</th><th>%</th><th></th></tr></thead><tbody>
-      <?php foreach ($crows as $c): ?><tr>
-        <td><input class="in" name="children[parent][]" value="<?= e((string)($c['parent'] ?? '')) ?>"></td>
-        <td><input class="in" name="children[label][]" value="<?= e((string)($c['label'] ?? '')) ?>"></td>
-        <td><input class="in<?= BoardService::sectionIsTemporary($src, ['locations.children']) ? ' ed-temp' : '' ?>" name="children[pct][]" type="text" inputmode="decimal" value="<?= e($fmtN($c['pct'] ?? null)) ?>"></td>
-        <td><button type="button" class="btn-icon dp-del" title="Delete row">✕</button></td>
-      </tr><?php endforeach; ?>
-    </tbody></table></div>
-    <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="children">+ Add city</button>
+    <div class="city-groups dp-group" data-kind="children" data-names="children[parent][],children[label][],children[pct][]">
+      <?php foreach ($cityGroups as $par => $cities): ?>
+      <div class="city-group">
+        <div class="city-group-head">
+          <input class="in city-parent" value="<?= e($par) ?>" placeholder="Country" aria-label="Country">
+          <?php $lp = $locPctByName[$normLoc($par)] ?? null; if ($lp !== null && $lp !== ''): ?><span class="city-group-pct"><?= e($trimPct($lp)) ?></span><?php endif; ?>
+          <button type="button" class="btn btn-ghost btn-sm city-add">+ Add city</button>
+        </div>
+        <?php foreach ($cities as $c): ?>
+        <div class="city-row">
+          <input type="hidden" class="city-parent-hidden" name="children[parent][]" value="<?= e((string)($c['parent'] ?? '')) ?>">
+          <input class="in" name="children[label][]" value="<?= e((string)($c['label'] ?? '')) ?>" placeholder="City" aria-label="City">
+          <input class="in<?= BoardService::sectionIsTemporary($src, ['locations.children']) ? ' ed-temp' : '' ?>" name="children[pct][]" type="text" inputmode="decimal" value="<?= e($fmtN($c['pct'] ?? null)) ?>" placeholder="%" aria-label="City share %">
+          <button type="button" class="city-del" title="Delete city">✕</button>
+        </div>
+        <?php endforeach; ?>
+      </div>
+      <?php endforeach; ?>
+      <button type="button" class="btn btn-ghost btn-sm" data-city-add-group>+ Add country</button>
+    </div>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -733,6 +840,52 @@ $emptyTab = function (string $what) use ($board): string {
 
 <?php if ($tab === 'inspiration' || $edit): ?>
 <section id="sec-inspiration">
+<?php /* Round 19 — Creation Inspiration (real TikTok Inspiration tab):
+   heading + subtitle + pill row + "Post videos like these…" note +
+   ranked list (rank badge, title, author, likes). Manual entry only:
+   trending posts are not fetchable from the video. Rows are editable
+   in Editor Mode + the Create form; empty boards show placeholder
+   rows (Draft) until the user enters real posts. Thumbnails are NOT
+   implemented (no upload flow for them yet) — the list renders
+   without them; see the round-19 report. */ ?>
+<div class="bp-card">
+  <div class="bp-card-head"><h2>Creation Inspiration</h2><?= $edit ? $provBadge(['inspiration']) : '' ?></div>
+  <p class="bp-sub">Discover your next big idea!</p>
+  <div class="seg" role="tablist" aria-label="Inspiration lists">
+    <button type="button" class="on" data-insp-pill="trending">Trending posts</button>
+    <button type="button" data-insp-pill="similar">Similar posts</button>
+    <button type="button" data-insp-pill="followers">Followers view</button>
+  </div>
+  <p class="bp-sub">Post videos like these for possible virality.</p>
+  <?php $insp = $board['inspiration'] ?? []; ?>
+  <?php if (!empty($insp)): ?>
+    <div class="bp-insp-list">
+      <?php foreach ($insp as $i => $post): ?>
+        <div class="bp-insp-row"><span class="bp-insp-rank"><?= $i + 1 ?></span>
+          <span class="bp-insp-main"><span class="bp-insp-title"><?= e($post['title']) ?></span>
+          <?php if (($post['author'] ?? '') !== ''): ?><span class="bp-insp-author"><?= e($post['author']) ?></span><?php endif; ?></span>
+          <?php if (($post['likes'] ?? null) !== null): ?><span class="bp-insp-likes">♥ <?= e(fmt_headline($post['likes'])) ?></span><?php endif; ?>
+        </div>
+      <?php endforeach; ?>
+    </div>
+  <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span> — no trending posts were entered for this board.</p><?php endif; ?>
+  <?php if ($edit): ?>
+    <h3 style="margin-top:14px">Trending posts</h3>
+    <p class="small">Rank is the row order — move rows up/down to re-rank. Enter real trending posts from TikTok Studio; the list shows the same order.</p>
+    <?php
+      $irows = $old ? ($old['inspiration'] ?? []) : $insp;
+    ?>
+    <div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="inspiration" data-names="inspiration[title][],inspiration[author][],inspiration[likes][]"><thead><tr><th>Title</th><th>Author</th><th>Likes</th><th></th></tr></thead><tbody>
+      <?php foreach ($irows as $r): ?><tr>
+        <td><input class="in" name="inspiration[title][]" value="<?= e((string)($r['title'] ?? '')) ?>"></td>
+        <td><input class="in" name="inspiration[author][]" value="<?= e((string)($r['author'] ?? '')) ?>"></td>
+        <td><input class="in<?= BoardService::sectionIsTemporary($src, ['inspiration']) ? ' ed-temp' : '' ?>" name="inspiration[likes][]" type="text" inputmode="decimal" value="<?= e($fmtN($r['likes'] ?? null)) ?>"></td>
+        <td><button type="button" class="row-up" title="Move post up" style="border:none;background:none;cursor:pointer;font-size:14px;padding:0 2px">↑</button><button type="button" class="row-down" title="Move post down" style="border:none;background:none;cursor:pointer;font-size:14px;padding:0 2px">↓</button><button type="button" class="btn-icon dp-del" title="Delete post">✕</button></td>
+      </tr><?php endforeach; ?>
+    </tbody></table></div>
+    <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="inspiration">+ Add post</button>
+  <?php endif; ?>
+</div>
 <div class="bp-card">
   <div class="bp-card-head"><h2>Inspiration &amp; notes</h2><?= $edit ? $provBadge([]) : '' ?></div>
   <?php if ($edit): ?>

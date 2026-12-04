@@ -27,6 +27,7 @@ require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/GeminiClient.php';
 require __DIR__ . '/../src/Providers.php';
+require __DIR__ . '/../src/VideoDims.php';
 require __DIR__ . '/../src/BoardService.php';
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION = [];
@@ -954,6 +955,14 @@ $resG = BoardService::updateAnalysis($wid, $uid, $g, [
     'search' => array_map(fn($r) => ['label' => $r['label'], 'pct' => (float)$r['pct'] + 0.1], $g['search']),
     'words' => array_map(fn($w) => ['word' => $w['word'], 'cnt' => $w['cnt'] + 1], $g['words']),
     'children' => array_map(fn($c) => ['parent' => 'United States', 'label' => $c['label'], 'pct' => (float)$c['pct'] + 0.1], $g['children']['United States'] ?? []),
+    // Round 19: the full editor form also submits the trend series +
+    // Inspiration list — correcting those placeholders too (the Draft
+    // pill only clears when every temporary key is submitted).
+    'trend_watched_full' => array_map(fn($p) => ['label' => $p['label'], 'value' => (float)$p['value'] + 0.01], $g['trends']['watched_full'] ?? []),
+    'trend_new_followers' => array_map(fn($p) => ['label' => $p['label'], 'value' => (float)$p['value'] + 1], $g['trends']['new_followers'] ?? []),
+    'trend_total_play' => array_map(fn($p) => ['label' => $p['label'], 'value' => (float)$p['value'] + 0.01], $g['trends']['total_play'] ?? []),
+    'trend_avg_watch' => array_map(fn($p) => ['label' => $p['label'], 'value' => (float)$p['value'] + 0.1], $g['trends']['avg_watch'] ?? []),
+    'inspiration' => array_map(fn($r) => ['title' => $r['title'] . ' (real)', 'author' => $r['author'], 'likes' => $r['likes']], $g['inspiration'] ?? []),
 ]);
 check('draft: correcting all placeholders succeeds', $resG['ok'] === true);
 $g2 = BoardService::find($wid, $gf['id']);
@@ -1171,6 +1180,14 @@ $paste = BoardService::updateAnalysis($wid, $uid, $rb1, [
     'audience' => array_map(fn($rows) => $toStrRows($rows, 'label', 'pct'), $rb1['audience'] ?? []),
     'children' => $flatChildren,
     'words' => $toStrRows($rb1['words'] ?? [], 'word', 'cnt'),
+    // Round 19: the full editor form also submits the trend series +
+    // Inspiration list — unchanged values still count as confirmed
+    // (paste path), so their temporary markers flip too.
+    'trend_total_play' => $toStrRows($rb1['trends']['total_play'] ?? [], 'label', 'value'),
+    'trend_avg_watch' => $toStrRows($rb1['trends']['avg_watch'] ?? [], 'label', 'value'),
+    'trend_watched_full' => $toStrRows($rb1['trends']['watched_full'] ?? [], 'label', 'value'),
+    'trend_new_followers' => $toStrRows($rb1['trends']['new_followers'] ?? [], 'label', 'value'),
+    'inspiration' => array_map(fn($r) => ['title' => (string)$r['title'], 'author' => (string)($r['author'] ?? ''), 'likes' => $r['likes'] === null ? '' : (string)$r['likes']], $rb1['inspiration'] ?? []),
 ]);
 check('bug1: full paste correction save succeeds', $paste['ok'] === true, json_encode($paste['errors'] ?? []));
 $rb1a = BoardService::find($wid, $r1);
@@ -1925,6 +1942,266 @@ $ytRes5 = PreviewDownload::fetch($ytUrl, ['https://cdn.example.com/1.mp4', 'http
     });
 check('chain: a throwing CDN candidate is skipped and the next one is tried',
     ($ytRes5['path'] ?? '') === '/tmp/x/video_0_2.mp4' && ($ytRes5['source'] ?? '') === 'cdn');
+
+// ---- Round 19: tappable Key metrics tiles + 5 trend series ----
+// Storage decision (documented): time_series stays the VIEWS trend;
+// the other four kinds live in metric_series. All five render through
+// Chart::area with a per-kind axis formatter.
+check('r19: fmt_axis_for per-kind labels (views/total play/avg watch/watched-full/followers)',
+    fmt_axis_for('views', 27800) === '27.8K' && fmt_axis_for('total_play', 28.68) === '28.68'
+    && fmt_axis_for('avg_watch', 9) === '9' && fmt_axis_for('watched_full', 0.7) === '0.7%'
+    && fmt_axis_for('watched_full', 0) === '0%' && fmt_axis_for('new_followers', 3) === '3');
+check('r19: Chart::area total-play gridlines read 28.68/19.12/9.56',
+    str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), '>28.68<')
+    && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), '>19.12<')
+    && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), '>9.56<'));
+check('r19: Chart::area watched-full gridlines carry % (0.7%/0.5%/0.2%)',
+    str_contains(Chart::area([['label' => 'Aug 4', 'value' => 0.7], ['label' => 'Aug 10', 'value' => 0.1]], 640, 180, false, 'watched_full'), '>0.7%<')
+    && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 0.7], ['label' => 'Aug 10', 'value' => 0.1]], 640, 180, false, 'watched_full'), '>0.5%<'));
+check('r19: fmt_age_label spaces the hyphen in view mode only',
+    fmt_age_label('18-24') === '18 - 24' && fmt_age_label('55+') === '55+' && fmt_age_label('18 - 24') === '18 - 24');
+$r19Id = BoardService::create($wid, $uid, ['title' => 'R19 trends', 'source_type' => 'manual', 'period_start' => '2026-08-04'],
+    ['views' => 1400000, 'video_duration_s' => 47.97, 'avg_watch_time_s' => 4.2, 'new_followers' => 707, 'total_play_time_s' => 7587720, 'watched_full_pct' => 0.63],
+    [['label' => 'Aug 4', 'value' => 490000], ['label' => 'Aug 5', 'value' => 350000]], [], [],
+    ['trends' => ['total_play' => [['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 5', 'value' => 19.12]],
+                   'avg_watch' => [['label' => 'Aug 4', 'value' => 9], ['label' => 'Aug 5', 'value' => 6]],
+                   'watched_full' => [['label' => 'Aug 4', 'value' => 0.7], ['label' => 'Aug 5', 'value' => 0.5]],
+                   'new_followers' => [['label' => 'Aug 4', 'value' => 3], ['label' => 'Aug 5', 'value' => 2]]],
+     'inspiration' => [['title' => 'First time flipping a pancake…', 'author' => 'Lenny', 'likes' => 6900000]]]);
+$r19 = BoardService::find($wid, $r19Id);
+check('r19: trends round-trip through find() (all four kinds)',
+    count($r19['trends']['total_play'] ?? []) === 2 && ($r19['trends']['total_play'][0]['value'] ?? null) == 28.68
+    && count($r19['trends']['avg_watch'] ?? []) === 2 && count($r19['trends']['watched_full'] ?? []) === 2
+    && ($r19['trends']['new_followers'][1]['value'] ?? null) == 2);
+check('r19: inspiration round-trips with rank order',
+    count($r19['inspiration'] ?? []) === 1 && ($r19['inspiration'][0]['author'] ?? '') === 'Lenny'
+    && ($r19['inspiration'][0]['likes'] ?? null) == 6900000);
+check('r19: trend provenance keys recorded at create',
+    ($r19['field_sources']['series.total_play'] ?? '') === 'manual' && ($r19['field_sources']['inspiration'] ?? '') === 'manual');
+// Editor save replaces a trend + inspiration rows and the reloaded
+// board shows the EDITED series (view-mode flow-back).
+$resR19 = BoardService::updateAnalysis($wid, $uid, $r19, [
+    'title' => 'R19 trends', 'metrics' => ['views' => 1400000, 'video_duration_s' => 47.97],
+    'series' => [], 'retention' => [], 'likes_series' => [], 'shares_series' => [], 'search' => [], 'children' => [], 'words' => [],
+    'audience' => [],
+    'trend_total_play' => [['label' => 'Aug 4', 'value' => '30.00'], ['label' => 'Aug 5', 'value' => '20.00']],
+    'trend_avg_watch' => [['label' => 'Aug 4', 'value' => '9'], ['label' => 'Aug 5', 'value' => '6']],
+    'trend_watched_full' => [['label' => 'Aug 4', 'value' => '0.7'], ['label' => 'Aug 5', 'value' => '0.5']],
+    'trend_new_followers' => [['label' => 'Aug 4', 'value' => '3'], ['label' => 'Aug 5', 'value' => '2']],
+    'inspiration' => [['title' => 'Edited post', 'author' => 'Someone', 'likes' => '100']],
+]);
+$r19b = BoardService::find($wid, $r19Id);
+check('r19: edited trend series persists after Save',
+    ($resR19['ok'] ?? false) && ($r19b['trends']['total_play'][0]['value'] ?? null) == 30.0
+    && ($r19b['inspiration'][0]['title'] ?? '') === 'Edited post', json_encode($resR19['errors'] ?? []));
+check('r19: watched-full trend rejects >100',
+    BoardService::validateAnalysis(['trend_watched_full' => [['label' => 'Aug 4', 'value' => '101']]], null) !== []);
+check('r19: trend values reject negatives',
+    BoardService::validateAnalysis(['trend_new_followers' => [['label' => 'Aug 4', 'value' => '-1']]], null) !== []);
+// Placeholders fill empty trend series (temporary, Draft pill) and a
+// second fill is a no-op — including the derived total-play trend.
+$phR19 = BoardService::create($wid, $uid, ['title' => 'R19 placeholders', 'source_type' => 'manual', 'period_start' => '2026-08-04'],
+    ['views' => 1400000, 'video_duration_s' => 47.97, 'avg_watch_time_s' => 4.2, 'new_followers' => 707], [], [], []);
+$phR19b = BoardService::find($wid, $phR19);
+$filledR19 = BoardService::addPlaceholders($wid, $uid, $phR19b);
+$phR19c = BoardService::find($wid, $phR19);
+check('r19: placeholders fill all four trend series + inspiration',
+    in_array('total play trend', $filledR19) && in_array('avg watch trend', $filledR19)
+    && in_array('watched-full trend', $filledR19) && in_array('new followers trend', $filledR19)
+    && in_array('inspiration', $filledR19)
+    && count($phR19c['trends']['total_play'] ?? []) === 7 && count($phR19c['inspiration'] ?? []) === 3
+    && ($phR19c['field_sources']['series.total_play'] ?? '') === 'temporary');
+check('r19: new-followers placeholder sums exactly to the total',
+    abs(array_sum(array_column($phR19c['trends']['new_followers'] ?? [], 'value')) - 707) < 0.001);
+check('r19: placeholders second fill is a no-op (incl. trends)',
+    BoardService::addPlaceholders($wid, $uid, $phR19c) === []);
+// GAP 24 — label-corruption regression test (round-3 bug): save +
+// reload round-trip with standard labels + values incl. zeros; labels
+// must come back exactly as entered, including a deliberate rename.
+$labR19 = BoardService::create($wid, $uid, ['title' => 'R19 labels', 'source_type' => 'manual', 'period_start' => '2026-08-04'],
+    ['views' => 100, 'video_duration_s' => 48], [], [
+        'gender' => [['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]],
+        'age' => [['label' => '18 - 24', 'pct' => 37], ['label' => '25 - 34', 'pct' => 37], ['label' => '35 - 44', 'pct' => 14], ['label' => '45 - 54', 'pct' => 6], ['label' => '55+', 'pct' => 6]],
+        'traffic' => [['label' => 'Search', 'pct' => 95.2], ['label' => 'For You', 'pct' => 4.4], ['label' => 'Other', 'pct' => 0.3], ['label' => 'Personal profile', 'pct' => 0.1], ['label' => 'Sound', 'pct' => 0.0], ['label' => 'Following', 'pct' => 0.0]],
+    ], []);
+$labBoard = BoardService::find($wid, $labR19);
+$resLab19 = BoardService::updateAnalysis($wid, $uid, $labBoard, [
+    'title' => 'R19 labels', 'metrics' => ['views' => 100, 'video_duration_s' => 48],
+    'series' => [], 'retention' => [], 'likes_series' => [], 'shares_series' => [], 'search' => [], 'children' => [], 'words' => [],
+    'audience' => [
+        'gender' => [['label' => 'Male', 'pct' => 37], ['label' => 'Women', 'pct' => 61], ['label' => 'Other', 'pct' => 0]],
+        'age' => [['label' => '18 - 24', 'pct' => 37], ['label' => '25 - 34', 'pct' => 37], ['label' => '35 - 44', 'pct' => 14], ['label' => '45 - 54', 'pct' => 6], ['label' => '55+', 'pct' => 6]],
+        'traffic' => [['label' => 'For You', 'pct' => 4.4], ['label' => 'Search', 'pct' => 95.2], ['label' => 'Other', 'pct' => 0.3], ['label' => 'Personal profile', 'pct' => 0.1], ['label' => 'Sound', 'pct' => 0.0], ['label' => 'Following', 'pct' => 0.0]],
+        'location' => [], 'viewer_type' => [],
+    ],
+]);
+$labAfter19 = BoardService::find($wid, $labR19);
+check('r19-24: labels survive save+reload incl. rename, zeros, spaced age',
+    ($resLab19['ok'] ?? false)
+    && array_column($labAfter19['audience']['gender'] ?? [], 'label') === ['Male', 'Women', 'Other']
+    && array_column($labAfter19['audience']['age'] ?? [], 'label') === ['18 - 24', '25 - 34', '35 - 44', '45 - 54', '55+']
+    && array_column($labAfter19['audience']['traffic'] ?? [], 'label') === ['Search', 'For You', 'Other', 'Personal profile', 'Sound', 'Following'],
+    json_encode($labAfter19['audience'] ?? []));
+// Auto-sort on save: Traffic/Search biggest % on top; Locations Other
+// pinned last however big; Gender Other pinned last, never sorted.
+$sortR19 = BoardService::create($wid, $uid, ['title' => 'R19 sort', 'source_type' => 'manual'],
+    ['views' => 100, 'video_duration_s' => 48], [], [
+        'traffic' => [['label' => 'For You', 'pct' => 4.4], ['label' => 'Search', 'pct' => 95.2]],
+        'location' => [['label' => 'Egypt', 'pct' => 8.6], ['label' => 'Other', 'pct' => 51.9], ['label' => 'United States', 'pct' => 5.8]],
+        'gender' => [['label' => 'Other', 'pct' => 2], ['label' => 'Female', 'pct' => 61], ['label' => 'Male', 'pct' => 37]],
+    ], []);
+$sortB = BoardService::find($wid, $sortR19);
+$resSort = BoardService::updateAnalysis($wid, $uid, $sortB, [
+    'title' => 'R19 sort', 'metrics' => ['views' => 100, 'video_duration_s' => 48],
+    'series' => [], 'retention' => [], 'likes_series' => [], 'shares_series' => [],
+    'search' => [['label' => 'love', 'pct' => 1.1], ['label' => 'romantic videos best romance', 'pct' => 6.6]],
+    'children' => [['parent' => 'United States', 'label' => 'New York', 'pct' => 1.4], ['parent' => 'United States', 'label' => 'Other', 'pct' => 81.0], ['parent' => 'United States', 'label' => 'Austin', 'pct' => 8.0]],
+    'words' => [],
+    'audience' => [
+        'traffic' => [['label' => 'For You', 'pct' => 50], ['label' => 'Search', 'pct' => 45], ['label' => 'Other', 'pct' => 5]],
+        'location' => [['label' => 'Egypt', 'pct' => 8.6], ['label' => 'Other', 'pct' => 51.9], ['label' => 'United States', 'pct' => 5.8]],
+        'gender' => [['label' => 'Other', 'pct' => 2], ['label' => 'Female', 'pct' => 61], ['label' => 'Male', 'pct' => 37]],
+        'age' => [], 'viewer_type' => [],
+    ],
+]);
+$sortAfter = BoardService::find($wid, $sortR19);
+check('r19-sort: save sorts Traffic biggest-first (50% edit moves For You to top)',
+    ($resSort['ok'] ?? false) && array_column($sortAfter['audience']['traffic'] ?? [], 'label') === ['For You', 'Search', 'Other'],
+    json_encode($sortAfter['audience']['traffic'] ?? []));
+check('r19-sort: save sorts Search biggest-first',
+    array_column($sortAfter['search'] ?? [], 'label') === ['romantic videos best romance', 'love']);
+check('r19-sort: Locations Other stays last despite 51.9%',
+    array_column($sortAfter['audience']['location'] ?? [], 'label') === ['Egypt', 'United States', 'Other']);
+check('r19-sort: city Other stays last within its country despite 81%',
+    array_map(fn($c) => $c['label'], $sortAfter['children']['United States'] ?? []) === ['Austin', 'New York', 'Other']);
+check('r19-sort: Gender is NOT value-sorted, Other pinned last',
+    array_column($sortAfter['audience']['gender'] ?? [], 'label') === ['Female', 'Male', 'Other']);
+// Auto-complement on save: viewer-type pairs + gender 3-way.
+$compR19 = BoardService::create($wid, $uid, ['title' => 'R19 complement', 'source_type' => 'manual'],
+    ['views' => 100, 'video_duration_s' => 48], [], [
+        'gender' => [['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]],
+        'viewer_type' => [['label' => 'New viewers', 'pct' => 83], ['label' => 'Returning viewers', 'pct' => 17], ['label' => 'Non-followers', 'pct' => 100], ['label' => 'Followers', 'pct' => 0]],
+    ], []);
+$compB = BoardService::find($wid, $compR19);
+$resComp = BoardService::updateAnalysis($wid, $uid, $compB, [
+    'title' => 'R19 complement', 'metrics' => ['views' => 100, 'video_duration_s' => 48],
+    'series' => [], 'retention' => [], 'likes_series' => [], 'shares_series' => [], 'search' => [], 'children' => [], 'words' => [],
+    'audience' => [
+        'gender' => [['label' => 'Male', 'pct' => 60], ['label' => 'Female', 'pct' => 10], ['label' => 'Other', 'pct' => 2]],
+        'viewer_type' => [['label' => 'New viewers', 'pct' => 50], ['label' => 'Returning viewers', 'pct' => 17], ['label' => 'Non-followers', 'pct' => 100], ['label' => 'Followers', 'pct' => 30]],
+        'age' => [], 'traffic' => [], 'location' => [],
+    ],
+]);
+$compAfter = BoardService::find($wid, $compR19);
+$gpct = fn($rows, $lab) => (float)($rows[array_search($lab, array_column($rows, 'label'), true)]['pct'] ?? -1);
+check('r19-comp: Male 60 + Female 10 sets Other to the remainder 30',
+    ($resComp['ok'] ?? false) && $gpct($compAfter['audience']['gender'] ?? [], 'Other') == 30.0,
+    json_encode($compAfter['audience']['gender'] ?? []));
+check('r19-comp: New 50 sets Returning to 50 (last-edited wins)',
+    $gpct($compAfter['audience']['viewer_type'] ?? [], 'Returning viewers') == 50.0);
+check('r19-comp: Followers 30 sets Non-followers to 70',
+    $gpct($compAfter['audience']['viewer_type'] ?? [], 'Non-followers') == 70.0);
+// Other edited directly adjusts Female instead.
+$resComp2 = BoardService::updateAnalysis($wid, $uid, $compAfter, [
+    'title' => 'R19 complement', 'metrics' => ['views' => 100, 'video_duration_s' => 48],
+    'series' => [], 'retention' => [], 'likes_series' => [], 'shares_series' => [], 'search' => [], 'children' => [], 'words' => [],
+    'audience' => [
+        'gender' => [['label' => 'Male', 'pct' => 60], ['label' => 'Female', 'pct' => 10], ['label' => 'Other', 'pct' => 5]],
+        'viewer_type' => [['label' => 'New viewers', 'pct' => 50], ['label' => 'Returning viewers', 'pct' => 50], ['label' => 'Non-followers', 'pct' => 70], ['label' => 'Followers', 'pct' => 30]],
+        'age' => [], 'traffic' => [], 'location' => [],
+    ],
+]);
+$compAfter2 = BoardService::find($wid, $compR19);
+check('r19-comp: editing Other to 5 adjusts Female to 35 (Male 60 kept)',
+    ($resComp2['ok'] ?? false) && $gpct($compAfter2['audience']['gender'] ?? [], 'Female') == 35.0,
+    json_encode($compAfter2['audience']['gender'] ?? []));
+// Age total = 100% (round 19 follow-up): the five age buckets warn
+// on Save when they do not sum to ~100% (existing 99–101 tolerance,
+// same as Gender/Traffic/Locations) — and NOTHING is auto-adjusted:
+// there is no remainder bucket in Age, the user divides the values
+// himself. The live running total is a JS display (see js tests).
+check('r19-age: Age warns when the five buckets do not total 100%',
+    in_array('Age must total 100% (currently 90%).', BoardService::validateWarnings(['audience' => ['age' => [
+        ['label' => '18 - 24', 'pct' => 30], ['label' => '25 - 34', 'pct' => 25], ['label' => '35 - 44', 'pct' => 20],
+        ['label' => '45 - 54', 'pct' => 10], ['label' => '55+', 'pct' => 5]]]]), true));
+check('r19-age: Age does not warn at exactly 100%',
+    !in_array('Age must total 100% (currently 100%).', BoardService::validateWarnings(['audience' => ['age' => [
+        ['label' => '18 - 24', 'pct' => 37], ['label' => '25 - 34', 'pct' => 37], ['label' => '35 - 44', 'pct' => 14],
+        ['label' => '45 - 54', 'pct' => 6], ['label' => '55+', 'pct' => 6]]]]), true));
+check('r19-age: Age is never value-sorted on save (25-34 at 34% stays second)',
+    (function () use ($wid, $uid) {
+        $id = BoardService::create($wid, $uid, ['title' => 'R19 age order', 'source_type' => 'manual'],
+            ['views' => 100, 'video_duration_s' => 48], [], [
+                'age' => [['label' => '18 - 24', 'pct' => 24], ['label' => '25 - 34', 'pct' => 34], ['label' => '35 - 44', 'pct' => 21], ['label' => '45 - 54', 'pct' => 12], ['label' => '55+', 'pct' => 9]],
+            ], []);
+        $b = BoardService::find($wid, $id);
+        $res = BoardService::updateAnalysis($wid, $uid, $b, [
+            'title' => 'R19 age order', 'metrics' => ['views' => 100, 'video_duration_s' => 48],
+            'series' => [], 'retention' => [], 'likes_series' => [], 'shares_series' => [], 'search' => [], 'children' => [], 'words' => [],
+            'audience' => ['age' => [['label' => '18 - 24', 'pct' => 24], ['label' => '25 - 34', 'pct' => 34], ['label' => '35 - 44', 'pct' => 21], ['label' => '45 - 54', 'pct' => 12], ['label' => '55+', 'pct' => 9]], 'gender' => [], 'traffic' => [], 'location' => [], 'viewer_type' => []],
+        ]);
+        $after = BoardService::find($wid, $id);
+        return ($res['ok'] ?? false) && array_column($after['audience']['age'] ?? [], 'label') === ['18 - 24', '25 - 34', '35 - 44', '45 - 54', '55+'];
+    })());
+// ---- Round 19: video aspect ratio for the preview players ----
+// (Retention/Likes + fetch-review player only — the top hero
+// thumbnail is explicitly out of scope and untouched.)
+$aspectCols = array_column(Database::pdo()->query("PRAGMA table_info(analytics_boards)")->fetchAll(), 'name');
+check('r19-aspect: migration adds video_width/video_height columns',
+    in_array('video_width', $aspectCols, true) && in_array('video_height', $aspectCols, true));
+check('r19-aspect: fmt_play_time 5h:09m:56s (16:9 video, zero-padded minutes + seconds)',
+    fmt_play_time(18596) === '5h:09m:56s' && fmt_play_time(5729) === '1h:35m:29s' && fmt_play_time(7587720) === '2107h:42m');
+$probeTmp = tempnam(sys_get_temp_dir(), 'isvid');
+file_put_contents($probeTmp, str_repeat("\0", 64));
+check('r19-aspect: probeFile parses ffprobe csv output',
+    VideoDims::probeFile($probeTmp, fn($c) => [0, "1280,720"]) === [1280, 720]);
+check('r19-aspect: probeFile rejects garbage output and failed runs',
+    VideoDims::probeFile($probeTmp, fn($c) => [0, "garbage"]) === null
+    && VideoDims::probeFile($probeTmp, fn($c) => [1, ""]) === null
+    && VideoDims::probeFile('/nonexistent/video.mp4', fn($c) => [0, "1280,720"]) === null);
+check('r19-aspect: probeFile rejects a throwing runner (never throws)',
+    VideoDims::probeFile($probeTmp, function ($c) { throw new RuntimeException('boom'); }) === null);
+@unlink($probeTmp);
+check('r19-aspect: stored columns win in forBoard; aspectStyle renders the ratio',
+    VideoDims::forBoard(['video_width' => 1280, 'video_height' => 720, 'video_path' => '', 'thumbnail_path' => '']) === [1280, 720]
+    && VideoDims::aspectStyle(['video_width' => 1280, 'video_height' => 720, 'video_path' => '', 'thumbnail_path' => '']) === ' style="aspect-ratio:1280/720"'
+    && VideoDims::aspectStyle(['video_width' => 576, 'video_height' => 1024, 'video_path' => '', 'thumbnail_path' => '']) === ' style="aspect-ratio:576/1024"'
+    && VideoDims::aspectStyle(['video_width' => null, 'video_height' => null, 'video_path' => '', 'thumbnail_path' => '']) === '');
+// createFromReview persists the probed dimensions with the video path.
+$aspReview = BoardService::reviewFromFetch(['title' => 'Aspect board', 'duration_s' => 48.04], 'https://vm.tiktok.com/z', '', 'storage/uploads/video_0-abcdef.mp4', [1280, 720]);
+$aspId = BoardService::createFromReview($wid, $uid, $aspReview, 0.2, null);
+$aspBoard = BoardService::find($wid, $aspId);
+check('r19-aspect: createFromReview stores video_width/video_height',
+    ($aspBoard['video_width'] ?? null) == 1280 && ($aspBoard['video_height'] ?? null) == 720
+    && VideoDims::aspectStyle($aspBoard) === ' style="aspect-ratio:1280/720"');
+$demoN = BoardService::seedDemo($wid, $uid);
+$demoBoards = BoardService::list($wid, 'Full video analysis', '', 1, 5);
+$demoFull = null;
+foreach ($demoBoards['rows'] as $row) { $b = BoardService::find($wid, (int)$row['id']); if (str_contains((string)$b['title'], 'Full video analysis')) { $demoFull = $b; break; } }
+check('r19: demo 1.4M board carries all four trend series + inspiration',
+    $demoFull !== null && count($demoFull['trends']['total_play'] ?? []) === 7
+    && count($demoFull['trends']['new_followers'] ?? []) === 7 && count($demoFull['inspiration'] ?? []) >= 3
+    && str_contains(Chart::area($demoFull['trends']['total_play'], 640, 180, false, 'total_play'), '>28.68<'));
+check('r19-aspect: demo 1.4M board players stay 9:16 portrait (576x1024)',
+    $demoFull !== null && ($demoFull['video_width'] ?? null) == 576 && ($demoFull['video_height'] ?? null) == 1024);
+
+// --- Round 19 responsive + polish (GAP 13, GAP 15) ---
+// GAP 13: the views chart needs a SOLID bottom axis line under the
+// gridlines (real TikTok), not just the three dashed gridlines.
+$axisArea = Chart::area([['label' => 'Aug 4', 'value' => 100], ['label' => 'Aug 10', 'value' => 50]]);
+check('r19-polish: Chart::area draws a solid bottom axis line',
+    str_contains($axisArea, 'chart-axis-line') && str_contains($axisArea, '<line')
+    && preg_match('/class="chart-axis-line"/', $axisArea) === 1);
+check('r19-polish: bottom axis line is present even on the empty frame',
+    str_contains(Chart::area([]), 'chart-axis-line'));
+// GAP 15: Country Limit default is 10 (real TikTok shows top 10), not 6.
+$noLimit = BoardService::parseCreateForm(['title' => 'Limit board']);
+check('r19-polish: country limit defaults to 10',
+    ($noLimit['country_limit'] ?? null) == 10);
+$manyLocs = implode("\n", array_map(fn($i) => 'Country' . $i . ': ' . (20 - $i), range(1, 12)));
+$limitParsed = BoardService::parseCreateForm(['title' => 'Limit board 2', 'ov_locations' => $manyLocs]);
+check('r19-polish: ov_locations are capped at the 10-country limit',
+    count($limitParsed['audience']['location'] ?? []) === 10);
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

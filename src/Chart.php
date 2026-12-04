@@ -10,7 +10,7 @@ final class Chart {
      * 9.3K style), x labels first/last point only. The line/area use
      * the reference royal blue in Light theme, the bright blue in
      * Dark theme. */
-    public static function area(array $points, int $w = 640, int $h = 180, bool $dark = false): string {
+    public static function area(array $points, int $w = 640, int $h = 180, bool $dark = false, string $fmt = 'views'): string {
         $accent = $dark ? '#5aa9ff' : '#0d6efd';
         // Fewer than 2 points: render the empty frame (gridlines +
         // empty line/area, no dots, no labels) instead of nothing, so
@@ -43,14 +43,19 @@ final class Chart {
         foreach ([1.0, 2 / 3, 1 / 3] as $f) {
             $gy = $y($max * $f);
             $grid .= sprintf('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" class="chart-grid"/>', $pad, $gy, $w - $pad, $gy);
-            $grid .= sprintf('<text x="%d" y="%.1f" class="chart-axis" text-anchor="end">%s</text>', $w - 2, $gy + 4, $has ? e(fmt_axis($max * $f)) : '');
+            $grid .= sprintf('<text x="%d" y="%.1f" class="chart-axis" text-anchor="end">%s</text>', $w - 2, $gy + 4, $has ? e(fmt_axis_for($fmt, $max * $f)) : '');
         }
+        // Round 19 (GAP 13): a SOLID bottom axis line under the chart,
+        // above the x labels — real TikTok has one; the dashed gridlines
+        // alone left the chart floating. Solid (no dasharray), at the
+        // area baseline (h-20), present on the empty frame too.
+        $grid .= sprintf('<line x1="%d" y1="%d" x2="%d" y2="%d" class="chart-axis-line"/>', $pad, $h - 20, $w - $pad, $h - 20);
         $labels = $has
             ? sprintf('<text x="%.1f" y="%d" class="chart-axis">%s</text>', $xs[0], $h - 4, e($points[0]['label']))
                 . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e(end($points)['label']))
             : sprintf('<text x="%.1f" y="%d" class="chart-axis"></text>', (float)$pad, $h - 4)
                 . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end"></text>', (float)($w - $pad), $h - 4);
-        return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\">"
+        return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\" data-trend=\"" . e($fmt) . "\">"
             . "<defs><linearGradient id=\"ag\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
             . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".35\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"

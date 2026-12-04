@@ -127,6 +127,16 @@ function thumb_dims(?string $path): array {
     return [(int)$info[0], (int)$info[1]];
 }
 /**
+ * Inline aspect-ratio style for the Retention / Likes preview players
+ * (and the fetch-review player): the box takes the VIDEO'S OWN ratio
+ * (VideoDims: stored columns → ffprobe on the stored file →
+ * thumbnail dims → '' for the CSS 9:16 default). The top hero
+ * thumbnail is out of scope — it never gets this style.
+ */
+function video_aspect_style(array $board): string {
+    return VideoDims::aspectStyle($board);
+}
+/**
  * Editor-number format: round to 2 decimals max. Kills float artefacts
  * (92.6999969482422 → "92.7") without losing real precision (0.63%
  * stays "0.63", 1400000 stays "1400000"). Use for every numeric value
@@ -311,6 +321,36 @@ function fmt_axis($v): string {
     if ($v >= 1000000) return trim_num($v / 1000000) . 'M';
     if ($v >= 1000) return trim_num($v / 1000) . 'K';
     return (string)(int)round($v);
+}
+/**
+ * Round 19 — per-metric axis label for the tappable Key metrics chart.
+ * Each tile's trend uses its own unit (from the tile-tap recording):
+ * views -> fmt_axis (27.8K); total_play -> hours, 2 decimals (28.68);
+ * avg_watch -> whole seconds (9); watched_full -> 1 decimal + % (0.7%);
+ * new_followers -> whole count (3). fmt_axis cannot produce these.
+ */
+function fmt_axis_for(string $kind, $v): string {
+    $v = (float)$v;
+    return match ($kind) {
+        'total_play' => number_format($v, 2),
+        'avg_watch' => (string)(int)round($v),
+        'watched_full' => rtrim(rtrim(number_format($v, 1), '0'), '.') . '%',
+        'new_followers' => (string)(int)round($v),
+        default => fmt_axis($v),
+    };
+}
+/**
+ * Round 19 — age labels render with spaces around the hyphen in VIEW
+ * mode only ("18 - 24"), as real TikTok shows in every Viewers
+ * screenshot. Stored labels are untouched (they stay as entered);
+ * editor inputs keep the stored form.
+ */
+function fmt_age_label(string $label): string {
+    return preg_match('/^\d+-\d+$/', trim($label)) ? str_replace('-', ' - ', trim($label)) : $label;
+}
+/** Round 19 trend kinds (metric_series) + their input-name suffixes. */
+function trend_kinds(): array {
+    return ['total_play', 'avg_watch', 'watched_full', 'new_followers'];
 }
 /** A date/datetime -> short "Aug 4" (no year, no time) — the same style
  * as the views-chart axis labels. Non-dates pass through unchanged. */

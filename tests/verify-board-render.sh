@@ -67,6 +67,11 @@ sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET video_preview_url='https:
 # so the rendered tie order matches the canonical list.
 sqlite3 "$TMP/app.sqlite" "UPDATE audience_breakdown SET sort_order=CASE label WHEN 'For You' THEN 0 WHEN 'Search' THEN 1 WHEN 'Other' THEN 2 WHEN 'Personal profile' THEN 3 WHEN 'Sound' THEN 4 ELSE 5 END WHERE board_id=4 AND kind='traffic';"
 sqlite3 "$TMP/app.sqlite" "UPDATE location_children SET sort_order=CASE label WHEN 'Other' THEN 0 WHEN 'New York' THEN 1 WHEN 'Atlanta' THEN 2 WHEN 'Cleveland' THEN 3 WHEN 'Sauk Rapids' THEN 4 ELSE 5 END WHERE board_id=4 AND parent_label='United States';"
+# Round 19 (GAP 16): populate Top words on the demo 1.4M board so the
+# populated layout (not just the empty state) is verified: bars/table
+# must scale, not overflow, and match the empty state's typography.
+# No real populated screenshot exists — this is fixture-only proof.
+sqlite3 "$TMP/app.sqlite" "INSERT INTO top_words (board_id, word, cnt) VALUES (4, 'love', 120), (4, 'romantic', 95), (4, 'best', 40);"
 # BUG 10 fixture: boards 2 and 5 share the SAME thumbnail as board 4 —
 # the sibling list must show demo.png exactly once (dedup), never twice.
 # (Board 1 is left thumbnail-free: its editor must not render the
@@ -182,6 +187,9 @@ curl -s -b "$JAR" "$B/boards/4?tab=overview" -o /tmp/insight-verify/demo-overvie
 curl -s -b "$JAR" "$B/boards/4?saved=1" -o /tmp/insight-verify/demo-saved1.html
 curl -s -b "$JAR" "$B/boards/4?tab=viewers" -o /tmp/insight-verify/demo-viewers.html
 curl -s -b "$JAR" "$B/boards/4?tab=engagement" -o /tmp/insight-verify/demo-engagement.html
+# Round 19 (GAP 16): the minimal board's Engagement tab keeps the
+# empty Top words state (board 4 above is now populated).
+curl -s -b "$JAR" "$B/boards/5?tab=engagement" -o /tmp/insight-verify/min-engagement.html
 # Minimal board (id 5, no auto-fill) for the empty-section / empty-tab
 # checks; board 1 (Generate-created) for the Draft pill + editor tint.
 curl -s -b "$JAR" "$B/boards/5?tab=overview" -o /tmp/insight-verify/min-overview.html
@@ -267,6 +275,17 @@ curl -s -b "$JAR" "$B/boards/5?mode=edit" -o /tmp/insight-verify/min5-editor.htm
 curl -s -b "$JAR" "$B/boards/2?tab=overview" -o /tmp/insight-verify/demo2-overview.html
 curl -s -b "$JAR" "$B/boards" -o /tmp/insight-verify/archive.html
 curl -s -b "$JAR" "$B/boards/4?mode=edit" -o /tmp/insight-verify/demo4-editor.html
+curl -s -b "$JAR" "$B/boards/4?mode=edit&tile=total_play" -o /tmp/insight-verify/demo4-editor-tile.html
+# Round 19: tile switch + Inspiration tab + create-form defaults.
+curl -s -b "$JAR" "$B/boards/4?tab=overview&tile=total_play" -o /tmp/insight-verify/demo-overview-tile-totalplay.html
+curl -s -b "$JAR" "$B/boards/4?tab=overview&tile=bogus" -o /tmp/insight-verify/demo-overview-tile-bogus.html
+curl -s -b "$JAR" "$B/boards/4?tab=inspiration" -o /tmp/insight-verify/demo-inspiration.html
+curl -s -b "$JAR" "$B/boards/new" -o /tmp/insight-verify/create.html
+# Round 19 landscape fixture: board 1 (hotlink preview) is a 16:9
+# video — its player box must render wide, while the demo 1.4M board
+# stays 9:16 portrait (576x1024, stored by seedDemo).
+sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET video_width=1280, video_height=720 WHERE id=1;"
+curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/gen1-overview.html
 # Round 4: the ?saved=1 view (toast placement check).
 curl -s -b "$JAR" "$B/boards/4?saved=1" -o /tmp/insight-verify/demo-saved.html
 # BUG 5: a FAILING editor save (retention t=99, past the duration) must
@@ -333,6 +352,7 @@ TODAY=$(date -u +'%-m/%-d/%Y')
 export TODAY
 echo "saved to /tmp/insight-verify/"
 cp "$TMP/app/public/assets/css/app.css" /tmp/app-css-check.css
+cp "$TMP/app/public/sw.js" /tmp/app-sw-check.js
 python3 - "$@" <<'PY'
 import re, sys
 def load(p):
@@ -503,12 +523,12 @@ fails += not check('review board keeps fetched author', '@creator1' in rbi)
 # in the Inspiration notes card on every load.
 fails += not check('r6-3: caption (stored title) renders in the Inspiration notes card on a fresh load', 'In a sea of people' in rbi)
 fails += not check('r6-3: Inspiration notes card still shows the stored description too', 'Fetched from TikTok link. Author: @creator1' in rbi)
-fails += not check('hero thumbnail is reference size (~21% width, 5:6)', 'width:88px' in css and 'max-width:22vw' in css and 'aspect-ratio:5/6' in css)
+fails += not check('hero thumbnail is reference size (~18.5% width, 5:6 — GAP 14)', 'width:clamp(60px,18.5vw,88px)' in css and 'aspect-ratio:5/6' in css)
 fails += not check('duration badge fits the small thumbnail', 'font-size:13px' in css)
-fails += not check('key metrics tiles are compact with short NA', 'min-height:76px' in css and 'white-space:nowrap' in css)
+fails += not check('key metrics tiles are compact with short NA', 'min-height:clamp(64px,18vw,76px)' in css and 'white-space:nowrap' in css)
 vw = load('/tmp/insight-verify/demo-viewers.html')
 order_v = ['Total viewers', '1.2M', '+1.5K', 'Viewer types', 'New viewers', 'Returning viewers',
-           'Gender', 'Male', 'Female', 'Other', 'Age', '18-24', 'Locations', 'Egypt',
+           'Gender', 'Male', 'Female', 'Other', 'Age', '18 - 24', 'Locations', 'Egypt',
            'United States', 'Other', '51.9%']
 fails += not check('viewers sections in reference order', in_order(vw, order_v))
 fails += not check('viewers US row has chevron, Egypt has none', 'data-sheet-open="loc-united-states"' in vw and 'data-sheet-open="loc-egypt"' not in vw)
@@ -518,11 +538,57 @@ fails += not check('viewers segmented bars', 'bp-seg-a' in vw and 'bp-seg-b' in 
 fails += not check('bug12: viewers use royal + light blue, never slate/black', '#0d6efd' in vw and '#5b7ba6' not in vw and '#3a3a3c' not in vw and '--bp-royal:#0d6efd' in css)
 fails += not check('bug13: cities Other row opens an Others sheet (top 5)', 'data-sheet-open="others-cities"' in vw and "didn't rank within the top 5" in vw)
 fails += not check('bug13: age rows are whole numbers (6%, not 6.0%)', '6.0%' not in vw and '14.0%' not in vw)
-# Round 9, BUG 4: age buckets render exactly as stored ("18-24",
-# "25-34", "35-44", "45-54") — never with spaces around the dash.
-fails += not check('r9-4: age buckets render as "18-24" (no spaces around the dash)',
-    '18-24' in vw and '25-34' in vw and '35-44' in vw and '45-54' in vw
-    and '18 - 24' not in vw and '25 - 34' not in vw and '35 - 44' not in vw and '45 - 54' not in vw)
+# Round 19 (supersedes round 9, BUG 4): real TikTok renders age
+# buckets WITH spaces ("18 - 24") — view mode renders the spaced
+# form; stored labels stay as entered (the editor keeps them).
+fails += not check('r19: age buckets render as "18 - 24" (spaces around the dash)',
+    '18 - 24' in vw and '25 - 34' in vw and '35 - 44' in vw and '45 - 54' in vw)
+# Round 19: tappable Key metrics tiles + trend series, chart dots in
+# view mode, Gender "Others" sheet, Creation Inspiration, player
+# aspect ratios (Retention/Likes only — hero thumbnail untouched).
+ovt = load('/tmp/insight-verify/demo-overview-tile-totalplay.html')
+fails += not check('r19: tile=total_play renders the Total play axis (28.68/19.12/9.56)',
+    '>28.68<' in ovt and '>19.12<' in ovt and '>9.56<' in ovt)
+fails += not check('r19: the tapped tile carries the blue highlight (first) on its link',
+    'class="bp-km-cell first" href="/boards/4?tab=overview&amp;tile=total_play"' in ovt)
+fails += not check('r19: view-mode chart dots render (hollow dot per data point)',
+    'class="chart-point chart-point-drag"' in ov)
+fails += not check('r19: demo 1.4M board players stay 9:16 portrait (576x1024)',
+    'aspect-ratio:576/1024' in ov)
+fails += not check('r19: 16:9 board players render wide (1280x720)',
+    'aspect-ratio:1280/720' in g1)
+fails += not check('r19: hero thumbnail is untouched by the player aspect rule (still 5:6)',
+    'aspect-ratio:5/6' in css)
+fails += not check('r19: Gender sheet is titled "Others" (not "Other")',
+    'data-sheet-title="Others"' in vw)
+dinsp = load('/tmp/insight-verify/demo-inspiration.html')
+fails += not check('r19: Creation Inspiration card renders with ranked demo posts',
+    'Creation Inspiration' in dinsp and 'First time flipping a pancake' in dinsp and 'Lenny' in dinsp)
+# Round 19 integration (GAP 4): the Inspiration list has NO thumbnails —
+# no <img> may appear inside .bp-insp-list (there is no thumbnail
+# upload flow for inspiration posts yet).
+_insp_list = dinsp.split('bp-insp-list', 1)[1].split('<div class="bp-card">', 1)[0] if 'bp-insp-list' in dinsp else ''
+fails += not check('r19-int: Inspiration list renders without thumbnails (no <img> in the list)',
+    'bp-insp-list' in dinsp and '<img' not in _insp_list)
+# Round 19 integration: tab links carry the active tile along, so
+# switching tabs does not reset the chart to views (same preservation
+# as the Save redirect); an unknown ?tile= falls back to views.
+fails += not check('r19-int: tab links preserve ?tile=total_play',
+    '?tab=viewers&amp;tile=total_play' in ovt and '?tab=engagement&amp;tile=total_play' in ovt)
+_bogus = load('/tmp/insight-verify/demo-overview-tile-bogus.html')
+fails += not check('r19-int: unknown ?tile= falls back to the views chart',
+    'data-trend="views"' in _bogus and 'data-trend="bogus"' not in _bogus)
+de = load('/tmp/insight-verify/demo4-editor.html')
+fails += not check('r19: editor has the four trend tables + trend pills',
+    'name="trend_total_play[label][]"' in de and 'name="trend_new_followers[label][]"' in de
+    and 'data-trend-chart="total_play"' in de)
+fails += not check('r19: editor has row-reorder buttons + age total readout',
+    'row-up' in de and 'data-age-total' in de)
+cr = load('/tmp/insight-verify/create.html')
+fails += not check('r19: create form has the Key metrics trends + Inspiration cards',
+    'Key metrics trends' in cr and 'Creation Inspiration' in cr)
+fails += not check('r19: create form traffic defaults carry all six rows incl. Other + Sound',
+    'value="Other"' in cr and 'value="Sound"' in cr)
 # Round 9, BUG 3: the cities card must survive a case mismatch between
 # the location label ("United states", re-typed by hand) and the city
 # rows' parent ("United States") — the chevron + sheet + cities render
@@ -580,7 +646,11 @@ fails += not check('rem4: [hidden] always hides, whatever a component rule says'
 fails += not check('rem4: retention/likes video fills its frame (contain, no side crop), still keeps contain (full width)', '.bp-video video{width:100%; height:100%; object-fit:contain' in css and '.bp-video img{width:100%; height:100%; object-fit:contain' in css)
 fails += not check('rem4: review player fills its frame (contain, no side crop)', '.review-video' in css and 'object-fit:contain' in css)
 en = load('/tmp/insight-verify/demo-engagement.html')
-fails += not check('engagement top words always shows', 'Top words used in comments' in en and 'Top word insights are not ready yet' in en)
+# Round 19 (GAP 16): board 4's Top words are POPULATED now (fixture
+# rows above) — the populated table renders the words + counts. The
+# empty state is checked on the minimal board instead (below).
+fails += not check('r19-polish: engagement top words populated state renders the words table', 'Top words used in comments' in en and 'bp-words-view' in en and '>love<' in en and '>120<' in en and '>romantic<' in en)
+fails += not check('engagement top words empty state still shows on a board with no words', 'Top words used in comments' in load('/tmp/insight-verify/min-engagement.html') and 'Top word insights are not ready yet' in load('/tmp/insight-verify/min-engagement.html'))
 fails += not check('engagement likes card + scrubber', 'Most viewers liked this video at' in en and '00:00 (82%)' in en)
 fails += not check('r3-4: the likes sentence keeps its space around the value', bool(re.search(r'Most viewers liked this video at 0:00\.', en)) and 'at0:00' not in en)
 fails += not check('r4-1: engagement rendered text keeps the likes sentence spaced',
@@ -629,14 +699,14 @@ fails += not check('empty Engagement tab shows No data yet + Top words always', 
 fails += not check('typography: title 20px/700', 'font-size:20px; font-weight:700' in css)
 fails += not check('bug15: header is a black straight arrow, black pill, grey strip', 'M19 12H5' in ov and '.board-page a.bp-studio' in css and '.board-page a.bp-back' in css and 'background:#f2f2f7' in css)
 fails += not check('bug15: no Draft pill in the header on a fully corrected board', 'bp-draft' not in ov)
-fails += not check('typography: posted 15px', '.bp-posted{color:var(--text); font-size:15px' in css)
-fails += not check('typography: counts 15px/600, icons 20px', 'font-weight:600; font-size:15px' in css and '.bp-count-ic{color:var(--muted2); width:20px; height:20px}' in css)
-fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-weight:400;\n  font-size:15px' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
-fails += not check('typography: card heading 19px/600', 'font-size:19px; font-weight:600' in css)
-fails += not check('typography: Updated line 13px', '.bp-updated{font-size:13px}' in css)
-fails += not check('typography: tile label 13px/500 nowrap, value 26px/700', 'font-size:13px; font-weight:500; color:var(--muted); white-space:nowrap' in css and 'font-size:26px; font-weight:700' in css)
+fails += not check('typography: posted 15px at full size, grey (GAP 12)', '.bp-posted{color:var(--muted); font-size:clamp(13px,3.8vw,15px)' in css)
+fails += not check('typography: counts 15px/600, icons 20px', 'font-weight:600; font-size:clamp(13px,3.8vw,15px)' in css and '.bp-count-ic{color:var(--muted2); width:clamp(16px,5vw,20px); height:clamp(16px,5vw,20px)}' in css)
+fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-size:clamp(13.5px,3.8vw,15px)' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
+fails += not check('typography: card heading 19px/600', 'font-size:clamp(16px,4.6vw,19px); font-weight:600' in css)
+fails += not check('typography: Updated line 13px', '.bp-updated{font-size:clamp(12px,3.3vw,13px)}' in css)
+fails += not check('typography: tile label 13px/500 nowrap, value 26px/700', 'font-size:clamp(10.5px,3.4vw,13px); font-weight:500; color:var(--muted); white-space:nowrap' in css and 'font-size:clamp(18px,6vw,26px); font-weight:700' in css)
 fails += not check('typography: tiles white, first tile blue only', '.bp-km-cell{background:var(--card);' in css)
-fails += not check('typography: pill 13px/500, 7px padding, 14px icon', 'padding:7px 12px' in css and 'font-weight:500; font-size:13px' in css and '.bp-studio svg{width:14px; height:14px}' in css)
+fails += not check('typography: pill 13px/500, 7px padding, 14px icon', 'padding:7px 12px' in css and 'font-weight:500; font-size:clamp(12px,3.3vw,13px)' in css and '.bp-studio svg{width:14px; height:14px}' in css)
 fails += not check('header: back arrow is a thick black 24px SVG', 'stroke-width="2.5"' in ov and '.bp-back svg{width:24px; height:24px; display:block}' in css)
 ed = load('/tmp/insight-verify/min-editor.html')
 fails += not check('editor mode opens with red Save + data points', 'bp-save' in ed and 'Data points' in ed and 'id="editor-form"' in ed)
@@ -775,8 +845,58 @@ _wed = load('/tmp/insight-verify/wide-editor.html')
 fails += not check('remaining1: wide image renders in the Retention preview slot', 'bp-video' in _wv and 'wide.png' in _wv)
 fails += not check('remaining1: wide image renders in the Likes preview slot', 'bp-video' in _we and 'wide.png' in _we)
 fails += not check('remaining1: wide image renders in the editor thumbnail slot', 'label class="bp-thumb"' in _wed and 'wide.png' in _wed)
-fails += not check('curve dots hidden in view mode (retention/likes + views), scrubber inset', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point' in css and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point' in css and 'width:calc(100% - 28px)' in css)
-fails += not check('duration badge is a small top-right pill (never over the thumbnail caption)', '.bp-dur{position:absolute; right:6px; top:6px' in css and 'border-radius:999px' in css)
+# Round 19 (reverses the old rule): real TikTok shows a hollow dot at
+# every data point in VIEW mode too — no rule may hide .chart-point
+# outside Editor Mode. The scrubber-inset part of the check stays.
+fails += not check('r19: curve dots SHOW in view mode (retention/likes + views), scrubber inset',
+    '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point' not in css
+    and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point' not in css
+    and 'width:calc(100% - 28px)' in css)
+# Round 19 (GAP 5, reverses the old rule): the duration badge is LARGE
+# white bold text centred at the BOTTOM of the thumbnail — like real
+# TikTok's "47.97s" — not a small pill at the top-right overlapping
+# the FOX watermark.
+fails += not check('r19-polish: duration badge is large white bold text, bottom-centre (not a top-right pill)', '.bp-dur{position:absolute; left:50%; bottom:8px' in css and 'font-weight:700' in css and 'right:6px; top:6px' not in css)
+# Round 19 responsive + polish (GAP 6, 12, 13, 14, 17; loop-test-18 minor ii).
+fails += not check('r19-polish: header + tabs are sticky (real TikTok pins both while scrolling)',
+    'position:sticky; top:0' in css and 'position:sticky; top:62px' in css)
+fails += not check('r19-polish: sticky needs overflow-x:clip (overflow:hidden would break sticky)',
+    'overflow-x:clip' in css and 'html,body{overflow-x:hidden' not in css)
+fails += not check('r19-polish: hero thumbnail is ~18.5vw (real TikTok ~18-19%, not 22-24%)',
+    'width:clamp(60px,18.5vw,88px)' in css)
+fails += not check('r19-polish: Posted-on line is grey (real TikTok), not black',
+    '.bp-posted{color:var(--muted)' in css)
+fails += not check('r19-polish: views chart has a solid bottom axis line (not just dashed gridlines)',
+    'chart-axis-line' in ov and '.chart-axis-line{stroke:var(--muted2)' in css)
+fails += not check('r19-polish: Key metrics label/value are fluid (fit at 320px, full size at 430px)',
+    'font-size:clamp(10.5px,3.4vw,13px)' in css and 'font-size:clamp(18px,6vw,26px)' in css)
+fails += not check('r19-polish: preview placeholder has no fixed 240px min-height breaking the 9:16 box',
+    'min-height:240px' not in css)
+fails += not check('r19-polish: editor thumbnail bottom corners are near-square (caption not clipped by the rounded edge)',
+    'label.bp-thumb{border-radius:12px 12px 4px 4px}' in css)
+fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
+    bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
+fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
+    'insight-studio-v2' in load('/tmp/app-sw-check.js') and 'insight-studio-v1' not in load('/tmp/app-sw-check.js'))
+ed4 = load('/tmp/insight-verify/demo4-editor.html')
+fails += not check('r19-polish: editor city drill-down is grouped under its country (GAP 15)',
+    'city-group' in ed4 and 'city-parent-hidden' in ed4 and 'United States' in ed4 and '+ Add city' in ed4 and '+ Add country' in ed4)
+fails += not check('r19-polish: editor carries the tile input for the Save redirect',
+    'id="editor-tile"' in ed4 and 'name="tile"' in ed4)
+ed4t = load('/tmp/insight-verify/demo4-editor-tile.html')
+_m = re.search(r'<button[^>]*data-trend-chart="total_play"[^>]*>', ed4t)
+fails += not check('r19-polish: editor opened with ?tile=total_play starts on the Total play pill + chart',
+    _m is not None and 'btn-primary' in _m.group(0) and 'aria-pressed="true"' in _m.group(0)
+    and 'data-trend="total_play"' in ed4t and 'id="editor-tile" name="tile" value="total_play"' in ed4t)
+create = load('/tmp/insight-verify/create.html')
+fails += not check('r19-polish: create form is grouped by tab — Other, then Overview, Viewers, Engagement, buttons last (GAP 15)',
+    in_order(create, ['Other — top / header', 'Overview', 'Viewers', 'Engagement', 'Generate analytics']))
+fails += not check('r19-polish: create form Country Limit defaults to 10 (GAP 15)',
+    'name="country_limit"' in create and 'value="10"' in create)
+fails += not check('r19-polish: create form city drill-down is grouped under its country (GAP 15)',
+    'city-group' in create and 'city-parent-hidden' in create and '+ Add country' in create)
+fails += not check('r19-polish: create form keeps the trend series + Inspiration tables after the regroup',
+    'trend_total_play' in create and 'trend_new_followers' in create and 'inspiration[title][]' in create and 'Views over time' in create)
 # yt-dlp round: the play triangle shows on every preview — on a video
 # it is the play control, and on a still it always shows too (user
 # reversal 2026-12-04: the thumbnail + triangle look matters even when

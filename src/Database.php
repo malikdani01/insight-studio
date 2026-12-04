@@ -59,7 +59,13 @@ final class Database {
             // Zero-bug loop round 5: the hotlink preview URL is kept on
             // the board so Retention/Likes render the <video> on every
             // fresh load, not only while the fetch session lives.
-            'video_preview_url' => "TEXT DEFAULT ''"];
+            'video_preview_url' => "TEXT DEFAULT ''",
+            // Round 19: stored video dimensions (captured at download
+            // time) so the preview players render in the video's own
+            // aspect ratio. Nullable — old boards fall back to a
+            // render-time ffprobe, then the thumbnail dimensions.
+            'video_width' => 'INTEGER',
+            'video_height' => 'INTEGER'];
         foreach ($badd as $col => $type) {
             if (!in_array($col, $bcols, true)) {
                 self::pdo()->exec("ALTER TABLE analytics_boards ADD COLUMN {$col} {$type}");

@@ -18,6 +18,7 @@ require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/MediaDownload.php';
 require __DIR__ . '/../src/YtDlpDownload.php';
 require __DIR__ . '/../src/PreviewDownload.php';
+require __DIR__ . '/../src/VideoDims.php';
 require __DIR__ . '/../src/GeminiClient.php';
 require __DIR__ . '/../src/Providers.php';
 require __DIR__ . '/../src/CsvImport.php';
@@ -388,6 +389,16 @@ if ($path === '/boards' && $method === 'POST') {
         if ($thumb || $video) {
             Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=?, video_path=? WHERE id=?')
                 ->execute([$thumb ?? '', $video ?? '', $id]);
+            // Round 19: store the video's real dimensions with the
+            // path (same probe as the fetch route) for the players'
+            // aspect ratio.
+            if ($video !== '') {
+                $vd = VideoDims::probePath($video);
+                if ($vd !== null) {
+                    Database::pdo()->prepare('UPDATE analytics_boards SET video_width=?, video_height=? WHERE id=?')
+                        ->execute([$vd[0], $vd[1], $id]);
+                }
+            }
         }
         // "Review in form" path (REMAINING 1): when the download failed
         // but the fetch returned a CDN preview URL, keep it in the
@@ -478,7 +489,13 @@ if ($path === '/boards/fetch' && $method === 'POST') {
     // (host only, never the URL — expiring CDN credentials).
     $dl = PreviewDownload::fetch($url, $d['video_preview_urls'] ?? [], 0);
     $videoPath = (string)($dl['path'] ?? '');
-    $_SESSION['fetch_review'] = BoardService::reviewFromFetch($d, $url, $thumb, $videoPath);
+    // Round 19: the downloaded video's real dimensions (ffprobe on
+    // the stored file — cheap, local) ride along in the review so the
+    // board stores them and the players render in the video's own
+    // aspect ratio. A failed probe degrades to the thumbnail fallback
+    // at render time, never to an error.
+    $videoDims = $videoPath !== '' ? VideoDims::probePath($videoPath) : null;
+    $_SESSION['fetch_review'] = BoardService::reviewFromFetch($d, $url, $thumb, $videoPath, $videoDims);
     redirect('/boards/new');
 }
 
@@ -606,6 +623,9 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
     // Mode via ?mode=edit (editors only — viewers are read-only).
     $tab = in_array($_GET['tab'] ?? '', ['inspiration', 'overview', 'viewers', 'engagement'], true) ? $_GET['tab'] : 'overview';
     $mode = ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view';
+    // Round 19: the tapped Key metrics tile (?tile=total_play etc.)
+    // picks which trend the chart below shows; default is views.
+    $tile = in_array($_GET['tile'] ?? '', ['views', 'total_play', 'avg_watch', 'watched_full', 'new_followers'], true) ? $_GET['tile'] : 'views';
     if ($mode === 'edit' && !Auth::canEdit()) {
         flash('err', 'Viewers are read-only — only owner, admin or editor can open Editor Mode.');
         redirect('/boards/' . $m[1]);
@@ -626,7 +646,7 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
         $siblings[] = $r;
         if (count($siblings) >= 3) break;
     }
-    View::render('boards/show', ['board' => $board, 'siblings' => $siblings, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode, 'hideChrome' => true,
+    View::render('boards/show', ['board' => $board, 'siblings' => $siblings, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode, 'hideChrome' => true, 'tile' => $tile,
         // The preview URL lives ON the board now (zero-bug loop round
         // 5) so the player renders on every fresh load; the session
         // stash is only a fallback for boards made before it existed.
@@ -667,6 +687,12 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
         'custom_text' => trim($_POST['custom_text'] ?? ''),
         'metrics' => $_POST['metrics'] ?? [],
         'series' => $zip2($_POST['series'] ?? [], 'label', 'value'),
+        // Round 19 trend series + Creation Inspiration rows.
+        'trend_total_play' => $zip2($_POST['trend_total_play'] ?? [], 'label', 'value'),
+        'trend_avg_watch' => $zip2($_POST['trend_avg_watch'] ?? [], 'label', 'value'),
+        'trend_watched_full' => $zip2($_POST['trend_watched_full'] ?? [], 'label', 'value'),
+        'trend_new_followers' => $zip2($_POST['trend_new_followers'] ?? [], 'label', 'value'),
+        'inspiration' => $zip3($_POST['inspiration'] ?? [], 'title', 'author', 'likes'),
         'retention' => $zip2($_POST['retention'] ?? [], 't', 'pct'),
         'likes_series' => $zip2($_POST['likes_series'] ?? [], 't', 'pct'),
         'shares_series' => $zip2($_POST['shares_series'] ?? [], 't', 'pct'),
@@ -706,7 +732,12 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
     if (!empty($res['warnings'])) flash('warn', 'Saved, but please check: ' . implode(' ', $res['warnings']));
     // ?saved=1: board pages are chrome-free (flashes are hidden with
     // the chrome), so the confirmation renders on the board itself.
-    redirect('/boards/' . $m[1] . '?saved=1');
+    // Round 19: keep the active Key metrics tile (?tile=) across the
+    // redirect — the editor carries it in a hidden input, updated
+    // whenever a trend pill is tapped; without it the view always
+    // fell back to the views chart after Save.
+    $savedTile = in_array($_POST['tile'] ?? '', ['views', 'total_play', 'avg_watch', 'watched_full', 'new_followers'], true) ? (string)$_POST['tile'] : 'views';
+    redirect('/boards/' . $m[1] . '?saved=1' . ($savedTile !== 'views' ? '&tile=' . $savedTile : ''));
 }
 if (preg_match('#^/boards/(\d+)/edit$#', $path, $m) && $method === 'POST') {
     Auth::requireRole(['owner', 'admin', 'editor']);

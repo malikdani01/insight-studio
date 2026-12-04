@@ -41,6 +41,10 @@ final class BoardService {
             }
             if (!empty($extra['search'])) self::saveSearch($id, $extra['search']);
             if (!empty($extra['children'])) self::saveChildren($id, $extra['children']);
+            // Round 19: per-metric trend series (other four metrics;
+            // views lives in time_series) + Creation Inspiration list.
+            if (!empty($extra['trends'])) foreach ($extra['trends'] as $kind => $pts) self::saveMetricSeries($id, $kind, $pts);
+            if (!empty($extra['inspiration'])) self::saveInspiration($id, $extra['inspiration']);
             // Per-field provenance at creation: fetched / csv / manual / demo.
             $prov = source_to_provenance($board['source_type']);
             $keys = [];
@@ -52,6 +56,8 @@ final class BoardService {
             foreach (['likes', 'shares'] as $k) if (!empty($extra['engagement'][$k])) $keys[] = 'engagement.' . $k;
             if (!empty($extra['search'])) $keys[] = 'search';
             if (!empty($extra['children'])) $keys[] = 'locations.children';
+            if (!empty($extra['trends'])) foreach (array_keys($extra['trends']) as $k) $keys[] = 'series.' . $k;
+            if (!empty($extra['inspiration'])) $keys[] = 'inspiration';
             if ($keys) self::markProvenanceMany($id, $keys, $prov);
             Audit::log($wsId, $userId, 'board.create', 'board', $id, $board['title'] . ' (' . $board['source_type'] . ')');
             $pdo->commit();
@@ -127,6 +133,12 @@ final class BoardService {
                 'total_viewers_delta_label' => trim((string)($p['total_viewers_delta_label'] ?? '')),
             ],
             'series' => $zip2($p['series'] ?? [], 'label', 'value'),
+            // Round 19 trend series (views stays in 'series').
+            'trend_total_play' => $zip2($p['trend_total_play'] ?? [], 'label', 'value'),
+            'trend_avg_watch' => $zip2($p['trend_avg_watch'] ?? [], 'label', 'value'),
+            'trend_watched_full' => $zip2($p['trend_watched_full'] ?? [], 'label', 'value'),
+            'trend_new_followers' => $zip2($p['trend_new_followers'] ?? [], 'label', 'value'),
+            'inspiration' => $zip3($p['inspiration'] ?? [], 'title', 'author', 'likes'),
             'retention' => $zip2($p['retention'] ?? [], 't', 'pct'),
             'likes_series' => $zip2($p['likes_series'] ?? [], 't', 'pct'),
             'shares_series' => $zip2($p['shares_series'] ?? [], 't', 'pct'),
@@ -134,7 +146,7 @@ final class BoardService {
             'children' => $zip3($p['children'] ?? [], 'parent', 'label', 'pct'),
             'words' => $zip2($p['words'] ?? [], 'word', 'cnt'),
             'country_preset' => trim((string)($p['country_preset'] ?? 'Tier 1 mostly')),
-            'country_limit' => $p['country_limit'] ?? 6,
+            'country_limit' => $p['country_limit'] ?? 10,
             'ov_new_viewers' => $p['ov_new_viewers'] ?? '',
             'ov_followers' => $p['ov_followers'] ?? '',
             'ov_male' => $p['ov_male'] ?? '',
@@ -170,7 +182,7 @@ final class BoardService {
             $aud['gender'] = [['label' => 'Male', 'pct' => $m], ['label' => 'Female', 'pct' => 100 - $m]];
         }
         if (!$hasRows($aud['location']) && trim((string)($p['ov_locations'] ?? '')) !== '') {
-            $limit = max(1, min(20, (int)($p['country_limit'] ?? 6)));
+            $limit = max(1, min(20, (int)($p['country_limit'] ?? 10)));
             $pairs = CsvImport::parsePairs(str_replace("\n", ';', trim((string)$p['ov_locations'])));
             if ($pairs !== null) $aud['location'] = array_slice($pairs, 0, $limit);
         }
@@ -290,6 +302,39 @@ final class BoardService {
             if (trim((string)($w['word'] ?? '')) === '' || ($w['cnt'] ?? '') === '' || $w['cnt'] === null) continue;
             $words[] = ['word' => trim((string)$w['word']), 'cnt' => (int)$w['cnt']];
         }
+        // Round 19 trend series (one per-day table per metric) +
+        // Creation Inspiration rows. Trend values are plain numbers
+        // (hours / seconds / % / counts — parse_human already ran in
+        // normalizeForCreate); a trend with no rows stays empty.
+        $trends = [];
+        foreach (self::TREND_KINDS as $kind) {
+            $pts = [];
+            foreach ($input['trend_' . $kind] ?? [] as $p) {
+                if (trim((string)($p['label'] ?? '')) === '' || ($p['value'] ?? '') === '' || $p['value'] === null) continue;
+                $pts[] = ['label' => trim((string)$p['label']), 'value' => (float)$p['value']];
+            }
+            if ($pts) $trends[$kind] = $pts;
+        }
+        $inspiration = [];
+        foreach ($input['inspiration'] ?? [] as $r) {
+            if (trim((string)($r['title'] ?? '')) === '') continue;
+            $inspiration[] = ['title' => trim((string)$r['title']), 'author' => trim((string)($r['author'] ?? '')), 'likes' => ($r['likes'] ?? '') === '' ? null : (float)$r['likes']];
+        }
+        // Round 19 auto-sort (follow-up): Traffic / Search / Locations
+        // order is DERIVED from their values — biggest % on top — so
+        // the stored order is already sorted at creation, not only at
+        // render. Locations pin "Other" last. Gender/age/viewer types
+        // keep their fixed order and are never value-sorted.
+        if (!empty($aud['traffic'])) $aud['traffic'] = self::sortPctRowsDesc($aud['traffic']);
+        if (!empty($aud['location'])) $aud['location'] = self::sortPctRowsDesc($aud['location'], true);
+        if (!empty($aud['gender'])) $aud['gender'] = self::pinGenderOtherLast($aud['gender']);
+        if ($search) $search = self::sortPctRowsDesc($search);
+        if ($children) {
+            $byParent = [];
+            foreach ($children as $c) $byParent[$c['parent']][] = $c;
+            $children = [];
+            foreach ($byParent as $list) foreach (self::sortPctRowsDesc($list, true) as $c) $children[] = $c;
+        }
         $metrics = $input['metrics'] ?? [];
         // Generate AI / Generate Graphs — fill only the tables the user
         // left empty. Gemini first when a key is configured; otherwise
@@ -316,6 +361,8 @@ final class BoardService {
             'engagement' => array_filter(['likes' => $likes, 'shares' => $shares]),
             'search' => $search,
             'children' => $children,
+            'trends' => $trends,
+            'inspiration' => $inspiration,
         ]);
         $posted = trim((string)($input['posted_date'] ?? ''));
         // A human-typed date ("12/2/2026") is normalised to ISO here so
@@ -411,6 +458,77 @@ final class BoardService {
         $st = $pdo->prepare('INSERT INTO location_children (board_id, parent_label, label, pct, sort_order) VALUES (?,?,?,?,?)');
         foreach ($rows as $i => $r) $st->execute([$boardId, $r['parent'], $r['label'], $r['pct'], $i]);
     }
+    /**
+     * Round 19 — trend-series writer/reader. Views reuses time_series;
+     * the other four kinds live in metric_series (DELETE-then-INSERT,
+     * mirroring saveEngagement). $kind ∈ total_play|avg_watch|
+     * watched_full|new_followers. Provenance key: 'series.<kind>'.
+     */
+    public const TREND_KINDS = ['total_play', 'avg_watch', 'watched_full', 'new_followers'];
+    public static function saveMetricSeries(int $boardId, string $kind, array $points): void {
+        if (!in_array($kind, self::TREND_KINDS, true)) return;
+        $pdo = Database::pdo();
+        $pdo->prepare('DELETE FROM metric_series WHERE board_id=? AND kind=?')->execute([$boardId, $kind]);
+        $st = $pdo->prepare('INSERT INTO metric_series (board_id, kind, label, value, sort_order) VALUES (?,?,?,?,?)');
+        foreach ($points as $i => $p) $st->execute([$boardId, $kind, $p['label'], $p['value'], $i]);
+    }
+    public static function metricSeries(int $boardId, string $kind): array {
+        $st = Database::pdo()->prepare('SELECT label, value FROM metric_series WHERE board_id=? AND kind=? ORDER BY sort_order');
+        $st->execute([$boardId, $kind]);
+        return array_map(fn($r) => ['label' => $r['label'], 'value' => (float)$r['value']], $st->fetchAll());
+    }
+    /** [$kind => [points]] for all four trend kinds. */
+    public static function trends(int $boardId): array {
+        $out = [];
+        foreach (self::TREND_KINDS as $k) $out[$k] = self::metricSeries($boardId, $k);
+        return $out;
+    }
+    /** Round 19 — Creation Inspiration ranked list (rank = stored order). */
+    public static function saveInspiration(int $boardId, array $rows): void {
+        $pdo = Database::pdo();
+        $pdo->prepare('DELETE FROM inspiration_posts WHERE board_id=?')->execute([$boardId]);
+        $st = $pdo->prepare('INSERT INTO inspiration_posts (board_id, title, author, likes, sort_order) VALUES (?,?,?,?,?)');
+        foreach ($rows as $i => $r) $st->execute([$boardId, $r['title'], $r['author'] ?? '', ($r['likes'] ?? '') === '' ? null : $r['likes'], $i]);
+    }
+    public static function inspiration(int $boardId): array {
+        $st = Database::pdo()->prepare('SELECT title, author, likes FROM inspiration_posts WHERE board_id=? ORDER BY sort_order');
+        $st->execute([$boardId]);
+        return array_map(fn($r) => ['title' => $r['title'], 'author' => $r['author'] ?? '', 'likes' => $r['likes'] === null ? null : (float)$r['likes']], $st->fetchAll());
+    }
+    /**
+     * Round 19 auto-sort: rows sorted by value, descending (stable —
+     * ties keep stored order). $otherLast pins a row labelled "Other"
+     * last however big it is (Locations/cities). Used on save so the
+     * stored order always matches what view mode renders.
+     */
+    public static function sortPctRowsDesc(array $rows, bool $otherLast = false): array {
+        $rows = array_values($rows);
+        usort($rows, function ($a, $b) use ($otherLast) {
+            if ($otherLast) {
+                $aO = strtolower(trim((string)($a['label'] ?? ''))) === 'other';
+                $bO = strtolower(trim((string)($b['label'] ?? ''))) === 'other';
+                if ($aO !== $bO) return $aO ? 1 : -1;
+            }
+            return (float)($b['pct'] ?? 0) <=> (float)($a['pct'] ?? 0);
+        });
+        return $rows;
+    }
+    /**
+     * Round 19 — Gender "Other" is ALWAYS last, even after a manual
+     * reorder (same pin as Locations Other). Moves the row labelled
+     * 'Other' (case-insensitive) to the end, leaving the rest in
+     * their submitted order. Gender is never value-sorted.
+     */
+    public static function pinGenderOtherLast(array $rows): array {
+        $other = null;
+        $rest = [];
+        foreach ($rows as $r) {
+            if ($other === null && strtolower(trim((string)($r['label'] ?? ''))) === 'other') $other = $r;
+            else $rest[] = $r;
+        }
+        if ($other !== null) $rest[] = $other;
+        return $rest;
+    }
     /** Record where a field's value came from (per-field provenance). */
     public static function markProvenance(int $boardId, string $fieldKey, string $source): void {
         Database::pdo()->prepare(
@@ -475,6 +593,12 @@ final class BoardService {
                 || (($m['most_liked_at'] ?? '') !== '')
                 || !empty($board['video_path']),
             'shares' => !empty($eng['shares']),
+            // Round 19: per-metric trend flags + Inspiration list.
+            'trend_total_play' => !empty($board['trends']['total_play'] ?? []),
+            'trend_avg_watch' => !empty($board['trends']['avg_watch'] ?? []),
+            'trend_watched_full' => !empty($board['trends']['watched_full'] ?? []),
+            'trend_new_followers' => !empty($board['trends']['new_followers'] ?? []),
+            'inspiration' => !empty($board['inspiration'] ?? []),
         ];
     }
 
@@ -486,6 +610,8 @@ final class BoardService {
         if (!$b) return null;
         $b['metrics'] = self::metrics($id);
         $b['series'] = self::series($id);
+        $b['trends'] = self::trends($id);
+        $b['inspiration'] = self::inspiration($id);
         $b['audience'] = self::audience($id);
         $b['words'] = self::words($id);
         $b['retention'] = self::retention($id);
@@ -606,6 +732,22 @@ final class BoardService {
                 if ($v !== null) $input['series'][$i]['value'] = $v;
             }
         }
+        // Round 19 trend series: same plain-number parse as the views
+        // series (hours / seconds / % / counts all parse as numbers).
+        foreach (self::TREND_KINDS as $kind) {
+            foreach (($input['trend_' . $kind] ?? []) as $i => $p) {
+                if (($p['value'] ?? '') !== '') {
+                    $v = parse_human($p['value']);
+                    if ($v !== null) $input['trend_' . $kind][$i]['value'] = $v;
+                }
+            }
+        }
+        foreach (($input['inspiration'] ?? []) as $i => $r) {
+            if (($r['likes'] ?? '') !== '') {
+                $v = parse_human($r['likes']);
+                if ($v !== null) $input['inspiration'][$i]['likes'] = $v;
+            }
+        }
         foreach (['retention','likes_series','shares_series'] as $kind) {
             foreach (($input[$kind] ?? []) as $i => $p) {
                 if (($p['t'] ?? '') !== '') {
@@ -637,6 +779,10 @@ final class BoardService {
         // user-added extra) keeps whatever label it was given.
         $fixedLabels = [
             'gender' => ['Male', 'Female', 'Other'],
+            // Stored age canonicals stay '18-24' (existing tests pin
+            // this); view mode renders both forms with spaces via
+            // fmt_age_label(). The Create/Editor pre-filled defaults
+            // teach the spaced form.
             'age' => ['18-24', '25-34', '35-44', '45-54', '55+'],
             'viewer_type' => ['New viewers', 'Returning viewers', 'Non-followers', 'Followers'],
         ];
@@ -724,6 +870,18 @@ final class BoardService {
         foreach (($input['series'] ?? []) as $p) {
             if (($p['label'] ?? '') === '' || ($p['value'] ?? '') === '') continue;
             if (!is_numeric($p['value']) || (float)$p['value'] < 0) { $errs[] = 'Views-over-time values must be numbers ≥ 0.'; break; }
+        }
+        // Round 19 trend series: values ≥ 0; watched-full is a % (0–100).
+        foreach (self::TREND_KINDS as $kind) {
+            foreach (($input['trend_' . $kind] ?? []) as $p) {
+                if (($p['label'] ?? '') === '' || ($p['value'] ?? '') === '') continue;
+                if (!is_numeric($p['value']) || (float)$p['value'] < 0) { $errs[] = 'Trend values must be numbers ≥ 0.'; break 2; }
+                if ($kind === 'watched_full' && (float)$p['value'] > 100) { $errs[] = 'Watched-full trend values must be 0–100%.'; break 2; }
+            }
+        }
+        foreach (($input['inspiration'] ?? []) as $r) {
+            if (($r['title'] ?? '') === '') continue;
+            if (($r['likes'] ?? '') !== '' && (!is_numeric($r['likes']) || (float)$r['likes'] < 0)) { $errs[] = 'Inspiration likes must be a number ≥ 0.'; break; }
         }
         // Audience groups: each filled group must total ~100%. These are
         // WARNINGS, not hard errors (see validateWarnings): the reference
@@ -892,7 +1050,7 @@ final class BoardService {
      * The thumbnail is downloaded to local storage by the route first;
      * its local path rides along so the board keeps the real thumbnail.
      */
-    public static function reviewFromFetch(array $d, string $url, string $thumbnailPath = '', string $videoPath = ''): array {
+    public static function reviewFromFetch(array $d, string $url, string $thumbnailPath = '', string $videoPath = '', ?array $videoDims = null): array {
         return [
             'tiktok_url' => $url,
             'title' => (string)($d['title'] ?? ''),
@@ -904,6 +1062,11 @@ final class BoardService {
             // every candidate failed, and the review then shows the
             // thumbnail still + the honest note instead of a dead player.
             'video_path' => $videoPath,
+            // Round 19: the downloaded video's real [width, height]
+            // (probed by the fetch route with ffprobe) — rides along
+            // so the board stores it for the players' aspect ratio.
+            'video_width' => $videoDims[0] ?? null,
+            'video_height' => $videoDims[1] ?? null,
             // Expiring CDN preview link: kept on the board by
             // createFromReview when no downloaded video exists, so the
             // Retention/Likes players can try it on every fresh load
@@ -985,6 +1148,14 @@ final class BoardService {
         if (($review['video_path'] ?? '') !== '') {
             Database::pdo()->prepare('UPDATE analytics_boards SET video_path=? WHERE id=?')
                 ->execute([$review['video_path'], $id]);
+            // Round 19: store the downloaded video's real dimensions
+            // with the path, so the players render in its own aspect
+            // ratio (probed at download time; old boards fall back to
+            // a render-time probe, then the thumbnail dimensions).
+            if (!empty($review['video_width']) && !empty($review['video_height'])) {
+                Database::pdo()->prepare('UPDATE analytics_boards SET video_width=?, video_height=? WHERE id=?')
+                    ->execute([(int)$review['video_width'], (int)$review['video_height'], $id]);
+            }
         }
         // No download but a hotlink preview URL (zero-bug loop round 5):
         // keep the URL ON the board so Retention/Likes render the
@@ -1122,6 +1293,17 @@ final class BoardService {
                 self::saveSeries($id, $pts);
                 $filled[] = 'views chart'; $prov[] = 'series.views';
             }
+            // --- Round 19 Creation Inspiration: clearly-marked
+            // placeholder rows (never presented as real posts) until
+            // the user enters real trending posts in Editor Mode.
+            if (empty($board['inspiration'] ?? [])) {
+                self::saveInspiration($id, [
+                    ['title' => 'Trending post 1', 'author' => '', 'likes' => null],
+                    ['title' => 'Trending post 2', 'author' => '', 'likes' => null],
+                    ['title' => 'Trending post 3', 'author' => '', 'likes' => null],
+                ]);
+                $filled[] = 'inspiration'; $prov[] = 'inspiration';
+            }
             // --- Retention curve + its summaries (curve is the source
             // of truth, same derivation as the editor). ---
             if (empty($board['retention']) && $dur !== null && $dur > 0) {
@@ -1181,6 +1363,59 @@ final class BoardService {
                 $excluded = implode(',', array_map(fn($c) => "{$c}=excluded.{$c}", $cols));
                 $pdo->prepare("INSERT INTO board_metrics (board_id," . implode(',', $cols) . ") VALUES (?," . $placeholders . ")\n                    ON CONFLICT(board_id) DO UPDATE SET {$excluded}, updated_at=datetime('now')")
                     ->execute(array_merge([$id], $vals));
+            }
+            // --- Round 19 trend series (the other four tiles). Runs
+            // AFTER the metrics upsert above, because total play /
+            // watched-full are often derived there (a fill that ran
+            // before it saw them as null and skipped them — the
+            // second fill then filled them, breaking idempotence).
+            // Same 7-day labels as the views chart (now filled above
+            // when it was empty), derived ONLY from the scalars:
+            // total play split by the launch weights, avg watch /
+            // watched-full flat at the scalar, new followers split by
+            // the weights (summing exactly to the total). All
+            // provenance 'temporary', Draft pill until the user enters
+            // the real per-day values from TikTok.
+            $trendLabels = [];
+            if (!empty($board['series'])) $trendLabels = array_column($board['series'], 'label');
+            else {
+                $base = !empty($board['period_start']) ? strtotime((string)$board['period_start']) : time();
+                for ($i = 0; $i < 7; $i++) $trendLabels[] = date('M j', $base + $i * 86400);
+            }
+            $trendWeights = [0.35, 0.25, 0.12, 0.10, 0.08, 0.06, 0.04];
+            $trends = $board['trends'] ?? [];
+            $effTotalPlay = $fillMetrics['total_play_time_s'] ?? $m['total_play_time_s'] ?? null;
+            $effWatchedFull = $fillMetrics['watched_full_pct'] ?? $m['watched_full_pct'] ?? null;
+            $effFollowers = $fillMetrics['new_followers'] ?? $m['new_followers'] ?? null;
+            if (empty($trends['total_play']) && $effTotalPlay !== null) {
+                $pts = [];
+                foreach ($trendLabels as $i => $lab) $pts[] = ['label' => $lab, 'value' => round(((float)$effTotalPlay * $trendWeights[$i]) / 3600, 2)];
+                self::saveMetricSeries($id, 'total_play', $pts);
+                $filled[] = 'total play trend'; $prov[] = 'series.total_play';
+            }
+            if (empty($trends['avg_watch']) && $avg !== null) {
+                $pts = [];
+                foreach ($trendLabels as $lab) $pts[] = ['label' => $lab, 'value' => $avg];
+                self::saveMetricSeries($id, 'avg_watch', $pts);
+                $filled[] = 'avg watch trend'; $prov[] = 'series.avg_watch';
+            }
+            if (empty($trends['watched_full']) && $effWatchedFull !== null) {
+                $pts = [];
+                foreach ($trendLabels as $lab) $pts[] = ['label' => $lab, 'value' => (float)$effWatchedFull];
+                self::saveMetricSeries($id, 'watched_full', $pts);
+                $filled[] = 'watched-full trend'; $prov[] = 'series.watched_full';
+            }
+            if (empty($trends['new_followers']) && $effFollowers !== null) {
+                $total = (int)$effFollowers;
+                $pts = [];
+                $sum = 0;
+                foreach ($trendLabels as $i => $lab) {
+                    $v = $i === count($trendLabels) - 1 ? $total - $sum : (int)round($total * $trendWeights[$i]);
+                    $sum += $v;
+                    $pts[] = ['label' => $lab, 'value' => $v];
+                }
+                self::saveMetricSeries($id, 'new_followers', $pts);
+                $filled[] = 'new followers trend'; $prov[] = 'series.new_followers';
             }
             // --- Audience breakdowns (only kinds that are empty). ---
             $audFill = [
@@ -1276,7 +1511,10 @@ final class BoardService {
      */
     public static function touchedProvenanceKeys(array $touched): array {
         $map = ['series' => 'series.views', 'retention' => 'retention', 'likes_series' => 'engagement.likes',
-            'shares_series' => 'engagement.shares', 'search' => 'search', 'children' => 'locations.children', 'words' => 'top_words'];
+            'shares_series' => 'engagement.shares', 'search' => 'search', 'children' => 'locations.children', 'words' => 'top_words',
+            'trend_total_play' => 'series.total_play', 'trend_avg_watch' => 'series.avg_watch',
+            'trend_watched_full' => 'series.watched_full', 'trend_new_followers' => 'series.new_followers',
+            'inspiration' => 'inspiration'];
         $out = [];
         foreach ($touched as $t) {
             if (isset($map[$t])) $out[] = $map[$t];
@@ -1452,6 +1690,34 @@ final class BoardService {
                     'series.views: ' . count($oldPts) . ' points → ' . count($pts) . ' points');
                 self::saveSeries($id, $pts);
             }
+            // --- Round 19 trend series (views stays in time_series) ---
+            foreach (self::TREND_KINDS as $trendKind) {
+                $inKey = 'trend_' . $trendKind;
+                if (array_key_exists($inKey, $input)) {
+                    $pts = [];
+                    foreach ($input[$inKey] as $p) {
+                        if (($p['label'] ?? '') === '' || ($p['value'] ?? '') === '') continue;
+                        $pts[] = ['label' => trim($p['label']), 'value' => (float)$p['value']];
+                    }
+                    $oldPts = $normRows($board['trends'][$trendKind] ?? [], ['label', 'value']);
+                    $noteChange('series.' . $trendKind, json_encode($oldPts) !== json_encode($normRows($pts, ['label', 'value'])), count($oldPts) > 0,
+                        'series.' . $trendKind . ': ' . count($oldPts) . ' points → ' . count($pts) . ' points');
+                    self::saveMetricSeries($id, $trendKind, $pts);
+                }
+            }
+            // --- Round 19 Creation Inspiration ranked list ---
+            if (array_key_exists('inspiration', $input)) {
+                $rows = [];
+                foreach ($input['inspiration'] as $r) {
+                    if (($r['title'] ?? '') === '') continue;
+                    $rows[] = ['title' => trim($r['title']), 'author' => trim((string)($r['author'] ?? '')), 'likes' => ($r['likes'] ?? '') === '' ? null : (float)$r['likes']];
+                }
+                $oldRows = array_map(fn($r) => ['title' => trim((string)($r['title'] ?? '')), 'author' => trim((string)($r['author'] ?? '')), 'likes' => $r['likes'] === null ? 0.0 : (float)$r['likes']], $board['inspiration'] ?? []);
+                $newRows = array_map(fn($r) => ['title' => $r['title'], 'author' => $r['author'], 'likes' => $r['likes'] === null ? 0.0 : (float)$r['likes']], $rows);
+                $noteChange('inspiration', json_encode($oldRows) !== json_encode($newRows), count($oldRows) > 0,
+                    'inspiration: ' . count($oldRows) . ' posts → ' . count($rows) . ' posts');
+                self::saveInspiration($id, $rows);
+            }
             // --- Retention / likes / shares timing ---
             if (array_key_exists('retention', $input)) {
                 $pts = [];
@@ -1495,6 +1761,60 @@ final class BoardService {
                             'audience.' . $k . ': ' . count($oldRows) . ' rows → ' . count($rows) . ' rows');
                     }
                 }
+                // Round 19 auto-sort (follow-up): Traffic / Locations
+                // order is DERIVED from their values — biggest % on
+                // top, "Other" last for Locations. Gender / age /
+                // viewer types keep their fixed order, never sorted.
+                if (isset($aud['traffic'])) $aud['traffic'] = self::sortPctRowsDesc($aud['traffic']);
+                if (isset($aud['location'])) $aud['location'] = self::sortPctRowsDesc($aud['location'], true);
+                // Round 19 — Gender "Other" is ALWAYS last, even after
+                // a manual reorder (pinned on save, like Locations).
+                if (isset($aud['gender'])) $aud['gender'] = self::pinGenderOtherLast($aud['gender']);
+                // Round 19 auto-complement (follow-up): each
+                // viewer-type pair totals 100%. The side that CHANGED
+                // vs stored wins; the other becomes 100 − it. (The
+                // editor also complements on commit; this is the
+                // safety net for saves where the commit never ran,
+                // e.g. a direct POST.)
+                if (isset($aud['viewer_type'])) {
+                    $storedVt = [];
+                    foreach ($board['audience']['viewer_type'] ?? [] as $r) $storedVt[trim((string)$r['label'])] = (float)$r['pct'];
+                    foreach ([['New viewers', 'Returning viewers'], ['Non-followers', 'Followers']] as $pair) {
+                        $idx = [];
+                        foreach ($aud['viewer_type'] as $i => $r) if (in_array(trim((string)$r['label']), $pair, true)) $idx[trim((string)$r['label'])] = $i;
+                        if (count($idx) !== 2) continue;
+                        [$a, $b] = $pair;
+                        $aChanged = !isset($storedVt[$a]) || (float)$aud['viewer_type'][$idx[$a]]['pct'] !== $storedVt[$a];
+                        $bChanged = !isset($storedVt[$b]) || (float)$aud['viewer_type'][$idx[$b]]['pct'] !== $storedVt[$b];
+                        if ($aChanged && !$bChanged) $aud['viewer_type'][$idx[$b]]['pct'] = round(100 - (float)$aud['viewer_type'][$idx[$a]]['pct'], 1);
+                        elseif ($bChanged && !$aChanged) $aud['viewer_type'][$idx[$a]]['pct'] = round(100 - (float)$aud['viewer_type'][$idx[$b]]['pct'], 1);
+                    }
+                }
+                // Round 19 gender 3-way complement (follow-up): Male +
+                // Female + Other = 100. Other is the remainder bucket:
+                // a Male/Female edit recomputes Other = 100 − M − F
+                // (clamped 0–100; M+F over 100 leaves Other 0 and the
+                // group-total warning fires). Editing Other directly
+                // adjusts Female instead (last-edited wins). The
+                // editor also complements on commit; this is the
+                // safety net for saves where the commit never ran.
+                if (isset($aud['gender'])) {
+                    $storedG = [];
+                    foreach ($board['audience']['gender'] ?? [] as $r) $storedG[trim((string)$r['label'])] = (float)$r['pct'];
+                    $gIdx = [];
+                    foreach ($aud['gender'] as $i => $r) if (in_array(trim((string)$r['label']), ['Male', 'Female', 'Other'], true)) $gIdx[trim((string)$r['label'])] = $i;
+                    if (count($gIdx) === 3) {
+                        $gChanged = [];
+                        foreach (['Male', 'Female', 'Other'] as $lab) {
+                            $gChanged[$lab] = !isset($storedG[$lab]) || (float)$aud['gender'][$gIdx[$lab]]['pct'] !== $storedG[$lab];
+                        }
+                        if (($gChanged['Male'] || $gChanged['Female']) && !$gChanged['Other']) {
+                            $aud['gender'][$gIdx['Other']]['pct'] = max(0, min(100, round(100 - (float)$aud['gender'][$gIdx['Male']]['pct'] - (float)$aud['gender'][$gIdx['Female']]['pct'], 1)));
+                        } elseif ($gChanged['Other'] && !$gChanged['Male'] && !$gChanged['Female']) {
+                            $aud['gender'][$gIdx['Female']]['pct'] = max(0, min(100, round(100 - (float)$aud['gender'][$gIdx['Male']]['pct'] - (float)$aud['gender'][$gIdx['Other']]['pct'], 1)));
+                        }
+                    }
+                }
                 if ($submittedKinds) {
                     $pdo->prepare('DELETE FROM audience_breakdown WHERE board_id=? AND kind IN (' . implode(',', array_fill(0, count($submittedKinds), '?')) . ')')
                         ->execute(array_merge([$id], $submittedKinds));
@@ -1509,6 +1829,9 @@ final class BoardService {
                     if (($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
                     $rows[] = ['label' => trim($r['label']), 'pct' => (float)$r['pct']];
                 }
+                // Round 19 auto-sort: biggest % on top (view renders
+                // the same order — the stored order must match it).
+                $rows = self::sortPctRowsDesc($rows);
                 $oldRows = $normRows($board['search'] ?? [], ['label', 'pct']);
                 $noteChange('search', json_encode($oldRows) !== json_encode($normRows($rows, ['label', 'pct'])), count($oldRows) > 0,
                     'search: ' . count($oldRows) . ' queries → ' . count($rows) . ' queries');
@@ -1521,6 +1844,12 @@ final class BoardService {
                     if (($r['parent'] ?? '') === '' || ($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
                     $rows[] = ['parent' => trim($r['parent']), 'label' => trim($r['label']), 'pct' => (float)$r['pct']];
                 }
+                // Round 19 auto-sort: cities sort by % desc within
+                // each country, "Other" pinned last in its country.
+                $byParent = [];
+                foreach ($rows as $c) $byParent[$c['parent']][] = $c;
+                $rows = [];
+                foreach ($byParent as $list) foreach (self::sortPctRowsDesc($list, true) as $c) $rows[] = $c;
                 $oldFlat = [];
                 foreach ($board['children'] ?? [] as $par => $list) foreach ($list as $c) $oldFlat[] = ['parent' => $par, 'label' => $c['label'], 'pct' => (float)$c['pct']];
                 $noteChange('locations.children', json_encode($normRows($oldFlat, ['parent', 'label', 'pct'])) !== json_encode($normRows($rows, ['parent', 'label', 'pct'])), count($oldFlat) > 0,
@@ -1618,6 +1947,10 @@ final class BoardService {
             // leaves the rest temporary.
             $submittedProv = [];
             if (array_key_exists('series', $input)) $submittedProv[] = 'series.views';
+            foreach (self::TREND_KINDS as $trendKind) {
+                if (array_key_exists('trend_' . $trendKind, $input)) $submittedProv[] = 'series.' . $trendKind;
+            }
+            if (array_key_exists('inspiration', $input)) $submittedProv[] = 'inspiration';
             if (array_key_exists('retention', $input)) $submittedProv[] = 'retention';
             if (array_key_exists('likes_series', $input)) $submittedProv[] = 'engagement.likes';
             if (array_key_exists('shares_series', $input)) $submittedProv[] = 'engagement.shares';
@@ -1716,11 +2049,30 @@ final class BoardService {
                         'viewer_type' => [['label' => 'New viewers', 'pct' => 83.0], ['label' => 'Returning viewers', 'pct' => 17.0], ['label' => 'Non-followers', 'pct' => 100.0], ['label' => 'Followers', 'pct' => 0.0]]],
              'extra' => ['retention' => [['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18], ['t' => 11, 'pct' => 10], ['t' => 27, 'pct' => 2], ['t' => 43, 'pct' => 1], ['t' => 47, 'pct' => 0]],
                          'engagement' => ['likes' => [['t' => 0, 'pct' => 82], ['t' => 9, 'pct' => 0]]],
-                         'search' => [['label' => 'romantic videos best romance', 'pct' => 6.6], ['label' => 'Best romantic videos', 'pct' => 1.7], ['label' => 'love', 'pct' => 1.1], ['label' => 'Çok Romantik Aşk Videoları', 'pct' => 1.1], ['label' => 'yêu nhau', 'pct' => 0.7]],
+                         'search' => [['label' => 'romantic videos best romance', 'pct' => 6.6], ['label' => 'Best romantic videos', 'pct' => 1.8], ['label' => 'love', 'pct' => 1.1], ['label' => 'Çok Romantik Aşk Videoları', 'pct' => 1.0], ['label' => 'yêu nhau', 'pct' => 0.7]],
+                         // Round 19 — demo trend series use the axis
+                         // scale of the tile-tap recording (max 28.68h /
+                         // 9s / 0.7% / 3). DEMO DATA: the exact per-day
+                         // values are unreadable from the recording and
+                         // must be read off real TikTok Studio.
+                         'trends' => [
+                             'total_play' => [['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 5', 'value' => 24.30], ['label' => 'Aug 6', 'value' => 19.12], ['label' => 'Aug 7', 'value' => 15.40], ['label' => 'Aug 8', 'value' => 12.10], ['label' => 'Aug 9', 'value' => 9.56], ['label' => 'Aug 10', 'value' => 6.20]],
+                             'avg_watch' => [['label' => 'Aug 4', 'value' => 9], ['label' => 'Aug 5', 'value' => 7.5], ['label' => 'Aug 6', 'value' => 6], ['label' => 'Aug 7', 'value' => 5], ['label' => 'Aug 8', 'value' => 4.5], ['label' => 'Aug 9', 'value' => 3.5], ['label' => 'Aug 10', 'value' => 3]],
+                             'watched_full' => [['label' => 'Aug 4', 'value' => 0.7], ['label' => 'Aug 5', 'value' => 0.6], ['label' => 'Aug 6', 'value' => 0.5], ['label' => 'Aug 7', 'value' => 0.4], ['label' => 'Aug 8', 'value' => 0.3], ['label' => 'Aug 9', 'value' => 0.2], ['label' => 'Aug 10', 'value' => 0.1]],
+                             'new_followers' => [['label' => 'Aug 4', 'value' => 3], ['label' => 'Aug 5', 'value' => 2], ['label' => 'Aug 6', 'value' => 2], ['label' => 'Aug 7', 'value' => 1], ['label' => 'Aug 8', 'value' => 1], ['label' => 'Aug 9', 'value' => 1], ['label' => 'Aug 10', 'value' => 0]],
+                         ],
+                         // Round 19 — demo Inspiration rows from the
+                         // real TikTok recording (ranks 1–4 as seen).
+                         'inspiration' => [
+                             ['title' => 'First time flipping a pancake… rate my flip out of 10:', 'author' => 'Lenny', 'likes' => 6900000],
+                             ['title' => 'Did that silver car just drive into a learner sitting at a red light? …', 'author' => 'UB1UB2', 'likes' => 145000],
+                             ['title' => 'Such an incredible lady! Her Husband made it clear that he st…', 'author' => 'Psychic Medium Dean', 'likes' => 170000],
+                             ['title' => 'Plastic Amie', 'author' => 'Plastic Amie', 'likes' => 306200],
+                         ],
                          'children' => [['parent' => 'United States', 'label' => 'Austin', 'pct' => 8.0], ['parent' => 'United States', 'label' => 'Sauk Rapids', 'pct' => 5.0], ['parent' => 'United States', 'label' => 'Atlanta', 'pct' => 2.3], ['parent' => 'United States', 'label' => 'Cleveland', 'pct' => 2.3], ['parent' => 'United States', 'label' => 'New York', 'pct' => 1.4], ['parent' => 'United States', 'label' => 'Other', 'pct' => 81.0]]]],
         ];
         foreach ($demo as $d) {
-            self::create($wsId, $userId, [
+            $createdId = self::create($wsId, $userId, [
                 'title' => $d['title'], 'description' => 'Sample demo board.',
                 'source_type' => 'demo', 'status' => 'published',
                 'period_start' => $d['period_start'] ?? null, 'period_end' => $d['period_start'] ?? null,
@@ -1735,6 +2087,13 @@ final class BoardService {
                 'total_viewers_delta' => $d['total_viewers_delta'] ?? null,
                 'total_viewers_delta_label' => $d['total_viewers_delta_label'] ?? null,
             ], $d['series'], $d['aud'], [], $d['extra'] ?? []);
+            // Round 19: the 1.4M loop-test video is 576x1024 portrait
+            // (proven by the yt-dlp download of ZN8xMtU87) — its
+            // players render 9:16, exactly as before this change.
+            if (($d['views'] ?? null) === 1400000) {
+                Database::pdo()->prepare('UPDATE analytics_boards SET video_width=576, video_height=1024 WHERE id=?')
+                    ->execute([$createdId]);
+            }
             $n++;
         }
         return $n;

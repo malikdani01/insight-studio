@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
       setVal('video_duration_s', d.duration);
       if (d.postedAt) setVal('uploaded_at', d.postedAt.replace(' ', 'T').slice(0, 16));
       setVal('country_preset', 'Tier 1 mostly');
-      setVal('country_limit', '6');
+      setVal('country_limit', '10');
       segBtns.forEach(b => b.classList.toggle('on', b.dataset.mode === 'form'));
       if (panes.form) panes.form.hidden = false;
       if (panes.link) panes.link.hidden = true;
@@ -119,7 +119,12 @@ document.addEventListener('DOMContentLoaded', () => {
       // phones a seek to exactly 0 after ended leaves the LAST frame
       // painted until replay starts (loop test 16); a hair past 0
       // forces the first frame back. The readout still shows 00:00.
-      rVideo.addEventListener('ended', () => { try { rVideo.currentTime = 0.01; } catch (e) { /* not ready */ } rWrap.classList.remove('playing'); rSyncLabel(); });
+      // Round 19 (loop test 18): the clock reset alone was not
+      // enough — the final scene still showed until replay — so the
+      // thumbnail cover comes back too, returning the player to its
+      // initial first-frame look until the triangle is tapped again
+      // (hideThumb runs on 'playing'). No thumb: nothing changes.
+      rVideo.addEventListener('ended', () => { try { rVideo.currentTime = 0.01; } catch (e) { /* not ready */ } rWrap.classList.remove('playing'); rSyncLabel(); if (rThumb) rThumb.hidden = false; });
     }
   }
 
@@ -219,16 +224,139 @@ document.addEventListener('DOMContentLoaded', () => {
           const fill = row.querySelector('.ed-bar-fill');
           if (fill) fill.style.width = '0%';
         } else row.remove();
+        updateAgeTotals();
+        return;
+      }
+      // Round 19: manual row reorder (↑/↓). Traffic / Search /
+      // Locations have no move buttons (value-desc auto-sort wins
+      // there, enforced server-side on save); Gender pins Other last.
+      const moveBtn = ev.target.closest('.row-up, .row-down');
+      if (moveBtn) {
+        const row = moveBtn.closest('tr, .ed-row');
+        const g = moveBtn.closest('.dp-group');
+        if (!row || !g) return;
+        if (moveRow(row, moveBtn.classList.contains('row-up')) && g.dataset.kind === 'gender') pinGenderOtherLast(g);
+        updateAgeTotals();
       }
     });
     // Live % bars on the create form's audience rows.
     createPane.addEventListener('input', (ev) => {
-      if (!ev.target.classList.contains('ed-val')) return;
-      const row = ev.target.closest('.ed-row');
-      const fill = row && row.querySelector('.ed-bar-fill');
-      if (fill) fill.style.width = Math.max(0, Math.min(100, parseFloat(ev.target.value) || 0)) + '%';
+      if (ev.target.classList.contains('ed-val')) {
+        const row = ev.target.closest('.ed-row');
+        const fill = row && row.querySelector('.ed-bar-fill');
+        if (fill) fill.style.width = Math.max(0, Math.min(100, parseFloat(ev.target.value) || 0)) + '%';
+      }
+      updateAgeTotals();
+    });
+    // Round 19: viewer-type + gender auto-complement on COMMIT
+    // (blur/Enter — never mid-typing). Last-edited side wins.
+    createPane.addEventListener('focusout', (ev) => {
+      const g = ev.target.closest ? ev.target.closest('.dp-group') : null;
+      if (!g || !g.dataset.kind || !ev.target.classList.contains('ed-val')) return;
+      if (g.dataset.kind === 'viewer_type') complementViewerTypePair(g, ev.target);
+      if (g.dataset.kind === 'gender') complementGender(g, ev.target);
+    });
+    createPane.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter') return;
+      const g = ev.target && ev.target.closest ? ev.target.closest('.dp-group') : null;
+      if (!g || !g.dataset.kind || !ev.target.classList.contains('ed-val')) return;
+      if (g.dataset.kind === 'viewer_type') complementViewerTypePair(g, ev.target);
+      if (g.dataset.kind === 'gender') complementGender(g, ev.target);
     });
   }
+
+  // ---------- Round 19 (GAP 15): grouped city drill-down ----------
+  // Cities live grouped UNDER their country (.city-group) — in the
+  // Create form and in Editor Mode alike, so one delegated handler
+  // covers both (the two pages never coexist). The group heading
+  // input (.city-parent) is un-named; each city row carries its
+  // parent in a hidden input, so the posted shape
+  // (children[parent/label/pct][]) is unchanged.
+  const blankCityRow = (grp) => {
+    const row = document.createElement('div');
+    row.setAttribute('class', 'city-row');
+    const hidden = document.createElement('input');
+    hidden.setAttribute('type', 'hidden');
+    hidden.setAttribute('class', 'city-parent-hidden');
+    hidden.setAttribute('name', 'children[parent][]');
+    const head = grp.querySelector('.city-parent');
+    hidden.value = head ? head.value : '';
+    row.appendChild(hidden);
+    const label = document.createElement('input');
+    label.setAttribute('class', 'in');
+    label.setAttribute('name', 'children[label][]');
+    label.setAttribute('placeholder', 'City');
+    label.setAttribute('aria-label', 'City');
+    row.appendChild(label);
+    const pct = document.createElement('input');
+    pct.setAttribute('class', 'in');
+    pct.setAttribute('name', 'children[pct][]');
+    pct.setAttribute('type', 'text');
+    pct.setAttribute('inputmode', 'decimal');
+    pct.setAttribute('placeholder', '%');
+    pct.setAttribute('aria-label', 'City share %');
+    row.appendChild(pct);
+    const del = document.createElement('button');
+    del.setAttribute('type', 'button');
+    del.setAttribute('class', 'city-del');
+    del.setAttribute('title', 'Delete city');
+    del.textContent = '✕';
+    row.appendChild(del);
+    return row;
+  };
+  document.addEventListener('click', (ev) => {
+    const addCity = ev.target.closest ? ev.target.closest('.city-add') : null;
+    if (addCity) {
+      const grp = addCity.closest('.city-group');
+      if (!grp) return;
+      grp.appendChild(blankCityRow(grp));
+      return;
+    }
+    const addGroup = ev.target.closest ? ev.target.closest('[data-city-add-group]') : null;
+    if (addGroup) {
+      const wrap = addGroup.closest('.city-groups');
+      if (!wrap) return;
+      const grp = document.createElement('div');
+      grp.setAttribute('class', 'city-group');
+      const head = document.createElement('div');
+      head.setAttribute('class', 'city-group-head');
+      const parent = document.createElement('input');
+      parent.setAttribute('class', 'in city-parent');
+      parent.setAttribute('placeholder', 'Country');
+      parent.setAttribute('aria-label', 'Country');
+      head.appendChild(parent);
+      const btn = document.createElement('button');
+      btn.setAttribute('type', 'button');
+      btn.setAttribute('class', 'btn btn-ghost btn-sm city-add');
+      btn.textContent = '+ Add city';
+      head.appendChild(btn);
+      grp.appendChild(head);
+      wrap.insertBefore(grp, addGroup);
+      // A new group starts with one blank city row (same as the old
+      // flat table's one blank row).
+      grp.appendChild(blankCityRow(grp));
+      return;
+    }
+    const delBtn = ev.target.closest ? ev.target.closest('.city-del') : null;
+    if (delBtn) {
+      const row = delBtn.closest('.city-row');
+      const grp = delBtn.closest('.city-group');
+      if (!row || !grp) return;
+      const rows = grp.querySelectorAll('.city-row');
+      if (rows.length <= 1) {
+        row.querySelectorAll('input').forEach(i => { if (i.type !== 'hidden') i.value = ''; });
+      } else row.remove();
+    }
+  });
+  // Renaming a country re-parents its whole group: the heading input
+  // syncs every hidden parent input under it on every keystroke (a
+  // rename is a label edit, never a sort — no reorder happens here).
+  document.addEventListener('input', (ev) => {
+    if (!ev.target.classList || !ev.target.classList.contains('city-parent')) return;
+    const grp = ev.target.closest ? ev.target.closest('.city-group') : null;
+    if (!grp) return;
+    grp.querySelectorAll('.city-parent-hidden').forEach(h => { h.value = ev.target.value; });
+  });
 
   // ---------- Phase 2: board detail ----------
   const fmtMmss = (s) => {
@@ -251,6 +379,129 @@ document.addEventListener('DOMContentLoaded', () => {
     // dropping it here silently reshapes the derivation.
     const mm = String(v).match(/^(\d+):(\d{1,2})(\.(\d+))?$/);
     return mm ? parseInt(mm[1], 10) * 60 + parseInt(mm[2], 10) + (mm[4] ? parseFloat('0.' + mm[4]) : 0) : null;
+  };
+
+  // ---- Round 19 shared helpers (editor + create form) ----
+  // Per-kind axis labels for the Key metrics trend chart — the JS twin
+  // of PHP fmt_axis_for(): views 27.8K, total play 28.68, avg watch 9,
+  // watched-full 0.7%, new followers 3.
+  const fmtTrendAxis = (kind, v) => {
+    if (kind === 'total_play' || kind === 'trend_total_play') return (Math.round(v * 100) / 100).toFixed(2);
+    if (kind === 'avg_watch' || kind === 'trend_avg_watch') return String(Math.round(v));
+    if (kind === 'watched_full' || kind === 'trend_watched_full') return (v === 0 ? '0' : String(Math.round(v * 10) / 10)) + '%';
+    if (kind === 'new_followers' || kind === 'trend_new_followers') return String(Math.round(v));
+    // Views: compact K/M, same as the editor's fmtAxis (which lives in
+    // the editor scope — this helper is shared, so it inlines it).
+    v = parseFloat(v);
+    const trimNum = (x) => { let s = x.toFixed(1); if (s.indexOf('.') !== -1) s = s.replace(/0+$/, '').replace(/\.$/, ''); return s; };
+    if (v >= 1e6) return trimNum(v / 1e6) + 'M';
+    if (v >= 1e3) return trimNum(v / 1e3) + 'K';
+    return String(Math.round(v));
+  };
+  // Move one row up/down inside its group (tr or .ed-row). Skips
+  // non-row siblings (e.g. the "+ Add row" button in .ed-rows).
+  const moveRow = (row, up) => {
+    if (!row || !row.parentElement) return false;
+    const isRow = (el) => el && el.matches && el.matches('tr, .ed-row');
+    let sib = up ? row.previousElementSibling : row.nextElementSibling;
+    while (sib && !isRow(sib)) sib = up ? sib.previousElementSibling : sib.nextElementSibling;
+    if (!sib) return false;
+    if (up) row.parentElement.insertBefore(row, sib);
+    else row.parentElement.insertBefore(sib, row);
+    return true;
+  };
+  // Gender "Other" is ALWAYS last (round 19 follow-up): after any
+  // manual reorder in a gender group, the row labelled 'Other'
+  // (case-insensitive) moves back to the bottom, before the + Add
+  // button. Gender is never value-sorted.
+  const pinGenderOtherLast = (g) => {
+    if (!g) return;
+    const rows = [...g.querySelectorAll('.ed-row')];
+    const other = rows.find(r => {
+      const l = r.querySelector('.ed-label');
+      return l && l.value.trim().toLowerCase() === 'other';
+    });
+    if (!other || rows[rows.length - 1] === other) return;
+    const addBtn = g.querySelector('.dp-add');
+    if (addBtn) g.insertBefore(other, addBtn); else g.appendChild(other);
+  };
+  // Viewer-type auto-complement on COMMIT (blur/Enter — never on
+  // input, per the round-8/9 lesson): editing one side of a pair sets
+  // the other to 100 − value, clamped 0–100. Last-edited side wins.
+  // Labels are matched by name; a renamed label skips complement for
+  // that pair (the server warning still guards the total).
+  const complementViewerTypePair = (group, editedInput) => {
+    if (!group || !editedInput) return;
+    const row = editedInput.closest('.ed-row');
+    const labelEl = row && row.querySelector('.ed-label');
+    const label = labelEl ? labelEl.value.trim() : '';
+    const pair = { 'New viewers': 'Returning viewers', 'Returning viewers': 'New viewers',
+      'Followers': 'Non-followers', 'Non-followers': 'Followers' }[label];
+    let v = parseFloat(editedInput.value);
+    if (!pair || isNaN(v)) return;
+    v = Math.max(0, Math.min(100, v));
+    editedInput.value = String(Math.round(v * 10) / 10);
+    group.querySelectorAll('.ed-row').forEach(r => {
+      const l = r.querySelector('.ed-label');
+      if (r !== row && l && l.value.trim() === pair) {
+        const inp = r.querySelector('.ed-val');
+        if (inp) inp.value = String(Math.round((100 - v) * 10) / 10);
+      }
+    });
+  };
+  // Gender 3-way complement on COMMIT: Male + Female + Other = 100.
+  // Other is the remainder bucket — a Male/Female edit recomputes
+  // Other = 100 − Male − Female (clamped 0–100; M+F over 100 leaves
+  // Other 0 and the group-total warning fires on Save). Editing Other
+  // directly adjusts Female instead (last-edited wins).
+  const complementGender = (group, editedInput) => {
+    if (!group || !editedInput) return;
+    const row = editedInput.closest('.ed-row');
+    const labelEl = row && row.querySelector('.ed-label');
+    const edited = labelEl ? labelEl.value.trim() : '';
+    if (!['Male', 'Female', 'Other'].includes(edited)) return;
+    const val = (lab) => {
+      const r = [...group.querySelectorAll('.ed-row')].find(x => {
+        const l = x.querySelector('.ed-label');
+        return l && l.value.trim() === lab;
+      });
+      const inp = r && r.querySelector('.ed-val');
+      return inp ? parseFloat(inp.value) : NaN;
+    };
+    const set = (lab, v) => {
+      const r = [...group.querySelectorAll('.ed-row')].find(x => {
+        const l = x.querySelector('.ed-label');
+        return l && l.value.trim() === lab;
+      });
+      const inp = r && r.querySelector('.ed-val');
+      if (inp) inp.value = String(Math.round(Math.max(0, Math.min(100, v)) * 10) / 10);
+    };
+    let ev = parseFloat(editedInput.value);
+    if (isNaN(ev)) return;
+    ev = Math.max(0, Math.min(100, ev));
+    editedInput.value = String(Math.round(ev * 10) / 10);
+    if (edited === 'Other') {
+      const m = val('Male');
+      if (!isNaN(m)) set('Female', 100 - m - ev);
+    } else {
+      const m = val('Male'), f = val('Female');
+      if (!isNaN(m) && !isNaN(f)) set('Other', 100 - m - f);
+    }
+  };
+  // Round 19 Age total: live running total of the five age buckets.
+  // Display only — no bucket is ever auto-adjusted. Empty form shows
+  // "—"; a total outside 99–101 gets the "should total 100%" hint
+  // (the same range the server warning uses on Save).
+  const updateAgeTotals = () => {
+    document.querySelectorAll('[data-age-total]').forEach(el => {
+      const scope = el.closest('form') || document;
+      const inputs = [...scope.querySelectorAll('.dp-group[data-kind="age"] .ed-val')];
+      const filled = inputs.filter(i => i.value.trim() !== '');
+      if (!filled.length) { el.textContent = 'Age total: —'; return; }
+      const sum = inputs.reduce((a, i) => a + (parseFloat(i.value) || 0), 0);
+      const s = String(Math.round(sum * 10) / 10);
+      el.textContent = (sum >= 99 && sum <= 101) ? ('Age total: ' + s + '%') : ('Age total: ' + s + '% — should total 100%');
+    });
   };
 
   // Scrub sliders (view mode): interpolate % from stored points, update
@@ -495,7 +746,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (g && g.dataset.kind && !rowBtnArmed) {
           const ae = (typeof document !== 'undefined' && document.activeElement) || null;
           const row = rowOf(ev.target);
-          if (row && ae && ae.closest && ae.closest('tr, .ed-row') === row) return;
+          if (row && ae && ae.closest && ae.closest('tr, .ed-row, .city-row') === row) return;
           if (pointerDown) return;
           sortTableRows(g.dataset.kind);
           redrawChart(g.dataset.kind);
@@ -950,26 +1201,10 @@ document.addEventListener('DOMContentLoaded', () => {
       // In-editor previews mirror the typed values live (bars, viewer
       // types, top words) — the old editor never updated them.
       refreshPreviews();
-      // Viewer types auto-complement to 100% (last-edited wins):
-      // New ↔ Returning, Followers ↔ Non-followers.
-      if (group && group.dataset.kind === 'viewer_type' && ev.target.classList.contains('ed-val')) {
-        const row = ev.target.closest('.ed-row');
-        const labelEl = row && row.querySelector('.ed-label');
-        const label = labelEl ? labelEl.value.trim() : '';
-        const pair = { 'New viewers': 'Returning viewers', 'Returning viewers': 'New viewers',
-          'Followers': 'Non-followers', 'Non-followers': 'Followers' }[label];
-        const v = parseFloat(ev.target.value);
-        if (pair && !isNaN(v)) {
-          group.querySelectorAll('.ed-row').forEach(r => {
-            const l = r.querySelector('.ed-label');
-            if (r !== row && l && l.value.trim() === pair) {
-              const inp = r.querySelector('.ed-val');
-              if (inp) inp.value = String(Math.max(0, Math.min(100, Math.round((100 - v) * 10) / 10)));
-            }
-          });
-          refreshBars();
-        }
-      }
+      updateAgeTotals();
+      // Round 19: viewer-type / gender auto-complement runs on COMMIT
+      // only (focusout / Enter handlers below) — the old live-on-input
+      // complement fought the user's typing (round-8/9 lesson).
     });
 
     // --- Redraw a chart from its table rows ---
@@ -984,11 +1219,25 @@ document.addEventListener('DOMContentLoaded', () => {
       if (withIdx.some((r) => isNaN(Date.parse(r.a)))) return withIdx;
       return withIdx.sort((x, y) => Date.parse(x.a) - Date.parse(y.a));
     };
+    // Round 19: which trend the chart previews in Editor Mode —
+    // 'series' (views) by default, or 'trend_<kind>'. The pill
+    // buttons below the chart switch it; editing a trend table
+    // switches to that series too (see the input handler below).
+    // Round 19 polish: the server renders the chart for the ?tile=
+    // the editor was opened with (data-trend on the svg) — start
+    // there, so the pills, the drag target and the chart agree
+    // instead of the drag silently editing the views rows while the
+    // chart shows another metric.
+    const viewsSvg0 = document.querySelector('svg[data-chart="views"]');
+    const initialTrend = viewsSvg0 ? (viewsSvg0.dataset.trend || 'views') : 'views';
+    let activeTrendKind = initialTrend === 'views' ? 'series' : 'trend_' + initialTrend;
     const redrawChart = (kind) => {
-      if (kind === 'views' || kind === 'series') {
+      if (kind === 'views' || kind === 'series' || (typeof kind === 'string' && kind.indexOf('trend_') === 0)) {
+        const tableKind = kind === 'views' ? 'series' : kind;
+        activeTrendKind = tableKind;
         const svg = document.querySelector('svg[data-chart="views"]');
         if (!svg) return;
-        const rows = readRows('series').filter(r => r.a !== '' && r.b !== '' && !isNaN(parseFloat(r.b)));
+        const rows = readRows(tableKind).filter(r => r.a !== '' && r.b !== '' && !isNaN(parseFloat(r.b)));
         if (rows.length < 2) {
           // Fewer than 2 points: no line to draw — clear the old one
           // instead of leaving a stale chart behind (e.g. after the
@@ -1019,9 +1268,10 @@ document.addEventListener('DOMContentLoaded', () => {
         // blank until the first points arrive). Gridline positions
         // never move — the max cancels out of Chart::area's grid math —
         // so only the label texts need updating, plus the first/last
-        // point labels.
+        // point labels. Round 19: per-kind formatting (28.68 / 0.7% /
+        // 3) via fmtTrendAxis, not the views-only fmtAxis.
         const axes = svg.querySelectorAll('.chart-axis');
-        [1, 2 / 3, 1 / 3].forEach((f, i) => { if (axes[i]) axes[i].textContent = fmtAxis(max * f); });
+        [1, 2 / 3, 1 / 3].forEach((f, i) => { if (axes[i]) axes[i].textContent = fmtTrendAxis(tableKind, max * f); });
         if (axes[3]) axes[3].textContent = sorted[0].a;
         if (axes[4]) axes[4].textContent = sorted[sorted.length - 1].a;
         svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
@@ -1157,10 +1407,95 @@ document.addEventListener('DOMContentLoaded', () => {
     // while typing (see the redrawChart note above). Keeps the DOM rows
     // in time order so drag-dot data-i indexes stay aligned with the
     // rows they edit. Blank times sort last.
+    // Round 19: the same commit-time hook auto-sorts by PERCENTAGE
+    // (biggest first) for Traffic / Search / Locations / cities —
+    // the order is derived from the values, so no manual reorder
+    // controls exist for those groups. Locations/cities pin "Other"
+    // LAST however big it is. Gender + Age are NEVER sorted here
+    // (fixed default order, user-reorderable only).
     const sortTableRows = (kind) => {
-      if (kind !== 'retention' && kind !== 'likes_series' && kind !== 'shares_series') return;
       const g = groupFor(kind);
       if (!g) return;
+      if (kind === 'traffic' || kind === 'location' || kind === 'search' || kind === 'children') {
+        const pctOf = (row) => {
+          const ins = row.querySelectorAll('input');
+          const v = ins.length ? parseFloat(ins[ins.length - 1].value) : NaN;
+          return isNaN(v) ? -Infinity : v;
+        };
+        const labelOf = (row) => {
+          const ins = row.querySelectorAll('input');
+          return ins.length ? ins[0].value.trim().toLowerCase() : '';
+        };
+        const byPctDesc = (a, b) => pctOf(b) - pctOf(a);
+        const byPctDescOtherLast = (a, b) => {
+          const ao = labelOf(a) === 'other', bo = labelOf(b) === 'other';
+          if (ao !== bo) return ao ? 1 : -1;
+          return pctOf(b) - pctOf(a);
+        };
+        if (kind === 'traffic' || kind === 'location') {
+          // Traffic: plain biggest-first. Locations: same, but
+          // "Other" is pinned last however big it is.
+          const rows = [...g.querySelectorAll('.ed-row')].sort(kind === 'location' ? byPctDescOtherLast : byPctDesc);
+          const addBtn = g.querySelector('.dp-add');
+          rows.forEach(r => { if (addBtn) g.insertBefore(r, addBtn); else g.appendChild(r); });
+          return;
+        }
+        // Round 19 (GAP 15): cities are grouped divs (.city-group >
+        // .city-row) now — sort WITHIN each country group, Other last
+        // inside its group, countries keep their first-seen order.
+        // The city label is the SECOND input (hidden parent, label,
+        // pct). The flat <table> rows below are the fallback for older
+        // fixtures that still render children as a table.
+        if (kind === 'children') {
+          const cityOther = (r) => {
+            const ins = r.querySelectorAll('input');
+            return ins.length > 1 && ins[1].value.trim().toLowerCase() === 'other';
+          };
+          const cityGroups = [...g.querySelectorAll('.city-group')];
+          if (cityGroups.length) {
+            cityGroups.forEach(grp => {
+              [...grp.querySelectorAll('.city-row')].sort((a, b) => {
+                const ao = cityOther(a), bo = cityOther(b);
+                if (ao !== bo) return ao ? 1 : -1;
+                return pctOf(b) - pctOf(a);
+              }).forEach(r => grp.appendChild(r));
+            });
+            return;
+          }
+        }
+        const body = g.querySelector('tbody') || g;
+        const rows = [...body.querySelectorAll('tr')];
+        if (rows.length < 2) return;
+        if (kind === 'search') {
+          rows.sort(byPctDesc).forEach(r => body.appendChild(r));
+          return;
+        }
+        // Children (flat-table fallback): sort WITHIN each parent
+        // group (parents keep their first-seen order), Other last
+        // inside its group. The city label is the SECOND input
+        // (parent, label, pct) — not the first, which is the parent
+        // country.
+        const groups = [];
+        rows.forEach(r => {
+          const ins = r.querySelectorAll('input');
+          const parent = ins.length ? ins[0].value : '';
+          let grp = groups.find(x => x.parent === parent);
+          if (!grp) { grp = { parent, rows: [] }; groups.push(grp); }
+          grp.rows.push(r);
+        });
+        const cityOther = (r) => {
+          const ins = r.querySelectorAll('input');
+          return ins.length > 1 && ins[1].value.trim().toLowerCase() === 'other';
+        };
+        groups.forEach(grp => grp.rows.sort((a, b) => {
+          const ao = cityOther(a), bo = cityOther(b);
+          if (ao !== bo) return ao ? 1 : -1;
+          return pctOf(b) - pctOf(a);
+        }));
+        groups.forEach(grp => grp.rows.forEach(r => body.appendChild(r)));
+        return;
+      }
+      if (kind !== 'retention' && kind !== 'likes_series' && kind !== 'shares_series') return;
       const body = g.querySelector('tbody') || g;
       const rows = [...body.querySelectorAll('tr')];
       if (rows.length < 2) return;
@@ -1195,18 +1530,18 @@ document.addEventListener('DOMContentLoaded', () => {
     // so the user's next keystrokes go nowhere (regression caught
     // by the real-browser repro while writing this fix).
     let pointerDown = false;
-    const rowOf = (el) => (el && el.closest ? el.closest('tr, .ed-row') : null);
+    const rowOf = (el) => (el && el.closest ? el.closest('tr, .ed-row, .city-row') : null);
     editor.addEventListener('pointerdown', () => { pointerDown = true; });
     editor.addEventListener('pointerup', () => { pointerDown = false; });
     editor.addEventListener('pointercancel', () => { pointerDown = false; });
     editor.addEventListener('mousedown', (ev) => {
-      if (ev.target && ev.target.closest && ev.target.closest('.dp-del, .ed-del, .dp-add')) rowBtnArmed = true;
+      if (ev.target && ev.target.closest && ev.target.closest('.dp-del, .ed-del, .dp-add, .city-del, .city-add, [data-city-add-group]')) rowBtnArmed = true;
     });
     editor.addEventListener('focusout', (ev) => {
       const g = ev.target.closest ? ev.target.closest('.dp-group') : null;
       if (!g || !g.dataset.kind) return;
       const rt = ev.relatedTarget;
-      const toBtn = rowBtnArmed || (rt && rt.closest && rt.closest('.dp-del, .ed-del, .dp-add'));
+      const toBtn = rowBtnArmed || (rt && rt.closest && rt.closest('.dp-del, .ed-del, .dp-add, .city-del, .city-add, [data-city-add-group]'));
       rowBtnArmed = false;
       if (toBtn) return;
       // Focus is still inside the row the user is editing (e.g. Tab
@@ -1214,7 +1549,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // move the row under them. The sort runs on the next blur out
       // of the row.
       const row = rowOf(ev.target);
-      if (row && rt && rt.closest && rt.closest('tr, .ed-row') === row) return;
+      if (row && rt && rt.closest && rt.closest('tr, .ed-row, .city-row') === row) return;
       // A pointer is down: a tap/click is in flight. Skip the sort;
       // it runs on the next blur out of the row.
       if (pointerDown) return;
@@ -1224,6 +1559,12 @@ document.addEventListener('DOMContentLoaded', () => {
       // redraw re-stamps them so the next drag / double-tap still
       // addresses the row under its dot (REMAINING 5).
       redrawChart(g.dataset.kind);
+      // Round 19: auto-complement on COMMIT (never on input). The
+      // partner value changes here, so the bars refresh too.
+      if (ev.target.classList.contains('ed-val')) {
+        if (g.dataset.kind === 'viewer_type') { complementViewerTypePair(g, ev.target); refreshBars(); }
+        if (g.dataset.kind === 'gender') { complementGender(g, ev.target); refreshBars(); }
+      }
     });
 
     // Enter in a curve time input commits the edit: sort now, before
@@ -1241,6 +1582,36 @@ document.addEventListener('DOMContentLoaded', () => {
         sortTableRows(g.dataset.kind);
         redrawChart(g.dataset.kind);
       }
+      // Round 19: Enter commits a viewer-type / gender value edit —
+      // complement the partner the same way a blur does.
+      if (ev.target.classList.contains('ed-val')) {
+        if (g.dataset.kind === 'viewer_type') { complementViewerTypePair(g, ev.target); refreshBars(); }
+        if (g.dataset.kind === 'gender') { complementGender(g, ev.target); refreshBars(); }
+      }
+    });
+
+    // Round 19: the trend-chart pill buttons below the views chart
+    // switch the preview to that metric's series (no page reload).
+    editor.addEventListener('click', (ev) => {
+      const pill = ev.target.closest ? ev.target.closest('[data-trend-chart]') : null;
+      if (!pill) return;
+      const kind = pill.dataset.trendChart;
+      activeTrendKind = kind === 'views' ? 'series' : 'trend_' + kind;
+      editor.querySelectorAll('[data-trend-chart]').forEach(b => {
+        const on = b === pill;
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.classList.toggle('btn-primary', on);
+        b.classList.toggle('btn-ghost', !on);
+      });
+      const svg = document.querySelector('svg[data-chart="views"]');
+      if (svg) svg.dataset.trend = kind;
+      // Round 19: the tapped tile rides along with the Save — the
+      // hidden #editor-tile input is what the redirect reads, so the
+      // view after Save keeps this chart active instead of falling
+      // back to views.
+      const tileInput = document.getElementById('editor-tile');
+      if (tileInput) tileInput.value = kind;
+      redrawChart(activeTrendKind);
     });
 
     // --- Drag dots ---    // During a drag we move the dot + line in place (no full redraw, which
@@ -1253,7 +1624,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const svg = dot.closest('svg');
       if (!svg) return;
       ev.preventDefault();
-      const kind = svg.dataset.chart === 'views' ? 'series' : (svg.dataset.curve === 'retention' ? 'retention' : (svg.dataset.curve === 'likes' ? 'likes_series' : 'shares_series'));
+      const kind = svg.dataset.chart === 'views' ? activeTrendKind : (svg.dataset.curve === 'retention' ? 'retention' : (svg.dataset.curve === 'likes' ? 'likes_series' : 'shares_series'));
       const idx = parseInt(dot.dataset.i, 10);
       const rows = readRows(kind).map(r => ({ a: r.a, b: r.b }));
       drag = { dot, svg, kind, idx, rows };
@@ -1396,6 +1767,17 @@ document.addEventListener('DOMContentLoaded', () => {
           tr.appendChild(td);
         });
         const td = document.createElement('td');
+        // Round 19: ↑/↓ move buttons on blank rows too — except the
+        // groups whose order is value-derived (Search, children).
+        if (g.dataset.kind !== 'search' && g.dataset.kind !== 'children') {
+          ['row-up', 'row-down'].forEach((cls, i) => {
+            const m = document.createElement('button');
+            m.setAttribute('type', 'button');
+            m.setAttribute('class', cls);
+            m.textContent = i === 0 ? '↑' : '↓';
+            td.appendChild(m);
+          });
+        }
         const b = document.createElement('button');
         b.setAttribute('type', 'button');
         b.setAttribute('class', 'btn-icon dp-del');
@@ -1411,6 +1793,18 @@ document.addEventListener('DOMContentLoaded', () => {
       b.setAttribute('class', 'ed-del');
       b.textContent = '✕';
       row.appendChild(b);
+      // Round 19: ↑/↓ move buttons on blank rows too — except the
+      // groups whose order is value-derived (Traffic, Locations).
+      if (g.dataset.kind !== 'traffic' && g.dataset.kind !== 'location') {
+        row.style.gridTemplateColumns = '28px 24px 24px minmax(0,1fr) 88px';
+        ['row-up', 'row-down'].forEach((cls, i) => {
+          const m = document.createElement('button');
+          m.setAttribute('type', 'button');
+          m.setAttribute('class', cls);
+          m.textContent = i === 0 ? '↑' : '↓';
+          row.appendChild(m);
+        });
+      }
       names.forEach((n, i) => row.appendChild(mkInput(n, i === 0 ? 'in ed-label' : 'in ed-val')));
       const bar = document.createElement('div');
       bar.setAttribute('class', 'ed-bar');
@@ -1458,6 +1852,7 @@ document.addEventListener('DOMContentLoaded', () => {
           redrawChart(kind);
         }
         refreshPreviews();
+        updateAgeTotals();
         return;
       }
       const delBtn = ev.target.closest('.dp-del, .ed-del');
@@ -1480,6 +1875,24 @@ document.addEventListener('DOMContentLoaded', () => {
           redrawChart(g.dataset.kind);
         }
         refreshPreviews();
+        updateAgeTotals();
+        return;
+      }
+      // Round 19: manual row reorder (↑/↓) — the DOM order is what
+      // the form submits, so the move survives Save via sort_order.
+      // Gender pins Other last after any move; Age/Gender are never
+      // value-sorted, so a manual move is the only way they reorder.
+      const moveBtn = ev.target.closest('.row-up, .row-down');
+      if (moveBtn) {
+        const row = moveBtn.closest('tr, .ed-row');
+        const g = moveBtn.closest('.dp-group');
+        if (!row || !g) return;
+        if (moveRow(row, moveBtn.classList.contains('row-up'))) {
+          if (g.dataset.kind === 'gender') pinGenderOtherLast(g);
+          if (g.dataset.kind) redrawChart(g.dataset.kind);
+          refreshPreviews();
+          updateAgeTotals();
+        }
       }
     });
 
@@ -1535,4 +1948,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     refreshBars();
   }
+
+  // Round 19: paint the Age running total on load (editor + create).
+  updateAgeTotals();
 });

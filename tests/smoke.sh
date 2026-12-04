@@ -30,7 +30,7 @@ ck() { # ck "name" "expected-substring" "url" [extra curl args...]
 ck "login page loads" "Enter the" "http://localhost:8123/login"
 MANIFEST_OK=$(curl -s "http://localhost:8123/manifest.webmanifest" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name')=='Insight Studio' and d.get('display')=='standalone' and d.get('start_url')=='/dashboard' and len(d.get('icons',[]))>=4 else 'bad')" 2>/dev/null)
 if [ "$MANIFEST_OK" = "ok" ]; then echo "PASS manifest is valid JSON"; pass=$((pass+1)); else echo "FAIL manifest is valid JSON"; fail=$((fail+1)); fi
-ck "service worker serves" "insight-studio-v1" "http://localhost:8123/sw.js"
+ck "service worker serves" "insight-studio-v2" "http://localhost:8123/sw.js"
 ck "offline page" "offline" "http://localhost:8123/offline"
 ck "CSV template" "time_series" "http://localhost:8123/docs/csv-template.csv"
 # Setup owner (first run only) — key-only: name + optional email + random key.
@@ -51,6 +51,8 @@ ck "create page has traffic section" "Traffic sources" "http://localhost:8123/bo
 ck "create page has top words section" "Top words used in comments" "http://localhost:8123/boards/new"
 ck "create page has Generate AI button" "Generate AI" "http://localhost:8123/boards/new"
 ck "create page has Generate Graphs button" "Generate Graphs" "http://localhost:8123/boards/new"
+ck "create page has key metrics trends card" "Key metrics trends" "http://localhost:8123/boards/new"
+ck "create page has inspiration card" "Creation Inspiration" "http://localhost:8123/boards/new"
 ck "settings links to gemini settings" "/admin/gemini" "http://localhost:8123/settings"
 ck "settings page" "My access keys" "http://localhost:8123/settings"
 ck "settings links to apify settings" "/admin/apify" "http://localhost:8123/settings"
@@ -152,6 +154,31 @@ ED_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit"
 if echo "$ED_BODY" | grep -q 'value="490000"' && echo "$ED_BODY" | grep -q 'value="350000"' && echo "$ED_BODY" | grep -q 'value="168000"'; then echo "PASS editor round-trip: chart points stay distinct"; pass=$((pass+1)); else echo "FAIL editor round-trip: chart points stay distinct"; fail=$((fail+1)); fi
 if echo "$ED_BODY" | grep -q 'value="60"' && echo "$ED_BODY" | grep -q 'value="20"' && echo "$ED_BODY" | grep -q 'value="15"' && echo "$ED_BODY" | grep -q 'value="5"'; then echo "PASS editor round-trip: traffic rows stay distinct"; pass=$((pass+1)); else echo "FAIL editor round-trip: traffic rows stay distinct"; fail=$((fail+1)); fi
 if echo "$ED_BODY" | grep -q 'id="editor-touched"'; then echo "PASS editor carries the touched tracker"; pass=$((pass+1)); else echo "FAIL editor carries the touched tracker"; fail=$((fail+1)); fi
+# Round 19: trend series + Inspiration survive an editor Save, and the
+# editor carries the trend tables (Draft placeholders until corrected).
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST \
+  --data-urlencode "csrf=$CSRF" --data-urlencode "title=Smoke board" \
+  --data-urlencode "trend_total_play[label][]=Aug 4" --data-urlencode "trend_total_play[value][]=30" \
+  --data-urlencode "trend_total_play[label][]=Aug 5" --data-urlencode "trend_total_play[value][]=20" \
+  --data-urlencode "inspiration[title][]=Smoke inspo post" --data-urlencode "inspiration[author][]=Smoke Author" --data-urlencode "inspiration[likes][]=1234" \
+  "http://localhost:8123/boards/1/analysis"
+ED2_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit")
+if echo "$ED2_BODY" | grep -q 'trend_total_play\[value\]\[\]"' && echo "$ED2_BODY" | grep -q 'value="30"' && echo "$ED2_BODY" | grep -q 'Smoke inspo post'; then echo "PASS editor round-trip: trend series + inspiration persist"; pass=$((pass+1)); else echo "FAIL editor round-trip: trend series + inspiration persist"; fail=$((fail+1)); fi
+if echo "$ED2_BODY" | grep -q 'data-trend-chart="total_play"'; then echo "PASS editor has the trend-chart pill selector"; pass=$((pass+1)); else echo "FAIL editor has the trend-chart pill selector"; fail=$((fail+1)); fi
+if echo "$ED2_BODY" | grep -q 'data-age-total'; then echo "PASS editor shows the Age running total"; pass=$((pass+1)); else echo "FAIL editor shows the Age running total"; fail=$((fail+1)); fi
+# Round 19 polish: the active tile survives the editor Save redirect —
+# POST with tile=total_play must redirect to ?saved=1&tile=total_play
+# (not plain ?saved=1), and the board then shows the Total play chart.
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit" | grep -o 'name=\"csrf\" value=\"[^\"]*\"' | head -1 | sed 's/.*value=\"//;s/\"//')
+TILE_LOC=$(curl -s -b "$JAR" -c "$JAR" -o /dev/null -D - -X POST \
+  --data-urlencode "csrf=$CSRF" --data-urlencode "title=Smoke board" --data-urlencode "tile=total_play" \
+  --data-urlencode "trend_total_play[label][]=Aug 4" --data-urlencode "trend_total_play[value][]=30" \
+  --data-urlencode "trend_total_play[label][]=Aug 5" --data-urlencode "trend_total_play[value][]=20" \
+  "http://localhost:8123/boards/1/analysis" | grep -i '^location:' | tr -d '\r')
+if echo "$TILE_LOC" | grep -q 'saved=1&tile=total_play'; then echo "PASS editor Save redirect keeps ?tile=total_play"; pass=$((pass+1)); else echo "FAIL editor Save redirect keeps ?tile=total_play (got: $TILE_LOC)"; fail=$((fail+1)); fi
+TILE_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?saved=1&tile=total_play")
+if echo "$TILE_BODY" | grep -q 'data-trend="total_play"'; then echo "PASS saved board with ?tile=total_play shows the Total play chart"; pass=$((pass+1)); else echo "FAIL saved board with ?tile=total_play shows the Total play chart"; fail=$((fail+1)); fi
 if echo "$ED_BODY" | grep -q 'date-pick-btn'; then echo "PASS editor date fields have the picker button"; pass=$((pass+1)); else echo "FAIL editor date fields have the picker button"; fail=$((fail+1)); fi
 SAVED_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?saved=1")
 if echo "$SAVED_BODY" | grep -q 'bp-toast' && echo "$SAVED_BODY" | grep -q 'Saved\.'; then echo "PASS save shows the Saved toast on the board"; pass=$((pass+1)); else echo "FAIL save shows the Saved toast on the board"; fail=$((fail+1)); fi
@@ -179,6 +206,13 @@ ck "demo board locations sheet text" "didn't rank within the top 10" "http://loc
 ck "demo board likes scrubber label" "00:00 (82%)" "http://localhost:8123/boards/4?tab=engagement"
 ck "demo board likes duration label" "00:48" "http://localhost:8123/boards/4?tab=engagement"
 ck "demo board top words empty state" "Top word insights are not ready yet" "http://localhost:8123/boards/4?tab=engagement"
+# Round 19: tapping a Key metrics tile switches the chart + highlight.
+ck "tile switch shows total play axis" "28.68" "http://localhost:8123/boards/4?tab=overview&tile=total_play"
+ck "tile switch highlights the tapped tile" 'class="bp-km-cell first" href="/boards/4?tab=overview&amp;tile=total_play"' "http://localhost:8123/boards/4?tab=overview&tile=total_play"
+ck "tile switch shows watched-full axis with %" "0.7%" "http://localhost:8123/boards/4?tab=overview&tile=watched_full"
+ck "demo board players stay 9:16 portrait" "aspect-ratio:576/1024" "http://localhost:8123/boards/4?tab=overview"
+ck "demo board shows Creation Inspiration" "Creation Inspiration" "http://localhost:8123/boards/4?tab=inspiration"
+ck "demo board age renders with spaces" "18 - 24" "http://localhost:8123/boards/4?tab=viewers"
 DEMO_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/4?tab=overview")
 if echo "$DEMO_BODY" | grep -q "Stored metrics"; then echo "FAIL board page drops Stored metrics section"; fail=$((fail+1)); else echo "PASS board page drops Stored metrics section"; pass=$((pass+1)); fi
 if echo "$DEMO_BODY" | grep -q "Edit board details"; then echo "FAIL board page drops Edit board details section"; fail=$((fail+1)); else echo "PASS board page drops Edit board details section"; pass=$((pass+1)); fi

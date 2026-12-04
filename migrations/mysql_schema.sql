@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS analytics_boards (
   thumbnail_path VARCHAR(512) NOT NULL DEFAULT '',
   video_path VARCHAR(512) NOT NULL DEFAULT '',
   video_preview_url VARCHAR(512) NOT NULL DEFAULT '',
+  video_width INT NULL,
+  video_height INT NULL,
   status ENUM('draft','published') NOT NULL DEFAULT 'draft',
   period_start DATE NULL,
   period_end DATE NULL,
@@ -137,6 +139,23 @@ CREATE TABLE IF NOT EXISTS engagement_series (
   kind ENUM('likes','shares') NOT NULL,
   t_seconds DECIMAL(10,2) NOT NULL, pct DECIMAL(5,2) NOT NULL, sort_order INT NOT NULL DEFAULT 0,
   INDEX idx_eng_board (board_id, kind, sort_order),
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Round 19 — per-metric trend series (see migrations/schema.sql).
+CREATE TABLE IF NOT EXISTS metric_series (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL,
+  kind ENUM('total_play','avg_watch','watched_full','new_followers') NOT NULL,
+  label VARCHAR(64) NOT NULL, value DECIMAL(14,2) NOT NULL, sort_order INT NOT NULL DEFAULT 0,
+  INDEX idx_ms_board (board_id, kind, sort_order),
+  FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS inspiration_posts (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  board_id BIGINT UNSIGNED NOT NULL,
+  title VARCHAR(255) NOT NULL, author VARCHAR(120) NOT NULL DEFAULT '',
+  likes DECIMAL(14,2) NULL, sort_order INT NOT NULL DEFAULT 0,
+  INDEX idx_insp_board (board_id, sort_order),
   FOREIGN KEY (board_id) REFERENCES analytics_boards(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 CREATE TABLE IF NOT EXISTS search_queries (

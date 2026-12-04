@@ -22,20 +22,28 @@ $ov = function (string $path, $fallback = '') use ($old) {
 };
 $fmtN = fn($v) => $v === null || $v === '' ? '' : (string)$v;
 // One editable data-points table (label/value or time/pct rows, X per row).
-$dpTable = function (string $kind, string $c1, string $c2, string $n1, string $n2, array $defaults = []) use ($old, $fmtN) {
+// $reorder adds ↑/↓ move buttons (round 19, GAP 8) — NOT for Search
+// (value-desc auto-sort wins there).
+$dpTable = function (string $kind, string $c1, string $c2, string $n1, string $n2, array $defaults = [], bool $reorder = true) use ($old, $fmtN) {
     $rows = $old ? ($old[$kind] ?? []) : [];
     if (!$rows) $rows = $defaults;
     if (!$rows) $rows = [[$n1 => '', $n2 => '']];
     $out = '<div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="' . e($kind) . '"><thead><tr><th>' . e($c1) . '</th><th>' . e($c2) . '</th><th></th></tr></thead><tbody>';
     foreach ($rows as $r) {
+        $move = $reorder
+            ? '<button type="button" class="row-up" title="Move point up" style="border:none;background:none;cursor:pointer;font-size:14px;padding:0 2px">↑</button>'
+                . '<button type="button" class="row-down" title="Move point down" style="border:none;background:none;cursor:pointer;font-size:14px;padding:0 2px">↓</button>'
+            : '';
         $out .= '<tr><td><input class="in" name="' . e($kind) . '[' . e($n1) . '][]" value="' . e((string)($r[$n1] ?? '')) . '"></td>'
             . '<td><input class="in" name="' . e($kind) . '[' . e($n2) . '][]" type="text" inputmode="decimal" value="' . e($fmtN($r[$n2] ?? null)) . '"></td>'
-            . '<td><button type="button" class="btn-icon dp-del" title="Delete point">✕</button></td></tr>';
+            . '<td>' . $move . '<button type="button" class="btn-icon dp-del" title="Delete point">✕</button></td></tr>';
     }
     return $out . '</tbody></table></div>';
 };
 // One editable audience row group (red X, label + % inputs, blue bar).
-$audGroup = function (string $kind, array $defaults = []) use ($old, $fmtN) {
+// $reorder adds ↑/↓ move buttons (round 19, GAP 8) — NOT for groups
+// whose order is derived from their values (Traffic / Locations).
+$audGroup = function (string $kind, array $defaults = [], bool $reorder = true) use ($old, $fmtN) {
     $rows = $old ? ($old['audience'][$kind] ?? []) : [];
     if (!$rows) $rows = $defaults;
     if (!$rows) $rows = [['label' => '', 'pct' => '']];
@@ -43,7 +51,12 @@ $audGroup = function (string $kind, array $defaults = []) use ($old, $fmtN) {
     foreach ($rows as $r) {
         $pct = ($r['pct'] ?? '') === '' ? '' : (float)$r['pct'];
         $w = $pct === '' ? 0 : max(0, min(100, $pct));
-        $out .= '<div class="ed-row"><button type="button" class="ed-del" title="Delete row">✕</button>'
+        $move = $reorder
+            ? '<button type="button" class="row-up" title="Move row up" style="width:24px;height:28px;border:none;background:none;cursor:pointer;font-size:14px;padding:0">↑</button>'
+                . '<button type="button" class="row-down" title="Move row down" style="width:24px;height:28px;border:none;background:none;cursor:pointer;font-size:14px;padding:0">↓</button>'
+            : '';
+        $grid = $reorder ? ' style="grid-template-columns:28px 24px 24px minmax(0,1fr) 88px"' : '';
+        $out .= '<div class="ed-row"' . $grid . '><button type="button" class="ed-del" title="Delete row">✕</button>' . $move
             . '<input class="in ed-label" name="audience[' . e($kind) . '][label][]" value="' . e((string)($r['label'] ?? '')) . '" placeholder="Label">'
             . '<input class="in ed-val" name="audience[' . e($kind) . '][pct][]" type="text" inputmode="decimal" value="' . e($fmtN($r['pct'] ?? null)) . '" placeholder="0">'
             . '<div class="ed-bar"><div class="ed-bar-fill" style="width:' . e((string)$w) . '%"></div></div></div>';
@@ -77,6 +90,12 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     <?php if ($errors): ?>
       <div class="flash err"><b>Could not save — please fix these (nothing was saved):</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
     <?php endif; ?>
+    <?php /* Round 19 (GAP 15): the form is grouped by tab — FIRST an
+         "Other (top/header)" section (title, thumbnail, video file,
+         duration, posted date, headline counts, video URL), then
+         Overview, then Viewers, then Engagement, with the Generate
+         buttons at the very bottom. Fields are MOVED, never deleted. */ ?>
+    <p class="eyebrow">Other — top / header</p>
     <div class="card">
       <label class="fl" for="title">Video Title</label>
       <input class="in" id="title" name="title" required placeholder="e.g. Morning routine POV" maxlength="255" value="<?= e($ov('title')) ?>">
@@ -92,20 +111,26 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
           <div class="field-note">Optional preview file for your own records.</div>
         </div>
       </div>
-    </div>
-
-    <div class="card">
-      <p class="eyebrow" style="margin-top:0">Performance</p>
-      <p class="small">Enter only values from your own records. Leave a field blank if you don’t have that value — it will show as Not available, never guessed. You can type values the way TikTok Studio shows them — “5k”, “1.4M”, “21s”, “1d:5h:13m”, “0%”.</p>
       <div class="grid2">
-        <div><label class="fl" for="views">Views</label><input class="in" id="views" name="views" type="text" inputmode="decimal" value="<?= e($ov('metrics.views')) ?>"></div>
-        <div><label class="fl" for="avg_watch">Avg watch time</label><input class="in" id="avg_watch" name="avg_watch_time_s" type="text" inputmode="decimal" placeholder="e.g. 21s" value="<?= e($ov('metrics.avg_watch_time_s')) ?>"></div>
         <div><label class="fl" for="duration">Video duration (s)</label><input class="in" id="duration" name="video_duration_s" type="text" inputmode="decimal" value="<?= e($ov('metrics.video_duration_s')) ?>"></div>
-        <div><label class="fl" for="followers">New followers</label><input class="in" id="followers" name="new_followers" type="text" inputmode="decimal" value="<?= e($ov('metrics.new_followers')) ?>"></div>
+        <div><label class="fl" for="uploaded_at">Uploaded at</label><input class="in" id="uploaded_at" name="uploaded_at" type="datetime-local" value="<?= e($ov('uploaded_at', gmdate('Y-m-d\TH:i'))) ?>"></div>
+        <div><label class="fl" for="views">Views</label><input class="in" id="views" name="views" type="text" inputmode="decimal" value="<?= e($ov('metrics.views')) ?>"></div>
         <div><label class="fl" for="likes">Likes</label><input class="in" id="likes" name="likes" type="text" inputmode="decimal" value="<?= e($ov('metrics.likes')) ?>"></div>
         <div><label class="fl" for="comments">Comments</label><input class="in" id="comments" name="comments" type="text" inputmode="decimal" value="<?= e($ov('metrics.comments')) ?>"></div>
         <div><label class="fl" for="shares">Shares</label><input class="in" id="shares" name="shares" type="text" inputmode="decimal" value="<?= e($ov('metrics.shares')) ?>"></div>
         <div><label class="fl" for="saves">Saves</label><input class="in" id="saves" name="saves" type="text" inputmode="decimal" value="<?= e($ov('metrics.saves')) ?>"></div>
+      </div>
+      <label class="fl" for="video_url">Video URL</label>
+      <input class="in" id="video_url" name="video_url" type="url" placeholder="https://www.tiktok.com/@creator/video/…" value="<?= e($ov('video_url')) ?>">
+    </div>
+
+    <p class="eyebrow">Overview</p>
+    <div class="card">
+      <p class="eyebrow" style="margin-top:0">Performance</p>
+      <p class="small">Enter only values from your own records. Leave a field blank if you don’t have that value — it will show as Not available, never guessed. You can type values the way TikTok Studio shows them — “5k”, “1.4M”, “21s”, “1d:5h:13m”, “0%”.</p>
+      <div class="grid2">
+        <div><label class="fl" for="avg_watch">Avg watch time</label><input class="in" id="avg_watch" name="avg_watch_time_s" type="text" inputmode="decimal" placeholder="e.g. 21s" value="<?= e($ov('metrics.avg_watch_time_s')) ?>"></div>
+        <div><label class="fl" for="followers">New followers</label><input class="in" id="followers" name="new_followers" type="text" inputmode="decimal" value="<?= e($ov('metrics.new_followers')) ?>"></div>
         <div><label class="fl" for="total_play">Total play time</label><input class="in" id="total_play" name="total_play_time_s" type="text" inputmode="decimal" placeholder="e.g. 1d:5h:13m" value="<?= e($ov('metrics.total_play_time_s')) ?>"></div>
         <div><label class="fl" for="watched_full">Watched full video (%)</label><input class="in" id="watched_full" name="watched_full_pct" type="text" inputmode="decimal" placeholder="e.g. 0%" value="<?= e($ov('metrics.watched_full_pct')) ?>"></div>
         <div><label class="fl" for="avg_watched">Avg watched (%)</label><input class="in" id="avg_watched" name="avg_watched_pct" type="text" inputmode="decimal" placeholder="e.g. 48%" value="<?= e($ov('metrics.avg_watched_pct')) ?>"></div>
@@ -117,12 +142,6 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       </div>
       <label class="fl" for="metrics_updated_on">Metrics updated on</label>
       <input class="in" id="metrics_updated_on" name="metrics_updated_on" type="date" value="<?= e($ov('metrics_updated_on')) ?>">
-      <label class="fl" for="uploaded_at">Uploaded at</label>
-      <input class="in" id="uploaded_at" name="uploaded_at" type="datetime-local" value="<?= e($ov('uploaded_at', gmdate('Y-m-d\TH:i'))) ?>">
-      <label class="fl" for="video_url">Video URL</label>
-      <input class="in" id="video_url" name="video_url" type="url" placeholder="https://www.tiktok.com/@creator/video/…" value="<?= e($ov('video_url')) ?>">
-      <label class="fl" for="description">Description / notes</label>
-      <textarea class="in" id="description" name="description" rows="2" placeholder="Optional notes about this board."><?= e($ov('description')) ?></textarea>
     </div>
 
     <div class="card">
@@ -130,6 +149,23 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <p class="small">One row per point — label (date / hour) and views. Leave the table empty if you don’t have this series.</p>
       <?= $dpTable('series', 'Label (date / hour)', 'Views', 'label', 'value') ?>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="series">+ Add point</button>
+    </div>
+
+    <div class="card">
+      <p class="eyebrow" style="margin-top:0">Key metrics trends</p>
+      <p class="small">One row per day for each of the other four Key metrics tiles — tap a tile on the board to see its 7-day trend. Total play time in hours, average watch time in seconds, watched-full in %, new followers as counts. Leave a table empty if you don’t have that series.</p>
+      <h3>Total play time (hours per day)</h3>
+      <?= $dpTable('trend_total_play', 'Label (date)', 'Hours', 'label', 'value') ?>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_total_play">+ Add point</button>
+      <h3 style="margin-top:18px">Average watch time (seconds per day)</h3>
+      <?= $dpTable('trend_avg_watch', 'Label (date)', 'Seconds', 'label', 'value') ?>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_avg_watch">+ Add point</button>
+      <h3 style="margin-top:18px">Watched full video (% per day)</h3>
+      <?= $dpTable('trend_watched_full', 'Label (date)', '%', 'label', 'value') ?>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_watched_full">+ Add point</button>
+      <h3 style="margin-top:18px">New followers (per day)</h3>
+      <?= $dpTable('trend_new_followers', 'Label (date)', 'Followers', 'label', 'value') ?>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_new_followers">+ Add point</button>
     </div>
 
     <div class="card">
@@ -142,16 +178,17 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Traffic sources</p>
       <p class="small">Each filled group must total 100%. Leave all rows empty if you don’t have this data.</p>
-      <?= $audGroup('traffic', [['label' => 'For You', 'pct' => ''], ['label' => 'Search', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Following', 'pct' => '']]) ?>
+      <?= $audGroup('traffic', [['label' => 'Search', 'pct' => ''], ['label' => 'For You', 'pct' => ''], ['label' => 'Other', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Sound', 'pct' => ''], ['label' => 'Following', 'pct' => '']], false) ?>
     </div>
 
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Search queries</p>
       <p class="small">Top search queries that brought viewers, with their share.</p>
-      <?= $dpTable('search', 'Query', '%', 'label', 'pct') ?>
+      <?= $dpTable('search', 'Query', '%', 'label', 'pct', [], false) ?>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="search">+ Add query</button>
     </div>
 
+    <p class="eyebrow">Viewers</p>
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Audience</p>
       <label class="fl" for="country_preset">Country Preset</label>
@@ -162,7 +199,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       </select>
       <div class="field-note">This preset only labels how you describe your own audience data below. It never generates demographics, traffic or locations.</div>
       <label class="fl" for="country_limit">Country Limit</label>
-      <input class="in" id="country_limit" name="country_limit" type="number" min="1" max="20" value="<?= e($ov('country_limit', '6')) ?>" style="max-width:180px">
+      <input class="in" id="country_limit" name="country_limit" type="number" min="1" max="20" value="<?= e($ov('country_limit', '10')) ?>" style="max-width:180px">
       <div class="field-note">Maximum location rows stored from your own data (CSV import or the fields below).</div>
     </div>
 
@@ -185,21 +222,53 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <h3 style="margin-top:18px">Gender</h3>
       <?= $audGroup('gender', [['label' => 'Male', 'pct' => ''], ['label' => 'Female', 'pct' => ''], ['label' => 'Other', 'pct' => '']]) ?>
       <h3 style="margin-top:18px">Age</h3>
-      <?= $audGroup('age', [['label' => '18-24', 'pct' => ''], ['label' => '25-34', 'pct' => ''], ['label' => '35-44', 'pct' => ''], ['label' => '45-54', 'pct' => ''], ['label' => '55+', 'pct' => '']]) ?>
+      <?= $audGroup('age', [['label' => '18 - 24', 'pct' => ''], ['label' => '25 - 34', 'pct' => ''], ['label' => '35 - 44', 'pct' => ''], ['label' => '45 - 54', 'pct' => ''], ['label' => '55+', 'pct' => '']]) ?>
+      <?php /* Round 19 Age total: live running total (see show.php). */ ?>
+      <div class="small" data-age-total>Age total: —</div>
       <h3 style="margin-top:18px">Top locations</h3>
-      <?= $audGroup('location', []) ?>
+      <?= $audGroup('location', [], false) ?>
       <h3 style="margin-top:18px">City drill-down (country → cities)</h3>
-      <div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="children"><thead><tr><th>Country</th><th>City</th><th>%</th><th></th></tr></thead><tbody>
-        <?php foreach ($crows as $c): ?><tr>
-          <td><input class="in" name="children[parent][]" value="<?= e((string)($c['parent'] ?? '')) ?>"></td>
-          <td><input class="in" name="children[label][]" value="<?= e((string)($c['label'] ?? '')) ?>"></td>
-          <td><input class="in" name="children[pct][]" type="text" inputmode="decimal" value="<?= e($fmtN($c['pct'] ?? null)) ?>"></td>
-          <td><button type="button" class="btn-icon dp-del" title="Delete row">✕</button></td>
-        </tr><?php endforeach; ?>
-      </tbody></table></div>
-      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="children">+ Add city</button>
+      <?php /* Round 19 (GAP 15): cities grouped UNDER their country —
+           country name + % first, then that country's cities. Same
+           shape as the editor (show.php): the heading input is
+           un-named, each city row carries its parent in a hidden
+           input, so the posted children[parent/label/pct][] shape is
+           unchanged. The flat table is gone — the grouped version
+           fully replaces it (same field names, same server parse). */ ?>
+      <?php
+        $cityGroups = [];
+        foreach ($crows as $c) {
+            $par = (string)($c['parent'] ?? '');
+            if (!isset($cityGroups[$par])) $cityGroups[$par] = [];
+            $cityGroups[$par][] = $c;
+        }
+        if (!$cityGroups) $cityGroups = ['' => [['parent' => '', 'label' => '', 'pct' => '']]];
+        $locPctByName = [];
+        foreach (($old['audience']['location'] ?? []) as $lr) $locPctByName[strtolower(trim((string)($lr['label'] ?? '')))] = $lr['pct'] ?? null;
+      ?>
+      <div class="city-groups dp-group" data-kind="children" data-names="children[parent][],children[label][],children[pct][]">
+        <?php foreach ($cityGroups as $par => $cities): ?>
+        <div class="city-group">
+          <div class="city-group-head">
+            <input class="in city-parent" value="<?= e($par) ?>" placeholder="Country" aria-label="Country">
+            <?php $lp = $locPctByName[strtolower(trim($par))] ?? null; if ($lp !== null && $lp !== ''): ?><span class="city-group-pct"><?= e(rtrim(rtrim(number_format((float)$lp, 1), '0'), '.')) ?>%</span><?php endif; ?>
+            <button type="button" class="btn btn-ghost btn-sm city-add">+ Add city</button>
+          </div>
+          <?php foreach ($cities as $c): ?>
+          <div class="city-row">
+            <input type="hidden" class="city-parent-hidden" name="children[parent][]" value="<?= e((string)($c['parent'] ?? '')) ?>">
+            <input class="in" name="children[label][]" value="<?= e((string)($c['label'] ?? '')) ?>" placeholder="City" aria-label="City">
+            <input class="in" name="children[pct][]" type="text" inputmode="decimal" value="<?= e($fmtN($c['pct'] ?? null)) ?>" placeholder="%" aria-label="City share %">
+            <button type="button" class="city-del" title="Delete city">✕</button>
+          </div>
+          <?php endforeach; ?>
+        </div>
+        <?php endforeach; ?>
+        <button type="button" class="btn btn-ghost btn-sm" data-city-add-group>+ Add country</button>
+      </div>
     </div>
 
+    <p class="eyebrow">Engagement</p>
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Engagement</p>
       <h3>Top words used in comments</h3>
@@ -214,8 +283,25 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="shares_series">+ Add point</button>
     </div>
 
+    <p class="eyebrow">Inspiration</p>
+    <div class="card">
+      <p class="eyebrow" style="margin-top:0">Creation Inspiration</p>
+      <p class="small">Trending posts from TikTok Studio — rank is the row order (move rows up/down to re-rank). Enter real posts; leave the table empty if you don’t have them yet.</p>
+      <div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="inspiration" data-names="inspiration[title][],inspiration[author][],inspiration[likes][]"><thead><tr><th>Title</th><th>Author</th><th>Likes</th><th></th></tr></thead><tbody>
+        <tr>
+          <td><input class="in" name="inspiration[title][]" value=""></td>
+          <td><input class="in" name="inspiration[author][]" value=""></td>
+          <td><input class="in" name="inspiration[likes][]" type="text" inputmode="decimal" value=""></td>
+          <td><button type="button" class="row-up" title="Move post up" style="border:none;background:none;cursor:pointer;font-size:14px;padding:0 2px">↑</button><button type="button" class="row-down" title="Move post down" style="border:none;background:none;cursor:pointer;font-size:14px;padding:0 2px">↓</button><button type="button" class="btn-icon dp-del" title="Delete post">✕</button></td>
+        </tr>
+      </tbody></table></div>
+      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="inspiration">+ Add post</button>
+    </div>
+
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Notes</p>
+      <label class="fl" for="description">Description / notes</label>
+      <textarea class="in" id="description" name="description" rows="2" placeholder="Optional notes about this board."><?= e($ov('description')) ?></textarea>
       <?php /* No eligibility-notice field: the notice is not analytics
          and must never be entered or shown (user reversal, 2026-12-03). */ ?>
       <label class="fl" for="custom_text">Custom text (optional)</label>
@@ -271,6 +357,13 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     <?php if (($review['title'] ?? '') !== ''): ?><p class="review-title"><?= e($review['title']) ?></p><?php endif; ?>
     <?php if (($review['author'] ?? '') !== ''): ?><p class="small">Author: <b>@<?= e($review['author']) ?></b></p><?php endif; ?>
     <?php $reviewThumb = thumb_src($review['thumbnail_path'] ?? ''); ?>
+    <?php /* Round 19: the review player is a PLAYER (not the top
+       thumbnail) — same rule as the board players: the box takes the
+       video's own aspect ratio (session dims from the fetch probe,
+       else the thumbnail's dimensions, else the CSS 9:16 default). */ ?>
+    <?php $reviewAspect = '';
+    if (!empty($review['video_width']) && !empty($review['video_height'])) $reviewAspect = ' style="aspect-ratio:' . (int)$review['video_width'] . '/' . (int)$review['video_height'] . '"';
+    else { $rtd = thumb_dims($review['thumbnail_path'] ?? ''); if ($rtd[0] && $rtd[1]) $reviewAspect = ' style="aspect-ratio:' . $rtd[0] . '/' . $rtd[1] . '"'; } ?>
     <?php if ($reviewVideo !== ''): ?>
       <?php /* Downloaded playable video (REMAINING 1): the fetch
          downloaded the video server-side into our own storage, so
@@ -284,7 +377,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          review preview must never first-paint a black rectangle
          (loop test 16: black right after Fetch, self-healing after
          ~60s). The img never covers the video while it plays. */ ?>
-      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" data-scrub-video src="<?= e($reviewVideo) ?>"></video><?php if ($reviewThumb !== ''): ?><img id="review-video-thumb" class="review-video-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail"><?php endif; ?><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
+      <div class="review-video-wrap" id="review-video-wrap"<?= $reviewAspect ?>><video id="review-video" class="review-video" playsinline preload="metadata" data-scrub-video src="<?= e($reviewVideo) ?>"></video><?php if ($reviewThumb !== ''): ?><img id="review-video-thumb" class="review-video-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail"><?php endif; ?><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
       <?php /* Round 14: the review preview gets the SAME scrubber as the
          board's Retention/Likes previews (grey track, white round
          thumb, time left / duration right) — it follows playback and
@@ -307,7 +400,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          expiring CDN link with the JS error fallback, as before. The
          banner above does NOT claim it is ready until the player
          actually loads. */ ?>
-      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" referrerpolicy="no-referrer" data-scrub-video src="<?= e($review['video_preview_url']) ?>"></video><?php if ($reviewThumb !== ''): ?><img id="review-video-thumb" class="review-video-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail"><?php endif; ?><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
+      <div class="review-video-wrap" id="review-video-wrap"<?= $reviewAspect ?>><video id="review-video" class="review-video" playsinline preload="metadata" referrerpolicy="no-referrer" data-scrub-video src="<?= e($review['video_preview_url']) ?>"></video><?php if ($reviewThumb !== ''): ?><img id="review-video-thumb" class="review-video-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail"><?php endif; ?><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
       <?php if ($review['duration_s'] !== null): ?>
       <div class="bp-scrub" id="review-video-scrub">
         <input type="range" class="bp-range" data-scrub="review" min="0" max="<?= e((string)$review['duration_s']) ?>" step="0.1" value="0" aria-label="Scrub preview">

@@ -192,6 +192,18 @@ class El {
   }
   querySelectorAll(sel) { return descendants(this).filter((e) => matchesSelector(e, sel)); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  matches(sel) { return matchesSelector(this, sel); }
+  get parentElement() { return this.parentNode; }
+  get previousElementSibling() {
+    if (!this.parentNode) return null;
+    const i = this.parentNode.children.indexOf(this);
+    return i > 0 ? this.parentNode.children[i - 1] : null;
+  }
+  get nextElementSibling() {
+    if (!this.parentNode) return null;
+    const i = this.parentNode.children.indexOf(this);
+    return (i >= 0 && i < this.parentNode.children.length - 1) ? this.parentNode.children[i + 1] : null;
+  }
   closest(sel) {
     let n = this;
     while (n) { if (matchesSelector(n, sel)) return n; n = n.parentNode; }
@@ -1565,8 +1577,10 @@ function buildLikesEditor() {
   [...tr.vals, soundRow.querySelectorAll('input')[1], ...vt.vals].forEach((v) => v.dispatchEvent(makeEvent('focusout', { target: v })));
   const pcts = () => tr.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value);
   const vtPcts = () => vt.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value);
+  // Round 19: the blur re-sorts Traffic biggest-first (95.2 moves to
+  // the top) — the values themselves are unchanged, no box is empty.
   check('r4-3-js: typing 0.0 into traffic pcts keeps 0.0 in the inputs (no empty box)',
-    pcts().join(',') === '4.4,95.2,0.1,0.0,0.0', 'traffic pcts=' + pcts().join(','));
+    pcts().join(',') === '95.2,4.4,0.1,0.0,0.0', 'traffic pcts=' + pcts().join(','));
   check('r4-3-js: viewer-type auto-complement + typing 0 keeps Followers at 0',
     vtPcts().join(',') === '83,17,100,0', 'viewer-type pcts=' + vtPcts().join(','));
 }
@@ -2120,7 +2134,11 @@ function buildLikesEditor() {
   fireInput(fInput);
   check('editor-js: typing "0" into the Followers input displays "0" (not blank)',
     fInput.value === '0', 'value=' + JSON.stringify(fInput.value));
-  check('editor-js: typing "0" into Followers auto-complements Non-followers to 100',
+  check('editor-js: typing "0" into Followers does NOT complement mid-typing (commit-only, round 19)',
+    nfInput.value === '90', 'value=' + JSON.stringify(nfInput.value));
+  // The complement fires when the edit COMMITS (blur).
+  fInput.dispatchEvent(makeEvent('focusout', { target: fInput }));
+  check('editor-js: blurring Followers at 0 auto-complements Non-followers to 100',
     nfInput.value === '100', 'value=' + JSON.stringify(nfInput.value));
   const segs = card.querySelectorAll('.bp-seg');
   const seg1Heads = segs[1] ? segs[1].querySelectorAll('.bp-seg-head span') : [];
@@ -2426,6 +2444,533 @@ function buildLikesEditor() {
   check('r17-js: the dragged dot stays in its sorted position after the drag',
     moved && moved.getAttribute('cx') === '8.0',
     'cx=' + (moved && moved.getAttribute('cx')));
+}
+
+// ---- Round 19 JS tests ----
+// Fixture: editor with a views chart svg + trend tables + pills,
+// traffic/search/location/children groups, gender/age/viewer-type
+// groups, inspiration table, age-total readout.
+function buildR19Editor() {
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const touched = new El('input');
+  touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+  form.appendChild(touched);
+  const svgViews = new El('svg');
+  svgViews.setAttribute('data-chart', 'views');
+  svgViews.setAttribute('data-trend', 'views');
+  svgViews.viewBox = { baseVal: { width: 640, height: 180 } };
+  const vLine = new El('polyline'); vLine.setAttribute('class', 'chart-line'); svgViews.appendChild(vLine);
+  const vArea = new El('polygon'); vArea.setAttribute('class', 'chart-area'); svgViews.appendChild(vArea);
+  const axes = [];
+  for (let i = 0; i < 5; i++) { const t = new El('text'); t.setAttribute('class', 'chart-axis'); t.textContent = ''; svgViews.appendChild(t); axes.push(t); }
+  for (let i = 0; i < 3; i++) {
+    const c = new El('circle');
+    c.setAttribute('class', 'chart-point chart-point-drag');
+    c.setAttribute('data-i', String(i));
+    svgViews.appendChild(c);
+  }
+  editor.appendChild(svgViews);
+  const mkTable = (kind, rows, n1, n2) => {
+    const g = new El('table');
+    g.setAttribute('class', 'tbl dp-table dp-group');
+    g.setAttribute('data-kind', kind);
+    g.setAttribute('data-names', kind + '[' + n1 + '][],' + kind + '[' + n2 + '][]');
+    const body = new El('tbody'); g.appendChild(body);
+    const trs = [];
+    rows.forEach(([a, b]) => {
+      const tr = new El('tr');
+      tr.appendChild(inputEl(kind + '[' + n1 + '][]', a));
+      tr.appendChild(inputEl(kind + '[' + n2 + '][]', b));
+      const td = new El('td');
+      const up = new El('button'); up.setAttribute('type', 'button'); up.setAttribute('class', 'row-up'); up.textContent = '↑'; td.appendChild(up);
+      const dn = new El('button'); dn.setAttribute('type', 'button'); dn.setAttribute('class', 'row-down'); dn.textContent = '↓'; td.appendChild(dn);
+      const del = new El('button'); del.setAttribute('type', 'button'); del.setAttribute('class', 'btn-icon dp-del'); del.textContent = '✕'; td.appendChild(del);
+      tr.appendChild(td);
+      body.appendChild(tr); trs.push(tr);
+    });
+    form.appendChild(g);
+    return { g, trs };
+  };
+  const mkAud = (kind, rows) => {
+    const card = new El('div'); card.setAttribute('class', 'bp-card'); form.appendChild(card);
+    const g = new El('div');
+    g.setAttribute('class', 'ed-rows dp-group');
+    g.setAttribute('data-kind', kind);
+    g.setAttribute('data-names', 'audience[' + kind + '][label][],audience[' + kind + '][pct][]');
+    const rws = [];
+    rows.forEach(([label, pct]) => {
+      const row = new El('div'); row.setAttribute('class', 'ed-row');
+      const del = new El('button'); del.setAttribute('type', 'button'); del.setAttribute('class', 'ed-del'); del.textContent = '✕'; row.appendChild(del);
+      const up = new El('button'); up.setAttribute('type', 'button'); up.setAttribute('class', 'row-up'); up.textContent = '↑'; row.appendChild(up);
+      const dn = new El('button'); dn.setAttribute('type', 'button'); dn.setAttribute('class', 'row-down'); dn.textContent = '↓'; row.appendChild(dn);
+      row.appendChild(inputEl('audience[' + kind + '][label][]', label, 'in ed-label'));
+      row.appendChild(inputEl('audience[' + kind + '][pct][]', pct, 'in ed-val'));
+      const bar = new El('div'); bar.setAttribute('class', 'ed-bar');
+      const fill = new El('div'); fill.setAttribute('class', 'ed-bar-fill'); bar.appendChild(fill);
+      row.appendChild(bar);
+      g.appendChild(row); rws.push(row);
+    });
+    const addBtn = new El('button');
+    addBtn.setAttribute('class', 'btn btn-addrow dp-add'); addBtn.setAttribute('data-table', kind); addBtn.setAttribute('type', 'button');
+    g.appendChild(addBtn);
+    card.appendChild(g);
+    return { card, g, rws, addBtn };
+  };
+  const series = mkTable('series', [['Aug 4', '490000'], ['Aug 5', '350000'], ['Aug 6', '168000']], 'label', 'value');
+  const tp = mkTable('trend_total_play', [['Aug 4', '28.68'], ['Aug 5', '19.12'], ['Aug 6', '9.56']], 'label', 'value');
+  const pills = {};
+  ['views', 'total_play', 'avg_watch', 'watched_full', 'new_followers'].forEach((k) => {
+    const b = new El('button');
+    b.setAttribute('type', 'button');
+    b.setAttribute('class', 'btn ' + (k === 'views' ? 'btn-primary' : 'btn-ghost') + ' btn-sm');
+    b.setAttribute('data-trend-chart', k);
+    b.setAttribute('aria-pressed', k === 'views' ? 'true' : 'false');
+    b.textContent = k;
+    form.appendChild(b);
+    pills[k] = b;
+  });
+  const traffic = mkAud('traffic', [['For You', '4.4'], ['Search', '95.2'], ['Other', '0.3']]);
+  const search = mkTable('search', [['love', '1.1'], ['romantic videos best romance', '6.6']], 'label', 'pct');
+  const location = mkAud('location', [['Egypt', '8.6'], ['Other', '51.9'], ['United States', '5.8']]);
+  // Children: three inputs per row (parent, label, pct).
+  const childrenG = new El('table');
+  childrenG.setAttribute('class', 'tbl dp-table dp-group');
+  childrenG.setAttribute('data-kind', 'children');
+  childrenG.setAttribute('data-names', 'children[parent][],children[label][],children[pct][]');
+  const chBody = new El('tbody'); childrenG.appendChild(chBody);
+  const chRows = [];
+  [['United States', 'New York', '1.4'], ['United States', 'Other', '81.0'], ['United States', 'Austin', '8.0']].forEach(([p, l, v]) => {
+    const tr = new El('tr');
+    tr.appendChild(inputEl('children[parent][]', p));
+    tr.appendChild(inputEl('children[label][]', l));
+    tr.appendChild(inputEl('children[pct][]', v));
+    chBody.appendChild(tr); chRows.push(tr);
+  });
+  form.appendChild(childrenG);
+  const gender = mkAud('gender', [['Male', '37'], ['Female', '61'], ['Other', '2']]);
+  const age = mkAud('age', [['18 - 24', '37'], ['25 - 34', '37'], ['35 - 44', '14'], ['45 - 54', '6'], ['55+', '6']]);
+  const ageTotal = new El('div');
+  ageTotal.setAttribute('class', 'small');
+  ageTotal.setAttribute('data-age-total', '');
+  ageTotal.textContent = 'Age total: —';
+  form.appendChild(ageTotal);
+  const vt = mkAud('viewer_type', [['New viewers', '83'], ['Returning viewers', '17'], ['Non-followers', '100'], ['Followers', '0']]);
+  const insp = mkTable('inspiration', [['Post one', 'Lenny'], ['Post two', 'Dean']], 'title', 'author');
+  return { doc, editor, form, svgViews, axes, series, tp, pills, traffic, search, location, childrenG, chRows, gender, age, ageTotal, vt, insp };
+}
+const r19Labels = (rows) => rows.map((r) => r.querySelectorAll('input')[0].value);
+const r19Vals = (rows) => rows.map((r) => r.querySelectorAll('input')[1].value);
+
+// Trend pills switch the chart + axis format; dragging a dot then
+// edits the ACTIVE trend's rows, not the views rows.
+{
+  const f = buildR19Editor();
+  loadApp(f.doc);
+  f.pills.total_play.click();
+  check('r19-js: tapping the Total play pill switches the axis to 28.68/19.12/9.56',
+    f.axes[0].textContent === '28.68' && f.axes[1].textContent === '19.12' && f.axes[2].textContent === '9.56',
+    'axes=' + f.axes.slice(0, 3).map((a) => a.textContent).join(','));
+  check('r19-js: the tapped pill becomes primary, views returns to ghost',
+    f.pills.total_play.classList.contains('btn-primary') && f.pills.views.classList.contains('btn-ghost')
+    && f.pills.total_play.getAttribute('aria-pressed') === 'true' && f.pills.views.getAttribute('aria-pressed') === 'false');
+  const dots = f.svgViews.querySelectorAll('circle.chart-point-drag');
+  const dot0 = dots.find((c) => c.getAttribute('data-i') === '0');
+  dot0.dispatchEvent(makeEvent('pointerdown', { target: dot0, clientX: 8, clientY: 18, pointerId: 1 }));
+  dot0.dispatchEvent(makeEvent('pointermove', { target: dot0, clientX: 8, clientY: 30, pointerId: 1 }));
+  dot0.dispatchEvent(makeEvent('pointerup', { target: dot0, pointerId: 1 }));
+  check('r19-js: dragging a dot on the Total play chart edits the trend row, not the views row',
+    f.tp.trs[0].querySelectorAll('input')[1].value !== '28.68'
+    && f.series.trs[0].querySelectorAll('input')[1].value === '490000',
+    'trend=' + f.tp.trs[0].querySelectorAll('input')[1].value + ' views=' + f.series.trs[0].querySelectorAll('input')[1].value);
+}
+
+// Auto-sort on COMMIT (blur/Enter), never while typing — Traffic,
+// Search, Locations (Other pinned last), cities (Other pinned last).
+{
+  const f = buildR19Editor();
+  loadApp(f.doc);
+  const typeInto = (el, text) => { el.value = ''; for (const ch of text) { el.value += ch; fireInput(el); } };
+  const domRows = (g) => [...g.querySelectorAll('.ed-row')];
+  const domTrs = (g) => [...g.querySelectorAll('tbody tr')];
+  // Traffic: For You 4.4 -> 99 while typing must NOT move yet.
+  const fyVal = f.traffic.rws[0].querySelectorAll('input')[1];
+  typeInto(fyVal, '99');
+  check('r19-js: Traffic does NOT re-sort while typing',
+    r19Labels(domRows(f.traffic.g)).join(',') === 'For You,Search,Other');
+  fyVal.dispatchEvent(makeEvent('focusout', { target: fyVal }));
+  check('r19-js: Traffic re-sorts biggest-first on blur (For You 99 moves to top)',
+    r19Labels(domRows(f.traffic.g)).join(',') === 'For You,Search,Other'
+    && r19Vals(domRows(f.traffic.g)).join(',') === '99,95.2,0.3',
+    'labels=' + r19Labels(domRows(f.traffic.g)).join(',') + ' vals=' + r19Vals(domRows(f.traffic.g)).join(','));
+  // Search: love 1.1 -> 7 moves above "romantic videos best romance".
+  const loveVal = f.search.trs[0].querySelectorAll('input')[1];
+  typeInto(loveVal, '7');
+  loveVal.dispatchEvent(makeEvent('focusout', { target: loveVal }));
+  check('r19-js: Search re-sorts biggest-first on blur',
+    r19Labels(domTrs(f.search.g)).join(',') === 'love,romantic videos best romance',
+    'labels=' + r19Labels(domTrs(f.search.g)).join(','));
+  // Locations: United States 5.8 -> 60 moves up, Other 51.9 stays last.
+  const usVal = f.location.rws[2].querySelectorAll('input')[1];
+  typeInto(usVal, '60');
+  usVal.dispatchEvent(makeEvent('focusout', { target: usVal }));
+  check('r19-js: Locations re-sort biggest-first on blur with Other pinned last',
+    r19Labels(domRows(f.location.g)).join(',') === 'United States,Egypt,Other',
+    'labels=' + r19Labels(domRows(f.location.g)).join(','));
+  // Cities: New York 1.4 -> 9 moves above Austin, Other 81.0 stays last.
+  const nyVal = f.chRows[0].querySelectorAll('input')[2];
+  typeInto(nyVal, '9');
+  nyVal.dispatchEvent(makeEvent('focusout', { target: nyVal }));
+  check('r19-js: cities re-sort within their country on blur with Other pinned last',
+    domTrs(f.childrenG).map((r) => r.querySelectorAll('input')[1].value).join(',') === 'New York,Austin,Other',
+    'cities=' + domTrs(f.childrenG).map((r) => r.querySelectorAll('input')[1].value).join(','));
+}
+
+// Gender + Age NEVER auto-sort (fixed default order, manual only).
+{
+  const f = buildR19Editor();
+  loadApp(f.doc);
+  const typeInto = (el, text) => { el.value = ''; for (const ch of text) { el.value += ch; fireInput(el); } };
+  const feVal = f.gender.rws[1].querySelectorAll('input')[1];
+  typeInto(feVal, '90');
+  feVal.dispatchEvent(makeEvent('focusout', { target: feVal }));
+  check('r19-js: Gender does NOT auto-sort (Female 90 stays second)',
+    f.gender.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[0].value).join(',') === 'Male,Female,Other');
+  const ageVal = f.age.rws[1].querySelectorAll('input')[1];
+  typeInto(ageVal, '50');
+  ageVal.dispatchEvent(makeEvent('focusout', { target: ageVal }));
+  check('r19-js: Age does NOT auto-sort (25-34 at 50% stays second)',
+    f.age.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[0].value).join(',') === '18 - 24,25 - 34,35 - 44,45 - 54,55+');
+}
+
+// Manual reorder (↑/↓) moves rows and survives in DOM order; Gender
+// Other is pinned last even when moved up.
+{
+  const f = buildR19Editor();
+  loadApp(f.doc);
+  const upFemale = f.gender.rws[1].querySelector('.row-up');
+  upFemale.click();
+  check('r19-js: ↑ moves Female above Male',
+    f.gender.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[0].value).join(',') === 'Female,Male,Other');
+  const otherRow = f.gender.g.querySelectorAll('.ed-row')[2];
+  otherRow.querySelector('.row-up').click();
+  check('r19-js: Gender Other cannot be moved above Male/Female (pinned last)',
+    f.gender.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[0].value).join(',') === 'Female,Male,Other');
+  const inspUp = f.insp.trs[1].querySelector('.row-up');
+  inspUp.click();
+  check('r19-js: ↑ re-ranks the Inspiration list',
+    f.insp.g.querySelectorAll('tbody tr').map((r) => r.querySelectorAll('input')[0].value).join(',') === 'Post two,Post one');
+  const sUp = f.series.trs[1].querySelector('.row-up');
+  sUp.click();
+  check('r19-js: ↑ reorders series points',
+    f.series.g.querySelectorAll('tbody tr').map((r) => r.querySelectorAll('input')[0].value).join(',') === 'Aug 5,Aug 4,Aug 6');
+}
+
+// Auto-complement on COMMIT (never mid-typing): viewer-type pairs,
+// gender 3-way (Other = remainder; editing Other adjusts Female),
+// clamp 0–100.
+{
+  const f = buildR19Editor();
+  loadApp(f.doc);
+  const typeInto = (el, text) => { el.value = ''; for (const ch of text) { el.value += ch; fireInput(el); } };
+  const vtVals = () => f.vt.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value);
+  const gVals = () => f.gender.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value);
+  const newVal = f.vt.rws[0].querySelectorAll('input')[1];
+  typeInto(newVal, '50');
+  check('r19-js: viewer-type complement does NOT fire mid-typing',
+    vtVals().join(',') === '50,17,100,0', 'vt=' + vtVals().join(','));
+  newVal.dispatchEvent(makeEvent('focusout', { target: newVal }));
+  check('r19-js: New 50 sets Returning to 50 on blur',
+    vtVals().join(',') === '50,50,100,0', 'vt=' + vtVals().join(','));
+  const folVal = f.vt.rws[3].querySelectorAll('input')[1];
+  typeInto(folVal, '120');
+  folVal.dispatchEvent(makeEvent('focusout', { target: folVal }));
+  check('r19-js: Followers 120 clamps to 100 and Non-followers to 0',
+    vtVals().join(',') === '50,50,0,100', 'vt=' + vtVals().join(','));
+  const maleVal = f.gender.rws[0].querySelectorAll('input')[1];
+  const feVal = f.gender.rws[1].querySelectorAll('input')[1];
+  typeInto(maleVal, '60');
+  maleVal.dispatchEvent(makeEvent('focusout', { target: maleVal }));
+  typeInto(feVal, '10');
+  feVal.dispatchEvent(makeEvent('focusout', { target: feVal }));
+  check('r19-js: Male 60 + Female 10 sets Other to the remainder 30',
+    gVals().join(',') === '60,10,30', 'gender=' + gVals().join(','));
+  const otherVal = f.gender.rws[2].querySelectorAll('input')[1];
+  typeInto(otherVal, '5');
+  otherVal.dispatchEvent(makeEvent('focusout', { target: otherVal }));
+  check('r19-js: editing Other to 5 adjusts Female to 35 (Male 60 kept)',
+    gVals().join(',') === '60,35,5', 'gender=' + gVals().join(','));
+}
+
+// Age live running total: 100% at load, hint when off, "—" when empty.
+{
+  const f = buildR19Editor();
+  loadApp(f.doc);
+  check('r19-js: Age total reads 100% at load (37+37+14+6+6)',
+    f.ageTotal.textContent === 'Age total: 100%', 'got ' + JSON.stringify(f.ageTotal.textContent));
+  const ageVal = f.age.rws[1].querySelectorAll('input')[1];
+  ageVal.value = '50';
+  fireInput(ageVal);
+  check('r19-js: Age total updates live while typing (113% + hint)',
+    f.ageTotal.textContent === 'Age total: 113% — should total 100%', 'got ' + JSON.stringify(f.ageTotal.textContent));
+  f.age.rws.forEach((r) => { r.querySelectorAll('input')[1].value = ''; fireInput(r.querySelectorAll('input')[1]); });
+  check('r19-js: Age total shows — when every bucket is empty',
+    f.ageTotal.textContent === 'Age total: —', 'got ' + JSON.stringify(f.ageTotal.textContent));
+}
+
+// Create form: complement + reorder + age total work in #pane-form too.
+{
+  const doc = makeDocument();
+  const pane = new El('div');
+  pane.setAttribute('id', 'pane-form');
+  doc.body.appendChild(pane);
+  const mkAud = (kind, rows) => {
+    const g = new El('div');
+    g.setAttribute('class', 'ed-rows dp-group');
+    g.setAttribute('data-kind', kind);
+    g.setAttribute('data-names', 'audience[' + kind + '][label][],audience[' + kind + '][pct][]');
+    const rws = [];
+    rows.forEach(([label, pct]) => {
+      const row = new El('div'); row.setAttribute('class', 'ed-row');
+      const del = new El('button'); del.setAttribute('type', 'button'); del.setAttribute('class', 'ed-del'); del.textContent = '✕'; row.appendChild(del);
+      const up = new El('button'); up.setAttribute('type', 'button'); up.setAttribute('class', 'row-up'); up.textContent = '↑'; row.appendChild(up);
+      const dn = new El('button'); dn.setAttribute('type', 'button'); dn.setAttribute('class', 'row-down'); dn.textContent = '↓'; row.appendChild(dn);
+      row.appendChild(inputEl('audience[' + kind + '][label][]', label, 'in ed-label'));
+      row.appendChild(inputEl('audience[' + kind + '][pct][]', pct, 'in ed-val'));
+      const bar = new El('div'); bar.setAttribute('class', 'ed-bar');
+      const fill = new El('div'); fill.setAttribute('class', 'ed-bar-fill'); bar.appendChild(fill);
+      row.appendChild(bar);
+      g.appendChild(row); rws.push(row);
+    });
+    const addBtn = new El('button');
+    addBtn.setAttribute('class', 'btn btn-addrow dp-add'); addBtn.setAttribute('data-table', kind); addBtn.setAttribute('type', 'button');
+    g.appendChild(addBtn);
+    pane.appendChild(g);
+    return { g, rws };
+  };
+  const vt = mkAud('viewer_type', [['New viewers', '83'], ['Returning viewers', '17'], ['Non-followers', '100'], ['Followers', '0']]);
+  const gender = mkAud('gender', [['Male', '37'], ['Female', '61'], ['Other', '2']]);
+  const age = mkAud('age', [['18 - 24', '37'], ['25 - 34', '37'], ['35 - 44', '14'], ['45 - 54', '6'], ['55+', '6']]);
+  const ageTotal = new El('div');
+  ageTotal.setAttribute('class', 'small');
+  ageTotal.setAttribute('data-age-total', '');
+  ageTotal.textContent = 'Age total: —';
+  pane.appendChild(ageTotal);
+  loadApp(doc);
+  const typeInto = (el, text) => { el.value = ''; for (const ch of text) { el.value += ch; fireInput(el); } };
+  const newVal = vt.rws[0].querySelectorAll('input')[1];
+  typeInto(newVal, '60');
+  newVal.dispatchEvent(makeEvent('focusout', { target: newVal }));
+  check('r19-js: create form New 60 sets Returning to 40 on blur',
+    vt.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value).join(',') === '60,40,100,0');
+  const maleVal = gender.rws[0].querySelectorAll('input')[1];
+  typeInto(maleVal, '60');
+  maleVal.dispatchEvent(makeEvent('focusout', { target: maleVal }));
+  check('r19-js: create form Male 60 sets Other to the remainder (100-60-61 clamped to 0)',
+    gender.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value).join(',') === '60,61,0');
+  const upFemale = gender.rws[1].querySelector('.row-up');
+  upFemale.click();
+  check('r19-js: create form ↑ moves Female above Male',
+    gender.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[0].value).join(',') === 'Female,Male,Other');
+  check('r19-js: create form Age total reads 100% at load',
+    ageTotal.textContent === 'Age total: 100%', 'got ' + JSON.stringify(ageTotal.textContent));
+}
+
+// Round 19 (loop test 18): the review player ending re-shows the
+// thumbnail cover, so the final scene never sits there until replay.
+{
+  const doc = makeDocument();
+  const review = new El('div');
+  review.setAttribute('id', 'fetch-review');
+  review.setAttribute('class', 'card');
+  const banner = new El('div');
+  banner.setAttribute('id', 'fetch-banner');
+  banner.textContent = 'Public video details imported. Playable video ready.';
+  review.appendChild(banner);
+  const wrap = new El('div');
+  wrap.setAttribute('id', 'review-video-wrap');
+  wrap.classList.add('review-video-wrap');
+  const video = new El('video');
+  video.setAttribute('id', 'review-video');
+  video.setAttribute('data-scrub-video', '');
+  video.setAttribute('src', '/storage/uploads/video_0-abcdef123456.mp4');
+  video.duration = 47.97;
+  wrap.appendChild(video);
+  const thumb = new El('img');
+  thumb.setAttribute('id', 'review-video-thumb');
+  thumb.setAttribute('class', 'review-video-thumb');
+  thumb.setAttribute('src', '/storage/uploads/demo.png');
+  wrap.appendChild(thumb);
+  const btn = new El('button');
+  btn.setAttribute('id', 'review-video-play');
+  btn.setAttribute('aria-label', 'Play video');
+  btn.textContent = '▶';
+  wrap.appendChild(btn);
+  review.appendChild(wrap);
+  doc.body.appendChild(review);
+  loadApp(doc);
+  video.currentTime = 47.97;
+  video.paused = true;
+  thumb.hidden = true;
+  video.dispatchEvent(makeEvent('ended', { target: video }));
+  check('r19-js: review video ending resets the clock AND re-shows the thumbnail cover',
+    video.currentTime < 0.05 && thumb.hidden === false,
+    't=' + video.currentTime + ' thumb.hidden=' + thumb.hidden);
+  video.dispatchEvent(makeEvent('playing', { target: video }));
+  check('r19-js: replay hides the thumbnail cover again',
+    thumb.hidden === true, 'hidden=' + thumb.hidden);
+}
+
+// ---- Round 19 polish JS tests ----
+// The tapped trend pill rides along with the Save: #editor-tile is
+// updated on every pill tap, and the server redirect reads it.
+{
+  const f = buildR19Editor();
+  const tileInput = new El('input');
+  tileInput.setAttribute('type', 'hidden');
+  tileInput.setAttribute('id', 'editor-tile');
+  tileInput.setAttribute('name', 'tile');
+  tileInput.value = 'views';
+  f.form.appendChild(tileInput);
+  loadApp(f.doc);
+  check('r19-polish-js: editor tile input starts on views',
+    tileInput.value === 'views', 'got ' + tileInput.value);
+  f.pills.total_play.click();
+  check('r19-polish-js: tapping Total play updates the editor tile input',
+    tileInput.value === 'total_play', 'got ' + tileInput.value);
+  f.pills.views.click();
+  check('r19-polish-js: tapping Views back resets the editor tile input',
+    tileInput.value === 'views', 'got ' + tileInput.value);
+}
+
+// Grouped city drill-down (.city-group > .city-row): add city under a
+// country, rename a country re-parents its cities, add a country
+// group, delete a city, commit-sort within each group (Other last).
+function buildCityGroupsEditor() {
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const wrap = new El('div');
+  wrap.setAttribute('class', 'city-groups dp-group');
+  wrap.setAttribute('data-kind', 'children');
+  wrap.setAttribute('data-names', 'children[parent][],children[label][],children[pct][]');
+  form.appendChild(wrap);
+  const mkGroup = (parent, cities) => {
+    const grp = new El('div');
+    grp.setAttribute('class', 'city-group');
+    const head = new El('div');
+    head.setAttribute('class', 'city-group-head');
+    const p = new El('input');
+    p.setAttribute('class', 'in city-parent');
+    p.value = parent;
+    head.appendChild(p);
+    const add = new El('button');
+    add.setAttribute('type', 'button');
+    add.setAttribute('class', 'btn btn-ghost btn-sm city-add');
+    add.textContent = '+ Add city';
+    head.appendChild(add);
+    grp.appendChild(head);
+    const rows = [];
+    cities.forEach(([label, pct]) => {
+      const row = new El('div');
+      row.setAttribute('class', 'city-row');
+      const h = inputEl('children[parent][]', parent, 'city-parent-hidden');
+      h.setAttribute('type', 'hidden');
+      row.appendChild(h);
+      row.appendChild(inputEl('children[label][]', label));
+      row.appendChild(inputEl('children[pct][]', pct));
+      const del = new El('button');
+      del.setAttribute('type', 'button');
+      del.setAttribute('class', 'city-del');
+      del.textContent = '✕';
+      row.appendChild(del);
+      grp.appendChild(row);
+      rows.push(row);
+    });
+    wrap.appendChild(grp);
+    return { grp, head, parentInput: p, addBtn: add, rows };
+  };
+  const us = mkGroup('United States', [['New York', '1.4'], ['Other', '81.0'], ['Austin', '8.0']]);
+  const eg = mkGroup('Egypt', [['Cairo', '8.6']]);
+  const addGroupBtn = new El('button');
+  addGroupBtn.setAttribute('type', 'button');
+  addGroupBtn.setAttribute('class', 'btn btn-ghost btn-sm');
+  addGroupBtn.setAttribute('data-city-add-group', '');
+  addGroupBtn.textContent = '+ Add country';
+  wrap.appendChild(addGroupBtn);
+  return { doc, editor, form, wrap, us, eg, addGroupBtn };
+}
+{
+  const f = buildCityGroupsEditor();
+  loadApp(f.doc);
+  // Rename the country: every hidden parent in the group follows.
+  f.us.parentInput.value = 'USA';
+  fireInput(f.us.parentInput);
+  check('r19-polish-js: renaming a country re-parents its cities',
+    f.us.rows.every((r) => r.querySelectorAll('input')[0].value === 'USA')
+    && f.eg.rows[0].querySelectorAll('input')[0].value === 'Egypt',
+    'us=' + f.us.rows.map((r) => r.querySelectorAll('input')[0].value).join(','));
+  // Add a city under the renamed country: hidden parent is the new name.
+  f.us.addBtn.click();
+  const usRows = f.us.grp.querySelectorAll('.city-row');
+  check('r19-polish-js: + Add city appends a blank row under the right country',
+    usRows.length === 4 && usRows[3].querySelectorAll('input')[0].value === 'USA'
+    && usRows[3].querySelectorAll('input')[1].value === ''
+    && usRows[3].querySelectorAll('input')[2].value === '',
+    'rows=' + usRows.length + ' parent=' + usRows[3].querySelectorAll('input')[0].value);
+  // Delete a city: the row goes away.
+  usRows[0].querySelector('.city-del').click();
+  check('r19-polish-js: deleting a city removes its row',
+    f.us.grp.querySelectorAll('.city-row').length === 3);
+  // Add a country group: a fresh group with one blank city row.
+  f.addGroupBtn.click();
+  const groups = f.wrap.querySelectorAll('.city-group');
+  check('r19-polish-js: + Add country adds a group with one blank city row',
+    groups.length === 3 && groups[2].querySelectorAll('.city-row').length === 1
+    && groups[2].querySelectorAll('input')[0].value === '',
+    'groups=' + groups.length);
+}
+{
+  // Commit-sort within a group: biggest first, Other last however big.
+  const f = buildCityGroupsEditor();
+  loadApp(f.doc);
+  const austinPct = f.us.rows[2].querySelectorAll('input')[2];
+  austinPct.dispatchEvent(makeEvent('focusout', { target: austinPct }));
+  const labels = [...f.us.grp.querySelectorAll('.city-row')]
+    .map((r) => r.querySelectorAll('input')[1].value);
+  check('r19-polish-js: cities sort biggest-first with Other last inside their country',
+    labels.join(',') === 'Austin,New York,Other', 'got ' + labels.join(','));
+  // The other country's rows are untouched by the sort.
+  check('r19-polish-js: sorting one country leaves the other alone',
+    [...f.eg.grp.querySelectorAll('.city-row')]
+      .map((r) => r.querySelectorAll('input')[1].value).join(',') === 'Cairo');
+}
+
+// Round 19 polish: an editor opened with ?tile=total_play starts on
+// the Total play series — dragging a dot edits the trend rows without
+// any pill tap first (the pills, drag target and chart must agree).
+{
+  const f = buildR19Editor();
+  f.svgViews.setAttribute('data-trend', 'total_play');
+  loadApp(f.doc);
+  const dots = f.svgViews.querySelectorAll('circle.chart-point-drag');
+  const dot0 = dots.find((c) => c.getAttribute('data-i') === '0');
+  dot0.dispatchEvent(makeEvent('pointerdown', { target: dot0, clientX: 8, clientY: 18, pointerId: 1 }));
+  dot0.dispatchEvent(makeEvent('pointermove', { target: dot0, clientX: 8, clientY: 30, pointerId: 1 }));
+  dot0.dispatchEvent(makeEvent('pointerup', { target: dot0, pointerId: 1 }));
+  check('r19-polish-js: editor opened on total_play drags the trend row, not views, with no pill tap',
+    f.tp.trs[0].querySelectorAll('input')[1].value !== '28.68'
+    && f.series.trs[0].querySelectorAll('input')[1].value === '490000',
+    'trend=' + f.tp.trs[0].querySelectorAll('input')[1].value + ' views=' + f.series.trs[0].querySelectorAll('input')[1].value);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');

@@ -2,7 +2,11 @@
 // App-shell caching + offline fallback. Authenticated pages are
 // network-first so the user never sees a stale signed-in page; static
 // assets are cache-first. No analytics data is cached.
-const CACHE = 'insight-studio-v1';
+// Round 19: CACHE v2 — the board CSS/JS changed (sticky header +
+// tabs, fluid auto-fit, duration badge, grouped cities), so the old
+// v1 shell must be dropped; otherwise a phone keeps the pre-round-19
+// stylesheet from its cache.
+const CACHE = 'insight-studio-v2';
 const SHELL = [
   '/offline',
   '/assets/css/app.css',

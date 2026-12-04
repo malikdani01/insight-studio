@@ -34,7 +34,7 @@ html[data-theme="dark"]{
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-html,body{overflow-x:hidden; width:100%}
+html,body{overflow-x:clip; width:100%}
 body{
   margin:0; color:var(--text);
   font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -275,7 +275,15 @@ html[data-theme="dark"] .bottomnav{background:rgba(10,14,24,.82); box-shadow:0 1
      the gender Other sliver. Never slate, never black. */
   --bp-royal:#0d6efd; --bp-accent-light:#8db8f5; --bp-accent-pale:#c3d9f9;
   --bp-track:#e5e5ea;
-  background:#f2f2f7; margin:16px -20px 0; padding:18px 14px 24px;
+  /* Round 19 (GAP 17) responsive auto-fit: the board scales with the
+     phone instead of using one fixed px size everywhere. A32 (~360 CSS
+     px) renders compact; Redmi 12 (~393-412) renders larger and more
+     spaced — the same board, fluid. Sizes below use clamp() against
+     the viewport width, so nothing overflows at 320px and nothing
+     looks lost at 430px. --bp-page-bg is the sticky header/tabs
+     background (same as the page behind the board). */
+  --bp-page-bg:#f2f2f7;
+  background:#f2f2f7; margin:16px -20px 0; padding:clamp(14px,4vw,18px) clamp(10px,3.5vw,14px) 24px;
   color:var(--text);
 }
 html[data-theme="dark"] .board-page{
@@ -284,6 +292,7 @@ html[data-theme="dark"] .board-page{
   --bp-accent:#5aa9ff; --bp-accent-soft:rgba(90,169,255,.10);
   --bp-royal:#5aa9ff;
   --bp-track:#3a3a3c;
+  --bp-page-bg:#000;
   background:#000;
 }
 /* Error flash on a board page: deep red text on light, pale on dark. */
@@ -298,7 +307,16 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
    overrides above) — no duplicates here, so Light/Dark both apply. */
 .board-page .flash.err{background:rgba(248,113,113,.14); color:#fecaca; border-color:rgba(248,113,113,.4)}
 .t-num{font-size:34px; font-weight:700; line-height:1.1}
-.bp-head{display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:8px; margin:2px 0 16px}
+/* Round 19 (GAP 6): the header row AND the tabs row stay pinned while
+   the board scrolls, like real TikTok Studio. Both are sticky inside
+   the chrome-free board page (no topbar/nav to collide with); the
+   page background behind them is opaque so scrolled content never
+   shows through. The tabs sit exactly below the 44px header + its
+   2px top / 16px bottom margins (top:62px). Sticky needs a scrolling
+   ancestor without overflow:hidden — html/body use overflow-x:clip
+   (see above) precisely so this keeps working. */
+.bp-head{display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:center; gap:8px; margin:0;
+  position:sticky; top:0; z-index:20; background:var(--bp-page-bg); padding:2px 0 16px}
 /* Board header — measured against the real TikTok Studio recording
    (1080px frames): title ~20px bold, back arrow a thick BLACK straight
    arrow (not a thin blue chevron), pill black text + black icon.
@@ -307,11 +325,11 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .board-page a.bp-back{width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
   text-decoration:none; color:var(--text)}
 .bp-back svg{width:24px; height:24px; display:block}
-.bp-title{margin:0; text-align:center; font-size:20px; font-weight:700; color:var(--text)}
+.bp-title{margin:0; text-align:center; font-size:clamp(17px,5vw,20px); font-weight:700; color:var(--text); min-width:0; overflow-wrap:anywhere}
 .bp-head-actions{display:flex; gap:8px; align-items:center}
 .board-page a.bp-studio{display:inline-flex; align-items:center; gap:5px; background:var(--card); color:var(--text);
   border:1px solid var(--border); border-radius:999px; padding:7px 12px;
-  font-weight:500; font-size:13px; text-decoration:none; white-space:nowrap}
+  font-weight:500; font-size:clamp(12px,3.3vw,13px); text-decoration:none; white-space:nowrap}
 .bp-studio svg{width:14px; height:14px}
 .bp-save{display:inline-flex; align-items:center; gap:6px; background:#f43f5e; color:#fff; border:1px solid transparent; border-radius:999px;
   padding:8px 16px; font-weight:600; font-size:14px}
@@ -322,14 +340,12 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
   border-radius:50%; width:38px; height:38px; padding:0; font-size:22px; line-height:1}
 .ed-note{color:var(--muted)}
 .bp-hero{text-align:center; margin-bottom:6px}
-/* Hero thumbnail — measured from the reference screenshot: ~21% of the
-   screen width (small centred portrait, ~5:6), NOT the ~51% / 200px box
-   the live page had (the user's phone complaint: ~3x too tall).
-   Duration badge is a small pill at the thumbnail's TOP-right corner
-   — the bottom-right badge still sat on the caption text printed on
-   the thumbnail image itself ("YOU ARE WA[47.97s]D"), and the top of
-   the image carries no caption text. */
-.bp-thumb{width:88px; max-width:22vw; aspect-ratio:5/6; margin:0 auto; border-radius:12px;
+/* Hero thumbnail — round 19 (GAP 14): ~18-19% of the screen width,
+   like real TikTok (measured ~135px of 720, ~200px of 1080), not
+   22-24%. Fluid with the viewport (18.5vw, capped at 88px so it never
+   grows past the old size on wide screens, floored at 60px so it
+   never vanishes at 320px). Aspect/fit unchanged (5:6, cover). */
+.bp-thumb{width:clamp(60px,18.5vw,88px); aspect-ratio:5/6; margin:0 auto; border-radius:12px;
   overflow:hidden; position:relative; background:var(--card)}
 .bp-thumb img{width:100%; height:100%; object-fit:cover; display:block}
 .bp-thumb-ph{display:grid; place-items:center; align-content:center; gap:4px; background:var(--card2)}
@@ -347,6 +363,12 @@ label.bp-thumb{cursor:pointer}
    The hero <div class="bp-thumb"> keeps cover on purpose (it is
    meant to crop portrait). */
 label.bp-thumb{display:block}
+/* Round 19 (loop test 18 minor ii): the editor thumbnail's burned-in
+   caption was slightly clipped by the thumbnail's BOTTOM rounded
+   edge. The bottom corners are nearly square now (4px) so the
+   caption's lowest line clears the edge; the top keeps its 12px
+   radius. Size/fit unchanged. */
+label.bp-thumb{border-radius:12px 12px 4px 4px}
 label.bp-thumb img{object-fit:contain; background:#000}
 /* Round 17: the tap strip sits at the TOP, not the bottom — the
    burned caption's lines live in the thumbnail's lower portion, and
@@ -363,41 +385,50 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    padding, and the column grid lets them grow instead of clipping. */
 .ed-count{width:100%; min-width:0; text-align:center; font-weight:600; font-size:13px; padding:7px 2px;
   background:var(--card); border:1px solid var(--bp-accent); border-radius:8px; color:var(--text)}
-.ed-tile{width:100%; font-weight:700; font-size:20px; padding:6px 8px; margin-top:4px;
+.ed-tile{width:100%; font-weight:700; font-size:clamp(16px,5vw,20px); padding:6px 8px; margin-top:4px;
   background:var(--card); border:1px solid var(--bp-accent); border-radius:8px; color:var(--text)}
 .bp-title-in{display:block; width:100%; max-width:340px; margin:12px auto 0; text-align:center;
   background:var(--card); border:1px solid var(--bp-accent); border-radius:10px}
 .bp-custom-in{width:100%; max-width:420px; margin-top:8px}
 .bp-thumb .bp-ph-play{font-size:22px}
 .bp-ph-play{font-size:34px; color:var(--muted2)}
-.bp-dur{position:absolute; right:6px; top:6px; color:#fff;
-  font-weight:700; font-size:11px; line-height:1; padding:3px 6px; border-radius:999px;
-  background:rgba(0,0,0,.65)}
-.bp-posted{color:var(--text); font-size:15px; margin:14px 0 12px}
+/* Round 19 (GAP 5): the duration badge is LARGE white bold text,
+   centred at the BOTTOM of the thumbnail — like real TikTok's
+   "47.97s" — not a small pill at the top-right overlapping the FOX
+   watermark. No pill background; a soft text shadow keeps it readable
+   over the caption area, exactly where real TikTok puts it. */
+.bp-dur{position:absolute; left:50%; bottom:8px; transform:translateX(-50%); color:#fff;
+  font-weight:700; font-size:clamp(15px,4.5vw,19px); line-height:1; padding:0;
+  text-shadow:0 1px 4px rgba(0,0,0,.75); white-space:nowrap}
+/* Round 19 (GAP 12): "Posted on" is GREY on real TikTok, not black. */
+.bp-posted{color:var(--muted); font-size:clamp(13px,3.8vw,15px); margin:14px 0 12px}
 .bp-counts{display:grid; grid-template-columns:repeat(5,1fr); margin:4px 0 8px}
 .bp-count{display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; padding:0 4px}
 .bp-count + .bp-count{border-left:1px solid var(--border)}
-.bp-count-ic{color:var(--muted2); width:20px; height:20px}
-.bp-count-ic svg{width:20px; height:20px; display:block}
-.bp-count-num{font-weight:600; font-size:15px; color:var(--text); overflow-wrap:anywhere; line-height:1.2}
+.bp-count-ic{color:var(--muted2); width:clamp(16px,5vw,20px); height:clamp(16px,5vw,20px)}
+.bp-count-ic svg{width:100%; height:100%; display:block}
+.bp-count-num{font-weight:600; font-size:clamp(13px,3.8vw,15px); color:var(--text); overflow-wrap:anywhere; line-height:1.2}
 .bp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 .bp-tabs{display:flex; gap:20px; border-bottom:1px solid var(--border);
-  margin:10px 0 16px; overflow-x:auto; scrollbar-width:none}
+  margin:10px 0 16px; overflow-x:auto; scrollbar-width:none;
+  /* Round 19 (GAP 6): the tabs row pins below the sticky header
+     (header is 44px + 2px top padding + 16px bottom margin = 62px). */
+  position:sticky; top:62px; z-index:19; background:var(--bp-page-bg)}
 .bp-tabs::-webkit-scrollbar{display:none}
 .bp-tabs a{padding:10px 2px; text-decoration:none; color:var(--muted2); font-weight:400;
-  font-size:15px; white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-1px}
+  font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-1px}
 .bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}
 .bp-card{background:var(--card); border:1px solid var(--border); border-radius:16px;
-  padding:16px; margin:0 0 16px}
-.bp-card h2{margin:0; font-size:19px; font-weight:600; color:var(--text)}
-.bp-card h3{margin:0 0 4px; font-size:16px; color:var(--text)}
-.bp-card p{margin:10px 0 0; font-size:15px; line-height:1.55}
+  padding:clamp(12px,4vw,16px); margin:0 0 16px}
+.bp-card h2{margin:0; font-size:clamp(16px,4.6vw,19px); font-weight:600; color:var(--text)}
+.bp-card h3{margin:0 0 4px; font-size:clamp(14px,4vw,16px); color:var(--text)}
+.bp-card p{margin:10px 0 0; font-size:clamp(13px,3.8vw,15px); line-height:1.55}
 .bp-card-head{display:flex; align-items:center; gap:8px; margin-bottom:6px}
 .bp-card-head .badge{margin-left:auto}
 .bp-info{color:var(--muted2); font-size:16px}
-.bp-sub{color:var(--muted); font-size:15px; line-height:1.55}
-.bp-updated{font-size:13px}
-.bp-lead{color:var(--text); font-size:15px; line-height:1.5; font-weight:600}
+.bp-sub{color:var(--muted); font-size:clamp(13px,3.8vw,15px); line-height:1.55}
+.bp-updated{font-size:clamp(12px,3.3vw,13px)}
+.bp-lead{color:var(--text); font-size:clamp(13px,3.8vw,15px); line-height:1.5; font-weight:600}
 .bp-sub b, .bp-lead b{color:var(--text)}
 /* REMAINING 1 (round 4): the value inside the three summary sentences
    ("watched 9% of", "stopped at 0:01.", "liked at 0:00.") is separated
@@ -410,16 +441,22 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 /* Key metrics tiles — measured against the real board: all tiles WHITE
    (var(--card)) with a thin border, first tile blue-tinted + blue border
    only; label 13px/500 on ONE line, value 26px/700. Tiles ~76px tall,
-   10px gaps — the grey oversized tiles were a visible fake tell. */
+   10px gaps — the grey oversized tiles were a visible fake tell.
+   Round 19 (GAP 17): label + value are fluid — at 320px the label
+   shrinks to ~10.5px so "Average watch time" still fits its ~97px
+   cell on ONE line, and the value shrinks so "2107h:42m" fits without
+   wrapping to two lines. min-width:0 + overflow:hidden on the cell is
+   the safety net (a spill is clipped, never pushed off-screen). */
 .bp-km{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px}
 .bp-km-cell{background:var(--card); border:1px solid var(--border); border-radius:12px;
-  padding:12px 14px; min-height:76px; display:flex; flex-direction:column; justify-content:center}
+  padding:12px 14px; min-height:clamp(64px,18vw,76px); display:flex; flex-direction:column; justify-content:center;
+  min-width:0; overflow:hidden; text-decoration:none}
 .bp-km-cell.first{border-color:var(--bp-accent); background:var(--bp-accent-soft)}
-.bp-km-label{display:block; font-size:13px; font-weight:500; color:var(--muted); white-space:nowrap}
-.bp-km-val{display:block; font-size:26px; font-weight:700; color:var(--text); margin-top:4px; overflow-wrap:anywhere}
+.bp-km-label{display:block; font-size:clamp(10.5px,3.4vw,13px); font-weight:500; color:var(--muted); white-space:nowrap}
+.bp-km-val{display:block; font-size:clamp(18px,6vw,26px); font-weight:700; color:var(--text); margin-top:4px; overflow-wrap:anywhere}
 .bp-km-val .na{font-size:13px; font-weight:500; font-style:normal; color:var(--muted2); white-space:nowrap}
 .bp-note{background:var(--card2); border-radius:14px; padding:16px 18px; color:var(--text);
-  font-size:15px; line-height:1.5; margin-top:14px}
+  font-size:clamp(13px,3.8vw,15px); line-height:1.5; margin-top:14px}
 /* "Complete your board" hint (view mode, under the tabs) + empty-tab
    state: small, quiet, dismissible — never auto-fills anything. */
 .bp-hint{background:var(--card); border:1px solid var(--border); border-radius:16px;
@@ -446,18 +483,19 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-chart-title{margin:18px 0 4px}
 .chart{width:100%; height:auto; display:block; margin-top:10px}
 /* Data-point dots: hollow white with a royal ring, like the reference
-   views chart. In VIEW mode the curves show a smooth line only — no
-   dots at every point, on the percentage curves (retention/likes) or
-   the views-over-time chart — only the scrub dot (the range thumb).
-   Dots stay visible in Editor Mode, where they are the drag handles. */
+   views chart. Round 19: dots show in VIEW mode too — real TikTok
+   shows a hollow dot at every data point (views chart + retention +
+   likes curves) — and in Editor Mode, where they are the drag
+   handles. The rule that hid them in view mode is removed. */
 .chart-point{fill:#fff; stroke:var(--bp-royal); stroke-width:1.5}
-.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point,
-.board-page:not(.editor-on) svg[data-chart="views"] .chart-point{display:none}
 .chart-axis{fill:var(--muted2); font-size:11px}
 .chart-grid{stroke:var(--bp-track); stroke-width:1; stroke-dasharray:4 4}
-.donut{width:180px; height:auto}
+/* Round 19 (GAP 13): the solid bottom axis line of the views chart —
+   NOT dashed, unlike the gridlines above. */
+.chart-axis-line{stroke:var(--muted2); stroke-width:1}
+.donut{width:clamp(150px,45vw,180px); height:auto}
 .bar-row{margin:14px 0}
-.bar-head{display:flex; justify-content:space-between; gap:10px; font-size:15px; margin-bottom:8px; color:var(--text)}
+.bar-head{display:flex; justify-content:space-between; gap:10px; font-size:clamp(13px,3.8vw,15px); margin-bottom:8px; color:var(--text)}
 .bar-head b{font-weight:700}
 .bar-track{height:9px; background:var(--bp-track); border-radius:999px; overflow:hidden}
 .bar-fill{height:100%; background:var(--bp-royal); border-radius:999px}
@@ -480,13 +518,16 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-video video{width:100%; height:100%; object-fit:contain; display:block}
 .bp-video img{width:100%; height:100%; object-fit:contain; display:block}
 .bp-play{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:none;
-  border:none; padding:20px; font-size:44px; color:#fff; text-shadow:0 1px 6px rgba(0,0,0,.6); text-decoration:none; cursor:pointer; line-height:1}
+  border:none; padding:clamp(12px,5vw,20px); font-size:clamp(32px,11vw,44px); color:#fff; text-shadow:0 1px 6px rgba(0,0,0,.6); text-decoration:none; cursor:pointer; line-height:1}
 /* The still's triangle is a <span>, not a button — same look, but it
    is not a control, so it gets the default cursor. */
 .bp-video span.bp-play{cursor:default}
 .board-page a.bp-play{color:#fff}
 .bp-video.playing .bp-play{display:none}
-.bp-video-ph{width:46%; max-width:300px; aspect-ratio:9/16; min-height:240px; margin:14px auto 4px; border-radius:12px;
+/* Round 19 (GAP 17): the old fixed 240px minimum height broke the
+   9:16 box at narrow widths (a ~120px-wide box forced 240px tall).
+   The aspect-ratio alone sizes it now. */
+.bp-video-ph{width:46%; max-width:300px; aspect-ratio:9/16; margin:14px auto 4px; border-radius:12px;
   background:var(--card); color:var(--muted2); display:grid; place-items:center; align-content:center; gap:8px}
 .bp-scrub{margin-top:12px}
 /* The range is inset by half a thumb (14px each side) so the white
@@ -499,11 +540,11 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-range::-moz-range-track{height:8px; border-radius:999px; background:var(--bp-track)}
 .bp-range::-moz-range-thumb{width:28px; height:28px; border-radius:50%; background:#fff; border:none}
 .bp-scrub-labels{display:flex; justify-content:space-between; gap:10px; margin-top:10px;
-  font-size:14px; color:var(--muted)}
+  font-size:clamp(12px,3.5vw,14px); color:var(--muted)}
 /* Scrub time labels are grey, not bold black — "00:00 (100%)" reads
    grey in the reference, on both the Retention and Likes scrubbers. */
 .bp-scrub-labels span:first-child{font-weight:400; color:var(--muted)}
-.bp-big{font-size:32px; font-weight:700; color:var(--text); line-height:1.1; margin-top:8px}
+.bp-big{font-size:clamp(26px,8vw,32px); font-weight:700; color:var(--text); line-height:1.1; margin-top:8px}
 .bp-delta{margin-top:8px}
 .bp-delta-ic{display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%;
   background:var(--bp-accent); color:#fff; font-size:13px; font-weight:700; margin-right:4px; vertical-align:-5px}
@@ -512,7 +553,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-delta-txt{font-weight:600; color:var(--bp-accent)}
 .bp-muted{color:var(--muted2)}
 .bp-seg{margin:16px 0}
-.bp-seg-head{display:flex; justify-content:space-between; font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px}
+.bp-seg-head{display:flex; justify-content:space-between; font-size:clamp(14px,4vw,16px); font-weight:600; color:var(--text); margin-bottom:8px}
 .bp-seg-bar{display:flex; height:10px; border-radius:999px; overflow:hidden}
 /* Viewer types: first/primary segment royal, second light — the
    reference has New 83% royal / Returning 17% light, and the
@@ -526,26 +567,33 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    label; the dot's own margin-right spaces it. The Other button keeps
    its chevron at the right via margin-left:auto. */
 .bp-legend-row{display:flex; justify-content:flex-start; align-items:center; gap:0;
-  padding:14px 2px; border-top:1px solid var(--border); font-size:16px; color:var(--text)}
+  padding:14px 2px; border-top:1px solid var(--border); font-size:clamp(14px,4vw,16px); color:var(--text)}
 .bp-legend-txt{font-weight:600}
 .bp-legend-btn{display:flex; justify-content:flex-start; align-items:center; width:100%; gap:0;
   padding:14px 2px; border:none; border-top:1px solid var(--border); background:none;
-  color:var(--text); font-size:16px; text-align:left; cursor:pointer}
+  color:var(--text); font-size:clamp(14px,4vw,16px); text-align:left; cursor:pointer}
 .bp-legend-btn .bp-chev{margin-left:auto}
 .dot{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px}
 .bp-loc{margin:14px 0}
 .bp-loc-head{display:flex; justify-content:space-between; align-items:center; gap:10px;
-  font-size:15px; color:var(--text); margin-bottom:8px}
+  font-size:clamp(13px,3.8vw,15px); color:var(--text); margin-bottom:8px}
 .bp-loc-head b{font-weight:700}
 .bp-loc-open{display:inline-flex; align-items:center; gap:6px; background:none; border:none;
   color:var(--text); font-size:15px; padding:0; cursor:pointer}
 .bp-chev{color:var(--muted2); font-size:20px; line-height:1}
 .bp-link-card{display:flex; align-items:center; justify-content:space-between; gap:14px}
-.bp-link-card h2{font-size:19px}
+.bp-link-card h2{font-size:clamp(16px,4.6vw,19px)}
 .bp-link-row{display:flex; align-items:center; justify-content:space-between; gap:14px;
   width:100%; text-decoration:none}
-.bp-link-text{font-size:19px; font-weight:700; color:var(--text)}
+/* Round 19 (GAP 11): the "View data for other posts" title is its own
+   link to /boards, and each sibling thumbnail links to ITS board —
+   so the title link keeps the dark text colour, not the blue link
+   colour (.board-page a). */
+.board-page a.bp-link-text{color:var(--text); text-decoration:none}
+.bp-link-text{font-size:clamp(16px,4.6vw,19px); font-weight:700; color:var(--text)}
 .bp-others{display:flex; gap:8px; align-items:center}
+.bp-others a{display:block; border-radius:10px}
+.bp-others a:focus-visible{outline:2px solid var(--bp-accent); outline-offset:2px}
 .bp-other-thumb{width:56px; height:76px; border-radius:10px; object-fit:cover; display:block}
 .bp-other-ph{display:grid; place-items:center; background:var(--card2); color:var(--muted2); font-size:20px}
 .bp-sheet{position:fixed; inset:0; z-index:50}
@@ -564,7 +612,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
   font-weight:600; cursor:pointer; background:var(--card2); text-align:center; padding:12px}
 .tap-upload-video{min-height:150px; margin-top:10px}
 .ed-rows{margin-top:12px}
-.ed-row{display:grid; grid-template-columns:28px minmax(0,1fr) 88px; gap:8px; align-items:center; margin-bottom:12px}
+.ed-row{display:grid; grid-template-columns:28px minmax(0,1fr) clamp(72px,22vw,88px); gap:8px; align-items:center; margin-bottom:12px}
 .ed-row .ed-bar{grid-column:1 / -1; height:6px; background:var(--bp-track);
   border-radius:999px; overflow:hidden}
 .ed-bar-fill{height:100%; background:var(--bp-accent); border-radius:999px}
@@ -573,6 +621,33 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .ed-row .ed-val{text-align:right}
 .ed-row .in{padding:11px 12px}
 .dp-table input.in{padding:10px 12px}
+/* Round 19 (GAP 15): city drill-down grouped UNDER its country —
+   country name + % first, then that country's cities. Each group is
+   one bordered block; a city row is label + % + delete, and the
+   country name lives in the group heading (an un-named input — the
+   per-row hidden parent inputs carry the submitted value, synced by
+   JS, so a rename re-parents the whole group). */
+.city-groups{margin-top:12px}
+.city-group{border:1px solid var(--border); border-radius:14px; padding:12px; margin-bottom:12px; background:var(--card2)}
+.city-group-head{display:flex; gap:8px; align-items:center; margin-bottom:10px}
+.city-group-head .city-parent{flex:1 1 auto; min-width:0; font-weight:700}
+.city-group-pct{font-weight:700; font-size:14px; color:var(--text); white-space:nowrap}
+.city-row{display:grid; grid-template-columns:minmax(0,1fr) clamp(64px,20vw,80px) 28px; gap:8px; align-items:center; margin-bottom:8px}
+.city-row .in{padding:10px 12px}
+.city-del{width:28px; height:28px; border-radius:50%; border:none; background:#f43f5e;
+  color:#fff; font-size:13px; display:grid; place-items:center; cursor:pointer; padding:0}
+@media (max-width:340px){
+  /* 320px phones: shrink the fixed back button so the title + pill fit. */
+  .bp-head{grid-template-columns:40px minmax(0,1fr) auto}
+  .board-page a.bp-back{width:40px; height:40px}
+  .bp-back svg{width:22px; height:22px}
+  /* 320px tiles: "Average watch time" (103px at 10.5px) overflows its
+     ~100px cell and "2107h:42m" wraps to two lines — tighter padding
+     + one step smaller type buys the ~8px both need. */
+  .bp-km-cell{padding:10px}
+  .bp-km-label{font-size:10px}
+  .bp-km-val{font-size:18px}
+}
 .editor-on .chart-point-drag{cursor:grab; touch-action:none}
 .editor-on .chart-point-drag:active{cursor:grabbing}
 
