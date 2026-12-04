@@ -175,14 +175,21 @@ final class Chart {
     public static function donut(array $rows, bool $dark = false): string {
         $colors = $dark ? self::GENDER_DARK : self::GENDER_LIGHT;
         $r = 62; $cx = 90; $cy = 92; $c = M_PI * $r; // half circumference
+        // Round 27: the dash pattern must cover the FULL circle (2c),
+        // not the half circumference (c) — with [len, c-len] the pattern
+        // REPEATED and drew a ghost copy of each segment on the bottom
+        // half, peeking out below the diameter as "feet" (visible in
+        // the pair screenshots). The viewBox is exactly cy tall (92)
+        // so the arc's bottom edge is flat at the diameter like real
+        // TikTok — with height 100 the stroke ends were clipped.
         $offset = 0; $segs = '';
         foreach ($rows as $i => $row) {
             $len = max(0, min(100, (float)$row['pct'])) / 100 * $c;
             $segs .= sprintf('<circle cx="%d" cy="%d" r="%d" fill="none" stroke="%s" stroke-width="26" stroke-dasharray="%.1f %.1f" stroke-dashoffset="%.1f" transform="rotate(180 %d %d)"/>',
-                $cx, $cy, $r, $colors[$i % count($colors)], $len, $c - $len, -$offset, $cx, $cy);
+                $cx, $cy, $r, $colors[$i % count($colors)], $len, 2 * $c - $len, -$offset, $cx, $cy);
             $offset += $len;
         }
-        return '<svg class="donut" viewBox="0 0 180 100" role="img" aria-label="Gender split chart">' . $segs . '</svg>';
+        return '<svg class="donut" viewBox="0 0 180 92" role="img" aria-label="Gender split chart">' . $segs . '</svg>';
     }
 
     /** Horizontal percentage bars. $rows = [['label'=>..,'pct'=>..], ...]

@@ -43,7 +43,11 @@
 // client-side tab/tile switcher (no navigation on tab taps) and
 // app.css gained the no-tap-highlight rule; the board template now
 // renders all four tabs in one page.
-const CACHE = 'insight-studio-v8';
+// Round 27 (2026-12-04): CACHE v9 — app.js changed (conditional
+// delta preview, gender legend name/pct mirror, donut full-circle
+// dasharray + #0374d8) and app.css changed (Viewers first-3-sections
+// scoped matching). Bump + record hashes together, per the rule above.
+const CACHE = 'insight-studio-v9';
 const SHELL = [
   '/offline',
   '/assets/css/app.css',

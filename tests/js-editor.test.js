@@ -1037,20 +1037,21 @@ function buildEditor2() {
   };
   const vt = mkAud('viewer_type', ['New viewers', 'Returning viewers', 'Non-followers', 'Followers']);
   const gd = mkAud('gender', ['Male', 'Female', 'Other']);
-  // Gender legend rows exist (server renders them with the card head
-  // in this fixture) but the Other one is a button, not a .bp-legend-row.
-  const legM = new El('div'); legM.setAttribute('class', 'bp-legend-row');
-  const legMdot = new El('span'); legMdot.setAttribute('class', 'dot'); legM.appendChild(legMdot);
-  const legMtxt = new El('span'); legMtxt.setAttribute('class', 'bp-legend-txt'); legMtxt.textContent = 'Male'; legM.appendChild(legMtxt);
-  gd.card.insertBefore(legM, gd.g);
-  const legF = new El('div'); legF.setAttribute('class', 'bp-legend-row');
-  const legFdot = new El('span'); legFdot.setAttribute('class', 'dot'); legF.appendChild(legFdot);
-  const legFtxt = new El('span'); legFtxt.setAttribute('class', 'bp-legend-txt'); legFtxt.textContent = 'Female'; legF.appendChild(legFtxt);
-  gd.card.insertBefore(legF, gd.g);
-  const legO = new El('button'); legO.setAttribute('class', 'bp-legend-btn');
-  const legOdot = new El('span'); legOdot.setAttribute('class', 'dot'); legO.appendChild(legOdot);
-  const legOtxt = new El('span'); legOtxt.setAttribute('class', 'bp-legend-txt'); legOtxt.textContent = 'Other'; legO.appendChild(legOtxt);
-  gd.card.insertBefore(legO, gd.g);
+  // Gender legend rows mirror the server markup (round 27): a
+  // .bp-legend-left group (dot + .bp-legend-name) and a
+  // .bp-legend-pct on the right; the Other one is a button.
+  const mkLeg = (tag, cls) => {
+    const row = new El(tag); row.setAttribute('class', cls);
+    const left = new El('span'); left.setAttribute('class', 'bp-legend-left');
+    const dot = new El('span'); dot.setAttribute('class', 'dot'); left.appendChild(dot);
+    const name = new El('span'); name.setAttribute('class', 'bp-legend-name bp-legend-txt'); left.appendChild(name);
+    row.appendChild(left);
+    const pct = new El('span'); pct.setAttribute('class', 'bp-legend-pct bp-legend-txt'); row.appendChild(pct);
+    return { row, name, pct };
+  };
+  const legM = mkLeg('div', 'bp-legend-row'); legM.name.textContent = 'Male'; gd.card.insertBefore(legM.row, gd.g);
+  const legF = mkLeg('div', 'bp-legend-row'); legF.name.textContent = 'Female'; gd.card.insertBefore(legF.row, gd.g);
+  const legO = mkLeg('button', 'bp-legend-btn'); legO.name.textContent = 'Other'; gd.card.insertBefore(legO.row, gd.g);
   loadApp(doc);
   // (a) Typing viewer-type pcts builds the two segments.
   vt.vals[0].value = '83'; fireInput(vt.vals[0]);
@@ -1071,12 +1072,19 @@ function buildEditor2() {
     donut !== null && donut.querySelectorAll('circle').length === 3,
     'donut=' + (donut ? donut.querySelectorAll('circle').length : 'none'));
   const c0 = donut ? donut.querySelectorAll('circle')[0] : null;
+  // Round 27: the dash pattern covers the FULL circle (2C = 389.6),
+  // so 37% reads '72.1 317.5' — the old '72.1 122.7' (gap = C-len)
+  // repeated the segment on the bottom half as ghost "feet".
   check('leftover4-js: donut first segment matches 37% of the half-circle',
-    c0 !== null && c0.getAttribute('stroke-dasharray') === '72.1 122.7',
+    c0 !== null && c0.getAttribute('stroke-dasharray') === '72.1 317.5',
     'dash=' + (c0 ? c0.getAttribute('stroke-dasharray') : 'none'));
   // (c) The Other legend button (not a .bp-legend-row) updates too.
   check('leftover4-js: Other gender legend button mirrors its pct',
-    legOtxt.textContent === 'Other 2%', 'other=' + legOtxt.textContent);
+    legO.name.textContent === 'Other' && legO.pct.textContent === '2%',
+    'other=' + legO.name.textContent + ' ' + legO.pct.textContent);
+  check('leftover4-js: gender legend name + pct mirror separately (round 27 split)',
+    legM.name.textContent === 'Male' && legM.pct.textContent === '37%',
+    'male=' + legM.name.textContent + ' ' + legM.pct.textContent);
 }
 
 // ---- Test 12 (REMAINING 1): the review banner only claims a playable

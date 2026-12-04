@@ -666,10 +666,12 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-seg-b{background:var(--bp-accent-light)}
 .bp-seg-labels{display:flex; justify-content:space-between; font-size:15px; color:var(--muted); margin-top:8px}
 .bp-donut-wrap{text-align:center; margin:8px 0 4px}
-/* Round 6: label + value are one text node in .bp-legend-txt (the old
-   label span + <b> pct read as "Male37%"). The pct sits next to its
-   label; the dot's own margin-right spaces it. The Other button keeps
-   its chevron at the right via margin-left:auto. */
+/* Round 6: label + value read joined in the extracted text — the old
+   label span + <b> pct read as "Male37%". Round 27: the legend is
+   split (name left, pct right, both .bp-legend-txt for the 600
+   weight); the single space between the left group and the pct span
+   keeps text extraction reading "Male 37%". The Other button's
+   chevron sits at the right in its own .bp-legend-right group. */
 .bp-legend-row{display:flex; justify-content:flex-start; align-items:center; gap:0;
   padding:14px 2px; border-top:1px solid var(--border); font-size:clamp(14px,4vw,16px); color:var(--text)}
 .bp-legend-txt{font-weight:600}
@@ -699,6 +701,48 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600; margin-right:2px; position:relative; top:-4px}
 .bp-link-card.bp-view-card{padding-top:11px; padding-bottom:11px; padding-right:15px}
 .bp-view-card .bp-link-text{font-size:clamp(13px,3.6vw,14px); font-weight:600}
+/* Round 27 — Viewers first 3 sections (Total viewers, Viewer types,
+   Gender) vs the real TikTok pair (2026-12-04). Measured from the
+   1080px screenshots (CSS px = shot px / 2.748): real's cards sit
+   ~8px from the screen edge (ours ~14.6) with an ~8px radius, like
+   the Overview scoped cards — the plain .bp-card's 14px page padding
+   is too narrow. Headings ~16px (ours 18.1), the Total viewers
+   number ~22.5px (ours 31.4). NO weight changes anywhere in
+   this round (user revoked the boldness reduction, 2026-12-04). */
+.bp-tv-card,.bp-vt-card,.bp-gender-card{margin:0 -5.5px 8px; border-radius:8px;
+  padding-left:14px; padding-right:14px}
+.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px)}
+.bp-tv-card .bp-info,.bp-vt-card .bp-info{font-size:12px}
+/* Total viewers: 12px top / 10px bottom padding, tight heading →
+   number → growth stack (real's card is ~100px tall). */
+.bp-tv-card{padding-top:12px; padding-bottom:10px}
+.bp-tv-card .bp-card-head{margin-bottom:4px}
+.bp-tv-card .bp-big{font-size:clamp(20px,5.7vw,23px); margin-top:4px}
+.bp-tv-card .bp-delta{margin-top:5px}
+/* Growth is conditional on the real data: zero is grey text with no
+   arrow, negative is red text + a red ↓ circle (positive keeps the
+   blue ↑ + blue text). */
+.bp-delta-zero .bp-delta-txt{color:var(--muted2)}
+.bp-delta-neg .bp-delta-txt{color:#dc2626}
+.bp-delta-neg .bp-delta-ic{background:#dc2626}
+/* Viewer types: 14px vertical padding; % heads ~14.9px; labels dark
+   ~13.8px (ours were 15px grey). Bar height stays 10px (already
+   correct — real ~9.5px) and segments stay exactly proportional. */
+.bp-vt-card{padding-top:14px; padding-bottom:14px}
+.bp-vt-card .bp-seg-head{font-size:clamp(13.5px,3.8vw,15px)}
+.bp-vt-card .bp-seg-labels{font-size:clamp(13px,3.5vw,14px); color:var(--text)}
+/* Gender: 13px vertical padding; the donut is ~1.16x bigger (real's
+   arc is ~171px wide, ours ~147) — 52vw lands the arc at ~170px at
+   393px. Legend rows are flex space-between (dot + name left, pct
+   right, Other adds a grey chevron), ~41px pitch like real's. */
+.bp-gender-card{padding-top:13px; padding-bottom:13px}
+.bp-gender-card .donut{width:clamp(190px,52vw,210px)}
+.bp-gender-card .bp-legend-row,.bp-gender-card .bp-legend-btn{justify-content:space-between; padding:13px 2px}
+.bp-legend-left{display:flex; align-items:center; min-width:0}
+.bp-legend-right{display:flex; align-items:center; gap:6px}
+.bp-legend-name,.bp-legend-pct{font-size:clamp(13px,3.5vw,14px); color:var(--text)}
+.bp-gender-card .dot{width:8px; height:8px}
+.bp-legend-chev{font-size:18px; line-height:1; color:var(--muted2)}
 .bp-link-row{display:flex; align-items:center; justify-content:space-between; gap:14px;
   width:100%; text-decoration:none}
 /* Round 19 (GAP 11): the "View data for other posts" title is its own

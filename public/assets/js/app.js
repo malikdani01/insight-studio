@@ -1166,7 +1166,22 @@ document.addEventListener('DOMContentLoaded', () => {
           const deltaTxt = tvCard.querySelector('.bp-delta-txt');
           // Round 6: the delta is one text node (.bp-delta-txt) — mirror
           // the whole phrase (value + label) in one write.
-          if (deltaInput && labelInput && deltaTxt) deltaTxt.textContent = '+' + fmtCompact(deltaInput.value) + ' (' + labelInput.value + ')';
+          // Round 27: same conditional as the server render — positive
+          // keeps blue ↑ + blue text, zero is grey with NO arrow,
+          // negative is red ↓. fmtCompact has no K-form for negatives,
+          // so the magnitude is formatted from abs().
+          if (deltaInput && labelInput && deltaTxt) {
+            const dv = parseFloat(deltaInput.value) || 0;
+            const lbl = labelInput.value === 'vs 1 day ago' ? 'vs 1d ago' : labelInput.value;
+            deltaTxt.textContent = (dv > 0 ? '+' : (dv < 0 ? '-' : '+')) + fmtCompact(Math.abs(dv)) + ' (' + lbl + ')';
+            const deltaP = deltaTxt.closest('.bp-delta');
+            if (deltaP) {
+              deltaP.classList.toggle('bp-delta-zero', dv === 0);
+              deltaP.classList.toggle('bp-delta-neg', dv < 0);
+              const ic = deltaP.querySelector('.bp-delta-ic');
+              if (ic) { ic.style.display = dv === 0 ? 'none' : ''; ic.textContent = dv < 0 ? '↓' : '↑'; }
+            }
+          }
         }
       }
       editor.querySelectorAll('.dp-group').forEach((g) => {
@@ -1260,8 +1275,11 @@ document.addEventListener('DOMContentLoaded', () => {
             wrap.setAttribute('class', 'bp-donut-wrap');
             svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             svg.setAttribute('class', 'donut');
-            svg.setAttribute('viewBox', '0 0 180 100');
-            const colors = ['#0d6efd', '#8db8f5', '#c3d9f9', '#93c5fd'];
+            svg.setAttribute('viewBox', '0 0 180 92');
+            // Round 27: #0374d8 is real TikTok blue (the server
+            // palette) — the old #0d6efd was too violet; viewBox 92
+            // keeps the arc's bottom edge flat at the diameter.
+            const colors = ['#0374d8', '#8db8f5', '#c3d9f9', '#93c5fd'];
             rows.forEach((r, i) => {
               const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
               c.setAttribute('cx', '90'); c.setAttribute('cy', '92'); c.setAttribute('r', '62');
@@ -1278,17 +1296,29 @@ document.addEventListener('DOMContentLoaded', () => {
           // .bp-legend-row) — the old selector never updated Other.
           card.querySelectorAll('.bp-legend-row, .bp-legend-btn').forEach((row, i) => {
             const r = rows[i]; if (!r) return;
-            // Round 6: label + value are one text node (.bp-legend-txt)
-            // — mirror the whole phrase, not just the pct.
-            const txt = row.querySelector('.bp-legend-txt'); if (txt) txt.textContent = r.label + ' ' + trimPct(r.pct);
+            // Round 27: the legend is split — name on the left, pct on
+            // the right (.bp-legend-name / .bp-legend-pct). Fall back
+            // to the old single .bp-legend-txt node if a stale render
+            // still has one.
+            const name = row.querySelector('.bp-legend-name');
+            const pct = row.querySelector('.bp-legend-pct');
+            if (name) name.textContent = r.label;
+            if (pct) pct.textContent = trimPct(r.pct);
+            if (!name && !pct) {
+              const txt = row.querySelector('.bp-legend-txt');
+              if (txt) txt.textContent = r.label + ' ' + trimPct(r.pct);
+            }
           });
           if (svg) {
+            // Round 27: the dash pattern covers the FULL circle (2C)
+            // — [len, C-len] repeated and drew ghost segments on the
+            // bottom half (same fix as Chart::donut).
             const C = Math.PI * 62;
             let off = 0;
             svg.querySelectorAll('circle').forEach((c, i) => {
               const r = rows[i]; if (!r) return;
               const len = r.pct / 100 * C;
-              c.setAttribute('stroke-dasharray', len.toFixed(1) + ' ' + (C - len).toFixed(1));
+              c.setAttribute('stroke-dasharray', len.toFixed(1) + ' ' + (2 * C - len).toFixed(1));
               c.setAttribute('stroke-dashoffset', (-off).toFixed(1));
               off += len;
             });

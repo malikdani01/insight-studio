@@ -652,7 +652,7 @@ $emptyTab = function (string $what) use ($board): string {
 <section id="sec-viewers"<?= (!$edit && $tab !== 'viewers') ? ' hidden' : '' ?>>
 <?php if (!$edit && !$hasViewersTab): ?><?= $emptyTab('viewer data') ?><?php endif; ?>
 <?php if ($sec['total_viewers'] || $edit): ?>
-<div class="bp-card">
+<div class="bp-card bp-tv-card">
   <div class="bp-card-head"><h2>Total viewers</h2><span class="bp-info" title="Total viewers">ⓘ</span><?= $edit ? $provBadge(['metrics.total_viewers']) : '' ?></div>
   <?php if (($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== ''): ?>
     <div class="bp-big"><?= e(fmt_num($m['total_viewers'])) ?></div>
@@ -661,8 +661,20 @@ $emptyTab = function (string $what) use ($board): string {
            (same reason as the retention sentences — a <b> around the
            value + a span around the label read as "+1.5K(vs 1d ago)"
            in the live page text). The editor live preview mirrors into
-           .bp-delta-txt; see app.js refreshPreviews. */ ?>
-      <p class="bp-delta"><span class="bp-delta-ic" aria-hidden="true">↑</span> <span class="bp-delta-txt">+<?= e(fmt_axis($m['total_viewers_delta'])) ?> (<?= e($m['total_viewers_delta_label'] ?? 'vs 1d ago') ?>)</span></p>
+           .bp-delta-txt; see app.js refreshPreviews. */
+      /* Round 27: the growth line is conditional on the real data —
+           positive keeps the blue ↑ + blue text, zero is grey text
+           with NO arrow (real TikTok shows "+0 (vs 1d ago)" bare),
+           negative gets ↓ + red text. The stored label "vs 1 day
+           ago" (old fetch) renders as real TikTok's "vs 1d ago";
+           stored data is NOT changed. fmt_axis has no K-form for
+           negatives, so the magnitude is formatted from abs(). */ ?>
+      <?php $deltaVal = (float)$m['total_viewers_delta'];
+      $deltaLabel = (string)($m['total_viewers_delta_label'] ?? 'vs 1d ago');
+      if ($deltaLabel === 'vs 1 day ago') $deltaLabel = 'vs 1d ago';
+      $deltaSign = $deltaVal > 0 ? '+' : ($deltaVal < 0 ? '-' : '+');
+      $deltaCls = $deltaVal > 0 ? '' : ($deltaVal < 0 ? ' bp-delta-neg' : ' bp-delta-zero'); ?>
+      <p class="bp-delta<?= $deltaCls ?>"><?php if ($deltaVal != 0): ?><span class="bp-delta-ic" aria-hidden="true"><?= $deltaVal > 0 ? '↑' : '↓' ?></span> <?php endif; ?><span class="bp-delta-txt"><?= $deltaSign ?><?= e(fmt_axis(abs($deltaVal))) ?> (<?= e($deltaLabel) ?>)</span></p>
     <?php endif; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
@@ -676,7 +688,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php endif; ?>
 
 <?php if ($sec['viewer_types'] || $edit): ?>
-<div class="bp-card">
+<div class="bp-card bp-vt-card">
   <div class="bp-card-head"><h2>Viewer types</h2><span class="bp-info" title="Viewer types">ⓘ</span><?= $edit ? $provBadge(['audience.viewer_type']) : '' ?></div>
   <?php
     $vt = $aud['viewer_type'] ?? [];
@@ -703,25 +715,28 @@ $emptyTab = function (string $what) use ($board): string {
 <?php endif; ?>
 
 <?php if ($sec['gender'] || $edit): ?>
-<div class="bp-card">
+<div class="bp-card bp-gender-card">
   <div class="bp-card-head"><h2>Gender</h2><?= $edit ? $provBadge(['audience.gender']) : '' ?></div>
   <?php if (!empty($aud['gender'])): ?>
     <div class="bp-donut-wrap"><?= Chart::donut($aud['gender'], $darkTheme) ?></div>
     <?php foreach ($aud['gender'] as $i => $r): ?>
-      <?php /* Round 6: label + value are ONE text node inside
-           .bp-legend-txt — a <b> around the pct + a separate label
-           span read as "Male37%" in the live page text. The dot is a
-           separate empty span; the pct sits next to its label (like
-           the reference legend) instead of at the far right. The
-           editor live preview mirrors into .bp-legend-txt. */ ?>
+      <?php /* Round 27: real TikTok's legend is flex space-between —
+           LEFT: dot + name, RIGHT: percentage (Other adds a grey
+           chevron). The single space between the left group and the
+           pct span is load-bearing for text extraction: text_of()
+           (verify-board-render.sh) strips tags and collapses
+           whitespace, so "Male 37%" must read with exactly one space
+           and never glued ("Male37%") — the Round 6 rule survives
+           the restructure. The space is a whitespace-only text node
+           inside a flex row, so it renders nothing visually. */ ?>
       <?php /* Round 19: the sheet button keys off ROW POSITION (the
            third gender row), not the label text — under the no-lock
            rule the user may rename "Other" and the sheet must still
            open. Title is "Others" (real TikTok), not "Other". */ ?>
       <?php if ($i === 2): ?>
-        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Others"><span class="dot" style="background:<?= e($genderColors[2]) ?>"></span><span class="bp-legend-txt"><?= e($r['label']) ?> <?= e($trimPct($r['pct'])) ?></span><span class="bp-chev" aria-hidden="true">›</span></button>
+        <button type="button" class="bp-legend-btn" data-sheet-open="gender-other" data-sheet-title="Others"><span class="bp-legend-left"><span class="dot" style="background:<?= e($genderColors[2]) ?>"></span><span class="bp-legend-name bp-legend-txt"><?= e($r['label']) ?></span></span> <span class="bp-legend-right"><span class="bp-legend-pct bp-legend-txt"><?= e($trimPct($r['pct'])) ?></span> <span class="bp-legend-chev" aria-hidden="true">›</span></span></button>
       <?php else: ?>
-        <div class="bp-legend-row"><span class="dot" style="background:<?= e($genderColors[$i % 4]) ?>"></span><span class="bp-legend-txt"><?= e($r['label']) ?> <?= e($trimPct($r['pct'])) ?></span></div>
+        <div class="bp-legend-row"><span class="bp-legend-left"><span class="dot" style="background:<?= e($genderColors[$i % 4]) ?>"></span><span class="bp-legend-name bp-legend-txt"><?= e($r['label']) ?></span></span> <span class="bp-legend-pct bp-legend-txt"><?= e($trimPct($r['pct'])) ?></span></div>
       <?php endif; ?>
     <?php endforeach; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
