@@ -36,7 +36,10 @@
 // Section matching 1 (2026-12-04): CACHE v6 — app.js gained the
 // Catmull-Rom pctCurve smoothing + viewBox-height math, and app.css
 // gained the header / Key metrics / Retention matching rules.
-const CACHE = 'insight-studio-v6';
+// Round 25 (2026-12-04): CACHE v7 — app.css only: Overview density
+// (inter-card gaps 16px -> 8px, tabs bottom margin 16px -> 8px,
+// board-page + no-chrome bottom padding 24px -> 0).
+const CACHE = 'insight-studio-v7';
 const SHELL = [
   '/offline',
   '/assets/css/app.css',

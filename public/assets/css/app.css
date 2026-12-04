@@ -59,8 +59,9 @@ button{font:inherit; cursor:pointer}
 input,select,textarea{font:inherit; color:var(--text)}
 .app{position:relative; z-index:1; width:100%; max-width:560px; margin:0 auto; padding:0 20px 120px}
 /* Board pages hide the floating bottom nav + footer (the reference has
-   neither), so they must not reserve the nav's bottom space. */
-.app.no-chrome{padding-bottom:24px}
+   neither), so they must not reserve the nav's bottom space.
+   Round 25 (2026-12-04): 0 — real TikTok ends ~8px after the last card. */
+.app.no-chrome{padding-bottom:0}
 @media (min-width:768px){ .app{max-width:720px} }
 /* Desktop: content expands to ~1100px centred; single-column sections stay
    at a readable 720px so mobile cards never stretch unnaturally. */
@@ -291,7 +292,7 @@ html[data-theme="dark"] .bottomnav{background:rgba(10,14,24,.82); box-shadow:0 1
      looks lost at 430px. --bp-page-bg is the sticky header/tabs
      background (same as the page behind the board). */
   --bp-page-bg:#f5f5f5;
-  background:#f5f5f5; margin:0 -20px 0; padding:0 clamp(10px,3.5vw,14px) 24px;
+  background:#f5f5f5; margin:0 -20px 0; padding:0 clamp(10px,3.5vw,14px) 0;
   color:var(--text);
 }
 html[data-theme="dark"] .board-page{
@@ -435,7 +436,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-count-num{font-weight:500; font-size:clamp(12px,3.6vw,14px); color:var(--text); overflow-wrap:anywhere; line-height:1.2}
 .bp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 .bp-tabs{display:flex; gap:0; border-bottom:1px solid var(--border);
-  margin:13px 0 16px; padding:0 3px; overflow-x:auto; scrollbar-width:none;
+  margin:13px 0 8px; padding:0 3px; overflow-x:auto; scrollbar-width:none;
   /* Round 19 (GAP 6): the tabs row pins below the sticky header
      (header is 44px + 7px top padding + 16px bottom padding = 67px). */
   position:sticky; top:67px; z-index:19; background:var(--bp-page-bg)}
@@ -443,8 +444,14 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-tabs a{padding:8px 11px 10px; text-decoration:none; color:var(--muted2); font-weight:400;
   font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-1px}
 .bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}
+/* Round 25 (2026-12-04) density: real TikTok's inter-card gap is ~8px
+   (measured 21 screenshot px on the user's fresh phone shots vs our
+   42px), and the page ends ~8px after the last card (ours trailed
+   64px: 16px card margin + 24px board-page padding + 24px no-chrome
+   padding). Card margins, the tabs bottom margin and both bottom
+   paddings are 8px/0 so the Overview fits ~3 screens like real. */
 .bp-card{background:var(--card); border:1px solid var(--border); border-radius:16px;
-  padding:clamp(12px,4vw,16px); margin:0 0 16px}
+  padding:clamp(12px,4vw,16px); margin:0 0 8px}
 .bp-card h2{margin:0; font-size:clamp(16px,4.6vw,19px); font-weight:600; color:var(--text)}
 .bp-card h3{margin:0 0 4px; font-size:clamp(14px,4vw,16px); color:var(--text)}
 .bp-card p{margin:10px 0 0; font-size:clamp(13px,3.8vw,15px); line-height:1.55}
@@ -486,7 +493,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    scoped to .bp-km-card so no other Overview card moves. Measured vs
    real TikTok (pairs 2–3): wider card, tighter heading/date gaps,
    darker labels, smaller values, taller chart, neutral note box. */
-.bp-card.bp-km-card{margin:0 -5.5px 16px; padding:clamp(12px,4vw,16px) clamp(16px,5.6vw,22px); border-radius:8px}
+.bp-card.bp-km-card{margin:0 -5.5px 8px; padding:clamp(12px,4vw,16px) clamp(16px,5.6vw,22px); border-radius:8px}
 .bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
 .bp-km-card .bp-card-head{margin-bottom:0}
 .bp-km-card .bp-updated{margin-top:2px; font-size:clamp(11.5px,3.1vw,12.5px); font-weight:500}
@@ -505,7 +512,7 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
    wide with square corners, smaller play triangle, shorter curve
    (640x166), one prominent dot, thin #d4d4d4 slider track starting
    near the card edge with a 30px thumb, timestamps under the thumb. */
-.bp-card.bp-ret-card{margin:0 -5.5px 16px; border-radius:8px}
+.bp-card.bp-ret-card{margin:0 -5.5px 8px; border-radius:8px}
 .bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
 .bp-ret-card .bp-card-head{margin-bottom:16px}
 .bp-ret-card .bp-sub{font-size:clamp(13px,3.8vw,14px); line-height:1.32; margin-top:2px}
@@ -528,7 +535,7 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
    card as Key metrics/Retention (376.5px, 8px corners); content edges
    at 25.2/367.4 (padding 16.9px sides); 17px/700 heading; 18px bottom
    pad so the last bar sits 32.4px above the card bottom, like real. */
-.bp-card.bp-traf-card{margin:0 -5.5px 16px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
+.bp-card.bp-traf-card{margin:0 -5.5px 8px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
 .bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
 .bp-traf-card .bp-card-head{margin-bottom:19px}
 /* Section matching 1 — Search queries (pair 6, 2026-12-04). The same
@@ -536,7 +543,7 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
    the same wide card, heading and spacing; the bar rules above already
    carry the 50px pitch, 10px bars and TikTok blue. Long queries
    truncate with an ellipsis like real TikTok (see .bar-head span). */
-.bp-card.bp-search-card{margin:0 -5.5px 16px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
+.bp-card.bp-search-card{margin:0 -5.5px 8px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
 .bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
 .bp-search-card .bp-card-head{margin-bottom:19px}
 /* Percentage curves (retention/likes/shares): axis labels are 20
@@ -549,7 +556,7 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
 /* "Complete your board" hint (view mode, under the tabs) + empty-tab
    state: small, quiet, dismissible — never auto-fills anything. */
 .bp-hint{background:var(--card); border:1px solid var(--border); border-radius:16px;
-  padding:14px 16px; margin:0 0 16px}
+  padding:14px 16px; margin:0 0 8px}
 .bp-hint-text{display:flex; flex-direction:column; gap:4px; font-size:14px; line-height:1.5}
 .bp-hint-text b{font-size:15px; color:var(--text)}
 .bp-hint-text span{color:var(--muted)}
@@ -671,7 +678,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-loc-open{display:inline-flex; align-items:center; gap:6px; background:none; border:none;
   color:var(--text); font-size:15px; padding:0; cursor:pointer}
 .bp-chev{color:var(--muted2); font-size:20px; line-height:1}
-.bp-link-card{display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 -5.5px 16px; border-radius:8px; padding-left:clamp(14px,4.1vw,16.5px); padding-right:clamp(14px,4.1vw,16.5px)}
+.bp-link-card{display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 -5.5px 8px; border-radius:8px; padding-left:clamp(14px,4.1vw,16.5px); padding-right:clamp(14px,4.1vw,16.5px)}
 .bp-link-card h2{font-size:clamp(16px,4.6vw,19px)}
 /* Section matching 1 — Want more traffic? + View data (pair 6,
    2026-12-04). Real's Want card is compact (70.8px): 15px/700 heading,

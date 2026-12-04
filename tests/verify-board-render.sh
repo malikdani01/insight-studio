@@ -711,7 +711,12 @@ fails += not check('empty Engagement tab shows No data yet + Top words always', 
 fails += not check('typography: title 20px/700', 'font-size:20px; font-weight:700' in css)
 fails += not check('bug15: header is a black straight arrow, black pill, grey strip', 'M20.5 12H3.5' in ov and '.board-page a.bp-studio' in css and '.board-page a.bp-back' in css and 'background:#f5f5f5' in css)
 fails += not check('bug15: no Draft pill in the header on a fully corrected board', 'bp-draft' not in ov)
-fails += not check('sm1: no top gap above the header (board-page margin 0, padding-top 0)', 'margin:0 -20px 0; padding:0 clamp(10px,3.5vw,14px) 24px' in css)
+fails += not check('sm1: no top gap above the header (board-page margin 0, padding-top 0)', 'margin:0 -20px 0; padding:0 clamp(10px,3.5vw,14px) 0' in css)
+# Round 25 (2026-12-04) density: real TikTok's inter-card gap is ~8px
+# (measured 21 screenshot px on the user's phone shots vs our 42px)
+# and the page ends ~8px after the last card (ours trailed 64px).
+fails += not check('r25: inter-card gaps 8px (tabs bottom, card margins, link cards)', 'margin:13px 0 8px' in css and 'margin:0 0 8px}' in css and 'margin:0 -5.5px 8px' in css)
+fails += not check('r25: page ends 8px after the last card (no bottom padding)', '.app.no-chrome{padding-bottom:0}' in css)
 fails += not check('sm1: board theme-color matches the page bg (no white status-bar band)', 'content="#f5f5f5"' in ov)
 fails += not check('sm1: title screen-centred (equal 1fr side columns) + 17.3px/700', 'grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)' in css and 'font-size:clamp(16px,4.4vw,18px); font-weight:700' in css)
 fails += not check('sm1: pill 12px/500, 4px/7px padding, 5-point star icon', 'padding:4px 7px' in css and 'font-size:clamp(11px,3.05vw,12px)' in css and 'M19 2.3 L19.8 4.4 L22 4.5' in ov)
@@ -727,7 +732,7 @@ fails += not check('typography: card heading 19px/600', 'font-size:clamp(16px,4.
 fails += not check('typography: Updated line 13px', '.bp-updated{font-size:clamp(12px,3.3vw,13px)}' in css)
 fails += not check('typography: Key metrics tile label 13px/600 near-black, value 22px/700', 'font-size:clamp(10.5px,3.4vw,13px); font-weight:600; color:var(--text); white-space:nowrap' in css and 'font-size:clamp(17px,5.5vw,22px); font-weight:700' in css)
 fails += not check('typography: tiles white, first tile blue only', '.bp-km-cell{background:var(--card);' in css)
-fails += not check('sm1: Key metrics is a scoped bp-km-card (other cards untouched)', 'bp-card bp-km-card' in ov and '.bp-card.bp-km-card{margin:0 -5.5px 16px' in css)
+fails += not check('sm1: Key metrics is a scoped bp-km-card (other cards untouched)', 'bp-card bp-km-card' in ov and '.bp-card.bp-km-card{margin:0 -5.5px 8px' in css)
 fails += not check('sm1: Key metrics heading 17px/700, tight heading/date gap', '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css and '.bp-km-card .bp-updated{margin-top:2px' in css)
 fails += not check('sm1: views chart is tall (viewBox 640x336) with large axis labels', 'viewBox="0 0 640 336"' in ov and '.bp-km-card .chart-axis{font-size:20px}' in css)
 fails += not check('sm1: note box neutral #f2f2f2, compact 12px text', '.bp-km-card .bp-note{background:#f2f2f2; font-size:clamp(11px,3vw,12px)' in css)
@@ -737,7 +742,7 @@ fails += not check('sm1: note box neutral #f2f2f2, compact 12px text', '.bp-km-c
 # corners, curve 640x166 (gridline spacing 29.3px like real TikTok),
 # smooth Catmull-Rom line, one prominent first dot (r=7) in view mode,
 # 4.5px #d4d4d4 slider track from the card edge, 30px thumb.
-fails += not check('sm1-ret: retention is a scoped bp-ret-card (Key metrics untouched)', 'bp-card bp-ret-card' in ov and '.bp-card.bp-ret-card{margin:0 -5.5px 16px; border-radius:8px}' in css)
+fails += not check('sm1-ret: retention is a scoped bp-ret-card (Key metrics untouched)', 'bp-card bp-ret-card' in ov and '.bp-card.bp-ret-card{margin:0 -5.5px 8px; border-radius:8px}' in css)
 fails += not check('sm1-ret: retention heading 17px/700', '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css)
 fails += not check('sm1-ret: retention secondary 14px/1.32', '.bp-ret-card .bp-sub{font-size:clamp(13px,3.8vw,14px); line-height:1.32' in css)
 fails += not check('sm1-ret: preview 48.5% wide, square corners', '.bp-ret-card .bp-video{width:48.5%; border-radius:0' in css)
@@ -752,7 +757,7 @@ fails += not check('sm1-ret: slider track 4.5px #d4d4d4, thumb 30px, labels unde
 # (3,116,216) + chart-line cores), bar track grey #dfe2e3 (real
 # 223,226,227). The shared .bar-row/.bar-head/.bar-track rules also
 # drive Search queries / Age / Locations (same Chart::bars component).
-fails += not check('sm1-traf: traffic is a scoped bp-traf-card (Key metrics/Retention untouched)', 'bp-card bp-traf-card' in ov and '.bp-card.bp-traf-card{margin:0 -5.5px 16px; border-radius:8px' in css)
+fails += not check('sm1-traf: traffic is a scoped bp-traf-card (Key metrics/Retention untouched)', 'bp-card bp-traf-card' in ov and '.bp-card.bp-traf-card{margin:0 -5.5px 8px; border-radius:8px' in css)
 fails += not check('sm1-traf: traffic heading 17px/700', '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css)
 fails += not check('sm1-traf: bar rows 16px apart, label-to-bar 6px, 1.2 line-height', '.bar-row{margin:16px 0}' in css and 'line-height:1.2; margin-bottom:6px' in css)
 fails += not check('sm1-traf: bar track 10px on the bar-track grey', '.bar-track{height:10px; background:var(--bp-bar-track)' in css and '--bp-bar-track:#dfe2e3' in css)
@@ -769,7 +774,7 @@ fails += not check('sm1-traf: fill width is the actual percentage, not a minimum
 # title, three 28px square thumbnails (the controller already caps
 # siblings at 3 — public/index.php caps + dedups by thumbnail_path),
 # 6px gaps, vertically centred.
-fails += not check('sm1-p6: search is a scoped bp-search-card (Traffic untouched)', 'bp-card bp-search-card' in ov and '.bp-card.bp-search-card{margin:0 -5.5px 16px; border-radius:8px' in css)
+fails += not check('sm1-p6: search is a scoped bp-search-card (Traffic untouched)', 'bp-card bp-search-card' in ov and '.bp-card.bp-search-card{margin:0 -5.5px 8px; border-radius:8px' in css)
 fails += not check('sm1-p6: search heading 17px/700', '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css)
 fails += not check('sm1-p6: long bar labels truncate with ellipsis, % never shrinks', '.bar-head span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}' in css and '.bar-head b{font-weight:700; flex-shrink:0}' in css)
 fails += not check('sm1-p6: Want card is compact with a 15px/700 heading + 14px subtitle', '.bp-link-card.bp-want-card{padding-top:14px; padding-bottom:10px}' in css and '.bp-want-card h2{font-size:clamp(14px,3.8vw,15px); font-weight:700' in css and '.bp-want-card .bp-sub{font-size:clamp(13px,3.6vw,14px); margin-top:5px}' in css)
@@ -950,7 +955,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v6' in load('/tmp/app-sw-check.js') and 'insight-studio-v5' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v7' in load('/tmp/app-sw-check.js') and 'insight-studio-v6' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

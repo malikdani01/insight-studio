@@ -2325,7 +2325,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v6')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v7')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2348,6 +2348,10 @@ $shellHashes = [
     // smoothing + viewBox-height math) and app.css changed (header /
     // Key metrics / Retention matching) — v6 + new hashes.
     'insight-studio-v6' => ['app.js' => '94cc88c1f5d9005b603092cb890f6807', 'app.css' => '62b64e1ad4ef57564fad1c107900bda3'],
+    // Round 25: app.css only (Overview density: card gaps 16px -> 8px,
+    // tabs bottom margin 16px -> 8px, board-page + no-chrome bottom
+    // padding 24px -> 0) — v7 + new app.css hash; app.js unchanged.
+    'insight-studio-v7' => ['app.js' => '94cc88c1f5d9005b603092cb890f6807', 'app.css' => '420647104d0ebea195b2fb81a5281d69'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
