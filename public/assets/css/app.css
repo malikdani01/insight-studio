@@ -743,6 +743,27 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-legend-name,.bp-legend-pct{font-size:clamp(13px,3.5vw,14px); color:var(--text)}
 .bp-gender-card .dot{width:8px; height:8px}
 .bp-legend-chev{font-size:18px; line-height:1; color:var(--muted2)}
+/* Round 28 — Viewers Age card vs the real TikTok pair (2026-12-04).
+   Measured from the 1080px screenshots (CSS px = shot px / 2.62 —
+   the phone renders at ~412 CSS px: live pitch 49.9 at 393 == the
+   131 shot px pitch on both shots). Real: ~9px card margins,
+   ~15px internal padding, ~8px radius, ~16px heading, ~13.8px
+   labels, 10px bars, ~50px row pitch, ~16px below the last bar
+   (ours was ~33px: card padding + the last row's 16px margin).
+   Scoped to .bp-age-card — the shared .bar rules (Locations /
+   Traffic / Search) are NOT touched. NO weight changes anywhere
+   (user revoked the boldness reduction, 2026-12-04): the % stays 700. */
+.bp-age-card{margin:0 -5.5px 8px; border-radius:8px;
+  padding:20px 14px 15px}
+.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px)}
+.bp-age-card .bar-head{font-size:clamp(13px,3.5vw,14px)}
+.bp-age-card .bar-row{margin:17px 0}
+.bp-age-card .bar-row:last-child{margin-bottom:0}
+/* First row only: the heading -> first-label gap is the collapsed
+   head margin (6px) vs the row margin — 17px leaves the gap ~3.5px
+   wider than real's, while the inter-row pitch needs the full 17px. */
+.bp-age-card .bp-card-head + .bar-row{margin-top:13px}
+.bp-age-card .bar-track{background:#e0e0e0}
 .bp-link-row{display:flex; align-items:center; justify-content:space-between; gap:14px;
   width:100%; text-decoration:none}
 /* Round 19 (GAP 11): the "View data for other posts" title is its own

@@ -747,7 +747,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php endif; ?>
 
 <?php if ($sec['age'] || $edit): ?>
-<div class="bp-card">
+<div class="bp-card bp-age-card">
   <div class="bp-card-head"><h2>Age</h2><?= $edit ? $provBadge(['audience.age']) : '' ?></div>
   <?php if (!empty($aud['age'])): ?><?= Chart::bars(array_map(fn($r) => ['label' => fmt_age_label((string)$r['label']), 'pct' => $r['pct']], $aud['age']), true) ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>

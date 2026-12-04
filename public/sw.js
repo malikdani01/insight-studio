@@ -47,7 +47,9 @@
 // delta preview, gender legend name/pct mirror, donut full-circle
 // dasharray + #0374d8) and app.css changed (Viewers first-3-sections
 // scoped matching). Bump + record hashes together, per the rule above.
-const CACHE = 'insight-studio-v9';
+// Round 28 (2026-12-04): app.css changed (Viewers Age card scoped
+// matching) — v10 + new app.css hash; app.js unchanged.
+const CACHE = 'insight-studio-v10';
 const SHELL = [
   '/offline',
   '/assets/css/app.css',
