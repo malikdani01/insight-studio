@@ -1,6 +1,6 @@
 <?php // Show-once page: the plaintext key is rendered here and nowhere else. ?>
 <div class="login-wrap">
-  <div class="login-mark"><span class="logo">✦</span><span class="ls">STUDIO&nbsp;·&nbsp;PANEL</span></div>
+  <div class="login-mark"><img class="logo" src="/app-icons/icon-192.png" alt="Insights Editor"><span class="ls">STUDIO&nbsp;·&nbsp;PANEL</span></div>
   <div class="card login-card">
     <h1 class="display">Your access key</h1>
     <p class="lede">For <b><?= e($holder_name ?? '') ?></b><?= !empty($holder_email) ? ' (' . e($holder_email) . ')' : '' ?> — role <b><?= e($role ?? '') ?></b>.</p>

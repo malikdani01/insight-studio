@@ -18,7 +18,7 @@
 <div class="card" id="install-card">
   <div class="row">
     <span class="cta-ico" style="width:48px;height:48px;min-width:48px;font-size:22px">↓</span>
-    <div class="grow"><h3>Install Insight Studio</h3><p>Add to your home screen for the app experience</p></div>
+    <div class="grow"><h3>Install Insights Editor</h3><p>Add to your home screen for the app experience</p></div>
     <button class="btn btn-sm" id="install-btn" type="button" hidden>Install</button>
   </div>
   <p class="small" id="install-state" style="margin-top:10px">Checking install status…</p>

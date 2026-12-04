@@ -2713,6 +2713,136 @@ const r19Vals = (rows) => rows.map((r) => r.querySelectorAll('input')[1].value);
   loadApp(f.doc);
   check('r19-js: Age total reads 100% at load (37+37+14+6+6)',
     f.ageTotal.textContent === 'Age total: 100%', 'got ' + JSON.stringify(f.ageTotal.textContent));
+
+// Round 20 (loop test 19): in a REAL browser a click/tap into the next
+// field fires pointerdown BEFORE focusout on the field being left — the
+// editor's focusout handler bailed out on `pointerDown` (and on blur
+// into a row button) BEFORE the auto-complement, so the partner value
+// never moved and the field itself was never clamped. The harness only
+// ever dispatched bare focusout events, which is why round 19's own
+// tests passed while the live loop test failed (New 60 left Returning
+// at 20, Male 60 + Female 10 left Other at 2, Followers 20 left
+// Non-followers at 90, New viewers kept 150). A re-added Likes point
+// with a smaller time stayed appended last for the same reason: the
+// blur-sort was dropped instead of deferred.
+{
+  const f = buildR19Editor();
+  loadApp(f.doc);
+  const typeInto = (el, text) => { el.value = ''; for (const ch of text) { el.value += ch; fireInput(el); } };
+  const vtVals = () => f.vt.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value);
+  const gVals = () => f.gender.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value);
+  // A click-commit, as a real browser delivers it: pointerdown on the
+  // next field, then focusout on the edited one, then pointerup.
+  const clickCommit = (el, nextEl) => {
+    if (nextEl) nextEl.dispatchEvent(makeEvent('pointerdown', { target: nextEl }));
+    el.dispatchEvent(makeEvent('focusout', { target: el, relatedTarget: nextEl || null }));
+    if (nextEl) nextEl.dispatchEvent(makeEvent('pointerup', { target: nextEl }));
+  };
+  const newVal = f.vt.rws[0].querySelectorAll('input')[1];
+  const retVal = f.vt.rws[1].querySelectorAll('input')[1];
+  typeInto(newVal, '60');
+  clickCommit(newVal, retVal);
+  check('r20-js: click-commit New 60 still sets Returning to 40',
+    vtVals().join(',') === '60,40,100,0', 'vt=' + vtVals().join(','));
+  const folVal = f.vt.rws[3].querySelectorAll('input')[1];
+  const nfVal = f.vt.rws[2].querySelectorAll('input')[1];
+  typeInto(folVal, '20');
+  clickCommit(folVal, nfVal);
+  check('r20-js: click-commit Followers 20 still sets Non-followers to 80',
+    vtVals().join(',') === '60,40,80,20', 'vt=' + vtVals().join(','));
+  const maleVal = f.gender.rws[0].querySelectorAll('input')[1];
+  const feVal = f.gender.rws[1].querySelectorAll('input')[1];
+  typeInto(maleVal, '60');
+  clickCommit(maleVal, feVal);
+  typeInto(feVal, '10');
+  clickCommit(feVal, maleVal);
+  check('r20-js: click-commit Male 60 + Female 10 still sets Other to 30',
+    gVals().join(',') === '60,10,30', 'gender=' + gVals().join(','));
+  typeInto(newVal, '150');
+  clickCommit(newVal, retVal);
+  check('r20-js: click-commit clamps New viewers 150 to 100 (field, not just bar)',
+    vtVals().join(',') === '100,0,80,20', 'vt=' + vtVals().join(','));
+  // A change-only commit (paste/automation path: value set, change
+  // fires, no focusout) must complement too.
+  typeInto(newVal, '60');
+  newVal.dispatchEvent(makeEvent('change', { target: newVal }));
+  check('r20-js: change-only commit New 60 sets Returning to 40',
+    vtVals().join(',') === '60,40,80,20', 'vt=' + vtVals().join(','));
+  // Clamping applies to every audience % field, not just the pairs.
+  const ageVal = f.age.rws[1].querySelectorAll('input')[1];
+  typeInto(ageVal, '150');
+  clickCommit(ageVal, f.age.rws[0].querySelectorAll('input')[1]);
+  check('r20-js: click-commit clamps an Age bucket 150 to 100',
+    f.age.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value).join(',') === '37,100,14,6,6',
+    'age=' + f.age.g.querySelectorAll('.ed-row').map((r) => r.querySelectorAll('input')[1].value).join(','));
+}
+
+// Round 20 (loop test 19): a re-added curve point with a smaller time
+// must land in time order — the blur-sort was dropped when a pointer
+// was down, so the point sat appended last until a manual ↑ fixed it.
+// The sort is now DEFERRED, not dropped: it runs on the next blur out
+// of the row (round 15 pins that a click itself must never sort —
+// re-appending rows during a click drops focus to <body>).
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  form.appendChild(inputEl('metrics[video_duration_s]', '47.97'));
+  const g = new El('table');
+  g.setAttribute('class', 'tbl dp-table dp-group');
+  g.setAttribute('data-kind', 'likes_series');
+  g.setAttribute('data-names', 'likes_series[t][],likes_series[pct][]');
+  const body = new El('tbody'); g.appendChild(body);
+  const mkRow = (t, p) => {
+    const tr = new El('tr');
+    tr.appendChild(inputEl('likes_series[t][]', t));
+    tr.appendChild(inputEl('likes_series[pct][]', p));
+    const td = new El('td');
+    const up = new El('button'); up.setAttribute('type', 'button'); up.setAttribute('class', 'row-up'); up.textContent = '↑'; td.appendChild(up);
+    const dn = new El('button'); dn.setAttribute('type', 'button'); dn.setAttribute('class', 'row-down'); dn.textContent = '↓'; td.appendChild(dn);
+    const del = new El('button'); del.setAttribute('type', 'button'); del.setAttribute('class', 'btn-icon dp-del'); del.textContent = '✕'; td.appendChild(del);
+    tr.appendChild(td);
+    body.appendChild(tr);
+    return tr;
+  };
+  mkRow('0:00', '82'); mkRow('0:02', '8'); mkRow('0:48', '0');
+  form.appendChild(g);
+  const addBtn = new El('button');
+  addBtn.setAttribute('class', 'btn btn-addrow dp-add');
+  addBtn.setAttribute('data-table', 'likes_series');
+  addBtn.setAttribute('type', 'button');
+  form.appendChild(addBtn);
+  loadApp(doc);
+  const times = () => [...g.querySelectorAll('tbody tr')].map((r) => r.querySelectorAll('input')[0].value);
+  addBtn.click();
+  const rows = [...g.querySelectorAll('tbody tr')];
+  const newRow = rows[rows.length - 1];
+  const tIn = newRow.querySelectorAll('input')[0];
+  const pIn = newRow.querySelectorAll('input')[1];
+  tIn.value = '0:01'; tIn.dispatchEvent(makeEvent('input', { target: tIn }));
+  pIn.value = '50'; pIn.dispatchEvent(makeEvent('input', { target: pIn }));
+  // Click-commit into another row's time input: pointerdown first,
+  // so the blur-sort is skipped — the sort must be deferred, not lost.
+  const firstTime = rows[0].querySelectorAll('input')[0];
+  firstTime.dispatchEvent(makeEvent('pointerdown', { target: firstTime }));
+  tIn.dispatchEvent(makeEvent('focusout', { target: tIn, relatedTarget: firstTime }));
+  firstTime.dispatchEvent(makeEvent('pointerup', { target: firstTime }));
+  check('r20-js: a click-committed Likes point waits for the deferred sort (still last before the click lands)',
+    times().join(',') === '0:00,0:02,0:48,0:01', 'times=' + times().join(','));
+  // The click itself never sorts (round 15: focus must survive it).
+  firstTime.dispatchEvent(makeEvent('click', { target: firstTime }));
+  check('r20-js: the click itself never sorts (rows stay put under the pointer)',
+    times().join(',') === '0:00,0:02,0:48,0:01', 'times=' + times().join(','));
+  // The deferred sort runs on the next blur out of the row.
+  const secondTime = rows[1].querySelectorAll('input')[0];
+  firstTime.dispatchEvent(makeEvent('focusout', { target: firstTime, relatedTarget: secondTime }));
+  check('r20-js: the next blur out of the row flushes the deferred sort (0:01 lands second)',
+    times().join(',') === '0:00,0:01,0:02,0:48', 'times=' + times().join(','));
+}
   const ageVal = f.age.rws[1].querySelectorAll('input')[1];
   ageVal.value = '50';
   fireInput(ageVal);

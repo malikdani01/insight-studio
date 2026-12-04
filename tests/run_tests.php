@@ -2185,6 +2185,64 @@ check('r19: demo 1.4M board carries all four trend series + inspiration',
 check('r19-aspect: demo 1.4M board players stay 9:16 portrait (576x1024)',
     $demoFull !== null && ($demoFull['video_width'] ?? null) == 576 && ($demoFull['video_height'] ?? null) == 1024);
 
+// --- PWA installability (2026-12-04: live install proven broken) ---
+// ROOT CAUSE: the manifest icons lived under /icons/, which Apache's
+// built-in /icons/ Alias (Debian default -> /usr/share/apache2/icons/)
+// hijacks on Render — every /icons/* request 404'd live even though the
+// files were in the repo and in the image, so Chrome refused to install
+// ("This app cannot be installed") AND the SW install failed too
+// (caches.addAll() is atomic: one 404 kills the whole install, leaving
+// the phone with no active service worker). Icons now live under
+// /app-icons/ and the SW caches each shell entry individually.
+// These checks pin every Chrome installability criterion that can be
+// verified without a real phone.
+$manPath = __DIR__ . '/../public/manifest.webmanifest';
+$manRaw = file_get_contents($manPath);
+$man = json_decode($manRaw, true);
+check('pwa: manifest parses as JSON with name Insights Editor / short name Insights',
+    is_array($man) && ($man['name'] ?? '') === 'Insights Editor'
+    && ($man['short_name'] ?? '') === 'Insights'
+    && ($man['display'] ?? '') === 'standalone'
+    && ($man['start_url'] ?? '') === '/dashboard'
+    && ($man['scope'] ?? '') === '/'
+    && ($man['theme_color'] ?? '') === '#0a0a0a'
+    && ($man['background_color'] ?? '') === '#000000');
+$manIconsOk = is_array($man) && !empty($man['icons']);
+$manHas512Any = false; $manHasMaskable = false;
+foreach (($man['icons'] ?? []) as $ic) {
+    $p = __DIR__ . '/../public' . ($ic['src'] ?? '');
+    $size = @getimagesize($p);
+    $want = explode('x', (string)($ic['sizes'] ?? ''));
+    if (!is_file($p) || $size === false || (int)$size[0] !== (int)($want[0] ?? 0)
+        || (int)$size[1] !== (int)($want[1] ?? 0) || ($size['mime'] ?? '') !== 'image/png') {
+        $manIconsOk = false;
+    }
+    $purpose = (string)($ic['purpose'] ?? '');
+    if ((int)($want[0] ?? 0) >= 512 && str_contains($purpose, 'any')) $manHas512Any = true;
+    if (str_contains($purpose, 'maskable')) $manHasMaskable = true;
+}
+check('pwa: every manifest icon exists on disk at its declared size as a real PNG',
+    $manIconsOk && count($man['icons'] ?? []) >= 4);
+check('pwa: a 512x512 icon with purpose "any" exists (Chrome install requirement)',
+    $manHas512Any);
+check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
+    $manHasMaskable);
+$swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
+check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v3')
+    && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
+check('pwa: no /icons/ path remains anywhere (Apache Alias trap — see PROGRESS.md)',
+    !str_contains($manRaw, '/icons/') && !str_contains($swSrc, '/icons/')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), '/icons/'));
+check('pwa: favicon.ico + apple-touch-icon (180x180) exist',
+    is_file(__DIR__ . '/../public/favicon.ico')
+    && ($ati = @getimagesize(__DIR__ . '/../public/app-icons/apple-touch-icon.png'))
+    && (int)$ati[0] === 180 && (int)$ati[1] === 180);
+$layoutSrc = file_get_contents(__DIR__ . '/../views/layout.php');
+check('pwa: layout links manifest + favicon + apple-touch-icon',
+    str_contains($layoutSrc, 'rel="manifest"') && str_contains($layoutSrc, '/favicon.ico')
+    && str_contains($layoutSrc, '/app-icons/apple-touch-icon.png'));
+
 // --- Round 19 responsive + polish (GAP 13, GAP 15) ---
 // GAP 13: the views chart needs a SOLID bottom axis line under the
 // gridlines (real TikTok), not just the three dashed gridlines.

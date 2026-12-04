@@ -10,11 +10,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/app.css">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="<?= ($theme ?? 'light') === 'dark' ? '#04060c' : '#ffffff' ?>">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="48x48" href="/app-icons/favicon.png">
+<meta name="theme-color" content="<?= ($theme ?? 'light') === 'dark' ? '#0a0a0a' : '#ffffff' ?>">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Insights">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/app-icons/apple-touch-icon.png">
 </head>
 <body>
 <div class="app<?= !empty($hideChrome) ? ' no-chrome' : '' ?>">

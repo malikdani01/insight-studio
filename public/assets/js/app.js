@@ -154,12 +154,12 @@ document.addEventListener('DOMContentLoaded', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* offline/PWA unavailable; app still works */ });
   }
 
-  // PWA install prompt (dashboard "Install Insight Studio" card).
+  // PWA install prompt (dashboard "Install Insights Editor" card).
   const installBtn = document.getElementById('install-btn');
   const installState = document.getElementById('install-state');
   let deferredPrompt = null;
   const setInstalled = () => {
-    if (installState) installState.textContent = 'Installed — Insight Studio is on your home screen and opens standalone.';
+    if (installState) installState.textContent = 'Installed — Insights Editor is on your home screen and opens standalone.';
     if (installBtn) installBtn.hidden = true;
   };
   if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) setInstalled();
@@ -168,7 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ev.preventDefault();
     deferredPrompt = ev;
     if (installBtn) installBtn.hidden = false;
-    if (installState) installState.textContent = 'Ready to install — tap Install to add Insight Studio to your home screen.';
+    if (installState) installState.textContent = 'Ready to install — tap Install to add Insights Editor to your home screen.';
   });
   if (installBtn) installBtn.addEventListener('click', async () => {
     if (!deferredPrompt) return;
@@ -250,18 +250,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     // Round 19: viewer-type + gender auto-complement on COMMIT
     // (blur/Enter — never mid-typing). Last-edited side wins.
+    // Round 20: every audience % field also clamps to 0–100 here.
     createPane.addEventListener('focusout', (ev) => {
       const g = ev.target.closest ? ev.target.closest('.dp-group') : null;
       if (!g || !g.dataset.kind || !ev.target.classList.contains('ed-val')) return;
-      if (g.dataset.kind === 'viewer_type') complementViewerTypePair(g, ev.target);
-      if (g.dataset.kind === 'gender') complementGender(g, ev.target);
+      commitAudienceVal(g, ev.target);
     });
     createPane.addEventListener('keydown', (ev) => {
       if (ev.key !== 'Enter') return;
       const g = ev.target && ev.target.closest ? ev.target.closest('.dp-group') : null;
       if (!g || !g.dataset.kind || !ev.target.classList.contains('ed-val')) return;
-      if (g.dataset.kind === 'viewer_type') complementViewerTypePair(g, ev.target);
-      if (g.dataset.kind === 'gender') complementGender(g, ev.target);
+      commitAudienceVal(g, ev.target);
     });
   }
 
@@ -487,6 +486,32 @@ document.addEventListener('DOMContentLoaded', () => {
       const m = val('Male'), f = val('Female');
       if (!isNaN(m) && !isNaN(f)) set('Other', 100 - m - f);
     }
+  };
+  // Round 20: clamp ONE audience % field to 0–100 on COMMIT (the
+  // field itself, not just its bar). Loop test 19: a typed 150 stayed
+  // in the field while only the bar capped at 100%. Every .ed-val is
+  // a percentage, so the clamp is safe for every audience kind. Only
+  // an out-of-range value is rewritten — an in-range typed value
+  // ("0.0") stays exactly as typed (round 4 pins that).
+  const clampPctInput = (inp) => {
+    if (!inp) return;
+    const v = parseFloat(inp.value);
+    if (isNaN(v)) return;
+    if (v < 0) inp.value = '0';
+    else if (v > 100) inp.value = '100';
+  };
+  // Round 20: the per-input commit for an audience % field — clamp
+  // the field, then run the kind's auto-complement. Complement only
+  // writes input VALUES (never reorders rows), so it must run on EVERY
+  // commit even when the sort below is skipped (pointer down, blur
+  // into a row button, focus still in the row) — loop test 19 proved
+  // the old order (sort guards first, complement last) swallowed the
+  // complement whenever the user clicked/tapped into the next field.
+  const commitAudienceVal = (group, editedInput) => {
+    if (!group || !editedInput) return;
+    clampPctInput(editedInput);
+    if (group.dataset.kind === 'viewer_type') complementViewerTypePair(group, editedInput);
+    if (group.dataset.kind === 'gender') complementGender(group, editedInput);
   };
   // Round 19 Age total: live running total of the five age buckets.
   // Display only — no bucket is ever auto-adjusted. Empty form shows
@@ -736,21 +761,31 @@ document.addEventListener('DOMContentLoaded', () => {
       // recompute. The server-side diff check is the final safety net.
       form.addEventListener('change', (ev) => {
         if (ev.target && ev.target.name) markTouched(ev.target);
+        const g = ev.target && ev.target.closest ? ev.target.closest('.dp-group') : null;
+        if (!g || !g.dataset.kind) return;
+        // Round 20: complement + clamp run here too — the
+        // paste/automation path may fire change without focusout, and
+        // they only write input values, so no sort guard applies.
+        if (ev.target.classList && ev.target.classList.contains('ed-val')) {
+          commitAudienceVal(g, ev.target);
+          refreshBars();
+          updateAgeTotals();
+        }
         // REMAINING 5: a time edit that fires 'change' (automation /
         // paste path) without a focusout must still re-sort at once.
         // Same guard as the focusout sort: never sort under a
         // row-button pointer (the mousedown flag is still armed then),
         // never sort while focus is still inside the edited row, and
-        // never sort while a tap/click is in flight.
-        const g = ev.target && ev.target.closest ? ev.target.closest('.dp-group') : null;
-        if (g && g.dataset.kind && !rowBtnArmed) {
-          const ae = (typeof document !== 'undefined' && document.activeElement) || null;
-          const row = rowOf(ev.target);
-          if (row && ae && ae.closest && ae.closest('tr, .ed-row, .city-row') === row) return;
-          if (pointerDown) return;
-          sortTableRows(g.dataset.kind);
-          redrawChart(g.dataset.kind);
-        }
+        // never sort while a tap/click is in flight. A skipped sort is
+        // deferred (round 20), not dropped.
+        if (rowBtnArmed) { deferSort(g.dataset.kind); return; }
+        const ae = (typeof document !== 'undefined' && document.activeElement) || null;
+        const row = rowOf(ev.target);
+        if (row && ae && ae.closest && ae.closest('tr, .ed-row, .city-row') === row) { deferSort(g.dataset.kind); return; }
+        if (pointerDown) { deferSort(g.dataset.kind); return; }
+        sortTableRows(g.dataset.kind);
+        redrawChart(g.dataset.kind);
+        flushPendingSorts();
       });
     }
 
@@ -1515,6 +1550,28 @@ document.addEventListener('DOMContentLoaded', () => {
     // The flag is consumed by the next focusout or click, so it never
     // stays armed and swallows a later sort.
     let rowBtnArmed = false;
+    // Round 20: a commit-time sort that a guard skips is DEFERRED,
+    // not dropped — the old code returned without sorting, so a curve
+    // point typed then click-committed sat out of order until a manual
+    // ↑ (loop test 19). Pending kinds flush on the next click (the tap
+    // has landed by then) or the next guard-passing blur/change —
+    // never while focus sits inside the group being sorted.
+    const sortableKinds = new Set(['traffic', 'location', 'search', 'children', 'retention', 'likes_series', 'shares_series']);
+    const pendingSorts = new Set();
+    const deferSort = (kind) => { if (sortableKinds.has(kind)) pendingSorts.add(kind); };
+    const flushPendingSorts = () => {
+      if (!pendingSorts.size) return;
+      const ae = (typeof document !== 'undefined' && document.activeElement) || null;
+      [...pendingSorts].forEach((kind) => {
+        const g = groupFor(kind);
+        // Focus inside the group: leave it pending — sorting now
+        // would move the row under the user's keystrokes.
+        if (g && ae && ae.closest && ae.closest('.dp-group') === g) return;
+        pendingSorts.delete(kind);
+        sortTableRows(kind);
+        redrawChart(kind);
+      });
+    };
     // A sort must never move the row the user is still editing under
     // their focus (round 15, live bug: typing 48 into a Likes time,
     // then typing the pct, landed the 0 on the 33.6s point because
@@ -1540,31 +1597,36 @@ document.addEventListener('DOMContentLoaded', () => {
     editor.addEventListener('focusout', (ev) => {
       const g = ev.target.closest ? ev.target.closest('.dp-group') : null;
       if (!g || !g.dataset.kind) return;
+      // Round 20: complement + clamp run on EVERY commit — they only
+      // write input values, never move rows, so the sort guards below
+      // must not swallow them (loop test 19: a click/tap into the
+      // next field fires pointerdown before this focusout, and the old
+      // code returned before the complement ever ran).
+      if (ev.target.classList.contains('ed-val')) {
+        commitAudienceVal(g, ev.target);
+        refreshBars();
+        updateAgeTotals();
+      }
       const rt = ev.relatedTarget;
       const toBtn = rowBtnArmed || (rt && rt.closest && rt.closest('.dp-del, .ed-del, .dp-add, .city-del, .city-add, [data-city-add-group]'));
       rowBtnArmed = false;
-      if (toBtn) return;
+      if (toBtn) { deferSort(g.dataset.kind); return; }
       // Focus is still inside the row the user is editing (e.g. Tab
       // from the time input into the same row's pct input): do not
       // move the row under them. The sort runs on the next blur out
       // of the row.
       const row = rowOf(ev.target);
-      if (row && rt && rt.closest && rt.closest('tr, .ed-row, .city-row') === row) return;
+      if (row && rt && rt.closest && rt.closest('tr, .ed-row, .city-row') === row) { deferSort(g.dataset.kind); return; }
       // A pointer is down: a tap/click is in flight. Skip the sort;
-      // it runs on the next blur out of the row.
-      if (pointerDown) return;
+      // it runs on the next blur out of the row instead.
+      if (pointerDown) { deferSort(g.dataset.kind); return; }
       sortTableRows(g.dataset.kind);
       // Redraw after the sort: the dots' data-i is the DOM row index,
       // and the sort just changed which row sits at each index — a
       // redraw re-stamps them so the next drag / double-tap still
       // addresses the row under its dot (REMAINING 5).
       redrawChart(g.dataset.kind);
-      // Round 19: auto-complement on COMMIT (never on input). The
-      // partner value changes here, so the bars refresh too.
-      if (ev.target.classList.contains('ed-val')) {
-        if (g.dataset.kind === 'viewer_type') { complementViewerTypePair(g, ev.target); refreshBars(); }
-        if (g.dataset.kind === 'gender') { complementGender(g, ev.target); refreshBars(); }
-      }
+      flushPendingSorts();
     });
 
     // Enter in a curve time input commits the edit: sort now, before
@@ -1584,9 +1646,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       // Round 19: Enter commits a viewer-type / gender value edit —
       // complement the partner the same way a blur does.
+      // Round 20: every audience % field also clamps here.
       if (ev.target.classList.contains('ed-val')) {
-        if (g.dataset.kind === 'viewer_type') { complementViewerTypePair(g, ev.target); refreshBars(); }
-        if (g.dataset.kind === 'gender') { complementGender(g, ev.target); refreshBars(); }
+        commitAudienceVal(g, ev.target);
+        refreshBars();
+        updateAgeTotals();
       }
     });
 
@@ -1894,6 +1958,11 @@ document.addEventListener('DOMContentLoaded', () => {
           updateAgeTotals();
         }
       }
+      // Round 20: NO sort flushes from a click handler — re-appending
+      // the rows during a click removes the just-focused input from
+      // the DOM and drops focus to <body> (round 15, pinned by its
+      // test). A deferred sort flushes on the next guard-passing
+      // blur/change instead (see the focusout / change handlers).
     });
 
     // --- Auto graph: starter curve from the user's own entered values ---

@@ -252,6 +252,7 @@ html[data-theme="dark"] .bottomnav{background:rgba(10,14,24,.82); box-shadow:0 1
 .login-wrap{min-height:82vh; display:flex; flex-direction:column; justify-content:center}
 .login-mark{display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:34px}
 .login-mark .ls{font-size:13px; letter-spacing:.34em; color:var(--muted)}
+.login-mark img.logo{padding:0; overflow:hidden; object-fit:cover}
 .login-card{padding:30px 24px 26px; text-align:center}
 .login-card h1.display{font-size:56px}
 .login-card .lede{text-align:center}
