@@ -424,7 +424,12 @@ fails += not check('overview retention scrubber 00:00 (100%) / 00:48', '00:00 (1
 fails += not check('overview no giant title element', '<h2' not in ov.split('bp-hero')[1].split('bp-tabs')[0] if 'bp-hero' in ov else False)
 fails += not check('overview no Stored metrics / Edit board details', 'Stored metrics' not in ov and 'Edit board details' not in ov)
 fails += not check('overview board wrapper', 'class="board-page"' in ov)
-fails += not check('bug11: no Source footer on Overview', 'bp-source' not in ov and 'Source:' not in ov)
+fails += not check('bug11: no Source footer on Overview', 'bp-source' not in ov and 'Source:' not in ov[ov.find('id="sec-overview"'):ov.find('id="sec-viewers"')])
+# Round 26: all four tabs render in ONE page now, so the Inspiration
+# section (with its legitimate "Source:" provenance line) is in the
+# same HTML — the check above scopes to the Overview section only.
+# The positive proof stays: 'Source:' IS in the Inspiration section
+# (see 'bug11: provenance kept ONLY in Inspiration' below).
 fails += not check('overview date-only posted shows no time', 'Posted on Aug 4, 2026</p>' in ov)
 fails += not check('board page has no floating bottom nav', 'class="bottomnav"' not in ov)
 fails += not check('board page has no big disclaimer paragraph', 'independent analytics workspace' not in ov)
@@ -661,12 +666,22 @@ fails += not check('bug16: eligibility notice never shown on Engagement', 'not e
 mn = load('/tmp/insight-verify/min-overview.html')
 fails += not check('minimal board headline 248/40/3/2/1', all(x in mn for x in ['>248<', '>40<', '>3<', '>2<', '>1<']))
 fails += not check('minimal board hides traffic/search/retention', all(x not in mn for x in ['Traffic sources', 'Search queries', 'Retention rate']))
-fails += not check('minimal board key metrics show short one-line Not available', '>Not available<' in mn and 'Not available from this data source' not in mn)
+fails += not check('minimal board key metrics show short one-line Not available', '>Not available<' in mn and 'Not available from this data source' not in mn[:mn.find('id="sec-inspiration"')])
+# Round 26: all four tabs render in ONE page, so the Inspiration
+# section's empty state ("no trending posts were entered", which
+# legitimately uses the long sentence) is in the same HTML — the
+# check scopes to before Inspiration; the tiles themselves still
+# show the short one-line form.
 fails += not check('minimal board posted time shown', 'Posted on Dec 3, 2026, 7:49 AM</p>' in mn)
 fails += not check('minimal board Updated-on is today, not the posted date', ('Updated on ' + __import__('os').environ.get('TODAY', '') + '.') in mn)
 fails += not check('minimal board has no bottom nav / no big disclaimer', 'class="bottomnav"' not in mn and 'independent analytics workspace' not in mn)
 g1 = load('/tmp/insight-verify/gen1-overview.html')
-fails += not check('generated board hashtag title never rendered as a heading', '#gymgirls' not in re.sub(r'<title>.*?</title>', '', g1, flags=re.S))
+fails += not check('generated board hashtag title never rendered as a heading', re.search(r'<h[1-6]\b[^>]*>[^<]*#gymgirls', g1) is None and '#gymgirls' in g1)
+# Round 26: all four tabs render in ONE page, so the stored title
+# now appears in the Inspiration notes card too — as a plain <p>,
+# never a heading (see show.php: "A plain paragraph, never a
+# heading"). The check now asserts no heading contains it, and that
+# it IS rendered (in the paragraph + <title>).
 fails += not check('generated board shows the single Draft pill', 'bp-draft' in g1)
 fails += not check('generated board has no banner / no Temporary tags in view mode', 'bp-temp-banner' not in g1 and 'badge-temp' not in g1)
 fails += not check('generated board auto-filled sections visible', all(x in g1 for x in ['Traffic sources', 'Search queries', 'Retention rate']))
@@ -717,6 +732,31 @@ fails += not check('sm1: no top gap above the header (board-page margin 0, paddi
 # and the page ends ~8px after the last card (ours trailed 64px).
 fails += not check('r25: inter-card gaps 8px (tabs bottom, card margins, link cards)', 'margin:13px 0 8px' in css and 'margin:0 0 8px}' in css and 'margin:0 -5.5px 8px' in css)
 fails += not check('r25: page ends 8px after the last card (no bottom padding)', '.app.no-chrome{padding-bottom:0}' in css)
+# Round 26 (2026-12-04): instant tabs — the user's recordings proved
+# every tab tap was a full page load (header re-rendered, thumbnail
+# reloaded, browser loading line, blue tap flash). All four sections
+# now render in ONE page; only the active one is visible and JS swaps
+# them with no navigation. The header is rendered once (one hero
+# <img>, one set of counts) and no tab switch touches it.
+fails += not check('r26: all four tab sections render in one page, only the active one visible',
+    all(x in ov for x in ['id="sec-overview"', 'id="sec-viewers"', 'id="sec-engagement"', 'id="sec-inspiration"'])
+    and 'id="sec-overview">' in ov and 'id="sec-viewers" hidden' in ov
+    and 'id="sec-engagement" hidden' in ov and 'id="sec-inspiration" hidden' in ov)
+fails += not check('r26: header renders once (one hero thumbnail, one counts row) across all tabs',
+    ov.count('alt="Video thumbnail"') == 1 and ov.count('class="bp-counts"') == 1)
+fails += not check('r26: tab links carry data-tab for the instant switcher (hrefs kept for no-JS/deep-link)',
+    all(x in ov for x in ['data-tab="inspiration"', 'data-tab="overview"', 'data-tab="viewers"', 'data-tab="engagement"'])
+    and '?tab=viewers' in ov)
+fails += not check('r26: all five trend charts render in one page, only the active tile visible',
+    all(x in ov for x in ['data-km-chart="views"', 'data-km-chart="total_play"', 'data-km-chart="avg_watch"',
+                          'data-km-chart="watched_full"', 'data-km-chart="new_followers"'])
+    and 'data-km-chart="views">' in ov and 'data-km-chart="total_play" hidden' in ov)
+fails += not check('r26: chart gradient ids are per-trend (no duplicate id="ag" across five charts)',
+    'id="ag-views"' in ov and 'id="ag-total_play"' in ov and 'id="ag"' not in ov)
+fails += not check('r26: no tap highlight anywhere (real TikTok shows no blue flash on tap)',
+    '-webkit-tap-highlight-color:transparent' in css)
+# (The app.js switcher behaviour itself is pinned by the PHP suite
+# (r26: tab/tile strings) and the node suite (r26-js: 7 checks).)
 fails += not check('sm1: board theme-color matches the page bg (no white status-bar band)', 'content="#f5f5f5"' in ov)
 fails += not check('sm1: title screen-centred (equal 1fr side columns) + 17.3px/700', 'grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)' in css and 'font-size:clamp(16px,4.4vw,18px); font-weight:700' in css)
 fails += not check('sm1: pill 12px/500, 4px/7px padding, 5-point star icon', 'padding:4px 7px' in css and 'font-size:clamp(11px,3.05vw,12px)' in css and 'M19 2.3 L19.8 4.4 L22 4.5' in ov)
@@ -878,7 +918,12 @@ fails += not check('r16-1: zero rows render "0" after a Save + reload round-trip
     and _zero16('likes_series[pct][]') == 1)
 d2 = load('/tmp/insight-verify/demo2-overview.html')
 fails += not check('fmt_play_time: small total keeps seconds (29h:10m:00s)', '29h:10m:00s' in d2)
-_sec = ov.split('View data for other posts')[1] if 'View data for other posts' in ov else ''
+_sec = ov.split('View data for other posts')[1].split('</div>', 1)[0] if 'View data for other posts' in ov else ''
+# Round 26: the string now occurs twice per page (the View card link
+# + the Inspiration "View data for other posts →" link), so the slice
+# stops at the View card's own closing </div> instead of running on
+# into the Viewers/Engagement sections (whose Likes fallback img
+# carries the same demo.png).
 fails += not check('bug10: sibling list shows the shared thumbnail exactly once', _sec.count('demo.png') == 1)
 # REMAINING 4: the archive list card renders the stored thumbnail
 # (boards 2/4/5 carry demo.png in this fixture).
@@ -955,7 +1000,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v7' in load('/tmp/app-sw-check.js') and 'insight-studio-v6' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v8' in load('/tmp/app-sw-check.js') and 'insight-studio-v7' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
@@ -991,9 +1036,12 @@ fails += not check('r19-polish: create form keeps the trend series + Inspiration
 # removed the poster — the paused player shows the video's own first
 # frame, not the wide cover).
 fails += not check('ytdlp: stored video renders a <video> player in Retention AND Likes',
-    ov.count('src="/storage/uploads/video_0-abcdef123456.mp4"') == 1
-    and en.count('src="/storage/uploads/video_0-abcdef123456.mp4"') == 1
+    ov.count('src="/storage/uploads/video_0-abcdef123456.mp4"') == 2
+    and en.count('src="/storage/uploads/video_0-abcdef123456.mp4"') == 2
     and 'bp-play' in ov and 'bp-play' in en)
+# Round 26: all four tabs render in ONE page, so the same HTML holds
+# BOTH players now (Retention in Overview + Likes in Engagement) —
+# the count is 2 per page, not 1 per tab fetch.
 fails += not check('player: board videos have no native controls (clean screen, triangle only)',
     re.search(r'<video[^>]*\bcontrols\b', ov) is None and re.search(r'<video[^>]*\bcontrols\b', en) is None)
 # Round 16: the <video> carries NO poster — the wide TikTok cover

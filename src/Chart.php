@@ -55,12 +55,19 @@ final class Chart {
                 . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e(end($points)['label']))
             : sprintf('<text x="%.1f" y="%d" class="chart-axis"></text>', (float)$pad, $h - 4)
                 . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end"></text>', (float)($w - $pad), $h - 4);
+        // Round 26: the gradient id is per-trend (ag-views,
+        // ag-total_play, ...) — the board page now renders ALL FIVE
+        // trend charts in one page so a tile tap swaps instantly, and
+        // a shared id="ag" would be five duplicate ids (every fill
+        // would resolve to the first def). pctCurve already ids its
+        // gradients per curve (ag-retention, ag-likes).
+        $gid = preg_replace('/[^a-z0-9_-]+/i', '-', (string)$fmt);
         return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\" data-trend=\"" . e($fmt) . "\">"
-            . "<defs><linearGradient id=\"ag\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
+            . "<defs><linearGradient id=\"ag-{$gid}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
             . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".35\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid
-            . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag)\"/>"
+            . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$gid})\"/>"
             . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"{$accent}\" stroke-width=\"2\"/>"
             . $dots . $labels . '</svg>';
     }

@@ -3415,5 +3415,96 @@ function buildCreateForm(withReview) {
     hidden.value === '' && box.hidden === true, 'hidden=' + hidden.value + ' box.hidden=' + box.hidden);
 }
 
+// ---- Test r26: instant tab switching (view mode) ----
+{
+  const doc = makeDocument();
+  const page = new El('div'); page.setAttribute('class', 'board-page'); doc.body.appendChild(page);
+  // Header — rendered once; the switcher must never touch it.
+  const head = new El('div'); head.setAttribute('class', 'bp-head'); page.appendChild(head);
+  const hero = new El('div'); hero.setAttribute('class', 'bp-hero'); page.appendChild(hero);
+  const thumb = new El('img'); thumb.setAttribute('src', '/storage/uploads/demo.png'); hero.appendChild(thumb);
+  const tabs = new El('div'); tabs.setAttribute('class', 'bp-tabs'); page.appendChild(tabs);
+  const tabNames = ['inspiration', 'overview', 'viewers', 'engagement'];
+  const links = {};
+  tabNames.forEach((t) => {
+    const a = new El('a');
+    a.setAttribute('href', '/boards/4?tab=' + t);
+    a.setAttribute('role', 'tab');
+    a.setAttribute('data-tab', t);
+    a.setAttribute('aria-selected', t === 'overview' ? 'true' : 'false');
+    if (t === 'overview') a.classList.add('on');
+    tabs.appendChild(a);
+    links[t] = a;
+  });
+  const sections = {};
+  tabNames.forEach((t) => {
+    const s = new El('section');
+    s.setAttribute('id', 'sec-' + t);
+    if (t !== 'overview') s.hidden = true;
+    page.appendChild(s);
+    sections[t] = s;
+  });
+  // Key metrics tiles + chart containers (inside Overview).
+  const tileNames = ['views', 'total_play', 'avg_watch', 'watched_full', 'new_followers'];
+  const tiles = {};
+  const charts = {};
+  tileNames.forEach((k) => {
+    const a = new El('a');
+    a.setAttribute('class', 'bp-km-cell' + (k === 'views' ? ' first' : ''));
+    a.setAttribute('href', '/boards/4?tab=overview&tile=' + k);
+    a.setAttribute('data-tile', k);
+    sections.overview.appendChild(a);
+    tiles[k] = a;
+    const c = new El('div');
+    c.setAttribute('data-km-chart', k);
+    if (k !== 'views') c.hidden = true;
+    sections.overview.appendChild(c);
+    charts[k] = c;
+  });
+  loadApp(doc);
+  links.viewers.click();
+  check('r26-js: tapping Viewers shows only the Viewers section (no navigation)',
+    sections.viewers.hidden === false && sections.overview.hidden === true
+    && sections.engagement.hidden === true && sections.inspiration.hidden === true,
+    'ov=' + sections.overview.hidden + ' vw=' + sections.viewers.hidden);
+  check('r26-js: tab classes + aria-selected move to the tapped tab',
+    links.viewers.classList.contains('on') && !links.overview.classList.contains('on')
+    && links.viewers.getAttribute('aria-selected') === 'true'
+    && links.overview.getAttribute('aria-selected') === 'false',
+    'on=' + links.viewers.classList.contains('on'));
+  // A video playing in the tab being left must pause (no audio behind
+  // the new tab) — the stub video flips paused on play()/pause().
+  const vid = new El('video'); sections.viewers.appendChild(vid);
+  vid.play();
+  links.engagement.click();
+  check('r26-js: leaving a tab pauses its playing video',
+    vid.paused === true, 'paused=' + vid.paused);
+  links.overview.click();
+  check('r26-js: the header is the same node after the switch (never re-rendered)',
+    page.querySelector('.bp-hero') === hero && hero.querySelector('img') === thumb,
+    'hero-same=' + (page.querySelector('.bp-hero') === hero));
+  tiles.total_play.click();
+  check('r26-js: tapping a tile swaps only the chart container (no navigation)',
+    charts.total_play.hidden === false && charts.views.hidden === true
+    && tiles.total_play.classList.contains('first') && !tiles.views.classList.contains('first'),
+    'tp=' + charts.total_play.hidden + ' views=' + charts.views.hidden);
+  check('r26-js: a tile tap keeps the tab links carrying the new tile (refresh keeps it)',
+    links.viewers.getAttribute('href') === '/boards/4?tab=viewers&tile=total_play'
+    && links.engagement.getAttribute('href') === '/boards/4?tab=engagement&tile=total_play',
+    'vw-href=' + links.viewers.getAttribute('href'));
+  links.overview.click();
+  check('r26-js: switching back to Overview keeps the picked tile (chart + highlight)',
+    sections.overview.hidden === false && sections.viewers.hidden === true
+    && charts.total_play.hidden === false && tiles.total_play.classList.contains('first'),
+    'ov=' + sections.overview.hidden + ' tp=' + charts.total_play.hidden);
+  links.engagement.click();
+  links.viewers.click();
+  links.overview.click();
+  check('r26-js: repeated switches leave exactly one section visible',
+    ['inspiration', 'overview', 'viewers', 'engagement'].filter((t) => !sections[t].hidden).length === 1
+    && sections.overview.hidden === false,
+    'visible=' + ['inspiration', 'overview', 'viewers', 'engagement'].filter((t) => !sections[t].hidden).join(','));
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');
 process.exit(fail === 0 ? 0 : 1);

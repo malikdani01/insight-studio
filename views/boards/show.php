@@ -409,10 +409,10 @@ $hic = [
     <?php /* Round 19 integration: the tab links carry the active tile
          along (?tile=), so switching tabs does not silently reset the
          chart to views — same preservation as the Save redirect. */ ?>
-    <a href="/boards/<?= (int)$board['id'] ?>?tab=inspiration<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'inspiration' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'inspiration' ? 'true' : 'false' ?>">Inspiration</a>
-    <a href="/boards/<?= (int)$board['id'] ?>?tab=overview<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'overview' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'overview' ? 'true' : 'false' ?>">Overview</a>
-    <a href="/boards/<?= (int)$board['id'] ?>?tab=viewers<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'viewers' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'viewers' ? 'true' : 'false' ?>">Viewers</a>
-    <a href="/boards/<?= (int)$board['id'] ?>?tab=engagement<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'engagement' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'engagement' ? 'true' : 'false' ?>">Engagement</a>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=inspiration<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'inspiration' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'inspiration' ? 'true' : 'false' ?>" data-tab="inspiration">Inspiration</a>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=overview<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'overview' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'overview' ? 'true' : 'false' ?>" data-tab="overview">Overview</a>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=viewers<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'viewers' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'viewers' ? 'true' : 'false' ?>" data-tab="viewers">Viewers</a>
+    <a href="/boards/<?= (int)$board['id'] ?>?tab=engagement<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'engagement' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'engagement' ? 'true' : 'false' ?>" data-tab="engagement">Engagement</a>
   </div>
 <?php endif; ?>
 
@@ -453,8 +453,17 @@ $emptyTab = function (string $what) use ($board): string {
 };
 ?>
 
-<?php if ($tab === 'overview' || $edit): ?>
-<section id="sec-overview">
+<?php /* Round 26: ALL FOUR tab sections render in the single board
+   page (view mode) — the old per-tab gate made every tab tap a full
+   page load (header re-rendered, thumbnail reloaded, browser loading
+   line, blue tap flash). Only the active tab is visible; the rest
+   carry `hidden` and JS swaps them instantly with no navigation, no
+   fetch, no spinner. The header (.bp-head/.bp-hero/.bp-tabs) is
+   rendered ONCE, above the sections, and no tab switch touches it.
+   Editor Mode keeps all sections visible (anchor-jump tabs,
+   unchanged). ?tab= still picks the visible section on first load /
+   refresh / deep link. */ ?>
+<section id="sec-overview"<?= (!$edit && $tab !== 'overview') ? ' hidden' : '' ?>>
 <?php /* No eligibility notice anywhere: the orange "not eligible for
    recommendation" box is NOT analytics — it only appears on some
    videos (copyright / not-eligible cases) and is useless, so it is
@@ -495,17 +504,30 @@ $emptyTab = function (string $what) use ($board): string {
           'new_followers' => metric_or_na($m['new_followers'] ?? null, fn($v) => fmt_full($v)),
       ]; ?>
       <?php foreach ($trendDefs as $kind => $def): ?>
-        <a class="bp-km-cell<?= $tile === $kind ? ' first' : '' ?>" href="/boards/<?= (int)$board['id'] ?>?tab=overview&amp;tile=<?= e($kind) ?>" aria-label="<?= e($def['label']) ?> trend"><span class="bp-km-label"><?= e($def['label']) ?></span> <span class="bp-km-val"><?= $tileVals[$kind] ?></span></a>
+        <a class="bp-km-cell<?= $tile === $kind ? ' first' : '' ?>" href="/boards/<?= (int)$board['id'] ?>?tab=overview&amp;tile=<?= e($kind) ?>" aria-label="<?= e($def['label']) ?> trend" data-tile="<?= e($kind) ?>"><span class="bp-km-label"><?= e($def['label']) ?></span> <span class="bp-km-val"><?= $tileVals[$kind] ?></span></a>
       <?php endforeach; ?>
     </div>
   <?php endif; ?>
-  <?php if ($sec['series'] || $edit || !empty($chartSeries)): ?>
+  <?php /* Round 26: the chart block shows ALL FIVE trend series in
+       view mode (one container per tile, only the active tile's
+       visible) so a tile tap swaps the chart instantly with no page
+       load — the old code rendered only the active tile's series.
+       A tile with no series renders the same "no trend" line the old
+       code showed for the active tile. Editor Mode is unchanged: one
+       chart + the trend tables below, driven by the trend pills. */ ?>
+  <?php $anyTrend = $sec['series'] || !empty($chartSeries) || !empty(array_filter($board['trends'] ?? [])); ?>
+  <?php if ($anyTrend || $edit): ?>
     <?php if ($edit): ?><h3 class="bp-chart-title">Views over time <?= $provBadge(['series.views']) ?></h3><?php endif; ?>
-    <?php if (!empty($chartSeries) || $edit): ?>
+    <?php if ($edit): ?>
       <?= Chart::area($chartSeries, 640, 336, $darkTheme, $tile) ?>
-      <?php if (!$edit): ?><div class="bp-note">Chart shows the data trend during the first 7 days after posting.</div><?php endif; ?>
-    <?php elseif (!$edit): ?>
-      <p><span class="na"><?= e(na()) ?></span> — no <?= e($trendDefs[$tile]['label']) ?> trend was provided for this board.</p>
+    <?php else: ?>
+      <?php foreach ($trendDefs as $kind => $def): $kSeries = $kind === 'views' ? ($board['series'] ?? []) : ($board['trends'][$kind] ?? []); ?>
+      <div data-km-chart="<?= e($kind) ?>"<?= $tile === $kind ? '' : ' hidden' ?>>
+        <?php if (!empty($kSeries)): ?><?= Chart::area($kSeries, 640, 336, $darkTheme, $kind) ?>
+        <?php else: ?><p><span class="na">Not available</span> — no <?= e($def['label']) ?> trend was provided for this board.</p><?php endif; ?>
+      </div>
+      <?php endforeach; ?>
+      <div class="bp-note">Chart shows the data trend during the first 7 days after posting.</div>
     <?php endif; ?>
     <?php if ($edit): ?>
       <div class="row between"><h3 style="margin-top:14px">Data points</h3>
@@ -626,10 +648,8 @@ $emptyTab = function (string $what) use ($board): string {
 </div>
 <?php endif; ?>
 </section>
-<?php endif; ?>
 
-<?php if ($tab === 'viewers' || $edit): ?>
-<section id="sec-viewers">
+<section id="sec-viewers"<?= (!$edit && $tab !== 'viewers') ? ' hidden' : '' ?>>
 <?php if (!$edit && !$hasViewersTab): ?><?= $emptyTab('viewer data') ?><?php endif; ?>
 <?php if ($sec['total_viewers'] || $edit): ?>
 <div class="bp-card">
@@ -788,10 +808,8 @@ $emptyTab = function (string $what) use ($board): string {
 </div>
 <?php endif; ?>
 </section>
-<?php endif; ?>
 
-<?php if ($tab === 'engagement' || $edit): ?>
-<section id="sec-engagement">
+<section id="sec-engagement"<?= (!$edit && $tab !== 'engagement') ? ' hidden' : '' ?>>
 <?php if (!$edit && !$hasEngagementTab): ?><?= $emptyTab('engagement data') ?><?php endif; ?>
 <?php /* Top words always renders on the Engagement tab (the reference
      always shows the card; empty state is the "not ready yet" text). */ ?>
@@ -856,10 +874,8 @@ $emptyTab = function (string $what) use ($board): string {
 </div>
 <?php endif; ?>
 </section>
-<?php endif; ?>
 
-<?php if ($tab === 'inspiration' || $edit): ?>
-<section id="sec-inspiration">
+<section id="sec-inspiration"<?= (!$edit && $tab !== 'inspiration') ? ' hidden' : '' ?>>
 <?php /* Round 19 — Creation Inspiration (real TikTok Inspiration tab):
    heading + subtitle + pill row + "Post videos like these…" note +
    ranked list (rank badge, title, author, likes). Manual entry only:
@@ -938,7 +954,6 @@ $emptyTab = function (string $what) use ($board): string {
   <p><a href="/boards">View data for other posts →</a></p>
 </div>
 </section>
-<?php endif; ?>
 
 <?php if ($edit): ?>
 </form>

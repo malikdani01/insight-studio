@@ -2325,7 +2325,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v7')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v8')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2352,6 +2352,10 @@ $shellHashes = [
     // tabs bottom margin 16px -> 8px, board-page + no-chrome bottom
     // padding 24px -> 0) — v7 + new app.css hash; app.js unchanged.
     'insight-studio-v7' => ['app.js' => '94cc88c1f5d9005b603092cb890f6807', 'app.css' => '420647104d0ebea195b2fb81a5281d69'],
+    // Round 26: app.js gained the instant client-side tab/tile
+    // switcher (no navigation on tab taps) and app.css gained the
+    // no-tap-highlight rule — v8 + new hashes for both.
+    'insight-studio-v8' => ['app.js' => '043f9858de629c22cfbc6911e9d21bc0', 'app.css' => '760099073004ec4d254e9f763ba88d71'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2473,6 +2477,36 @@ check('r23: form without a review says Saved as Manual entry, never Apify fetch'
 check('r23: form without a review does NOT gate the Generate buttons',
     !str_contains($r23PlainHtml, 'data-review="1"') && !str_contains($r23PlainHtml, 'id="form-generate-note"'));
 @unlink($r23Thumb); @unlink($r23Video);
+
+// ---- Round 26: instant tab/tile switching, no tap highlight ----
+// The user's recordings proved every tab tap was a full page load
+// (header re-rendered, thumbnail reloaded, browser loading line,
+// blue tap flash). The board now renders all four tabs in one page
+// and JS swaps them with no navigation; the header is rendered once.
+$showSrc = file_get_contents(__DIR__ . '/../views/boards/show.php');
+$appCssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+check('r26: board renders all four tab sections in one page (no per-tab gate)',
+    !str_contains($showSrc, "if (\$tab === 'overview'")
+    && !str_contains($showSrc, "if (\$tab === 'viewers'")
+    && !str_contains($showSrc, "if (\$tab === 'engagement'")
+    && !str_contains($showSrc, "if (\$tab === 'inspiration'")
+    && substr_count($showSrc, '<section id="sec-') === 4);
+check('r26: inactive tabs carry hidden, active tab does not (server picks the visible one)',
+    substr_count($showSrc, "? ' hidden' : ''") === 4);
+check('r26: tab links carry data-tab for the instant switcher (hrefs kept for no-JS/deep-link)',
+    str_contains($showSrc, 'data-tab="inspiration"') && str_contains($showSrc, 'data-tab="overview"')
+    && str_contains($showSrc, 'data-tab="viewers"') && str_contains($showSrc, 'data-tab="engagement"'));
+check('r26: tiles carry data-tile and every trend has a chart container',
+    str_contains($showSrc, 'data-tile="<?= e($kind) ?>"') && str_contains($showSrc, 'data-km-chart="<?= e($kind) ?>"'));
+check('r26: no tap highlight anywhere (real TikTok shows no blue flash on tap)',
+    str_contains($appCssSrc, '-webkit-tap-highlight-color:transparent'));
+check('r26: app.js switches tabs client-side (no navigation) + updates the URL + remembers scroll',
+    str_contains($appJsSrc, "querySelectorAll('.bp-tabs a[data-tab]')")
+    && str_contains($appJsSrc, 'history.pushState') && str_contains($appJsSrc, 'tabScroll'));
+check('r26: Chart::area gradient ids are per-trend (no duplicate id="ag" across five charts)',
+    str_contains(Chart::area([['label' => 'a', 'value' => 1], ['label' => 'b', 'value' => 2]], 640, 180, false, 'views'), 'id="ag-views"')
+    && str_contains(Chart::area([['label' => 'a', 'value' => 1], ['label' => 'b', 'value' => 2]], 640, 180, false, 'total_play'), 'id="ag-total_play"')
+    && !str_contains(Chart::area([['label' => 'a', 'value' => 1], ['label' => 'b', 'value' => 2]], 640, 180, false, 'views'), 'id="ag"'));
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

@@ -30,7 +30,7 @@ ck() { # ck "name" "expected-substring" "url" [extra curl args...]
 ck "login page loads" "Enter the" "http://localhost:8123/login"
 MANIFEST_OK=$(curl -s "http://localhost:8123/manifest.webmanifest" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name')=='Insights Editor' and d.get('short_name')=='Insights' and d.get('display')=='standalone' and d.get('start_url')=='/dashboard' and len(d.get('icons',[]))>=4 else 'bad')" 2>/dev/null)
 if [ "$MANIFEST_OK" = "ok" ]; then echo "PASS manifest is valid JSON"; pass=$((pass+1)); else echo "FAIL manifest is valid JSON"; fail=$((fail+1)); fi
-ck "service worker serves" "insight-studio-v7" "http://localhost:8123/sw.js"
+ck "service worker serves" "insight-studio-v8" "http://localhost:8123/sw.js"
 ICON_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/app-icons/icon-512.png")
 if [ "$ICON_CODE" = "200" ]; then echo "PASS PWA 512 icon serves 200"; pass=$((pass+1)); else echo "FAIL PWA 512 icon serves 200 (got $ICON_CODE)"; fail=$((fail+1)); fi
 FAV_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/favicon.ico")
@@ -214,6 +214,16 @@ ck "demo board top words empty state" "Top word insights are not ready yet" "htt
 ck "tile switch shows total play axis" "28.68" "http://localhost:8123/boards/4?tab=overview&tile=total_play"
 ck "tile switch highlights the tapped tile" 'class="bp-km-cell first" href="/boards/4?tab=overview&amp;tile=total_play"' "http://localhost:8123/boards/4?tab=overview&tile=total_play"
 ck "tile switch shows watched-full axis with %" "0.7%" "http://localhost:8123/boards/4?tab=overview&tile=watched_full"
+# Round 26: instant tabs — all four sections render in ONE page (the
+# old per-tab gate made every tap a full load); only the active one is
+# visible, the rest carry hidden until JS swaps them. No navigation.
+ck "board renders all four tab sections in one page" 'id="sec-viewers"' "http://localhost:8123/boards/4?tab=overview"
+ck "inactive tab is hidden on first load" 'id="sec-viewers" hidden' "http://localhost:8123/boards/4?tab=overview"
+ck "active tab is the visible one on ?tab=overview" 'id="sec-overview">' "http://localhost:8123/boards/4?tab=overview"
+ck "deep link ?tab=viewers shows Viewers, hides Overview" 'id="sec-overview" hidden' "http://localhost:8123/boards/4?tab=viewers"
+ck "tab links carry data-tab for the instant switcher" 'data-tab="viewers"' "http://localhost:8123/boards/4?tab=overview"
+ck "tiles carry data-tile + all five chart containers render" 'data-km-chart="total_play"' "http://localhost:8123/boards/4?tab=overview"
+ck "no tap highlight anywhere (round 26)" "webkit-tap-highlight-color:transparent" "http://localhost:8123/assets/css/app.css"
 ck "demo board players stay 9:16 portrait" "aspect-ratio:576/1024" "http://localhost:8123/boards/4?tab=overview"
 ck "demo board shows Creation Inspiration" "Creation Inspiration" "http://localhost:8123/boards/4?tab=inspiration"
 ck "demo board age renders with spaces" "18 - 24" "http://localhost:8123/boards/4?tab=viewers"

@@ -39,7 +39,11 @@
 // Round 25 (2026-12-04): CACHE v7 — app.css only: Overview density
 // (inter-card gaps 16px -> 8px, tabs bottom margin 16px -> 8px,
 // board-page + no-chrome bottom padding 24px -> 0).
-const CACHE = 'insight-studio-v7';
+// Round 26 (2026-12-04): CACHE v8 — app.js gained the instant
+// client-side tab/tile switcher (no navigation on tab taps) and
+// app.css gained the no-tap-highlight rule; the board template now
+// renders all four tabs in one page.
+const CACHE = 'insight-studio-v8';
 const SHELL = [
   '/offline',
   '/assets/css/app.css',

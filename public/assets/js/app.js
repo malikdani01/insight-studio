@@ -793,6 +793,120 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // Round 26: INSTANT tab + tile switching (view mode only — Editor
+  // Mode keeps its anchor-jump tabs, which have no data-tab). Real
+  // TikTok swaps tabs instantly with the header untouched; the old
+  // plain-link tabs were full page loads (header re-rendered, the
+  // thumbnail reloaded, the browser showed its loading line, and the
+  // tapped tab flashed light blue from the default tap highlight).
+  // All four sections are server-rendered in the page; switching only
+  // toggles `hidden` + the tab classes — no navigation, no fetch, no
+  // spinner, and the header (.bp-head/.bp-hero/.bp-tabs) is never
+  // touched. The URL still updates (pushState) so refresh / deep link
+  // / back-button land on the right tab, and each tab remembers its
+  // own scroll position (real TikTok keeps per-tab scroll). A video
+  // playing in the tab being left is paused first, so no audio keeps
+  // playing behind the new tab. Guards: history/location/scrollTo are
+  // only used when they exist (the node test harness has none of
+  // them); without JS the links still navigate the old way.
+  const tabLinks = Array.from(document.querySelectorAll('.bp-tabs a[data-tab]'));
+  if (tabLinks.length) {
+    const tabSections = {};
+    ['inspiration', 'overview', 'viewers', 'engagement'].forEach((t) => { tabSections[t] = document.getElementById('sec-' + t); });
+    const tabScroll = {};
+    let currentTab = 'overview';
+    tabLinks.forEach((a) => { if (a.classList.contains('on')) currentTab = a.dataset.tab; });
+    const queryParam = (q, name) => {
+      const parts = String(q || '').replace(/^\?/, '').split('&');
+      for (let i = 0; i < parts.length; i++) {
+        const kv = parts[i].split('=');
+        if (decodeURIComponent(kv[0] || '') === name) return decodeURIComponent(kv[1] || '');
+      }
+      return '';
+    };
+    const swapParam = (href, name, value) => {
+      const q = href.indexOf('?');
+      const base = q >= 0 ? href.slice(0, q) : href;
+      const pairs = q >= 0 && href.slice(q + 1) ? href.slice(q + 1).split('&') : [];
+      let found = false;
+      const out = pairs.map((p) => {
+        const kv = p.split('=');
+        if (decodeURIComponent(kv[0] || '') === name) { found = true; return name + '=' + encodeURIComponent(value); }
+        return p;
+      });
+      if (!found) out.push(name + '=' + encodeURIComponent(value));
+      return base + '?' + out.join('&');
+    };
+    const pushUrl = (href) => {
+      try {
+        if (typeof history !== 'undefined' && history && typeof history.pushState === 'function') history.pushState(null, '', href);
+      } catch (e) { /* file:// or sandboxed: the page still switched */ }
+    };
+    const getScrollY = () => (typeof window !== 'undefined' && typeof window.scrollY === 'number') ? window.scrollY : 0;
+    const scrollToY = (y) => {
+      try {
+        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, y);
+      } catch (e) { /* no-op */ }
+    };
+    const showTab = (tab, push) => {
+      if (!tabSections[tab] || tab === currentTab) return;
+      tabScroll[currentTab] = getScrollY();
+      if (tabSections[currentTab]) {
+        tabSections[currentTab].querySelectorAll('video').forEach((v) => { try { v.pause(); } catch (e) { /* not ready */ } });
+      }
+      Object.keys(tabSections).forEach((t) => { if (tabSections[t]) tabSections[t].hidden = t !== tab; });
+      tabLinks.forEach((a) => {
+        const on = a.dataset.tab === tab;
+        a.classList.toggle('on', on);
+        a.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      currentTab = tab;
+      scrollToY(tabScroll[tab] || 0);
+      if (push) {
+        const link = tabLinks.filter((a) => a.dataset.tab === tab)[0];
+        if (link) pushUrl(link.getAttribute('href') || '');
+      }
+    };
+    tabLinks.forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); showTab(a.dataset.tab, true); }));
+    // Key metrics tiles: same instant swap for the chart below them.
+    // The five trend charts are all server-rendered (one container
+    // per tile); tapping a tile only toggles which container shows.
+    // The tab links' hrefs are kept in sync (they carry ?tile=), so
+    // a later tab switch + refresh keeps the tile the user picked.
+    const tileLinks = Array.from(document.querySelectorAll('.bp-km-cell[data-tile]'));
+    let showTileFn = null;
+    if (tileLinks.length) {
+      const tileCharts = {};
+      tileLinks.forEach((a) => { tileCharts[a.dataset.tile] = document.querySelector('[data-km-chart="' + a.dataset.tile + '"]'); });
+      let currentTile = 'views';
+      tileLinks.forEach((a) => { if (a.classList.contains('first')) currentTile = a.dataset.tile; });
+      showTileFn = (kind, push) => {
+        if (!tileCharts[kind] || kind === currentTile) return;
+        Object.keys(tileCharts).forEach((k) => { if (tileCharts[k]) tileCharts[k].hidden = k !== kind; });
+        tileLinks.forEach((a) => a.classList.toggle('first', a.dataset.tile === kind));
+        currentTile = kind;
+        tabLinks.forEach((a) => a.setAttribute('href', swapParam(a.getAttribute('href') || '', 'tile', kind)));
+        if (push) {
+          const link = tileLinks.filter((a) => a.dataset.tile === kind)[0];
+          if (link) pushUrl(link.getAttribute('href') || '');
+        }
+      };
+      tileLinks.forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); showTileFn(a.dataset.tile, true); }));
+    }
+    // Back/forward: the URL already says which tab + tile — show
+    // them without pushing a new entry. (No-op in the node harness:
+    // its window.addEventListener is a stub.)
+    if (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function') {
+      window.addEventListener('popstate', () => {
+        const search = (typeof location !== 'undefined' && location && location.search) ? location.search : '';
+        const tab = queryParam(search, 'tab') || 'overview';
+        const tile = queryParam(search, 'tile') || 'views';
+        if (showTileFn) showTileFn(tile, false);
+        showTab(tab, false);
+      });
+    }
+  }
+
   // ---------- Editor Mode (only when .editor-on is present) ----------
   const editor = document.querySelector('.board-page.editor-on');
   if (editor) {

@@ -14,6 +14,13 @@
    thumbnail still and the white play triangle never showed (REMAINING
    4). This guard restores the attribute's meaning everywhere. */
 [hidden]{display:none!important}
+/* Round 26: NO tap highlight anywhere — real TikTok is a native app
+   and shows no flash on any tap; the browser's default
+   -webkit-tap-highlight-color painted a light-blue box on the tapped
+   tab/tile while the (old) page load ran. The persistent selected
+   states (tab underline, tile blue border) are real styles and are
+   untouched — only the transient tap flash is removed. */
+a, button, input, select, textarea{-webkit-tap-highlight-color:transparent}
 :root{
   --bg:#f4f6fb; --bg2:#ffffff; --card:#ffffff;
   --card2:#f2f2f7; --border:rgba(0,0,0,.10);
