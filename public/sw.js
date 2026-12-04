@@ -49,7 +49,12 @@
 // scoped matching). Bump + record hashes together, per the rule above.
 // Round 28 (2026-12-04): app.css changed (Viewers Age card scoped
 // matching) — v10 + new app.css hash; app.js unchanged.
-const CACHE = 'insight-studio-v10';
+// Round 29 (2026-12-04): app.js changed (bottom sheets now stack —
+   one layer per open sheet, no body overflow lock) and app.css
+   changed (Locations card scoped matching + sheet system: 0.50
+   backdrop, 10px corners, compact head, muted Others text, city
+   rows) — v11 + new hashes for both.
+const CACHE = 'insight-studio-v11';
 const SHELL = [
   '/offline',
   '/assets/css/app.css',

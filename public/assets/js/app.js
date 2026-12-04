@@ -719,22 +719,84 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isFinite(reviewVideo.duration) && reviewVideo.duration > 0) syncReviewDuration();
   }
 
-  // Location / Other bottom sheets (dark, like the reference).
+  // Location / Other bottom sheets — a STACK, like real TikTok
+  // (Round 29, Parts B/D). Opening a sheet while one is open layers
+  // a NEW sheet on top: its own backdrop dims the sheet underneath,
+  // which stays open behind it; closing the top sheet (✕, its own
+  // backdrop, or Escape) reveals the sheet below, intact. Each
+  // layer's panel is moved out of the hidden #bp-sheet store into
+  // that layer's card, and moved back when the layer closes.
+  //
+  // The header stays visible (dimmed) behind every sheet: the page
+  // is NEVER overflow-locked. Setting body overflow:hidden breaks
+  // the sticky .bp-head/.bp-tabs (they render at their natural,
+  // scrolled-off position — the header "disappears"). Instead the
+  // background is kept still by intercepting wheel/touchmove on each
+  // layer's backdrop (the card itself scrolls internally, with
+  // overscroll-behavior:contain so it never chains to the page),
+  // plus the scroll keys when the pointer/focus is outside the
+  // sheet. Scroll position is therefore never disturbed, so closing
+  // a sheet restores the list exactly where it was.
   const sheet = document.getElementById('bp-sheet');
   if (sheet) {
-    const title = document.getElementById('bp-sheet-title');
-    const open = (panel, panelTitle) => {
-      sheet.querySelectorAll('.bp-sheet-panel').forEach((p) => { p.hidden = p.dataset.panel !== panel; });
-      if (title) title.textContent = panelTitle || '';
-      sheet.hidden = false;
-      document.body.style.overflow = 'hidden';
+    const store = sheet.querySelector('.bp-sheet-store');
+    const stack = []; // [{panel, layer}] — top of stack is last
+    const blockScroll = (ev) => { ev.preventDefault(); };
+    const closeTop = () => {
+      const top = stack.pop();
+      if (!top) return;
+      if (store) { top.panel.hidden = true; store.appendChild(top.panel); }
+      top.layer.remove();
+      if (!stack.length) sheet.hidden = true;
     };
-    const close = () => { sheet.hidden = true; document.body.style.overflow = ''; };
+    const open = (panelId, panelTitle) => {
+      const panel = store ? store.querySelector('[data-panel="' + panelId + '"]') : null;
+      if (!panel) return; // already open somewhere in the stack: no duplicate
+      const layer = document.createElement('div');
+      layer.className = 'bp-sheet-layer';
+      const backdrop = document.createElement('div');
+      backdrop.className = 'bp-sheet-backdrop';
+      backdrop.setAttribute('data-sheet-close', '');
+      backdrop.addEventListener('click', closeTop);
+      backdrop.addEventListener('wheel', blockScroll, { passive: false });
+      backdrop.addEventListener('touchmove', blockScroll, { passive: false });
+      const card = document.createElement('div');
+      card.className = 'bp-sheet-card';
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      const head = document.createElement('div');
+      head.className = 'bp-sheet-head';
+      const h2 = document.createElement('h2');
+      h2.textContent = panelTitle || '';
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'bp-sheet-x';
+      x.setAttribute('data-sheet-close', '');
+      x.setAttribute('aria-label', 'Close');
+      x.textContent = '✕';
+      x.addEventListener('click', closeTop);
+      head.append(h2, x);
+      const body = document.createElement('div');
+      body.className = 'bp-sheet-body';
+      panel.hidden = false;
+      body.appendChild(panel);
+      card.append(head, body);
+      layer.append(backdrop, card);
+      sheet.appendChild(layer);
+      sheet.hidden = false;
+      stack.push({ panel, layer });
+    };
     document.querySelectorAll('[data-sheet-open]').forEach((btn) => {
       btn.addEventListener('click', () => open(btn.dataset.sheetOpen, btn.dataset.sheetTitle || ''));
     });
-    sheet.querySelectorAll('[data-sheet-close]').forEach((el) => el.addEventListener('click', close));
-    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !sheet.hidden) close(); });
+    document.addEventListener('keydown', (ev) => {
+      if (!stack.length) return;
+      if (ev.key === 'Escape') { closeTop(); return; }
+      // Scroll keys must not move the page behind the sheet — unless
+      // the focus is inside the sheet itself (its card scrolls).
+      if ([' ', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(ev.key)
+        && !sheet.contains(ev.target)) blockScroll(ev);
+    });
   }
 
   // Video preview play overlay (player round 13): a clean screen — no

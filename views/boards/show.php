@@ -763,7 +763,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php endif; ?>
 
 <?php if ($sec['locations'] || $edit): ?>
-<div class="bp-card">
+<div class="bp-card bp-loc-card">
   <div class="bp-card-head"><h2>Locations</h2><span class="bp-info" title="Locations">ⓘ</span><?= $edit ? $provBadge(['audience.location','locations.children']) : '' ?></div>
   <?php if (!empty($locRows)): ?>
     <?php foreach ($locRows as $loc): $isOther = strtolower(trim((string)$loc['label'])) === 'other'; $hasCities = !empty($childrenFor($loc['label'])); $slugLoc = $slug($loc['label']); ?>
@@ -1016,12 +1016,16 @@ if ($hasGenderOther) {
 }
 ?>
 <?php if ($sheetPanels !== ''): ?>
+<?php /* Round 29 (Parts B/D) — the sheet is a STACK, not one panel:
+   JS builds one layer (own backdrop + own card) per open() call and
+   moves that panel out of this store into the layer; closing the top
+   layer moves its panel back here. So a cities sheet stays open
+   (dimmed by the new layer's backdrop) underneath an Others sheet,
+   and closing the top sheet reveals it intact. The store itself is
+   never rendered; each panel keeps its own hidden attribute until
+   it is moved into a layer. */ ?>
 <div class="bp-sheet" id="bp-sheet" hidden>
-  <div class="bp-sheet-backdrop" data-sheet-close></div>
-  <div class="bp-sheet-card" role="dialog" aria-modal="true">
-    <div class="bp-sheet-head"><h2 id="bp-sheet-title">—</h2><button type="button" class="bp-sheet-x" data-sheet-close aria-label="Close">✕</button></div>
-    <div class="bp-sheet-body"><?= $sheetPanels ?></div>
-  </div>
+  <div class="bp-sheet-store" hidden><?= $sheetPanels ?></div>
 </div>
 <?php endif; ?>
 </div>

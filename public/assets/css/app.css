@@ -764,6 +764,50 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    wider than real's, while the inter-row pitch needs the full 17px. */
 .bp-age-card .bp-card-head + .bar-row{margin-top:13px}
 .bp-age-card .bar-track{background:#e0e0e0}
+/* Round 29 — Viewers Locations card vs the real TikTok pair
+   (2026-12-04). Measured from the 1080px screenshots (CSS px =
+   shot px / 2.62 — the phone renders at ~412 CSS px). Real: ~9px
+   card margins, ~16px side padding, ~20px top padding, ~8px radius,
+   a barely-there border (ours was a visible grey outline), ~16px
+   heading, ~13.5px labels, 10px bars, ~50px row pitch, ~26px
+   heading -> first-label gap. The bars are nearly SQUARE-cornered
+   (real radius ~1.5px, ours were pills) — scoped to .bp-loc-card
+   ONLY, never the shared .bar class (Age/others stay fully
+   rounded). The % button inherits the head size (its explicit 15px
+   would make the % bigger than the label) and the chevron drops to
+   12px so it never inflates the head line. NO weight changes
+   anywhere (user revoked the boldness reduction, 2026-12-04). */
+.bp-loc-card{margin:0 -5.5px 8px; border-radius:8px; padding:20px 16px 16px;
+  border:1px solid rgba(0,0,0,.04)}
+.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px)}
+.bp-loc-card .bp-info{font-size:12px}
+.bp-loc-card .bp-loc{margin:16px 0}
+.bp-loc-card .bp-loc:last-child{margin-bottom:0}
+.bp-loc-card .bp-card-head + .bp-loc{margin-top:18px}
+.bp-loc-card .bp-loc-head{font-size:clamp(13px,3.5vw,14px); line-height:1.2; margin-bottom:7px}
+.bp-loc-card .bp-loc-open{font-size:inherit}
+.bp-loc-card .bp-chev{font-size:12px}
+.bp-loc-card .bar-track,.bp-loc-card .bar-fill{border-radius:2px}
+/* Round 29 — bottom-sheet system (Parts B/C/D/E). One layer per
+   open sheet: its own backdrop dims everything below it (real's
+   backdrop is 0.50 — one layer leaves white at 127/255, two at
+   ~64/255 — ours was 0.65, too dark) and its own card, so a cities
+   sheet stays open underneath an Others sheet. The card scrolls
+   internally (overscroll-behavior:contain) and the page is never
+   overflow-locked, so the sticky header stays visible (dimmed)
+   behind every sheet. Others text is muted grey (real ~#858585,
+   --muted2 is the closest board token) — scoped to panels so the
+   delete-confirm dialog's message stays dark. City rows match the
+   Locations rhythm (~50px pitch, ~13.8px labels, 10px fully-rounded
+   bars) with a ~24px first-row gap under the divider. */
+.bp-sheet-layer{position:absolute; inset:0}
+#bp-sheet .bp-sheet-card{padding-top:14px; overscroll-behavior:contain}
+#bp-sheet .bp-sheet-head h2{font-size:18px}
+.bp-sheet-panel .bp-sheet-text{color:var(--muted2)}
+.bp-sheet-panel .bar-head{font-size:clamp(13px,3.5vw,14px)}
+.bp-sheet-panel .bar-row:first-child{margin-top:24px}
+.bp-sheet-panel .bp-loc-open{font-size:inherit}
+.bp-sheet-panel .bp-chev{font-size:12px}
 .bp-link-row{display:flex; align-items:center; justify-content:space-between; gap:14px;
   width:100%; text-decoration:none}
 /* Round 19 (GAP 11): the "View data for other posts" title is its own
@@ -778,14 +822,14 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-other-thumb{width:clamp(24px,7.2vw,30px); height:clamp(24px,7.2vw,30px); border-radius:5px; object-fit:cover; display:block}
 .bp-other-ph{display:grid; place-items:center; background:var(--card2); color:var(--muted2); font-size:12px}
 .bp-sheet{position:fixed; inset:0; z-index:50}
-.bp-sheet-backdrop{position:absolute; inset:0; background:rgba(0,0,0,.65)}
+.bp-sheet-backdrop{position:absolute; inset:0; background:rgba(0,0,0,.5)}
 .bp-sheet-card{position:absolute; left:0; right:0; bottom:0; max-width:720px; margin:0 auto;
-  background:var(--card); border-radius:20px 20px 0 0; padding:18px 20px 32px;
+  background:var(--card); border-radius:10px 10px 0 0; padding:18px 20px 32px;
   max-height:82vh; overflow-y:auto}
 .bp-sheet-head{display:flex; align-items:center; justify-content:space-between; gap:12px;
-  border-bottom:1px solid var(--border); padding-bottom:14px; margin-bottom:6px}
+  border-bottom:1px solid var(--border); padding-bottom:8px; margin-bottom:6px}
 .bp-sheet-head h2{margin:0; font-size:20px; font-weight:700; color:var(--text); text-align:center; flex:1}
-.bp-sheet-x{background:none; border:none; color:var(--text); font-size:22px; padding:6px; cursor:pointer}
+.bp-sheet-x{background:none; border:none; color:var(--text); font-size:22px; padding:2px; cursor:pointer}
 .bp-sheet-text{color:var(--text); font-size:16px; line-height:1.55; margin:14px 0}
 .in-inline{display:inline-block; width:auto; padding:9px 11px}
 .tap-upload{display:flex; align-items:center; justify-content:center; min-height:96px;
