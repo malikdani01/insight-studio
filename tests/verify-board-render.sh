@@ -176,6 +176,10 @@ sqlite3 "$TMP/app.sqlite" "INSERT INTO location_children (board_id, parent_label
 sqlite3 "$TMP/app.sqlite" "UPDATE audience_breakdown SET label='United states' WHERE board_id=$R9ID AND kind='location' AND label='United States';"
 curl -s -b "$JAR" "$B/boards/$R9ID?tab=viewers" -o /tmp/insight-verify/r9-viewers.html
 curl -s -b "$JAR" "$B/boards/4?tab=overview" -o /tmp/insight-verify/demo-overview.html
+# Round 14, item 3: the immediate post-save render (?saved=1) must show
+# the toast AND the full retention sentence — the live test 13 report
+# said the sentence was cut mid-word on that render ("...lost in").
+curl -s -b "$JAR" "$B/boards/4?saved=1" -o /tmp/insight-verify/demo-saved1.html
 curl -s -b "$JAR" "$B/boards/4?tab=viewers" -o /tmp/insight-verify/demo-viewers.html
 curl -s -b "$JAR" "$B/boards/4?tab=engagement" -o /tmp/insight-verify/demo-engagement.html
 # Minimal board (id 5, no auto-fill) for the empty-section / empty-tab
@@ -224,6 +228,11 @@ curl -s -b "$JAR" -D /tmp/insight-verify/thumb-missing-headers.txt -o /dev/null 
 curl -s -b "$JAR" -D /tmp/insight-verify/video-headers.txt -o /tmp/insight-verify/video.bin "$B/storage/uploads/video_0-abcdef123456.mp4"
 ETAG=$(grep -i '^ETag:' /tmp/insight-verify/video-headers.txt | tr -d '\r' | sed 's/^ETag: //I')
 curl -s -b "$JAR" -H "If-None-Match: $ETAG" -D /tmp/insight-verify/video-304-headers.txt -o /dev/null "$B/storage/uploads/video_0-abcdef123456.mp4"
+# Round 14: stored videos must support HTTP Range — without it Chrome
+# cannot seek (seekable [0,0]) and every scrubber drag-seek on the
+# board AND the review preview silently clamps back to 0.
+curl -s -b "$JAR" -H "Range: bytes=100-199" -D /tmp/insight-verify/video-range-headers.txt -o /tmp/insight-verify/video-range.bin "$B/storage/uploads/video_0-abcdef123456.mp4"
+curl -s -b "$JAR" -H "Range: bytes=999999-1000000" -D /tmp/insight-verify/video-range416-headers.txt -o /dev/null "$B/storage/uploads/video_0-abcdef123456.mp4"
 # Stale thumbnail path (file lost, e.g. a Render Free wipe): the hero
 # must show the clean grey placeholder — never a broken <img>.
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/gone.png' WHERE id=1;"
@@ -290,6 +299,15 @@ def text_of(h):
     return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', _html.unescape(h))).strip()
 fails = 0
 ov = load('/tmp/insight-verify/demo-overview.html')
+# Round 14, item 3: the immediate post-save render (?saved=1) shows the
+# toast AND the full retention sentence — the live test 13 report said
+# the sentence was cut mid-word on that render ("...lost in"). Headless
+# repro (412/360/500/800px, saved vs fresh) found no overflow anywhere
+# (scrollWidth == clientWidth, overflow visible, identical geometry),
+# so this pins the server-rendered text rather than changing layout.
+sv1 = load('/tmp/insight-verify/demo-saved1.html')
+fails += not check('r14: ?saved=1 render shows the Saved toast + the full retention sentence, uncut',
+    'Saved.' in sv1 and 'Most viewers stopped watching at 0:01. Check out the moment in your video where most viewers lost interest.' in sv1)
 # Reference order on Overview
 order = ['Video analysis', 'bp-thumb', 'Posted on Aug 4, 2026', 'bp-counts', 'bp-tabs',
          'Key metrics', 'Video views', '2107h:42m', 'chart-grid',
@@ -354,6 +372,14 @@ fails += not check('review screen shows playable preview + read-only values', '<
 fails += not check('player: review video has no native controls + the triangle overlay (clean screen)',
     re.search(r'<video[^>]*\bcontrols\b', rv) is None and 'id="review-video-play"' in rv and 'review-video-wrap' in rv)
 fails += not check('review screen honest disclaimer (no auto-generated estimates)', 'not</b> auto-generated' in rv and 'Video links may expire.' in rv)
+# Round 14, item 1: the review preview has the SAME scrubber as the
+# board previews (grey track, white thumb, time left / duration right)
+# — it follows playback and drag-seeks; the note no longer carries a
+# frozen "(0:00 / …)" time that never updates while the video plays.
+fails += not check('r14: review preview has a scrubber below the video (same look as board scrubbers)',
+    'id="review-video-scrub"' in rv and 'data-scrub="review"' in rv and 'data-scrub-read="review"' in rv and '00:48' in rv)
+fails += not check('r14: review note carries no frozen time text (the scrubber is the time display)',
+    '(0:00 /' not in rv and 'Preview plays from the stored copy.' in rv)
 fails += not check('review Generate disabled until avg watch filled', 'id="review-generate" disabled' in rv and 'Fill Average watch time (s) to enable' in rv)
 fails += not check('review screen has Review in form button', 'Review in form' in rv)
 # REMAINING 1: the review plays the DOWNLOADED video from our own
@@ -365,6 +391,8 @@ fails += not check('rem1: review carries the stored video into Review in form', 
 fails += not check('rem1: review banner claims playable only because the download is stored', 'Playable video ready.' in rv)
 rvc = load('/tmp/insight-verify/review-cdn.html')
 fails += not check('rem1: CDN fallback review still shows the no-Referer player + honest fallback', 'id="review-video"' in rvc and 'referrerpolicy="no-referrer"' in rvc and 'id="review-video-fallback"' in rvc and 'Trying the fetched preview link' in rvc)
+fails += not check('r14: CDN-fallback review also has the scrubber',
+    'id="review-video-scrub"' in rvc and 'data-scrub="review"' in rvc and '(0:00 /' not in rvc)
 rvn = load('/tmp/insight-verify/review-none.html')
 fails += not check('r3-1: review with no preview URL at all shows the thumbnail still + honest note, no player', '<video' not in rvn and 'No playable preview was returned for this link' in rvn and 'src="/storage/uploads/demo.png"' in rvn)
 rve = load('/tmp/insight-verify/review-error.html')
@@ -448,6 +476,14 @@ v304 = load('/tmp/insight-verify/video-304-headers.txt')
 fails += not check('rem2: storage serves thumbnails with immutable 1-year cache + ETag', 'Cache-Control: private, max-age=31536000, immutable' in th and 'ETag:' in th and '200' in th.split('\n')[0])
 fails += not check('rem2: storage serves videos with immutable 1-year cache + ETag + video type', 'Cache-Control: private, max-age=31536000, immutable' in vh and 'ETag:' in vh and 'video/mp4' in vh)
 fails += not check('rem2: storage answers 304 when the browser already has the file', ' 304 ' in v304)
+# Round 14: stored videos answer Range with 206 + the exact slice
+# (seeking needs it — see the Range comment in public/index.php), and
+# an unsatisfiable range gets 416. The stub video is 2072 bytes.
+rh = load('/tmp/insight-verify/video-range-headers.txt')
+fails += not check('r14: stored video answers Range with 206 + exact 100-byte slice + Accept-Ranges',
+    ' 206 ' in rh and 'Content-Range: bytes 100-199/2072' in rh and 'Accept-Ranges: bytes' in rh and len(open('/tmp/insight-verify/video-range.bin','rb').read()) == 100)
+fails += not check('r14: unsatisfiable Range gets 416 with bytes */size',
+    ' 416 ' in load('/tmp/insight-verify/video-range416-headers.txt') and 'Content-Range: bytes */2072' in load('/tmp/insight-verify/video-range416-headers.txt'))
 # REMAINING 3: rows sort by share at render time, even when the DB
 # stores them unsorted (the fixture scrambles sort_order above):
 # Traffic lists Search 95.2% first, US cities list Other 81.0% last.

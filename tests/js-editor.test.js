@@ -1805,6 +1805,10 @@ function buildLikesEditor() {
   check('player-js: on ended the triangle returns and the scrubber resets to 0',
     !wrap.classList.contains('playing') && slider.value === '0' && read.textContent === '00:00 (100%)' && btn.getAttribute('aria-label') === 'Play video',
     'playing=' + wrap.classList.contains('playing') + ' slider=' + slider.value + ' read=' + read.textContent);
+  // Round 14: the ended handler resets the video clock itself to 0 —
+  // the replay must not depend on play() seeking back after ended.
+  check('player-js: on ended the video clock itself resets to 0 (explicit replay reset)',
+    video.currentTime === 0, 't=' + video.currentTime);
   btn.click();
   check('player-js: tapping after ended replays from the start',
     video.paused === false && video.currentTime === 0 && wrap.classList.contains('playing'),
@@ -1912,6 +1916,159 @@ function buildLikesEditor() {
   check('player-js: a review video load error hides the whole wrap + shows the fallback',
     wrap.hidden === true && video.hidden === true && fb.hidden === false && banner.textContent === 'Public video details imported.',
     'wrap.hidden=' + wrap.hidden + ' fb.hidden=' + fb.hidden);
+}
+
+// ---- Test 19 (round 14): the fetch review preview gets the SAME
+// scrubber as the board previews (grey track, white thumb, time left /
+// duration right) — it follows playback via timeupdate and drag-seeks
+// the video; with no curve points the readout is just the time, never
+// a made-up %. Ended resets the video clock to 0 explicitly, and a
+// load error hides the scrubber with the rest of the player.
+// ---- Test 19b (round 14): a typed 0 in a viewer-type input displays
+// as "0" — the live test 13 report said the Followers input showed
+// blank after typing 0. No code path in the current build blanks it
+// (verified in a real browser: keyboard, fill, empty-field, save +
+// reload, demo + placeholder boards all show "0"); this pins the
+// behaviour so a future regression is caught by the suite instead.
+{
+  const doc = makeDocument();
+  const review = new El('div');
+  review.setAttribute('id', 'fetch-review');
+  review.setAttribute('class', 'card');
+  const banner = new El('div');
+  banner.setAttribute('id', 'fetch-banner');
+  banner.textContent = 'Public video details imported. Playable video ready.';
+  review.appendChild(banner);
+  const wrap = new El('div');
+  wrap.setAttribute('id', 'review-video-wrap');
+  wrap.classList.add('review-video-wrap');
+  const video = new El('video');
+  video.setAttribute('id', 'review-video');
+  video.setAttribute('data-scrub-video', '');
+  video.setAttribute('src', '/storage/uploads/test6.webm');
+  video.duration = 47.97;
+  wrap.appendChild(video);
+  const btn = new El('button');
+  btn.setAttribute('id', 'review-video-play');
+  btn.setAttribute('aria-label', 'Play video');
+  btn.textContent = '▶';
+  wrap.appendChild(btn);
+  review.appendChild(wrap);
+  const scrub = new El('div');
+  scrub.setAttribute('id', 'review-video-scrub');
+  scrub.setAttribute('class', 'bp-scrub');
+  const slider = new El('input');
+  slider.setAttribute('type', 'range');
+  slider.setAttribute('class', 'bp-range');
+  slider.setAttribute('data-scrub', 'review');
+  slider.setAttribute('max', '47.97');
+  slider.value = '0';
+  scrub.appendChild(slider);
+  const labels = new El('div');
+  labels.setAttribute('class', 'bp-scrub-labels');
+  const read = new El('span');
+  read.setAttribute('data-scrub-read', 'review');
+  read.textContent = '00:00';
+  labels.appendChild(read);
+  const dur = new El('span');
+  dur.textContent = '00:48';
+  labels.appendChild(dur);
+  scrub.appendChild(labels);
+  review.appendChild(scrub);
+  const note = new El('p');
+  note.setAttribute('id', 'review-video-note');
+  note.textContent = 'Preview plays from the stored copy.';
+  review.appendChild(note);
+  const fb = new El('div');
+  fb.setAttribute('id', 'review-video-fallback');
+  fb.hidden = true;
+  review.appendChild(fb);
+  doc.body.appendChild(review);
+  loadApp(doc);
+  check('player-js: review scrubber starts at 00:00 with a time-only readout (no curve, no %)',
+    slider.value === '0' && read.textContent === '00:00',
+    'slider=' + slider.value + ' read=' + read.textContent);
+  btn.dispatchEvent(makeEvent('click', { target: btn }));
+  video.currentTime = 12;
+  video.dispatchEvent(makeEvent('timeupdate', { target: video }));
+  check('player-js: while the review video plays, timeupdate moves the scrubber thumb + time readout',
+    slider.value === '12' && read.textContent === '00:12',
+    'slider=' + slider.value + ' read=' + read.textContent);
+  video.pause();
+  slider.dispatchEvent(makeEvent('pointerdown', { target: slider }));
+  slider.value = '24';
+  slider.dispatchEvent(makeEvent('input', { target: slider }));
+  check('player-js: dragging the review scrubber seeks the video to that time',
+    video.currentTime === 24 && read.textContent === '00:24',
+    't=' + video.currentTime + ' read=' + read.textContent);
+  slider.dispatchEvent(makeEvent('pointerup', { target: slider }));
+  slider.dispatchEvent(makeEvent('change', { target: slider }));
+  video.currentTime = 47.97;
+  video.paused = true;
+  video.dispatchEvent(makeEvent('ended', { target: video }));
+  check('player-js: review video ending resets the clock to 0 and the scrubber to 00:00',
+    video.currentTime === 0 && slider.value === '0' && read.textContent === '00:00' && !wrap.classList.contains('playing'),
+    't=' + video.currentTime + ' slider=' + slider.value + ' read=' + read.textContent);
+  btn.dispatchEvent(makeEvent('click', { target: btn }));
+  check('player-js: tapping the review triangle after ended replays from 0',
+    video.paused === false && video.currentTime === 0 && wrap.classList.contains('playing'),
+    'paused=' + video.paused + ' t=' + video.currentTime);
+  video.dispatchEvent(makeEvent('error', { target: video }));
+  check('player-js: a review video load error hides the scrubber with the rest of the player',
+    wrap.hidden === true && scrub.hidden === true && note.hidden === true && fb.hidden === false,
+    'wrap.hidden=' + wrap.hidden + ' scrub.hidden=' + scrub.hidden + ' note.hidden=' + note.hidden + ' fb.hidden=' + fb.hidden);
+}
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const touched = new El('input');
+  touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+  form.appendChild(touched);
+  form.appendChild(inputEl('metrics[video_duration_s]', '47.97'));
+  const card = new El('div');
+  card.setAttribute('class', 'bp-card');
+  form.appendChild(card);
+  const g = new El('div');
+  g.setAttribute('class', 'ed-rows dp-group');
+  g.setAttribute('data-kind', 'viewer_type');
+  g.setAttribute('data-names', 'audience[viewer_type][label][],audience[viewer_type][pct][]');
+  card.appendChild(g);
+  const vtRows = [];
+  [['New viewers', '80'], ['Returning viewers', '20'], ['Non-followers', '90'], ['Followers', '10']].forEach(([label, pct]) => {
+    const row = new El('div');
+    row.setAttribute('class', 'ed-row');
+    row.appendChild(inputEl('audience[viewer_type][label][]', label, 'in ed-label'));
+    row.appendChild(inputEl('audience[viewer_type][pct][]', pct, 'in ed-val'));
+    const bar = new El('div');
+    bar.setAttribute('class', 'ed-bar');
+    const fill = new El('div');
+    fill.setAttribute('class', 'ed-bar-fill');
+    bar.appendChild(fill);
+    row.appendChild(bar);
+    g.appendChild(row);
+    vtRows.push(row);
+  });
+  loadApp(doc);
+  const fInput = vtRows[3].querySelector('.ed-val');
+  const nfInput = vtRows[2].querySelector('.ed-val');
+  // Typing "0" over the placeholder 10, key-by-key style: set the
+  // value, fire input (the handler runs on the input event).
+  fInput.value = '0';
+  fireInput(fInput);
+  check('editor-js: typing "0" into the Followers input displays "0" (not blank)',
+    fInput.value === '0', 'value=' + JSON.stringify(fInput.value));
+  check('editor-js: typing "0" into Followers auto-complements Non-followers to 100',
+    nfInput.value === '100', 'value=' + JSON.stringify(nfInput.value));
+  const segs = card.querySelectorAll('.bp-seg');
+  const seg1Heads = segs[1] ? segs[1].querySelectorAll('.bp-seg-head span') : [];
+  check('editor-js: the viewer-type preview mirrors a typed 0 as "0%" for Followers',
+    seg1Heads[1] && seg1Heads[1].textContent === '0%',
+    'head=' + (seg1Heads[1] ? JSON.stringify(seg1Heads[1].textContent) : 'missing'));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');

@@ -61,11 +61,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const rNote = document.getElementById('review-video-note');
     const rFallback = document.getElementById('review-video-fallback');
     const rWrap = document.getElementById('review-video-wrap');
+    const rScrub = document.getElementById('review-video-scrub');
     const rBtn = document.getElementById('review-video-play');
     if (rVideo && rBanner) {
       const downgrade = () => {
         rVideo.hidden = true;
         if (rWrap) rWrap.hidden = true;
+        if (rScrub) rScrub.hidden = true;
         if (rNote) rNote.hidden = true;
         if (rFallback) rFallback.hidden = false;
         rBanner.textContent = 'Public video details imported.';
@@ -88,7 +90,11 @@ document.addEventListener('DOMContentLoaded', () => {
       rVideo.addEventListener('click', rToggle);
       rVideo.addEventListener('play', () => { rWrap.classList.add('playing'); rSyncLabel(); });
       rVideo.addEventListener('pause', () => { rWrap.classList.remove('playing'); rSyncLabel(); });
-      rVideo.addEventListener('ended', () => { rWrap.classList.remove('playing'); rSyncLabel(); });
+      // Replay from the start: reset the clock explicitly instead of
+      // relying on play() seeking back after ended (round 14 — verified
+      // in a real browser with a playable video; the scrubber's own
+      // ended handler resets its readout to 0 the same way).
+      rVideo.addEventListener('ended', () => { try { rVideo.currentTime = 0; } catch (e) { /* not ready */ } rWrap.classList.remove('playing'); rSyncLabel(); });
     }
   }
 
@@ -251,7 +257,9 @@ document.addEventListener('DOMContentLoaded', () => {
           break;
         }
       }
-      if (read) read.textContent = fmtMmss(t) + ' (' + (Math.round(pct * 10) / 10) + '%)';
+      // No curve points (the fetch review preview): the readout is
+      // just the time — there is no retention % to show.
+      if (read) read.textContent = points.length ? fmtMmss(t) + ' (' + (Math.round(pct * 10) / 10) + '%)' : fmtMmss(t);
       slider.value = String(t);
     };
     const update = () => {
@@ -320,7 +328,11 @@ document.addEventListener('DOMContentLoaded', () => {
     video.addEventListener('click', toggle);
     video.addEventListener('play', () => { wrap.classList.add('playing'); syncLabel(); });
     video.addEventListener('pause', () => { wrap.classList.remove('playing'); syncLabel(); });
-    video.addEventListener('ended', () => { wrap.classList.remove('playing'); syncLabel(); });
+    // Replay from the start: reset the clock explicitly instead of
+    // relying on play() seeking back after ended (round 14 — verified
+    // in a real browser with a playable video; the scrubber's own
+    // ended handler resets its readout to 0 the same way).
+    video.addEventListener('ended', () => { try { video.currentTime = 0; } catch (e) { /* not ready */ } wrap.classList.remove('playing'); syncLabel(); });
     // Any preview with a thumbnail fallback (stored download or CDN
     // hotlink): if the player cannot load it, hide the black frame
     // and show the thumbnail still — but the triangle STAYS visible

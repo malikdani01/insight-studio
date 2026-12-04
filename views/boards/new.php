@@ -277,8 +277,18 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          this player is same-origin and always plays — no expiring CDN
          link, no "Unable to play media". The JS error fallback still
          applies if the stored file ever fails. */ ?>
-      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($reviewVideo) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
-      <p class="small" id="review-video-note">Preview plays from the stored copy (0:00 / <?= $review['duration_s'] !== null ? e(fmt_duration($review['duration_s'])) : '—' ?>). Stored on the board when you generate — never an expiring link.</p>
+      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" data-scrub-video <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($reviewVideo) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
+      <?php /* Round 14: the review preview gets the SAME scrubber as the
+         board's Retention/Likes previews (grey track, white round
+         thumb, time left / duration right) — it follows playback and
+         drag-seeks the video. The frame itself stays clean. */ ?>
+      <?php if ($review['duration_s'] !== null): ?>
+      <div class="bp-scrub" id="review-video-scrub">
+        <input type="range" class="bp-range" data-scrub="review" min="0" max="<?= e((string)$review['duration_s']) ?>" step="0.1" value="0" aria-label="Scrub preview">
+        <div class="bp-scrub-labels"><span data-scrub-read="review"><?= e(fmt_mmss2(0)) ?></span> <span><?= e(fmt_mmss2($review['duration_s'])) ?></span></div>
+      </div>
+      <?php endif; ?>
+      <p class="small" id="review-video-note">Preview plays from the stored copy. Stored on the board when you generate — never an expiring link.</p>
       <?php if ($reviewThumb !== ''): ?>
       <div id="review-video-fallback" hidden>
         <img class="review-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail">
@@ -290,8 +300,14 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
          expiring CDN link with the JS error fallback, as before. The
          banner above does NOT claim it is ready until the player
          actually loads. */ ?>
-      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" referrerpolicy="no-referrer" <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
-      <p class="small" id="review-video-note">Preview plays from the fetched link (0:00 / <?= $review['duration_s'] !== null ? e(fmt_duration($review['duration_s'])) : '—' ?>). The preview link may expire — the board keeps it so the player can try it there too, and shows the thumbnail still if it no longer plays.</p>
+      <div class="review-video-wrap" id="review-video-wrap"><video id="review-video" class="review-video" playsinline preload="metadata" referrerpolicy="no-referrer" data-scrub-video <?= $reviewThumb !== '' ? 'poster="' . e($reviewThumb) . '"' : '' ?> src="<?= e($review['video_preview_url']) ?>"></video><button type="button" class="bp-play" id="review-video-play" aria-label="Play video">▶</button></div>
+      <?php if ($review['duration_s'] !== null): ?>
+      <div class="bp-scrub" id="review-video-scrub">
+        <input type="range" class="bp-range" data-scrub="review" min="0" max="<?= e((string)$review['duration_s']) ?>" step="0.1" value="0" aria-label="Scrub preview">
+        <div class="bp-scrub-labels"><span data-scrub-read="review"><?= e(fmt_mmss2(0)) ?></span> <span><?= e(fmt_mmss2($review['duration_s'])) ?></span></div>
+      </div>
+      <?php endif; ?>
+      <p class="small" id="review-video-note">Preview plays from the fetched link. The preview link may expire — the board keeps it so the player can try it there too, and shows the thumbnail still if it no longer plays.</p>
       <?php if ($reviewThumb !== ''): ?>
       <div id="review-video-fallback" hidden>
         <img class="review-thumb" src="<?= e($reviewThumb) ?>" alt="Video thumbnail">

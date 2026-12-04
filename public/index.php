@@ -202,6 +202,42 @@ if (str_starts_with($path, '/storage/uploads/')) {
     $ifMod = $_SERVER['HTTP_IF_MODIFIED_SINCE'] ?? '';
     if ($ifNone !== '' && trim($ifNone) === $etag) { http_response_code(304); exit; }
     if ($ifMod !== '' && strtotime($ifMod) >= $mtime) { http_response_code(304); exit; }
+    // Round 14: HTTP Range support — without it a browser cannot SEEK
+    // a stored video at all: Chrome only seeks inside buffered data,
+    // and for a WebM/MP4 whose index is not at the front the seekable
+    // range is [0,0], so every drag-seek (board Retention/Likes AND
+    // the review preview) silently clamped back to 0 and the scrubber
+    // snapped back. A Range request gets a 206 with just that slice;
+    // an unsatisfiable range gets 416. Multi-range is not served
+    // (browsers use single ranges for video) — it falls back to 200.
+    $size = filesize($file);
+    header('Accept-Ranges: bytes');
+    $range = $_SERVER['HTTP_RANGE'] ?? '';
+    if (preg_match('/^bytes=(\d*)-(\d*)$/', trim($range), $m) && ($m[1] !== '' || $m[2] !== '')) {
+        if ($m[1] === '') {
+            $start = max(0, $size - (int) $m[2]);
+            $end = $size - 1;
+        } else {
+            $start = (int) $m[1];
+            $end = $m[2] === '' ? $size - 1 : min((int) $m[2], $size - 1);
+        }
+        if ($start > $end || $start >= $size) {
+            http_response_code(416);
+            header('Content-Range: bytes */' . $size);
+            header('Content-Length: 0');
+            exit;
+        }
+        $length = $end - $start + 1;
+        http_response_code(206);
+        header('Content-Range: bytes ' . $start . '-' . $end . '/' . $size);
+        header('Content-Length: ' . $length);
+        $fh = fopen($file, 'rb');
+        if ($fh === false) { http_response_code(500); exit; }
+        fseek($fh, $start);
+        stream_copy_to_stream($fh, fopen('php://output', 'wb'), $length);
+        fclose($fh);
+        exit;
+    }
     readfile($file);
     exit;
 }
