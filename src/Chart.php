@@ -87,8 +87,18 @@ final class Chart {
         // are scale-fixed, so they stay correct on an empty frame.
         $has = count($points) >= 1 && $duration > 0;
         $pad = 10;
+        // Round 30: the y-axis adapts to the data (real TikTok: a
+        // max of 28% draws 30/20/10 gridlines; a max of 82% draws
+        // 100/50). The top is the smallest "nice" ceiling with 2-3
+        // gridlines; the empty frame keeps the old 100/50 scale.
+        $maxPct = 0.0;
+        foreach ($points as $p) $maxPct = max($maxPct, (float)$p['pct']);
+        if (!$has) { $top = 100.0; $lines = [100, 50]; }
+        elseif ($maxPct <= 30) { $top = 30.0; $lines = [30, 20, 10]; }
+        elseif ($maxPct <= 50) { $top = 50.0; $lines = [50, 25]; }
+        else { $top = 100.0; $lines = [100, 50]; }
         $x = fn(float $t) => $pad + min(1, max(0, $t / ($duration > 0 ? $duration : 1))) * ($w - 2 * $pad);
-        $y = fn(float $pct) => $h - 30 - (min(100, max(0, $pct)) / 100) * ($h - 56);
+        $y = fn(float $pct) => $h - 30 - (min($top, max(0, $pct)) / $top) * ($h - 56);
         // Section matching 1 (Retention): the line + area follow a
         // Catmull-Rom spline through the stored points, densely
         // sampled — real TikTok's curves are smooth, not angular
@@ -117,13 +127,16 @@ final class Chart {
                     e($id), $i, e((string)$p['t']), e((string)$p['pct']), $x((float)$p['t']), $y((float)$p['pct']), $i === $firstIdx ? 7 : 5);
             }
         }
-        $grid = '<line x1="10" y1="26" x2="' . ($w - 10) . '" y2="26" class="chart-grid"/>'
-            . '<line x1="10" y1="' . (($h - 30 + 26) / 2) . '" x2="' . ($w - 10) . '" y2="' . (($h - 30 + 26) / 2) . '" class="chart-grid"/>';
-        // Axis labels sit ~4 units inside the plot's right edge, like
-        // real TikTok (measured: label right edge ~4px left of the
-        // last data point's x), not flush with the svg edge.
-        $labels = sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">100%%</text>', $w - 18, 30)
-            . sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">50%%</text>', $w - 18, (int)(($h - 30 + 26) / 2) + 4);
+        $grid = '';
+        $labels = '';
+        foreach ($lines as $v) {
+            $gy = $y((float)$v);
+            $grid .= sprintf('<line x1="10" y1="%.1f" x2="%d" y2="%.1f" class="chart-grid"/>', $gy, $w - 10, $gy);
+            // Axis labels sit ~4 units inside the plot's right edge, like
+            // real TikTok (measured: label right edge ~4px left of the
+            // last data point's x), not flush with the svg edge.
+            $labels .= sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">%d%%</text>', $w - 18, (int)round($gy) + 4, $v);
+        }
         // No bottom time labels inside the SVG: the scrubber row under the
         // curve shows "00:00 (100%)" / duration, as in the reference.
         return "<svg class=\"chart chart-pct\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\">"

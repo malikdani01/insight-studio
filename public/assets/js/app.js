@@ -655,6 +655,14 @@ document.addEventListener('DOMContentLoaded', () => {
       // just the time — there is no retention % to show.
       if (read) read.textContent = points.length ? fmtMmss(t) + ' (' + (Math.round(pct * 10) / 10) + '%)' : fmtMmss(t);
       slider.value = String(t);
+      // Round 30: the played part of the track fills BLACK behind the
+      // thumb (real TikTok — sampled pure #000 from the reference
+      // recording). --fill drives the track gradient in app.css
+      // (WebKit) / ::-moz-range-progress (Firefox). frac*100% ends
+      // at the thumb's centre: the half-thumb overhangs cancel at
+      // both ends, so the fill meets the thumb exactly at 0 and 100%.
+      const dur = parseFloat(slider.max) || 0;
+      slider.style.setProperty('--fill', (dur > 0 ? (Math.min(1, Math.max(0, t / dur)) * 100).toFixed(2) : '0') + '%');
     };
     const update = () => {
       const t = parseFloat(slider.value) || 0;

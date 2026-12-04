@@ -291,6 +291,10 @@ html[data-theme="dark"] .bottomnav{background:rgba(10,14,24,.82); box-shadow:0 1
      --bp-track #e5e5ea. */
   --bp-royal:#0374d8; --bp-accent-light:#8db8f5; --bp-accent-pale:#c3d9f9;
   --bp-track:#e5e5ea; --bp-bar-track:#dfe2e3;
+  /* Round 30: the scrubber's played portion fills BLACK behind the
+     thumb (real TikTok — sampled pure #000); white in dark theme,
+     where black on the dark track would be invisible. */
+  --bp-fill:#000;
   /* Round 19 (GAP 17) responsive auto-fit: the board scales with the
      phone instead of using one fixed px size everywhere. A32 (~360 CSS
      px) renders compact; Redmi 12 (~393-412) renders larger and more
@@ -308,6 +312,7 @@ html[data-theme="dark"] .board-page{
   --bp-accent:#5aa9ff; --bp-accent-soft:rgba(90,169,255,.10);
   --bp-royal:#5aa9ff;
   --bp-track:#3a3a3c; --bp-bar-track:#3a3a3c;
+  --bp-fill:#fff;
   --bp-page-bg:#000;
   background:#000;
 }
@@ -532,10 +537,11 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
    right edge; the thumb (30px) sits on the track's left end at 0 and
    the left timestamp starts under the thumb's centre. */
 .bp-ret-card .bp-scrub{margin:-8px 12% 0 -2.45%}
-.bp-ret-card .bp-range{width:100%; height:4.5px; margin:0; background:#d4d4d4}
-.bp-ret-card .bp-range::-webkit-slider-runnable-track{height:4.5px; background:#d4d4d4}
+.bp-ret-card .bp-range{width:100%; height:4.5px; margin:0; background:linear-gradient(to right, var(--bp-fill) 0 var(--fill,0%), #d4d4d4 var(--fill,0%))}
+.bp-ret-card .bp-range::-webkit-slider-runnable-track{height:4.5px; background:linear-gradient(to right, var(--bp-fill) 0 var(--fill,0%), #d4d4d4 var(--fill,0%))}
 .bp-ret-card .bp-range::-webkit-slider-thumb{width:30px; height:30px; margin-top:-13px; box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .bp-ret-card .bp-range::-moz-range-track{height:4.5px; background:#d4d4d4}
+.bp-ret-card .bp-range::-moz-range-progress{height:4.5px; background:var(--bp-fill)}
 .bp-ret-card .bp-range::-moz-range-thumb{width:30px; height:30px; box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .bp-ret-card .bp-scrub-labels{margin-top:9px; padding-left:18px}
 /* Section matching 1 — Traffic sources (pair 5, 2026-12-04). Same wide
@@ -637,11 +643,16 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 /* The range is inset by half a thumb (14px each side) so the white
    thumb never sits half-cut at the card edge. */
 .bp-range{-webkit-appearance:none; appearance:none; width:calc(100% - 28px); height:8px; border-radius:999px;
-  background:var(--bp-track); outline:none; margin:10px 14px 0; accent-color:var(--text)}
-.bp-range::-webkit-slider-runnable-track{height:8px; border-radius:999px; background:var(--bp-track)}
+  /* Round 30: the played portion fills with --bp-fill behind the
+     thumb (real TikTok). --fill is a % set by app.js from the play
+     position; the gradient stops at the thumb's centre. Firefox gets
+     the same fill from ::-moz-range-progress below. */
+  --fill:0%; background:linear-gradient(to right, var(--bp-fill) 0 var(--fill,0%), var(--bp-track) var(--fill,0%)); outline:none; margin:10px 14px 0; accent-color:var(--text)}
+.bp-range::-webkit-slider-runnable-track{height:8px; border-radius:999px; background:linear-gradient(to right, var(--bp-fill) 0 var(--fill,0%), var(--bp-track) var(--fill,0%))}
 .bp-range::-webkit-slider-thumb{-webkit-appearance:none; width:28px; height:28px; border-radius:50%;
   background:#fff; margin-top:-10px; border:none; box-shadow:0 2px 8px rgba(0,0,0,.5)}
 .bp-range::-moz-range-track{height:8px; border-radius:999px; background:var(--bp-track)}
+.bp-range::-moz-range-progress{height:8px; border-radius:999px; background:var(--bp-fill)}
 .bp-range::-moz-range-thumb{width:28px; height:28px; border-radius:50%; background:#fff; border:none}
 .bp-scrub-labels{display:flex; justify-content:space-between; gap:10px; margin-top:10px;
   font-size:clamp(12px,3.5vw,14px); color:var(--muted)}
@@ -788,6 +799,34 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-loc-card .bp-loc-open{font-size:inherit}
 .bp-loc-card .bp-chev{font-size:12px}
 .bp-loc-card .bar-track,.bp-loc-card .bar-fill{border-radius:2px}
+/* Round 30 — Engagement tab vs the real TikTok pair (2026-12-04).
+   Both cards take the wide 8px-corner treatment of the matched
+   Viewers cards (real: card x ~8 CSS px, radius ~8px); the
+   descriptions are 12px (real's glyphs measure ~13px, but our font
+   renders this text ~15% wider than TikTok Sans, so 13px wrapped
+   Top words to 2 lines and Likes to 3; 12px gives real's 1 and 2
+   lines — verified at both 393 and 412px) with a tighter heading gap. The Likes
+   preview is square-cornered like real's (the Retention preview
+   already was). The Likes slider matches real's thin #d4d4d4 track
+   (3.8 CSS px measured; the 28px thumb already matched) and ends
+   ~40px short of the content's right edge, like the Retention
+   slider; the timestamps row is inset to match. */
+.bp-card.bp-eng-card{margin:0 -5.5px 8px; border-radius:8px}
+.bp-eng-card .bp-card-head{margin-bottom:0}
+.bp-eng-card .bp-sub{font-size:12px; margin-top:5px}
+.bp-likes-card .bp-video, .bp-likes-card .bp-video-ph{border-radius:0}
+.bp-likes-card .bp-range{height:4px; margin:10px 40px 0 18px; width:calc(100% - 58px);
+  background:linear-gradient(to right, var(--bp-fill) 0 var(--fill,0%), #d4d4d4 var(--fill,0%))}
+.bp-likes-card .bp-range::-webkit-slider-runnable-track{height:4px;
+  background:linear-gradient(to right, var(--bp-fill) 0 var(--fill,0%), #d4d4d4 var(--fill,0%))}
+.bp-likes-card .bp-range::-webkit-slider-thumb{margin-top:-12px}
+.bp-likes-card .bp-range::-moz-range-track{height:4px; background:#d4d4d4}
+.bp-likes-card .bp-range::-moz-range-progress{height:4px; background:var(--bp-fill)}
+.bp-likes-card .bp-scrub-labels{margin-left:4px; margin-right:40px}
+/* Engagement tab only: the real page ends ~167 CSS px below the
+   Likes card (438 shot px measured); the other tabs keep Round 25's
+   0 bottom padding. 158px + the card's 8px margin = ~166px. */
+#sec-engagement{padding-bottom:158px}
 /* Round 29 — bottom-sheet system (Parts B/C/D/E). One layer per
    open sheet: its own backdrop dims everything below it (real's
    backdrop is 0.50 — one layer leaves white at 127/255, two at

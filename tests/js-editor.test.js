@@ -102,7 +102,13 @@ class El {
     this.children = []; this.parentNode = null;
     this.attributes = {}; this._listeners = {};
     this.classList = new ClassList();
-    this.style = {}; this.dataset = {};
+    // Round 30: app.js sets the scrubber fill via style.setProperty
+    // ('--fill'), so the mock style emulates CSSStyleDeclaration for
+    // custom properties (plain assignment cannot set a --var).
+    this.style = { setProperty(k, v) { this[k] = String(v); },
+      getPropertyValue(k) { return this[k] || ''; },
+      removeProperty(k) { delete this[k]; } };
+    this.dataset = {};
     this._value = ''; this.hidden = false; this.disabled = false;
     this.textContent = ''; this.viewBox = null;
     // Media-element behaviour (player round 13): a stub <video> needs

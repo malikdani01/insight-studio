@@ -146,6 +146,21 @@ check('pct curve with no points renders an empty frame with scale labels', str_c
     && str_contains(Chart::pctCurve([], 47.97, 'retention'), '>100%<') && str_contains(Chart::pctCurve([], 47.97, 'retention'), '>50%<')
     && !str_contains(Chart::pctCurve([], 47.97, 'retention'), 'chart-point'));
 check('pct curve with no duration still renders a frame', str_contains(Chart::pctCurve([], 0, 'likes'), 'data-duration="0"'));
+// Round 30: the y-axis adapts to the data (real TikTok: max 28% draws
+// 30/20/10 gridlines; max 82% draws 100/50) — never hardcoded.
+check('pct curve scale adapts: max 28% draws 30/20/10, not 100/50',
+    str_contains(Chart::pctCurve([['t' => 0, 'pct' => 28], ['t' => 10, 'pct' => 5]], 59.0, 'likes'), '>30%<')
+    && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 28], ['t' => 10, 'pct' => 5]], 59.0, 'likes'), '>20%<')
+    && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 28], ['t' => 10, 'pct' => 5]], 59.0, 'likes'), '>10%<')
+    && !str_contains(Chart::pctCurve([['t' => 0, 'pct' => 28], ['t' => 10, 'pct' => 5]], 59.0, 'likes'), '>100%<'));
+check('pct curve scale: max 82% still draws 100/50',
+    str_contains(Chart::pctCurve([['t' => 0, 'pct' => 82], ['t' => 2, 'pct' => 8]], 47.97, 'likes'), '>100%<')
+    && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 82], ['t' => 2, 'pct' => 8]], 47.97, 'likes'), '>50%<')
+    && !str_contains(Chart::pctCurve([['t' => 0, 'pct' => 82], ['t' => 2, 'pct' => 8]], 47.97, 'likes'), '>30%<'));
+check('pct curve scale: max 40% draws 50/25',
+    str_contains(Chart::pctCurve([['t' => 0, 'pct' => 40], ['t' => 10, 'pct' => 5]], 59.0, 'likes'), '>50%<')
+    && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 40], ['t' => 10, 'pct' => 5]], 59.0, 'likes'), '>25%<')
+    && !str_contains(Chart::pctCurve([['t' => 0, 'pct' => 40], ['t' => 10, 'pct' => 5]], 59.0, 'likes'), '>100%<'));
 
 // --- Dark board charts: 0-based area scale, thirds gridlines, #5aa9ff ---
 check('axis label compacts like the reference', fmt_axis(27800) === '27.8K' && fmt_axis(1400000) === '1.4M' && fmt_axis(500) === '500');
@@ -2325,7 +2340,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v11')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v12')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2369,6 +2384,11 @@ $shellHashes = [
     // app.css changed (Locations card + sheet system) — v11 + new
     // hashes for both.
     'insight-studio-v11' => ['app.js' => '5e19ad4eee2f16f26fa9e71f16f4e378', 'app.css' => '2e6a410fa659a276eb1bd2de37288676'],
+    // Round 30: app.js changed (scrubber --fill: black fill behind
+    // the thumb on both players) and app.css changed (Engagement
+    // cards scoped matching + thin Likes slider + Engagement-only
+    // bottom gap) — v12 + new hashes for both.
+    'insight-studio-v12' => ['app.js' => 'e8e82cf30c31636ea422816ee4c8ec70', 'app.css' => '276c367fe5d9be6f5883e5cc30f7b985'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));

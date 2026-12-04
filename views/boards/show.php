@@ -828,7 +828,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php if (!$edit && !$hasEngagementTab): ?><?= $emptyTab('engagement data') ?><?php endif; ?>
 <?php /* Top words always renders on the Engagement tab (the reference
      always shows the card; empty state is the "not ready yet" text). */ ?>
-<div class="bp-card">
+<div class="bp-card bp-eng-card">
   <div class="bp-card-head"><h2>Top words used in comments</h2><span class="bp-info" title="Top words used in comments">ⓘ</span><?= $edit ? $provBadge(['top_words']) : '' ?></div>
   <?php if (!empty($board['words'])): ?>
     <div class="table-wrap"><table class="tbl bp-words-view"><thead><tr><th>Word</th><th>Count</th></tr></thead><tbody>
@@ -843,7 +843,7 @@ $emptyTab = function (string $what) use ($board): string {
 </div>
 
 <?php if ($sec['likes'] || $edit): ?>
-<div class="bp-card">
+<div class="bp-card bp-eng-card bp-likes-card">
   <div class="bp-card-head"><h2>Likes</h2><span class="bp-info" title="Likes">ⓘ</span><?= $edit ? $provBadge(['engagement.likes','metrics.most_liked_at']) : '' ?></div>
   <?php if ($edit): ?>
     <p>Most viewers liked this video at <input class="in in-inline<?= $t('metrics.most_liked_at') ?>" name="metrics[most_liked_at]" style="width:80px" value="<?= e((string)$ev('metrics.most_liked_at', $m['most_liked_at'] ?? '')) ?>" placeholder="0:26" aria-label="Most viewers liked this video at">.</p>

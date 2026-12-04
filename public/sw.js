@@ -54,7 +54,13 @@
    changed (Locations card scoped matching + sheet system: 0.50
    backdrop, 10px corners, compact head, muted Others text, city
    rows) — v11 + new hashes for both.
-const CACHE = 'insight-studio-v11';
+// Round 30 (2026-12-04): app.js changed (scrubber --fill: the played
+   part of the track fills black behind the thumb, both players)
+   and app.css changed (Engagement cards scoped matching: wide
+   8px cards, 12px descriptions, square Likes preview, thin Likes
+   slider, Engagement-only 158px bottom gap) and Chart.php changed
+   (dynamic pct-curve y-scale) — v12 + new hashes for both.
+const CACHE = 'insight-studio-v12';
 const SHELL = [
   '/offline',
   '/assets/css/app.css',
