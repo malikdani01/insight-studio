@@ -5,7 +5,10 @@ declare(strict_types=1);
 // CDN refuses every server-side download of that URL (HTTP 403) and
 // the browser hotlink fails too — so no playable video anywhere.
 // yt-dlp resolves the TikTok link itself and downloads the real MP4
-// (proven locally on the loop link ZN8xMtU87: 2.05 MB in ~6s). The
+// (proven locally on the loop link ZN8xMtU87: H.264 576x1024, 2.9 MB,
+// ~6s — the format selector prefers H.264 first, see the command
+// below, because TikTok's "best" HEVC stream does not decode in
+// Chromium/Linux browsers and the player would show a frozen still).
 // binary lives in the Docker image (/usr/local/bin/yt-dlp, pinned
 // 2026.11.23 with a SHA-256 check) so it survives container restarts.
 // If the binary is missing or the run fails, this returns null and
@@ -87,16 +90,36 @@ final class YtDlpDownload {
         $work = sys_get_temp_dir() . '/isyt_' . bin2hex(random_bytes(6));
         if (!mkdir($work, 0770, true)) return null;
         try {
-            // Single combined file only (best mp4 ≤720p, else best
-            // ≤720p, else best): no video+audio merge, so no ffmpeg
-            // is needed in the image. --no-cache-dir: the container's
-            // HOME may not be writable for www-data. --max-filesize
-            // refuses huge files before downloading; the size is
-            // re-checked after the download anyway.
+            // Single combined file only, H.264 FIRST (universally
+            // decodable), else best mp4, else best: no video+audio
+            // merge, so no ffmpeg is needed in the image. --no-cache-dir:
+            // the container's HOME may not be writable for www-data.
+            // --max-filesize refuses huge files before downloading;
+            // the size is re-checked after the download anyway.
+            // WHY H.264 first (round 15, live loop test 14): yt-dlp's
+            // plain `best` picks TikTok's HEVC (bytevc1) stream, and
+            // HEVC does NOT decode in Chromium / Linux browsers —
+            // the player fires MediaError 4
+            // (DEMUXER_ERROR_NO_SUPPORTED_STREAMS), our error
+            // fallback hides the player and shows the thumbnail
+            // still, so the user sees a FROZEN picture while the
+            // slider moves. H.264 (avc1) plays in every browser and
+            // every phone. The old `height<=720` cap NEVER worked
+            // for portrait TikTok videos anyway: yt-dlp reports
+            // height as the LONG side (576x1024 -> height 1024),
+            // so `height<=720` matched nothing and plain `best`
+            // picked the HEVC 720p file. `height<=1280` is the
+            // portrait 720p cap (1280 is the long side). When a
+            // video has no H.264 format at all the chain falls
+            // through to the best mp4 (HEVC) — same as before, no
+            // worse. Proven on the loop link ZN8xMtU87: the new
+            // selector downloads h264_540p_487377 (H.264, 576x1024,
+            // 2.9 MB) where the old one downloaded bytevc1_720p
+            // (HEVC, 720x1280, 2.05 MB).
             $sizeArg = $maxBytes >= 1048576 ? (string)intdiv($maxBytes, 1048576) . 'M' : (string)$maxBytes;
             $cmd = 'timeout ' . self::TIMEOUT_S . ' ' . escapeshellarg($bin)
                 . ' --no-playlist --no-warnings --quiet --no-cache-dir --retries 2 --socket-timeout 15'
-                . ' --format ' . escapeshellarg('best[height<=720][ext=mp4]/best[height<=720]/best')
+                . ' --format ' . escapeshellarg('best[height<=1280][vcodec=h264][ext=mp4]/best[height<=1280][ext=mp4]/best[height<=1280]/best')
                 . ' --max-filesize ' . escapeshellarg($sizeArg)
                 . ' --output ' . escapeshellarg($work . '/video.%(ext)s')
                 . ' ' . escapeshellarg($url);

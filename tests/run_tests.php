@@ -1824,7 +1824,7 @@ check('ytdlp: stubbed run stores a real webm (EBML magic)',
     && str_ends_with((string)$yw, '.webm'));
 check('ytdlp: the TikTok URL is passed escaped, never raw (no shell injection)',
     strpos($ytLastCmd, "'https://vm.tiktok.com/ZN8xMtU87/'") !== false
-    && strpos($ytLastCmd, '--format \'best[height<=720][ext=mp4]/best[height<=720]/best\'') !== false
+    && strpos($ytLastCmd, '--format \'best[height<=1280][vcodec=h264][ext=mp4]/best[height<=1280][ext=mp4]/best[height<=1280]/best\'') !== false
     && strpos($ytLastCmd, '--max-filesize \'25M\'') !== false);
 $ytUrlQ = 'https://vm.tiktok.com/ZN8xMtU87/?a=1&b=2';
 YtDlpDownload::download($ytUrlQ, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytMakeRunner('mp4'), $ytBin);

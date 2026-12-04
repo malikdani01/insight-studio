@@ -684,6 +684,14 @@ fails += not check('player: board videos have no native controls (clean screen, 
     re.search(r'<video[^>]*\bcontrols\b', ov) is None and re.search(r'<video[^>]*\bcontrols\b', en) is None)
 fails += not check('ytdlp: stored video preview carries poster + thumbnail fallback',
     'poster="/storage/uploads/demo.png"' in ov and 'data-preview-fallback' in ov)
+# Round 15 (frozen-picture root cause): the thumbnail fallback must be
+# HIDDEN while the video plays — an <img> over the <video> is exactly
+# what a frozen picture looks like (the video plays underneath it,
+# time + audio advance, the picture never changes). The markup must
+# carry `hidden` on the fallback img in the stored-video branch.
+fails += not check('r15: stored-video fallback img is hidden (no img covers the playing video)',
+    re.search(r'<img[^>]*\bhidden\b[^>]*data-preview-fallback', ov) is not None
+    and re.search(r'<img[^>]*\bhidden\b[^>]*data-preview-fallback', en) is not None)
 # The CDN-preview board (board 1, hotlink persisted) still renders
 # its player + triangle on a fresh load.
 fails += not check('ytdlp: CDN-preview board still renders the player + play triangle',

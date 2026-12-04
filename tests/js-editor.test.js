@@ -1083,11 +1083,19 @@ function buildEditor2() {
   check('rem1-js: banner keeps the playable claim while the video loads',
     banner.textContent.indexOf('Playable video ready') !== -1 && fb.hidden === true,
     'banner=' + banner.textContent);
+  // Round 15: the downgrade pauses the player too — a hidden video
+  // must never keep playing audio behind the fallback still.
+  video.play();
+  check('r15-js: the review preview plays before the error (setup for the pause check)',
+    video.paused === false, 'paused=' + video.paused);
   video.dispatchEvent(makeEvent('error', { target: video }));
   check('rem1-js: a video load error downgrades the banner + shows the thumbnail fallback',
     banner.textContent === 'Public video details imported.' && video.hidden === true
     && fb.hidden === false && note.hidden === true,
     'banner=' + banner.textContent + ' video.hidden=' + video.hidden + ' fb.hidden=' + fb.hidden);
+  check('r15-js: the review downgrade pauses the hidden player (no audio behind the still)',
+    video.paused === true && video.hidden === true && fb.hidden === false,
+    'paused=' + video.paused + ' video.hidden=' + video.hidden);
 }
 // (b) A video that already errored before init shows the fallback at once.
 {
@@ -1701,10 +1709,17 @@ function buildLikesEditor() {
   check('ytdlp-js: stored-video preview shows the play button while the video loads',
     btn.hidden !== true && video.hidden !== true && fb.hidden === true,
     'btn.hidden=' + btn.hidden + ' video.hidden=' + video.hidden + ' fb.hidden=' + fb.hidden);
+  // Round 15: the error fallback pauses the player — a hidden video
+  // must never keep playing audio behind the thumbnail still.
+  video.play();
+  check('r15-js: the preview plays before the error (setup for the pause check)',
+    video.paused === false, 'paused=' + video.paused);
   video.dispatchEvent(makeEvent('error', { target: video }));
   check('ytdlp-js: a stored video that errors hides the player but KEEPS the triangle on the still',
     video.hidden === true && btn.hidden !== true && fb.hidden === false,
     'video.hidden=' + video.hidden + ' btn.hidden=' + btn.hidden + ' fb.hidden=' + fb.hidden);
+  check('r15-js: the error fallback pauses the hidden player (no audio behind the still)',
+    video.paused === true, 'paused=' + video.paused);
   // And tapping the triangle on the failed player is a no-op (it must
   // not try to play a dead video, and the still stays put).
   btn.click();
@@ -2069,6 +2084,58 @@ function buildLikesEditor() {
   check('editor-js: the viewer-type preview mirrors a typed 0 as "0%" for Followers',
     seg1Heads[1] && seg1Heads[1].textContent === '0%',
     'head=' + (seg1Heads[1] ? JSON.stringify(seg1Heads[1].textContent) : 'missing'));
+}
+
+// ---- Test 20 (round 15): a blur-sort must never move the row the user
+// is still editing. Live bug: typing 48 into a Likes time, then typing
+// the pct, landed the 0 on the 33.6s point because the blur-sort had
+// re-ordered the rows in between. The sort runs only once focus has
+// LEFT the whole row; a blur into the same row's pct input (Tab) or a
+// blur while a tap is in flight (pointer down — on a phone the tap
+// resolves by position at touchend, so a mid-tap reorder lands the tap
+// on the wrong row) defers it.
+{
+  const f = buildLikesEditor();
+  loadApp(f.doc);
+  const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
+  const t4 = f.rows[4].querySelectorAll('input')[0];
+  const p4 = f.rows[4].querySelectorAll('input')[1];
+  t4.value = '48'; fireInput(t4);
+  // (a) Blur into the SAME row's pct input (Tab from time to pct):
+  // the row must NOT move — the user is still editing this row.
+  t4.dispatchEvent(makeEvent('focusout', { target: t4, relatedTarget: p4 }));
+  check('r15-js: blurring into the same row\'s pct input does not re-sort',
+    domTimes().join(',') === '0,6.8,13.7,20.5,48,34.2,41.1,47.9', 'times=' + domTimes().join(','));
+  // (b) Blur out of the row (into the next row's time input): sort runs.
+  const t5 = f.rows[5].querySelectorAll('input')[0];
+  p4.dispatchEvent(makeEvent('focusout', { target: p4, relatedTarget: t5 }));
+  check('r15-js: blurring out of the row sorts the table (48 last)',
+    domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9,48', 'times=' + domTimes().join(','));
+}
+{
+  // (c) A blur while a pointer is down (tap in flight) skips the sort;
+  // it runs on the next blur out of the row — NEVER from a click
+  // handler, because re-appending the rows during a click removes
+  // the just-focused input from the DOM and drops focus to <body>.
+  const f = buildLikesEditor();
+  loadApp(f.doc);
+  const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
+  const t4 = f.rows[4].querySelectorAll('input')[0];
+  t4.value = '48'; fireInput(t4);
+  const p0 = f.rows[0].querySelectorAll('input')[1];
+  p0.dispatchEvent(makeEvent('pointerdown', { target: p0 }));
+  t4.dispatchEvent(makeEvent('focusout', { target: t4 }));
+  check('r15-js: a blur while a pointer is down does not re-sort (deferred)',
+    domTimes().join(',') === '0,6.8,13.7,20.5,48,34.2,41.1,47.9', 'times=' + domTimes().join(','));
+  // The click lands (no sort from the click — focus must survive it),
+  // then leaving the row sorts the table.
+  p0.dispatchEvent(makeEvent('click', { target: p0 }));
+  check('r15-js: the click itself never sorts (rows stay put under the pointer)',
+    domTimes().join(',') === '0,6.8,13.7,20.5,48,34.2,41.1,47.9', 'times=' + domTimes().join(','));
+  const t5 = f.rows[5].querySelectorAll('input')[0];
+  p0.dispatchEvent(makeEvent('focusout', { target: p0, relatedTarget: t5 }));
+  check('r15-js: the deferred sort runs on the next blur out of the row',
+    domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9,48', 'times=' + domTimes().join(','));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');

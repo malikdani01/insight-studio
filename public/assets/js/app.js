@@ -65,6 +65,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const rBtn = document.getElementById('review-video-play');
     if (rVideo && rBanner) {
       const downgrade = () => {
+        // Pause first: a hidden video must never keep playing audio
+        // behind the fallback still (same rule as the board player).
+        try { rVideo.pause(); } catch (e) { /* not ready */ }
         rVideo.hidden = true;
         if (rWrap) rWrap.hidden = true;
         if (rScrub) rScrub.hidden = true;
@@ -340,7 +343,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // triangle whether the video plays or not.
     const fb = wrap.querySelector('[data-preview-fallback]');
     if (fb) {
-      const fail = () => { video.hidden = true; fb.hidden = false; };
+      const fail = () => {
+        // A hidden video must never keep playing audio behind the
+        // still: a decode error mid-playback leaves the clock +
+        // audio running while the user sees only the thumbnail.
+        // Pause first, then hide the dead player and show the still.
+        try { video.pause(); } catch (e) { /* not ready */ }
+        video.hidden = true; fb.hidden = false;
+      };
       video.addEventListener('error', fail);
       if (video.error) fail();
     }
@@ -410,9 +420,15 @@ document.addEventListener('DOMContentLoaded', () => {
         // REMAINING 5: a time edit that fires 'change' (automation /
         // paste path) without a focusout must still re-sort at once.
         // Same guard as the focusout sort: never sort under a
-        // row-button pointer (the mousedown flag is still armed then).
+        // row-button pointer (the mousedown flag is still armed then),
+        // never sort while focus is still inside the edited row, and
+        // never sort while a tap/click is in flight.
         const g = ev.target && ev.target.closest ? ev.target.closest('.dp-group') : null;
         if (g && g.dataset.kind && !rowBtnArmed) {
+          const ae = (typeof document !== 'undefined' && document.activeElement) || null;
+          const row = rowOf(ev.target);
+          if (row && ae && ae.closest && ae.closest('tr, .ed-row') === row) return;
+          if (pointerDown) return;
           sortTableRows(g.dataset.kind);
           redrawChart(g.dataset.kind);
         }
@@ -1077,6 +1093,25 @@ document.addEventListener('DOMContentLoaded', () => {
     // The flag is consumed by the next focusout or click, so it never
     // stays armed and swallows a later sort.
     let rowBtnArmed = false;
+    // A sort must never move the row the user is still editing under
+    // their focus (round 15, live bug: typing 48 into a Likes time,
+    // then typing the pct, landed the 0 on the 33.6s point because
+    // the blur-sort had re-ordered the rows in between). Two guards:
+    // (a) a blur into another input of the SAME row skips the sort —
+    // it runs on the next blur out of the row; (b) a blur while a
+    // pointer is down (a tap/click in flight — on a phone the tap
+    // resolves by POSITION at touchend, so a mid-tap reorder lands
+    // the tap on the wrong row) skips the sort — it runs on the next
+    // blur out of the row instead. The sort is NEVER run from a
+    // click handler: re-appending the rows during a click removes
+    // the just-focused input from the DOM and drops focus to <body>,
+    // so the user's next keystrokes go nowhere (regression caught
+    // by the real-browser repro while writing this fix).
+    let pointerDown = false;
+    const rowOf = (el) => (el && el.closest ? el.closest('tr, .ed-row') : null);
+    editor.addEventListener('pointerdown', () => { pointerDown = true; });
+    editor.addEventListener('pointerup', () => { pointerDown = false; });
+    editor.addEventListener('pointercancel', () => { pointerDown = false; });
     editor.addEventListener('mousedown', (ev) => {
       if (ev.target && ev.target.closest && ev.target.closest('.dp-del, .ed-del, .dp-add')) rowBtnArmed = true;
     });
@@ -1087,6 +1122,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const toBtn = rowBtnArmed || (rt && rt.closest && rt.closest('.dp-del, .ed-del, .dp-add'));
       rowBtnArmed = false;
       if (toBtn) return;
+      // Focus is still inside the row the user is editing (e.g. Tab
+      // from the time input into the same row's pct input): do not
+      // move the row under them. The sort runs on the next blur out
+      // of the row.
+      const row = rowOf(ev.target);
+      if (row && rt && rt.closest && rt.closest('tr, .ed-row') === row) return;
+      // A pointer is down: a tap/click is in flight. Skip the sort;
+      // it runs on the next blur out of the row.
+      if (pointerDown) return;
       sortTableRows(g.dataset.kind);
       // Redraw after the sort: the dots' data-i is the DOM row index,
       // and the sort just changed which row sits at each index — a
@@ -1286,6 +1330,10 @@ document.addEventListener('DOMContentLoaded', () => {
       // Consume the row-button mousedown flag (see the focusout guard):
       // the click has landed, so a later blur must sort again.
       rowBtnArmed = false;
+      // The pointer is up by the time a click fires (pointerup always
+      // precedes it) — clear the flag here too so a missed pointerup
+      // can never swallow a later sort.
+      pointerDown = false;
       const addBtn = ev.target.closest('.dp-add');
       if (addBtn) {
         const kind = addBtn.dataset.table;
