@@ -173,6 +173,18 @@ class El {
   addEventListener(type, fn) { (this._listeners[type] = this._listeners[type] || []).push(fn); }
   dispatchEvent(ev) {
     ev.target = ev.target || this;
+    // Round 21: minimal focus model — a real browser moves document
+    // focus on pointerdown (a tap into a field focuses it; a tap on
+    // blank space moves focus to <body>) and on focusin/focus.
+    // flushPendingSorts() reads document.activeElement, and without
+    // this the harness cannot tell a tap that landed inside a group
+    // from one that landed outside it (loop test 20: the deferred
+    // sort never flushed because every tap-commit defers).
+    if (globalThis.__doc && (ev.type === 'pointerdown' || ev.type === 'focusin' || ev.type === 'focus')) {
+      const t = ev.target;
+      if (t && /^(INPUT|BUTTON|SELECT|TEXTAREA)$/.test(t.tagName || '')) globalThis.__doc.activeElement = t;
+      else if (ev.type === 'pointerdown') globalThis.__doc.activeElement = globalThis.__doc.body;
+    }
     let node = this;
     let docFired = false;
     while (node) {
@@ -217,6 +229,7 @@ class El {
 function makeDocument() {
   const doc = new El('#document');
   doc.body = new El('body');
+  doc.activeElement = null;
   doc.appendChild(doc.body);
   doc.getElementById = function (id) {
     return descendants(this).find((e) => e.id === id) || null;
@@ -3101,6 +3114,201 @@ function buildCityGroupsEditor() {
     f.tp.trs[0].querySelectorAll('input')[1].value !== '28.68'
     && f.series.trs[0].querySelectorAll('input')[1].value === '490000',
     'trend=' + f.tp.trs[0].querySelectorAll('input')[1].value + ' views=' + f.series.trs[0].querySelectorAll('input')[1].value);
+}
+
+// ---- Zero-bug loop round 21 (loop test 20): the deferred sort never
+// flushed on a phone. Every tap-commit fires pointerdown BEFORE the
+// focusout, and round 20's blanket pointerDown guard deferred the sort
+// on EVERY tap — flushPendingSorts only runs at the end of a
+// guard-passing focusout, which never happens on a touch device. A
+// re-added Likes point (1s/50%) sat appended last after two
+// tap-commits. The sort must run as soon as the tap lands OUTSIDE the
+// group being sorted (re-ordering those rows cannot move the tap), and
+// a tap that lands on blank space / a focusin must flush it too.
+// The round-15 pins still hold: a blur into the same row, a blur
+// while the tap target is inside the group, and a click itself must
+// never sort.
+{
+  const mkLikes = () => {
+    const doc = makeDocument();
+    const editor = new El('div');
+    editor.setAttribute('class', 'board-page editor-on');
+    doc.body.appendChild(editor);
+    const form = new El('form');
+    form.setAttribute('id', 'editor-form');
+    editor.appendChild(form);
+    const durIn = inputEl('metrics[video_duration_s]', '47.97');
+    form.appendChild(durIn);
+    const g = new El('table');
+    g.setAttribute('class', 'tbl dp-table dp-group');
+    g.setAttribute('data-kind', 'likes_series');
+    g.setAttribute('data-names', 'likes_series[t][],likes_series[pct][]');
+    const body = new El('tbody'); g.appendChild(body);
+    const mkRow = (t, p) => {
+      const tr = new El('tr');
+      tr.appendChild(inputEl('likes_series[t][]', t));
+      tr.appendChild(inputEl('likes_series[pct][]', p));
+      const td = new El('td');
+      const up = new El('button'); up.setAttribute('type', 'button'); up.setAttribute('class', 'row-up'); up.textContent = '↑'; td.appendChild(up);
+      const dn = new El('button'); dn.setAttribute('type', 'button'); dn.setAttribute('class', 'row-down'); dn.textContent = '↓'; td.appendChild(dn);
+      const del = new El('button'); del.setAttribute('type', 'button'); del.setAttribute('class', 'btn-icon dp-del'); del.textContent = '✕'; td.appendChild(del);
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return tr;
+    };
+    mkRow('0:00', '82'); mkRow('0:02', '8'); mkRow('0:48', '0');
+    form.appendChild(g);
+    const addBtn = new El('button');
+    addBtn.setAttribute('class', 'btn btn-addrow dp-add');
+    addBtn.setAttribute('data-table', 'likes_series');
+    addBtn.setAttribute('type', 'button');
+    form.appendChild(addBtn);
+    loadApp(doc);
+    return { doc, editor, form, g, body, addBtn, durIn };
+  };
+  const addPoint = (f) => {
+    f.addBtn.click();
+    const rows = [...f.g.querySelectorAll('tbody tr')];
+    const newRow = rows[rows.length - 1];
+    const tIn = newRow.querySelectorAll('input')[0];
+    const pIn = newRow.querySelectorAll('input')[1];
+    tIn.value = '0:01'; tIn.dispatchEvent(makeEvent('input', { target: tIn }));
+    pIn.value = '50'; pIn.dispatchEvent(makeEvent('input', { target: pIn }));
+    return { tIn, pIn };
+  };
+  const times = (f) => [...f.g.querySelectorAll('tbody tr')].map((r) => r.querySelectorAll('input')[0].value).join(',');
+  // (a) Tap-commit into a field OUTSIDE the group sorts at once.
+  {
+    const f = mkLikes();
+    const { pIn } = addPoint(f);
+    f.durIn.dispatchEvent(makeEvent('pointerdown', { target: f.durIn }));
+    pIn.dispatchEvent(makeEvent('focusout', { target: pIn, relatedTarget: f.durIn }));
+    f.durIn.dispatchEvent(makeEvent('pointerup', { target: f.durIn }));
+    check('r21-js: tap-commit into a field outside the group sorts the Likes table at once (0:01 second)',
+      times(f) === '0:00,0:01,0:02,0:48', 'times=' + times(f));
+  }
+  // (b) A tap on blank space defers (target unknown), then pointerup flushes.
+  {
+    const f = mkLikes();
+    const { pIn } = addPoint(f);
+    f.editor.dispatchEvent(makeEvent('pointerdown', { target: f.editor }));
+    pIn.dispatchEvent(makeEvent('focusout', { target: pIn }));
+    check('r21-js: a blank-space tap-commit defers the sort (still last before pointerup)',
+      times(f) === '0:00,0:02,0:48,0:01', 'times=' + times(f));
+    f.editor.dispatchEvent(makeEvent('pointerup', { target: f.editor }));
+    check('r21-js: pointerup after a blank-space tap flushes the deferred sort (0:01 second)',
+      times(f) === '0:00,0:01,0:02,0:48', 'times=' + times(f));
+  }
+  // (c) A focusin on a field outside the group flushes (old browsers
+  // may fire focusout with no relatedTarget even when focus moved).
+  {
+    const f = mkLikes();
+    const { pIn } = addPoint(f);
+    f.durIn.dispatchEvent(makeEvent('pointerdown', { target: f.durIn }));
+    pIn.dispatchEvent(makeEvent('focusout', { target: pIn }));
+    check('r21-js: a focusout with no relatedTarget still defers (still last)',
+      times(f) === '0:00,0:02,0:48,0:01', 'times=' + times(f));
+    f.durIn.dispatchEvent(makeEvent('focusin', { target: f.durIn }));
+    check('r21-js: focusin on a field outside the group flushes the deferred sort (0:01 second)',
+      times(f) === '0:00,0:01,0:02,0:48', 'times=' + times(f));
+  }
+  // (d) The same-row / same-group pins still hold: a tap into another
+  // row of the SAME group must not sort (round 15).
+  {
+    const f = mkLikes();
+    const { tIn, pIn } = addPoint(f);
+    const firstTime = [...f.g.querySelectorAll('tbody tr')][0].querySelectorAll('input')[0];
+    firstTime.dispatchEvent(makeEvent('pointerdown', { target: firstTime }));
+    pIn.dispatchEvent(makeEvent('focusout', { target: pIn, relatedTarget: firstTime }));
+    firstTime.dispatchEvent(makeEvent('pointerup', { target: firstTime }));
+    check('r21-js: a tap into another row of the SAME group still defers the sort (round 15)',
+      times(f) === '0:00,0:02,0:48,0:01', 'times=' + times(f));
+    void tIn;
+  }
+}
+
+// ---- Zero-bug loop round 21 (loop test 20, minor): editor preview
+// labels lagged one render behind the field values — the focusout
+// handler ran commitAudienceVal + refreshBars but never
+// refreshPreviews, so a complement/clamp only showed in the preview
+// on the NEXT keystroke (Returning label "17%" while the field was
+// already 40; Gender Other button "53%" while the field was 2).
+{
+  const typeInto = (el, text) => { el.value = ''; for (const ch of text) { el.value += ch; fireInput(el); } };
+  const clickCommit = (el, nextEl) => {
+    if (nextEl) nextEl.dispatchEvent(makeEvent('pointerdown', { target: nextEl }));
+    el.dispatchEvent(makeEvent('focusout', { target: el, relatedTarget: nextEl || null }));
+    if (nextEl) nextEl.dispatchEvent(makeEvent('pointerup', { target: nextEl }));
+  };
+  // Gender legend (Other is a button, not a row — the r3-2 fixture).
+  {
+    const doc = makeDocument();
+    const editor = new El('div');
+    editor.setAttribute('class', 'board-page editor-on');
+    doc.body.appendChild(editor);
+    const form = new El('form');
+    form.setAttribute('id', 'editor-form');
+    editor.appendChild(form);
+    const touched = new El('input');
+    touched.setAttribute('type', 'hidden'); touched.setAttribute('name', 'touched'); touched.setAttribute('id', 'editor-touched');
+    form.appendChild(touched);
+    const card = new El('div');
+    card.setAttribute('class', 'bp-card');
+    form.appendChild(card);
+    const legendTxt = [];
+    [['Male', '37'], ['Female', '61'], ['Other', '2']].forEach(([lab, pct], i) => {
+      const row = i === 2 ? new El('button') : new El('div');
+      row.setAttribute('class', i === 2 ? 'bp-legend-btn' : 'bp-legend-row');
+      const dot = new El('span'); dot.setAttribute('class', 'dot');
+      const txt = new El('span'); txt.setAttribute('class', 'bp-legend-txt'); txt.textContent = lab + ' ' + pct + '%';
+      row.appendChild(dot); row.appendChild(txt);
+      card.appendChild(row); legendTxt.push(txt);
+    });
+    const g = new El('div');
+    g.setAttribute('class', 'ed-rows dp-group');
+    g.setAttribute('data-kind', 'gender');
+    g.setAttribute('data-names', 'audience[gender][label][],audience[gender][pct][]');
+    card.appendChild(g);
+    const pctIns = [];
+    [['Male', '37'], ['Female', '61'], ['Other', '2']].forEach(([lab, pct]) => {
+      const row = new El('div');
+      row.setAttribute('class', 'ed-row');
+      row.appendChild(inputEl('audience[gender][label][]', lab, 'in ed-label'));
+      const pi = inputEl('audience[gender][pct][]', pct, 'in ed-val');
+      row.appendChild(pi);
+      const bar = new El('div'); bar.setAttribute('class', 'ed-bar');
+      const fill = new El('div'); fill.setAttribute('class', 'ed-bar-fill'); bar.appendChild(fill);
+      row.appendChild(bar);
+      g.appendChild(row); pctIns.push(pi);
+    });
+    loadApp(doc);
+    typeInto(pctIns[0], '60');
+    clickCommit(pctIns[0], pctIns[1]);
+    check('r21-js: committing Male 60 refreshes the Other legend to 0% in the same render',
+      legendTxt[2].textContent === 'Other 0%', 'legend=' + legendTxt[2].textContent);
+    typeInto(pctIns[1], '10');
+    clickCommit(pctIns[1], pctIns[0]);
+    check('r21-js: committing Female 10 refreshes the Other legend to 30% in the same render',
+      legendTxt[2].textContent === 'Other 30%', 'legend=' + legendTxt[2].textContent);
+  }
+  // Viewer-type segment heads (built on demand by refreshPreviews).
+  {
+    const f = buildR19Editor();
+    loadApp(f.doc);
+    const newVal = f.vt.rws[0].querySelectorAll('input')[1];
+    const retVal = f.vt.rws[1].querySelectorAll('input')[1];
+    typeInto(newVal, '60');
+    const head = () => {
+      const segs = f.vt.card.querySelectorAll('.bp-seg');
+      if (!segs.length) return 'no-seg';
+      return segs[0].querySelectorAll('.bp-seg-head span').map((s) => s.textContent).join(',');
+    };
+    check('r21-js: typing New 60 mirrors 60%/17% into the segment heads (setup)',
+      head() === '60%,17%', 'head=' + head());
+    clickCommit(newVal, retVal);
+    check('r21-js: committing New 60 refreshes the Returning head to 40% in the same render',
+      head() === '60%,40%', 'head=' + head());
+  }
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');

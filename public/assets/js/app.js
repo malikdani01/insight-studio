@@ -766,9 +766,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // Round 20: complement + clamp run here too — the
         // paste/automation path may fire change without focusout, and
         // they only write input values, so no sort guard applies.
+        // Round 21: refresh the preview labels in the same render.
         if (ev.target.classList && ev.target.classList.contains('ed-val')) {
           commitAudienceVal(g, ev.target);
           refreshBars();
+          refreshPreviews();
           updateAgeTotals();
         }
         // REMAINING 5: a time edit that fires 'change' (automation /
@@ -782,7 +784,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const ae = (typeof document !== 'undefined' && document.activeElement) || null;
         const row = rowOf(ev.target);
         if (row && ae && ae.closest && ae.closest('tr, .ed-row, .city-row') === row) { deferSort(g.dataset.kind); return; }
-        if (pointerDown) { deferSort(g.dataset.kind); return; }
+        // Round 21: same refinement as the focusout sort — a tap in
+        // flight defers only when focus is unknown or still inside
+        // this group; a change whose focus already moved outside the
+        // group sorts now.
+        if (pointerDown && (!ae || !ae.closest || ae.closest('.dp-group') === g)) { deferSort(g.dataset.kind); return; }
         sortTableRows(g.dataset.kind);
         redrawChart(g.dataset.kind);
         flushPendingSorts();
@@ -1589,7 +1595,16 @@ document.addEventListener('DOMContentLoaded', () => {
     let pointerDown = false;
     const rowOf = (el) => (el && el.closest ? el.closest('tr, .ed-row, .city-row') : null);
     editor.addEventListener('pointerdown', () => { pointerDown = true; });
-    editor.addEventListener('pointerup', () => { pointerDown = false; });
+    // Round 21: a tap that landed flushes a deferred sort — the tap's
+    // target is settled now (focus has moved), so re-ordering a group
+    // the user is no longer editing cannot move the tap. The guard in
+    // flushPendingSorts still skips any group containing focus, and a
+    // drag in flight (drag !== null) skips entirely — its rows are
+    // re-sorted by endDrag instead.
+    editor.addEventListener('pointerup', () => {
+      pointerDown = false;
+      if (!drag) flushPendingSorts();
+    });
     editor.addEventListener('pointercancel', () => { pointerDown = false; });
     editor.addEventListener('mousedown', (ev) => {
       if (ev.target && ev.target.closest && ev.target.closest('.dp-del, .ed-del, .dp-add, .city-del, .city-add, [data-city-add-group]')) rowBtnArmed = true;
@@ -1605,6 +1620,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (ev.target.classList.contains('ed-val')) {
         commitAudienceVal(g, ev.target);
         refreshBars();
+        // Round 21: the preview labels must refresh in the SAME
+        // render as the commit — the old code never called
+        // refreshPreviews here, so a complement/clamp only showed in
+        // the preview on the NEXT keystroke (loop test 20: Returning
+        // label "17%" while the field was already 40).
+        refreshPreviews();
         updateAgeTotals();
       }
       const rt = ev.relatedTarget;
@@ -1617,9 +1638,16 @@ document.addEventListener('DOMContentLoaded', () => {
       // of the row.
       const row = rowOf(ev.target);
       if (row && rt && rt.closest && rt.closest('tr, .ed-row, .city-row') === row) { deferSort(g.dataset.kind); return; }
-      // A pointer is down: a tap/click is in flight. Skip the sort;
-      // it runs on the next blur out of the row instead.
-      if (pointerDown) { deferSort(g.dataset.kind); return; }
+      // Round 21: a pointer-down blur defers ONLY when the tap target
+      // is unknown (relatedTarget null — a tap on blank space, or a
+      // button that takes no focus) or inside THIS group — a mid-tap
+      // reorder could move the tap. When the tap lands OUTSIDE this
+      // group, sorting these rows cannot move the tap target or the
+      // focused input, so sort now: on a phone every commit is a tap,
+      // and the old blanket defer meant the sort NEVER flushed at all
+      // (loop test 20: a 1s Likes point sat appended last after two
+      // tap-commits).
+      if (pointerDown && (!rt || !rt.closest || rt.closest('.dp-group') === g)) { deferSort(g.dataset.kind); return; }
       sortTableRows(g.dataset.kind);
       // Redraw after the sort: the dots' data-i is the DOM row index,
       // and the sort just changed which row sits at each index — a
@@ -1628,6 +1656,13 @@ document.addEventListener('DOMContentLoaded', () => {
       redrawChart(g.dataset.kind);
       flushPendingSorts();
     });
+
+    // Round 21: focus landing on a field flushes a deferred sort for
+    // any group it is not inside — covers browsers that fire focusout
+    // with no relatedTarget even when focus moved (the focusout guard
+    // above then defers, and this is the flush). Focus inside the
+    // group is skipped by the guard in flushPendingSorts.
+    editor.addEventListener('focusin', () => flushPendingSorts());
 
     // Enter in a curve time input commits the edit: sort now, before
     // the implicit form submit serializes the rows (the server sorts
@@ -1647,9 +1682,11 @@ document.addEventListener('DOMContentLoaded', () => {
       // Round 19: Enter commits a viewer-type / gender value edit —
       // complement the partner the same way a blur does.
       // Round 20: every audience % field also clamps here.
+      // Round 21: refresh the preview labels in the same render.
       if (ev.target.classList.contains('ed-val')) {
         commitAudienceVal(g, ev.target);
         refreshBars();
+        refreshPreviews();
         updateAgeTotals();
       }
     });

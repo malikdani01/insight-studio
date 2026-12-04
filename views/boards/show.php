@@ -264,6 +264,23 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // cover moment would lie about the timeline (scrubber reads
         // 00:00 while the video sits at ~1s), so the paused frame
         // stays at t=0 by design.
+        // Round 21 (loop test 20 failure 3) re-verified this in a
+        // real browser and it does NOT reproduce: the fresh-load
+        // Retention + Likes players AND the after-ended reset all
+        // paint the true t=0 frame (canvas snapshots byte-identical
+        // to the t=0 reference), and the hero <img> is the SAME file
+        // on all four tabs (same src, complete). The "embrace
+        // close-up" the loop test reported IS the t=0 frame itself —
+        // it is a close-up of the embracing couple — read against
+        // the wider, captioned ~t=1s cover, which is the same moment
+        // ~1s later, not a different scene. The hero's tab-to-tab
+        // variation was its loading state: the box is one static
+        // <img>, so it cannot vary; it only renders blank while the
+        // bytes arrive (round 21 gave it the visible var(--card2)
+        // placeholder background). Do NOT seek the player to the
+        // cover moment and do NOT re-add a poster/cover over the
+        // video — round 15 (frozen picture) and round 16 (poster
+        // crop) both still apply.
         $thumb = thumb_src($board['thumbnail_path'] ?? '');
         return '<div class="bp-video"' . $aspect . '><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
             . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')

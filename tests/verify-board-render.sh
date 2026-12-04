@@ -929,6 +929,14 @@ fails += not check('r16-2: stored video preview still carries the hidden thumbna
 fails += not check('r15: stored-video fallback img is hidden (no img covers the playing video)',
     re.search(r'<img[^>]*\bhidden\b[^>]*data-preview-fallback', ov) is not None
     and re.search(r'<img[^>]*\bhidden\b[^>]*data-preview-fallback', en) is not None)
+# Round 21 (loop test 20): the hero thumbnail box has a VISIBLE
+# placeholder background while its <img> loads — var(--card) read as a
+# blank hole in light theme on a revisit, so the box now uses the same
+# var(--card2) grey as the .bp-thumb-ph placeholder. The paused players
+# need no change: the true first frame at currentTime=0 was re-verified
+# in a real browser this round (fresh + after-ended, both players).
+fails += not check('r21: hero thumbnail box has a visible placeholder background while its image loads',
+    'position:relative; background:var(--card2)}' in css)
 # The CDN-preview board (board 1, hotlink persisted) still renders
 # its player + triangle on a fresh load.
 fails += not check('ytdlp: CDN-preview board still renders the player + play triangle',
