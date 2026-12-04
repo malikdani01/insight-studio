@@ -30,7 +30,10 @@
 // which bypasses Chrome's 24h soft-update throttle, so the new worker
 // is found promptly; it takes over on the NEXT navigation (no forced
 // reload — a reload mid-edit would lose unsaved Editor Mode work).
-const CACHE = 'insight-studio-v4';
+// Round 23 (2026-12-04): CACHE v5 — app.js changed again (in-page
+// confirm dialog, form Generate gate, remove-review-media), so the
+// version + hashes bump together per the rule above.
+const CACHE = 'insight-studio-v5';
 const SHELL = [
   '/offline',
   '/assets/css/app.css',

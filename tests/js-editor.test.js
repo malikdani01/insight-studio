@@ -222,6 +222,10 @@ class El {
     return null;
   }
   click() { this.dispatchEvent(makeEvent('click', { target: this })); }
+  // Round 23: a real form.submit() posts WITHOUT firing submit
+  // listeners (and without a native confirm) — the harness records
+  // the submission so the in-page confirm dialog can be tested.
+  submit() { this._submitted = true; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 640, height: 200 }; }
   setPointerCapture() {}
   scrollIntoView() {}
@@ -3309,6 +3313,106 @@ function buildCityGroupsEditor() {
     check('r21-js: committing New 60 refreshes the Returning head to 40% in the same render',
       head() === '60%,40%', 'head=' + head());
   }
+}
+
+// ---- Test r23: form Generate gate when a fetch review is in session ----
+// Loop test 22: after "Review in form" the form's Generate buttons
+// were enabled with Average watch time empty, and clicking one made
+// a board with Average watch time "Not available". The link-tab
+// review already gates Generate; the form must hold the same gate.
+// Pure manual entry (no review) is NOT gated.
+function buildCreateForm(withReview) {
+  const doc = makeDocument();
+  const segForm = new El('button'); segForm.setAttribute('data-mode', 'form'); doc.body.appendChild(segForm);
+  const segLink = new El('button'); segLink.setAttribute('data-mode', 'link'); doc.body.appendChild(segLink);
+  const paneForm = new El('div'); paneForm.setAttribute('id', 'pane-form');
+  const form = new El('form');
+  if (withReview) form.setAttribute('data-review', '1');
+  paneForm.appendChild(form);
+  const avg = new El('input'); avg.setAttribute('id', 'avg_watch'); avg.setAttribute('name', 'avg_watch_time_s'); form.appendChild(avg);
+  const note = new El('p'); note.setAttribute('id', 'form-generate-note'); form.appendChild(note);
+  const btns = [];
+  for (const v of ['exact', 'ai', 'graphs']) {
+    const b = new El('button'); b.setAttribute('type', 'submit'); b.setAttribute('name', 'generate'); b.setAttribute('value', v); form.appendChild(b); btns.push(b);
+  }
+  doc.body.appendChild(paneForm);
+  const paneLink = new El('div'); paneLink.setAttribute('id', 'pane-link');
+  if (withReview) {
+    const review = new El('div'); review.setAttribute('id', 'fetch-review'); paneLink.appendChild(review);
+  }
+  doc.body.appendChild(paneLink);
+  return { doc, avg, note, btns };
+}
+{
+  const f = buildCreateForm(true);
+  loadApp(f.doc);
+  check('r23-js: form Generate buttons start disabled with a review in session and avg watch empty',
+    f.btns.every((b) => b.disabled) && f.note.hidden === false,
+    'disabled=' + f.btns.map((b) => b.disabled).join(',') + ' note.hidden=' + f.note.hidden);
+  f.avg.value = '4.2';
+  f.avg.dispatchEvent(makeEvent('input', { target: f.avg }));
+  check('r23-js: filling avg watch enables all three form Generate buttons',
+    f.btns.every((b) => !b.disabled) && f.note.hidden === true,
+    'disabled=' + f.btns.map((b) => b.disabled).join(',') + ' note.hidden=' + f.note.hidden);
+  f.avg.value = '';
+  f.avg.dispatchEvent(makeEvent('input', { target: f.avg }));
+  check('r23-js: clearing avg watch disables the form Generate buttons again',
+    f.btns.every((b) => b.disabled), 'disabled=' + f.btns.map((b) => b.disabled).join(','));
+}
+{
+  const f = buildCreateForm(false);
+  loadApp(f.doc);
+  check('r23-js: pure manual form Generate buttons are NOT gated',
+    f.btns.every((b) => !b.disabled), 'disabled=' + f.btns.map((b) => b.disabled).join(','));
+}
+
+// ---- Test r23: delete confirmation is an in-page dialog, not confirm() ----
+// Loop test 22: archive Delete did nothing — automation browsers
+// auto-dismiss a native confirm() as Cancel. The dialog must appear
+// in the page; Cancel must not submit; confirming must submit.
+{
+  const doc = makeDocument();
+  const form = new El('form'); form.setAttribute('data-confirm', 'Delete this board? This is audited and cannot be undone.');
+  const btn = new El('button'); btn.setAttribute('type', 'submit'); form.appendChild(btn);
+  doc.body.appendChild(form);
+  loadApp(doc);
+  form.dispatchEvent(makeEvent('submit', { target: form }));
+  const dlg = doc.querySelector('.bp-sheet');
+  check('r23-js: submit on a data-confirm form opens an in-page dialog (no native confirm)',
+    dlg !== null, 'dialog=' + (dlg ? 'present' : 'absent'));
+  const dlgText = dlg ? dlg.querySelector('.bp-sheet-text') : null;
+  check('r23-js: dialog shows the confirm message',
+    dlgText !== null && dlgText.textContent === 'Delete this board? This is audited and cannot be undone.',
+    'text=' + (dlgText ? dlgText.textContent : 'none'));
+  const cancelBtn = dlg ? dlg.querySelectorAll('button').find((b) => b.textContent === 'Cancel') : null;
+  check('r23-js: dialog has a Cancel button', cancelBtn !== null && cancelBtn !== undefined);
+  if (cancelBtn) cancelBtn.dispatchEvent(makeEvent('click', { target: cancelBtn }));
+  check('r23-js: Cancel closes the dialog and does NOT submit the form',
+    form._submitted !== true && doc.querySelector('.bp-sheet') === null,
+    'submitted=' + form._submitted + ' dialog=' + (doc.querySelector('.bp-sheet') ? 'present' : 'absent'));
+  form.dispatchEvent(makeEvent('submit', { target: form }));
+  const dlg2 = doc.querySelector('.bp-sheet');
+  const okBtn = dlg2 ? dlg2.querySelectorAll('button').find((b) => b.textContent === 'Delete') : null;
+  check('r23-js: dialog has a Delete button', okBtn !== null && okBtn !== undefined);
+  if (okBtn) okBtn.dispatchEvent(makeEvent('click', { target: okBtn }));
+  check('r23-js: confirming in the dialog submits the form',
+    form._submitted === true, 'submitted=' + form._submitted);
+}
+
+// ---- Test r23: attached fetch media can be removed from the form ----
+{
+  const doc = makeDocument();
+  const review = new El('div'); review.setAttribute('id', 'fetch-review'); doc.body.appendChild(review);
+  const hidden = new El('input'); hidden.setAttribute('type', 'hidden');
+  hidden.setAttribute('name', 'review_thumbnail_path'); hidden.value = 'storage/uploads/thumb_0_abc.png';
+  doc.body.appendChild(hidden);
+  const box = new El('div'); box.classList.add('review-media'); doc.body.appendChild(box);
+  const rm = new El('button'); rm.setAttribute('type', 'button');
+  rm.setAttribute('data-remove-review-media', 'thumbnail'); box.appendChild(rm);
+  loadApp(doc);
+  rm.dispatchEvent(makeEvent('click', { target: rm }));
+  check('r23-js: removing attached thumbnail clears the hidden carry-over field and hides the preview',
+    hidden.value === '' && box.hidden === true, 'hidden=' + hidden.value + ' box.hidden=' + box.hidden);
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');

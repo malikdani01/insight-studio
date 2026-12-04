@@ -290,17 +290,27 @@ if ($path === '/boards' && $method === 'POST') {
         // input — NOTHING is saved.
         $input = BoardService::parseCreateForm($_POST);
         $errs = BoardService::validateAnalysis($input, null);
+        $norm = BoardService::normalizeForCreate($input);
+        // Round 23: the Generate gate + the source for the full form
+        // when a fetch review is in session ("Review in form"). The
+        // link-tab review already gates Generate on average watch
+        // time; the form had no gate, so a board was created with
+        // Average watch time "Not available" (loop test 22) — and the
+        // form always recorded "Manual entry", so the archive badge
+        // and the Inspiration footer never showed the Apify fetch.
+        // Pure manual entry (no review) is neither gated nor re-sourced.
+        $fromReview = isset($_SESSION['fetch_review']);
+        $errs = array_merge($errs, BoardService::validateFormGenerateGate($norm, $fromReview));
         if ($errs) {
             View::render('boards/new', ['active' => 'analytics', 'errors' => $errs, 'oldInput' => $input,
                 'review' => $_SESSION['fetch_review'] ?? null], 'Generate TikTok analytics');
             exit;
         }
-        $norm = BoardService::normalizeForCreate($input);
         $gen = $_POST['generate'] ?? 'exact';
         $mode = in_array($gen, ['exact', 'ai', 'graphs'], true) ? $gen : 'exact';
         $thumb = store_upload('thumbnail', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 5 * 1024 * 1024);
         $video = store_upload('video', ['video/mp4', 'video/webm', 'video/quicktime'], 50 * 1024 * 1024);
-        $res = BoardService::createFromForm($wid, (int)$user['id'], $norm, $mode);
+        $res = BoardService::createFromForm($wid, (int)$user['id'], $norm, $mode, null, $fromReview ? 'integration' : 'manual');
         $id = $res['id'];
         // Fetched thumbnail carried over from "Review in form": the
         // review downloaded the cover before any board existed; keep it
@@ -372,11 +382,13 @@ if ($path === '/boards' && $method === 'POST') {
                 . ' — AI starter data to verify in Editor Mode, never TikTok-verified.';
         }
         Audit::log($wid, (int)$user['id'], 'board.create', 'board', $id,
-            'manual entry; country preset: ' . ($input['country_preset'] ?? 'Tier 1 mostly') . ' (label only — no data generated)' . $aiNote);
+            ($fromReview ? 'link fetch + review in form; ' : 'manual entry; ') . 'country preset: ' . ($input['country_preset'] ?? 'Tier 1 mostly') . ' (label only — no data generated)' . $aiNote);
         if ($res['ai_notes']) {
             flash('ok', 'Board saved.' . $aiNote . ' Open Editor Mode (TikTok Studio button) and correct any point from your real record.');
         } else {
-            flash('ok', 'Board saved as Manual entry — your own record, not verified by TikTok.');
+            flash('ok', $fromReview
+                ? 'Board saved from the fetched video (Apify fetch). Open Editor Mode (TikTok Studio button) and correct any value from your real record.'
+                : 'Board saved as Manual entry — your own record, not verified by TikTok.');
         }
         // Group totals that don't add to ~100% are a WARNING, not a
         // block (see BoardService::validateWarnings) — shown here so the

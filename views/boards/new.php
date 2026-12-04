@@ -78,7 +78,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
 </div>
 
 <div id="pane-form" <?= $review ? 'hidden' : '' ?>>
-  <form method="post" action="/boards" enctype="multipart/form-data">
+  <form method="post" action="/boards" enctype="multipart/form-data"<?= $review ? ' data-review="1"' : '' ?>>
     <?= Csrf::field() ?>
     <input type="hidden" name="mode" value="form">
     <?php if ($review && ($review['thumbnail_path'] ?? '') !== ''): ?>
@@ -104,11 +104,36 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
           <label class="fl">Thumbnail</label>
           <input class="in" type="file" name="thumbnail" accept="image/*">
           <div class="field-note">Optional. Stored in the workspace, never shared.</div>
+          <?php /* Round 23: the fetched media carried over from
+             "Review in form" is SHOWN here — a file input's value can
+             never be set by script, so without this preview the field
+             reads "No file chosen" even though the board would keep
+             the media (loop test 22). Uploading a new file replaces
+             it; Remove drops the carried-over file. */ ?>
+          <?php $reviewThumbSrc = ($review && ($review['thumbnail_path'] ?? '') !== '') ? thumb_src((string)$review['thumbnail_path']) : ''; ?>
+          <?php if ($reviewThumbSrc !== ''): ?>
+          <div class="review-media" id="review-thumb-attached" style="margin-top:10px">
+            <img src="<?= e($reviewThumbSrc) ?>" alt="Fetched thumbnail" style="max-width:120px;border-radius:10px;display:block">
+            <p class="small">Attached from your fetch — the fetched cover. Upload a different file above to replace it, or <button type="button" data-remove-review-media="thumbnail" style="background:none;border:none;padding:0;font:inherit;color:var(--bp-accent,#2563eb);text-decoration:underline;cursor:pointer">remove it</button>.</p>
+          </div>
+          <?php endif; ?>
         </div>
         <div>
           <label class="fl">Video (optional)</label>
           <input class="in" type="file" name="video" accept="video/*">
           <div class="field-note">Optional preview file for your own records.</div>
+          <?php $reviewVideoSrc = ($review && ($review['video_path'] ?? '') !== '') ? upload_src((string)$review['video_path'], ['mp4', 'webm', 'mov']) : ''; ?>
+          <?php if ($reviewVideoSrc !== ''): ?>
+          <div class="review-media" id="review-video-attached" style="margin-top:10px">
+            <?php /* No native controls here either: every player in
+               the app is a clean screen with the triangle overlay
+               (render suite pins it) — this preview shows the first
+               frame so the attachment is visible; playback lives on
+               the board's Retention/Likes players. */ ?>
+            <video src="<?= e($reviewVideoSrc) ?>" muted playsinline preload="metadata" style="max-width:100%;border-radius:10px;display:block"></video>
+            <p class="small">Attached from your fetch — the downloaded playable video. Upload a different file above to replace it, or <button type="button" data-remove-review-media="video" style="background:none;border:none;padding:0;font:inherit;color:var(--bp-accent,#2563eb);text-decoration:underline;cursor:pointer">remove it</button>.</p>
+          </div>
+          <?php endif; ?>
         </div>
       </div>
       <div class="grid2">
@@ -308,13 +333,22 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <input class="in" id="custom_text" name="custom_text" maxlength="500" value="<?= e($ov('custom_text')) ?>" placeholder="Custom text (optional)">
     </div>
 
-    <button class="btn btn-block btn-primary" type="submit" name="generate" value="exact">✦ &nbsp;Generate analytics</button>
+    <?php /* Round 23: the Generate gate for the full form when a
+       fetch review is in session — the buttons start disabled until
+       Average watch time is filled (same gate as the link-tab
+       review); pure manual entry is not gated. */ ?>
+    <button class="btn btn-block btn-primary" type="submit" name="generate" value="exact"<?= $review ? ' disabled' : '' ?>>✦ &nbsp;Generate analytics</button>
+    <?php if ($review): ?><p class="small" id="form-generate-note" style="text-align:center">Fill Average watch time (s) to enable</p><?php endif; ?>
     <div style="height:10px"></div>
-    <button class="btn btn-block btn-ghost" type="submit" name="generate" value="ai">✦ &nbsp;Generate AI — starter curves from my numbers</button>
+    <button class="btn btn-block btn-ghost" type="submit" name="generate" value="ai"<?= $review ? ' disabled' : '' ?>>✦ &nbsp;Generate AI — starter curves from my numbers</button>
     <div style="height:10px"></div>
-    <button class="btn btn-block btn-ghost" type="submit" name="generate" value="graphs">✦ &nbsp;Generate Graphs — build only the graphs/curves</button>
+    <button class="btn btn-block btn-ghost" type="submit" name="generate" value="graphs"<?= $review ? ' disabled' : '' ?>>✦ &nbsp;Generate Graphs — build only the graphs/curves</button>
     <p class="small" style="text-align:center">Generate analytics saves exactly what you entered — blank stays Not available. Generate AI additionally fills <b>only</b> empty curves (retention, likes/shares timing, views over time) and the derived total play time, using Gemini when a key is set (<?= GeminiClient::configured() ? 'Gemini is configured' : 'no Gemini key set — local starter formulas are used instead' ?>) and the local starter formulas otherwise. Generate Graphs builds <b>only</b> the graphs/curves from what you entered — nothing else is filled. All three never fill traffic, gender, age, locations, search queries or top words, and never invent a views trend from nothing (views over time is only interpolated between points you entered). Every starter point stays editable in Editor Mode — check it against your real record and correct it there.</p>
+    <?php if ($review): ?>
+    <p class="small" style="text-align:center">Saved as: <b>Apify fetch — TikTok link</b>. Public fields came from the fetch; the rest is your own record.</p>
+    <?php else: ?>
     <p class="small" style="text-align:center">Saved as: <b>Manual entry — your own record, not verified by TikTok</b>.</p>
+    <?php endif; ?>
   </form>
 
   <div class="card">

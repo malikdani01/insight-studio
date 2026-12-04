@@ -877,11 +877,13 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v4' in load('/tmp/app-sw-check.js') and 'insight-studio-v3' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v5' in load('/tmp/app-sw-check.js') and 'insight-studio-v4' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
 # and app.js calls registration.update() on boot.
+# Round 23: v5 — app.js changed again (in-page confirm dialog, form
+# Generate gate, remove-review-media), version + hashes bumped together.
 ed4 = load('/tmp/insight-verify/demo4-editor.html')
 fails += not check('r19-polish: editor city drill-down is grouped under its country (GAP 15)',
     'city-group' in ed4 and 'city-parent-hidden' in ed4 and 'United States' in ed4 and '+ Add city' in ed4 and '+ Add country' in ed4)

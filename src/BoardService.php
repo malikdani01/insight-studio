@@ -260,7 +260,7 @@ final class BoardService {
      * and shows as Not available. The caller (route) owns uploads,
      * audit and the flash message.
      */
-    public static function createFromForm(int $wsId, int $userId, array $input, bool|string $ai = false, ?callable $http = null): array {
+    public static function createFromForm(int $wsId, int $userId, array $input, bool|string $ai = false, ?callable $http = null, string $sourceType = 'manual'): array {
         $mode = $ai === true || $ai === 'ai' ? 'ai' : ($ai === 'graphs' ? 'graphs' : 'exact');
         $timed = function (array $rows): array {
             $out = [];
@@ -375,10 +375,16 @@ final class BoardService {
         $updatedOn = trim((string)($input['metrics_updated_on'] ?? ''));
         if ($updatedOn !== '') $updatedOn = parse_human_date($updatedOn) ?? $updatedOn;
         $custom = trim((string)($input['custom_text'] ?? ''));
+        // Round 23: a board created from a reviewed fetch records
+        // source Apify fetch ('integration'), never Manual entry — the
+        // loop test saw the archive badge and the Inspiration footer
+        // both read "Manual entry" for a fetched board. Only the two
+        // sources a form can honestly produce are accepted here.
+        $sourceType = in_array($sourceType, ['manual', 'integration'], true) ? $sourceType : 'manual';
         $id = self::create($wsId, $userId, [
             'title' => trim((string)$input['title']),
             'description' => trim((string)($input['description'] ?? '')),
-            'source_type' => 'manual',
+            'source_type' => $sourceType,
             'video_url' => trim((string)($input['video_url'] ?? '')),
             'status' => 'published',
             'period_start' => $posted !== '' ? $posted : null,
@@ -1107,6 +1113,25 @@ final class BoardService {
             if (!is_numeric($newFollowers) || (float)$newFollowers < 0) $errs[] = 'New followers must be a number ≥ 0.';
         }
         return $errs;
+    }
+
+    /**
+     * Round 23: the Generate gate for the FULL form when a fetch review
+     * is in session ("Review in form"). The link-tab review already
+     * refuses Generate without average watch time
+     * (validateReviewGenerate); the form had no gate at all, so a board
+     * was created with Average watch time "Not available" (loop test
+     * 22). $input is the NORMALISED form input, so human formats
+     * ("21s") already parse to numbers. Pure manual entry (no review
+     * in session) is NOT gated — blank stays Not available there.
+     */
+    public static function validateFormGenerateGate(array $input, bool $fromReview): array {
+        if (!$fromReview) return [];
+        $v = $input['metrics']['avg_watch_time_s'] ?? null;
+        if ($v === null || $v === '' || !is_numeric($v) || (float)$v <= 0) {
+            return ['Average watch time (s) is required — the fetch cannot provide it; enter it from your own TikTok Studio record.'];
+        }
+        return [];
     }
 
     /**

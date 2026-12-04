@@ -7,7 +7,7 @@
   neon brand), `start_url: /dashboard`, `scope: /`, icons 192×192 and
   512×512 in both `any` and `maskable` purposes, generated from the
   user's logo (`public/app-icons/logo.png` — see below).
-- `public/sw.js` (CACHE `insight-studio-v4`): install/activate/fetch.
+- `public/sw.js` (CACHE `insight-studio-v5`): install/activate/fetch.
   App-shell caching (offline page, CSS, JS, icons, manifest); static
   assets cache-first; pages network-first with offline fallback to
   `/offline`. No analytics data is cached. Install caches each shell

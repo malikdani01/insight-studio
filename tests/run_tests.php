@@ -2325,7 +2325,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v4')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v5')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2341,6 +2341,9 @@ if (preg_match("/const CACHE = '(insight-studio-v\d+)'/", $swSrc, $swM)) $swCach
 $shellHashes = [
     // Filled in when the v4 shell lands; bump the version + hashes together.
     'insight-studio-v4' => ['app.js' => '050c73a40bc1aae6f934fd9ca495111f', 'app.css' => '8bea6451468680c530486fa0c3cc1781'],
+    // Round 23: app.js changed (in-page confirm dialog, form Generate
+    // gate, remove-review-media) — v5 + new hashes per the rule above.
+    'insight-studio-v5' => ['app.js' => 'a8c85950309122e7bf907d1e76ef7b58', 'app.css' => '8bea6451468680c530486fa0c3cc1781'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2380,6 +2383,88 @@ $manyLocs = implode("\n", array_map(fn($i) => 'Country' . $i . ': ' . (20 - $i),
 $limitParsed = BoardService::parseCreateForm(['title' => 'Limit board 2', 'ov_locations' => $manyLocs]);
 check('r19-polish: ov_locations are capped at the 10-country limit',
     count($limitParsed['audience']['location'] ?? []) === 10);
+
+// ---- Zero-bug loop round 23: fetch → form → generate flow ----
+// Loop test 22 found three failures in the fetch → form → generate
+// flow: (1) "Review in form" shows no thumbnail/video preview in the
+// form (file inputs read "No file chosen"); (2) a board created from
+// a fetch records source "Manual entry" instead of "Apify fetch";
+// (3) the Generate gate is bypassed in the Form tab. Plus the archive
+// Delete uses a native confirm() (auto-dismissed as Cancel by
+// automation browsers, so Delete did nothing in the loop test).
+@mkdir(APP_ROOT . '/storage/uploads', 0775, true);
+$r23Thumb = APP_ROOT . '/storage/uploads/test-r23-thumb.png';
+file_put_contents($r23Thumb, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+$r23Video = APP_ROOT . '/storage/uploads/test-r23-video.mp4';
+file_put_contents($r23Video, pack('N', 24) . 'ftypisom' . pack('N', 0) . 'isomiso2' . str_repeat("\0", 2048));
+$r23Review = ['tiktok_url' => 'https://vm.tiktok.com/x', 'title' => 'T', 'author' => 'creator1',
+    'thumbnail_url' => 'https://cdn.example.com/cover.jpg', 'thumbnail_path' => 'storage/uploads/test-r23-thumb.png',
+    'video_url' => 'https://vm.tiktok.com/x', 'duration_s' => 47.97, 'posted_at' => '2026-08-04 05:55:00',
+    'views' => 1400000, 'likes' => 11600, 'comments' => 66, 'shares' => 1233, 'saves' => 738,
+    'video_path' => 'storage/uploads/test-r23-video.mp4', 'video_preview_url' => 'https://cdn.example.com/play.mp4'];
+// (2) A board created from a reviewed fetch records Apify fetch.
+$r23Id = BoardService::createFromReview($wid, $uid, $r23Review, 4.2, null);
+$r23Board = BoardService::find($wid, $r23Id);
+check('r23: board created from a reviewed fetch records source Apify fetch (integration)',
+    ($r23Board['source_type'] ?? '') === 'integration');
+check('r23: Apify fetch source label reads Apify fetch — TikTok link',
+    source_label('integration') === 'Apify fetch — TikTok link');
+// (2) The full form threads the same source through when a review is
+// in session; plain manual entry still records Manual entry.
+$r23Parsed = BoardService::parseCreateForm(['title' => 'R23 form board', 'views' => '1400000', 'likes' => '11600',
+    'comments' => '66', 'shares' => '1234', 'saves' => '738', 'avg_watch_time_s' => '4.2', 'video_duration_s' => '47.97']);
+$r23Norm = BoardService::normalizeForCreate($r23Parsed);
+$r23FromFetch = BoardService::createFromForm($wid, $uid, $r23Norm, 'exact', null, 'integration');
+$r23Fb = BoardService::find($wid, $r23FromFetch['id']);
+check('r23: form create from a reviewed fetch records source Apify fetch (integration)',
+    ($r23Fb['source_type'] ?? '') === 'integration');
+$r23Manual = BoardService::createFromForm($wid, $uid, $r23Norm, 'exact');
+$r23Mb = BoardService::find($wid, $r23Manual['id']);
+check('r23: plain manual form create still records source Manual entry',
+    ($r23Mb['source_type'] ?? '') === 'manual');
+// (3) The Generate gate for the full form when a review is in session.
+$gateOk = BoardService::normalizeForCreate(BoardService::parseCreateForm(['title' => 'G', 'avg_watch_time_s' => '4.2']));
+$gateEmpty = BoardService::normalizeForCreate(BoardService::parseCreateForm(['title' => 'G']));
+$gateHuman = BoardService::normalizeForCreate(BoardService::parseCreateForm(['title' => 'G', 'avg_watch_time_s' => '21s']));
+$gateZero = BoardService::normalizeForCreate(BoardService::parseCreateForm(['title' => 'G', 'avg_watch_time_s' => '0']));
+check('r23: form gate passes with avg watch filled, from a review',
+    method_exists(BoardService::class, 'validateFormGenerateGate') && BoardService::validateFormGenerateGate($gateOk, true) === []);
+check('r23: form gate blocks with avg watch empty, from a review',
+    method_exists(BoardService::class, 'validateFormGenerateGate') && BoardService::validateFormGenerateGate($gateEmpty, true) !== []);
+check('r23: form gate accepts human avg watch (21s), from a review',
+    method_exists(BoardService::class, 'validateFormGenerateGate') && BoardService::validateFormGenerateGate($gateHuman, true) === []);
+check('r23: form gate blocks avg watch 0, from a review',
+    method_exists(BoardService::class, 'validateFormGenerateGate') && BoardService::validateFormGenerateGate($gateZero, true) !== []);
+check('r23: form gate does NOT block pure manual entry with avg watch empty',
+    method_exists(BoardService::class, 'validateFormGenerateGate') && BoardService::validateFormGenerateGate($gateEmpty, false) === []);
+// (1) + (2) The Create form, rendered with a fetch review, shows the
+// carried-over media and the Apify fetch source; without a review it
+// shows Manual entry.
+$renderNew23 = function (?array $review): string {
+    $reviewErrors = [];
+    ob_start();
+    include __DIR__ . '/../views/boards/new.php';
+    return (string)ob_get_clean();
+};
+$r23FormHtml = $renderNew23($r23Review);
+check('r23: form with a review shows the carried-over thumbnail preview',
+    str_contains($r23FormHtml, 'id="review-thumb-attached"') && str_contains($r23FormHtml, 'Attached from your fetch'));
+check('r23: form with a review shows the carried-over video preview',
+    str_contains($r23FormHtml, 'id="review-video-attached"') && str_contains($r23FormHtml, 'src="/storage/uploads/test-r23-video.mp4"'));
+check('r23: form with a review keeps the hidden carry-over fields',
+    str_contains($r23FormHtml, 'name="review_thumbnail_path"') && str_contains($r23FormHtml, 'name="review_video_path"'));
+check('r23: form with a review offers removing the attached media',
+    str_contains($r23FormHtml, 'data-remove-review-media="thumbnail"') && str_contains($r23FormHtml, 'data-remove-review-media="video"'));
+check('r23: form with a review says Saved as Apify fetch',
+    str_contains($r23FormHtml, 'Saved as:') && str_contains($r23FormHtml, 'Apify fetch'));
+check('r23: form with a review gates the Generate buttons until avg watch is filled',
+    str_contains($r23FormHtml, 'data-review="1"') && str_contains($r23FormHtml, 'id="form-generate-note"'));
+$r23PlainHtml = $renderNew23(null);
+check('r23: form without a review says Saved as Manual entry, never Apify fetch',
+    str_contains($r23PlainHtml, 'Manual entry') && !str_contains($r23PlainHtml, 'Apify fetch'));
+check('r23: form without a review does NOT gate the Generate buttons',
+    !str_contains($r23PlainHtml, 'data-review="1"') && !str_contains($r23PlainHtml, 'id="form-generate-note"'));
+@unlink($r23Thumb); @unlink($r23Video);
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

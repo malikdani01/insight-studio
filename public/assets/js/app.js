@@ -128,6 +128,43 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // Round 23: the full form inherits the Generate gate when a fetch
+  // review is in session ("Review in form", marked data-review on
+  // the form) — the link-tab review already refuses Generate without
+  // average watch time, but the form buttons had no gate at all, so
+  // a board was created with Average watch time "Not available"
+  // (loop test 22). Pure manual entry (no review) is NOT gated —
+  // blank stays Not available there. The server enforces the same
+  // gate (validateFormGenerateGate); this is only the button state.
+  const createForm = document.querySelector('#pane-form form');
+  if (createForm && createForm.dataset.review) {
+    const formAvg = document.getElementById('avg_watch');
+    const formGenBtns = createForm.querySelectorAll('button[name="generate"]');
+    const formGenNote = document.getElementById('form-generate-note');
+    const toggleFormGen = () => {
+      const v = formAvg ? parseFloat(formAvg.value) : NaN;
+      const ok = !!(formAvg && formAvg.value.trim() !== '' && !isNaN(v) && v > 0);
+      formGenBtns.forEach((b) => { b.disabled = !ok; });
+      if (formGenNote) formGenNote.hidden = ok;
+    };
+    if (formAvg) { formAvg.addEventListener('input', toggleFormGen); toggleFormGen(); }
+  }
+
+  // Round 23: an attached fetch thumbnail/video can be removed from
+  // the form — clearing the hidden carry-over field so the board is
+  // created without it. (A file input's value can never be set by
+  // script, so the carried-over media is shown as a preview instead;
+  // uploading a new file replaces it, per the server rule.)
+  document.querySelectorAll('[data-remove-review-media]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const kind = btn.dataset.removeReviewMedia;
+      const hidden = document.querySelector('[name="review_' + kind + '_path"]');
+      if (hidden) hidden.value = '';
+      const box = btn.closest('.review-media');
+      if (box) box.hidden = true;
+    });
+  });
+
   // Fetch loading state (the fetch is a normal POST, so the button shows
   // progress until the review screen loads): "Fetching video… This can
   // take 10–30 seconds… Running both Apify actors and downloading the
@@ -142,10 +179,57 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Delete confirmation (server also requires POST + CSRF + permission).
-  document.querySelectorAll('[data-confirm]').forEach(el => {
+  // Delete confirmation — an IN-PAGE dialog, not window.confirm():
+  // automation browsers auto-dismiss a native confirm() as Cancel,
+  // so archive Delete did nothing at all in loop test 22 (and a phone
+  // user gets a jarring system popup instead of the app's own sheet).
+  // The dialog reuses the bottom-sheet styles; Confirm submits the
+  // form for real (form.submit() does not re-fire submit listeners).
+  const showConfirmDialog = (message, onConfirm) => {
+    const sheet = document.createElement('div');
+    sheet.classList.add('bp-sheet');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    const backdrop = document.createElement('div');
+    backdrop.classList.add('bp-sheet-backdrop');
+    const card = document.createElement('div');
+    card.classList.add('bp-sheet-card');
+    const text = document.createElement('p');
+    text.classList.add('bp-sheet-text');
+    text.textContent = message;
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '10px';
+    actions.style.justifyContent = 'flex-end';
+    actions.style.marginTop = '14px';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.classList.add('btn');
+    cancel.classList.add('btn-ghost');
+    cancel.textContent = 'Cancel';
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.classList.add('btn');
+    ok.classList.add('btn-primary');
+    ok.textContent = 'Delete';
+    const close = () => sheet.remove();
+    cancel.addEventListener('click', close);
+    backdrop.addEventListener('click', close);
+    sheet.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') close(); });
+    ok.addEventListener('click', () => { close(); onConfirm(); });
+    actions.appendChild(cancel);
+    actions.appendChild(ok);
+    card.appendChild(text);
+    card.appendChild(actions);
+    sheet.appendChild(backdrop);
+    sheet.appendChild(card);
+    document.body.appendChild(sheet);
+    if (typeof ok.focus === 'function') ok.focus();
+  };
+  document.querySelectorAll('[data-confirm]').forEach((el) => {
     el.addEventListener('submit', (ev) => {
-      if (!confirm(el.dataset.confirm)) ev.preventDefault();
+      ev.preventDefault();
+      showConfirmDialog(el.dataset.confirm, () => el.submit());
     });
   });
 
