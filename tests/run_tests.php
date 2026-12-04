@@ -162,12 +162,12 @@ check('scrubber time pads minutes', fmt_mmss2(48) === '00:48' && fmt_mmss2(0) ==
 $demoArea = Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 5', 'value' => 24300], ['label' => 'Aug 7', 'value' => 10400], ['label' => 'Aug 10', 'value' => 10200]]);
 check('area chart gridlines at max thirds', str_contains($demoArea, '24.3K') && str_contains($demoArea, '16.2K') && str_contains($demoArea, '8.1K'));
 check('area chart gridlines are dashed', substr_count($demoArea, 'class="chart-grid"') === 3);
-check('area chart line is royal blue in light, bright blue in dark', str_contains($demoArea, 'stroke="#0d6efd"') && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 5', 'value' => 24300]], 640, 180, true), 'stroke="#5aa9ff"'));
+check('area chart line is royal blue in light, bright blue in dark', str_contains($demoArea, 'stroke="#0374d8"') && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 5', 'value' => 24300]], 640, 180, true), 'stroke="#5aa9ff"'));
 check('area chart is 0-based: max point sits on the top gridline', str_contains($demoArea, '24.3K') && str_contains($demoArea, 'cy="16.0"'));
 $pct = Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention');
 check('pct curve keeps 100/50 labels, no bottom time labels (scrubber shows them)', str_contains($pct, '100%') && str_contains($pct, '50%') && !str_contains($pct, '0:00 (100%)'));
-check('pct curve line is royal blue in light, bright blue in dark', str_contains($pct, 'stroke="#0d6efd"') && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention', 640, 200, true), 'stroke="#5aa9ff"'));
-check('donut uses royal + light + pale palette, never slate or black', str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#0d6efd')
+check('pct curve line is royal blue in light, bright blue in dark', str_contains($pct, 'stroke="#0374d8"') && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention', 640, 200, true), 'stroke="#5aa9ff"'));
+check('donut uses royal + light + pale palette, never slate or black', str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#0374d8')
     && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#8db8f5')
     && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#c3d9f9')
     && !str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#5b7ba6')
@@ -2325,7 +2325,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v5')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v6')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2344,6 +2344,10 @@ $shellHashes = [
     // Round 23: app.js changed (in-page confirm dialog, form Generate
     // gate, remove-review-media) — v5 + new hashes per the rule above.
     'insight-studio-v5' => ['app.js' => 'a8c85950309122e7bf907d1e76ef7b58', 'app.css' => '8bea6451468680c530486fa0c3cc1781'],
+    // Section matching 1: app.js changed (pctCurve Catmull-Rom
+    // smoothing + viewBox-height math) and app.css changed (header /
+    // Key metrics / Retention matching) — v6 + new hashes.
+    'insight-studio-v6' => ['app.js' => '94cc88c1f5d9005b603092cb890f6807', 'app.css' => '62b64e1ad4ef57564fad1c107900bda3'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));

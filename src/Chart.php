@@ -11,7 +11,7 @@ final class Chart {
      * the reference royal blue in Light theme, the bright blue in
      * Dark theme. */
     public static function area(array $points, int $w = 640, int $h = 180, bool $dark = false, string $fmt = 'views'): string {
-        $accent = $dark ? '#5aa9ff' : '#0d6efd';
+        $accent = $dark ? '#5aa9ff' : '#0374d8';
         // Fewer than 2 points: render the empty frame (gridlines +
         // empty line/area, no dots, no labels) instead of nothing, so
         // Editor Mode always has a chart to draw into as the user
@@ -72,7 +72,7 @@ final class Chart {
      * slider in the view reads the same points from a data attribute.
      */
     public static function pctCurve(array $points, float $duration, string $id, int $w = 640, int $h = 200, bool $dark = false): string {
-        $accent = $dark ? '#5aa9ff' : '#0d6efd';
+        $accent = $dark ? '#5aa9ff' : '#0374d8';
         // No points (or no duration yet): render the empty frame
         // (gridlines + 100%/50% scale labels, empty line/area, no dots)
         // instead of nothing, so Editor Mode always has a curve to draw
@@ -82,22 +82,44 @@ final class Chart {
         $pad = 10;
         $x = fn(float $t) => $pad + min(1, max(0, $t / ($duration > 0 ? $duration : 1))) * ($w - 2 * $pad);
         $y = fn(float $pct) => $h - 30 - (min(100, max(0, $pct)) / 100) * ($h - 56);
-        $line = $has ? implode(' ', array_map(fn($p) => sprintf('%.1f,%.1f', $x((float)$p['t']), $y((float)$p['pct'])), $points)) : '';
-        $area = $has ? sprintf('%.1f,%.1f ', $x((float)$points[0]['t']), $h - 26) . $line . sprintf(' %.1f,%.1f', $x((float)end($points)['t']), $h - 26) : '';
+        // Section matching 1 (Retention): the line + area follow a
+        // Catmull-Rom spline through the stored points, densely
+        // sampled — real TikTok's curves are smooth, not angular
+        // segments with a visible corner at every data point. The
+        // stored points are unchanged; the dots sit on them.
+        $xy = [];
+        if ($has) {
+            $sorted = $points;
+            usort($sorted, fn($a, $b) => (float)$a['t'] <=> (float)$b['t']);
+            foreach ($sorted as $p) $xy[] = [$x((float)$p['t']), $y((float)$p['pct'])];
+            $xy = self::smoothCurve($xy, $h);
+        }
+        $line = $xy ? implode(' ', array_map(fn($pt) => sprintf('%.1f,%.1f', $pt[0], $pt[1]), $xy)) : '';
+        $area = $xy ? sprintf('%.1f,%.1f ', $xy[0][0], $h - 26) . $line . sprintf(' %.1f,%.1f', $xy[count($xy) - 1][0], $h - 26) : '';
         $dots = '';
         if ($has) {
+            // The earliest point is the prominent one real TikTok
+            // shows (r=7); the rest are drag handles in the editor
+            // and hidden in view mode (see app.css).
+            $firstIdx = 0;
             foreach ($points as $i => $p) {
-                $dots .= sprintf('<circle class="chart-point chart-point-drag" data-kind="%s" data-i="%d" data-t="%s" data-pct="%s" cx="%.1f" cy="%.1f" r="5"/>',
-                    e($id), $i, e((string)$p['t']), e((string)$p['pct']), $x((float)$p['t']), $y((float)$p['pct']));
+                if ((float)$p['t'] < (float)$points[$firstIdx]['t']) $firstIdx = $i;
+            }
+            foreach ($points as $i => $p) {
+                $dots .= sprintf('<circle class="chart-point chart-point-drag" data-kind="%s" data-i="%d" data-t="%s" data-pct="%s" cx="%.1f" cy="%.1f" r="%d"/>',
+                    e($id), $i, e((string)$p['t']), e((string)$p['pct']), $x((float)$p['t']), $y((float)$p['pct']), $i === $firstIdx ? 7 : 5);
             }
         }
         $grid = '<line x1="10" y1="26" x2="' . ($w - 10) . '" y2="26" class="chart-grid"/>'
             . '<line x1="10" y1="' . (($h - 30 + 26) / 2) . '" x2="' . ($w - 10) . '" y2="' . (($h - 30 + 26) / 2) . '" class="chart-grid"/>';
-        $labels = sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">100%%</text>', $w - 2, 30)
-            . sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">50%%</text>', $w - 2, (int)(($h - 30 + 26) / 2) + 4);
+        // Axis labels sit ~4 units inside the plot's right edge, like
+        // real TikTok (measured: label right edge ~4px left of the
+        // last data point's x), not flush with the svg edge.
+        $labels = sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">100%%</text>', $w - 18, 30)
+            . sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">50%%</text>', $w - 18, (int)(($h - 30 + 26) / 2) + 4);
         // No bottom time labels inside the SVG: the scrubber row under the
         // curve shows "00:00 (100%)" / duration, as in the reference.
-        return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\">"
+        return "<svg class=\"chart chart-pct\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\">"
             . "<defs><linearGradient id=\"ag-{$id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
             . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".35\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
@@ -106,13 +128,42 @@ final class Chart {
             . $dots . $labels . '</svg>';
     }
 
+    /** Catmull-Rom spline through [$x,$y] points, densely sampled
+     * (8 samples per segment) so a polyline through the samples reads
+     * as a smooth curve. Used by pctCurve only — the views area chart
+     * keeps its straight segments (verified against its own reference).
+     * Samples are clamped to the plot (100% gridline .. baseline) so
+     * the spline never overshoots past the chart's top or bottom. */
+    private static function smoothCurve(array $pts, int $h): array {
+        $n = count($pts);
+        if ($n < 3) return $pts;
+        $sub = 8;
+        $out = [];
+        for ($i = 0; $i < $n - 1; $i++) {
+            $p0 = $pts[max(0, $i - 1)];
+            $p1 = $pts[$i];
+            $p2 = $pts[$i + 1];
+            $p3 = $pts[min($n - 1, $i + 2)];
+            for ($j = 0; $j < $sub; $j++) {
+                $t = $j / $sub;
+                $t2 = $t * $t;
+                $t3 = $t2 * $t;
+                $x = 0.5 * ((2 * $p1[0]) + (-$p0[0] + $p2[0]) * $t + (2 * $p0[0] - 5 * $p1[0] + 4 * $p2[0] - $p3[0]) * $t2 + (-$p0[0] + 3 * $p1[0] - 3 * $p2[0] + $p3[0]) * $t3);
+                $y = 0.5 * ((2 * $p1[1]) + (-$p0[1] + $p2[1]) * $t + (2 * $p0[1] - 5 * $p1[1] + 4 * $p2[1] - $p3[1]) * $t2 + (-$p0[1] + 3 * $p1[1] - 3 * $p2[1] + $p3[1]) * $t3);
+                $out[] = [$x, max(26.0, min($h - 26.0, $y))];
+            }
+        }
+        $out[] = $pts[$n - 1];
+        return $out;
+    }
+
     /**
      * Half-donut for gender. $rows = [['label'=>..,'pct'=>..], ...]
      * Reference palette — exactly two blues plus a pale third: royal
      * blue, light blue, pale blue. No slate, no grey-blue, no black.
      * The legend dots in views/boards/show.php use the same constants.
      */
-    public const GENDER_LIGHT = ['#0d6efd', '#8db8f5', '#c3d9f9', '#93c5fd'];
+    public const GENDER_LIGHT = ['#0374d8', '#8db8f5', '#c3d9f9', '#93c5fd'];
     public const GENDER_DARK = ['#5aa9ff', '#8db8f5', '#c3d9f9', '#93c5fd'];
     public static function donut(array $rows, bool $dark = false): string {
         $colors = $dark ? self::GENDER_DARK : self::GENDER_LIGHT;

@@ -317,11 +317,14 @@ $preview = function () use ($board, $duration, $previewUrl) {
     return '<div class="bp-video-ph"' . $aspect . '><span class="bp-ph-play">▶</span><span class="bp-ph-dur">' . ($duration !== null ? e(fmt_duration($duration)) : 'No video uploaded') . '</span></div>';
 };
 // Headline icons (grey, as in the reference header row).
+// Section matching 1: shapes/sizes measured vs real TikTok — big
+// rounded play triangle, slightly smaller heart, comments as a rounded
+// bubble with THREE dot holes + bottom-right tail, larger reply arrow.
 $hic = [
-    'views' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
-    'likes' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>',
-    'comments' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>',
-    'shares' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/></svg>',
+    'views' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.5 2.5 L20.5 12 L4.5 21.5 Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+    'likes' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" transform="translate(1.2 1.2) scale(.9)"/></svg>',
+    'comments' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g transform="translate(12 12) scale(1.17) translate(-12 -12)"><path fill-rule="evenodd" d="M9.5 3 H14.5 A7 7 0 0 1 21.5 10 V11 A7 7 0 0 1 14.5 18 H9.5 A7 7 0 0 1 2.5 11 V10 A7 7 0 0 1 9.5 3 Z M9.4 10.5 A1.4 1.4 0 1 1 6.6 10.5 A1.4 1.4 0 1 1 9.4 10.5 Z M13.4 10.5 A1.4 1.4 0 1 1 10.6 10.5 A1.4 1.4 0 1 1 13.4 10.5 Z M17.4 10.5 A1.4 1.4 0 1 1 14.6 10.5 A1.4 1.4 0 1 1 17.4 10.5 Z"/><path d="M15.8 17.3 L20.2 21.8 L21 16.9 Z"/></g></svg>',
+    'shares' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z" transform="translate(12 12) scale(1.3) translate(-12 -12)"/></svg>',
     'saves' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg>',
 ];
 ?>
@@ -338,14 +341,14 @@ $hic = [
 <?php endif; ?>
 
 <div class="bp-head">
-  <a href="/boards" class="bp-back" aria-label="Back to saved analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5 M12 19l-7-7 7-7"/></svg></a>
+  <a href="/boards" class="bp-back" aria-label="Back to saved analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12H3.5 M10.5 19l-7-7 7-7"/></svg></a>
   <h1 class="bp-title">Video analysis<?php if (BoardService::hasTemporary($board)): ?> <span class="bp-draft" title="Draft — some values are placeholders. Correct them in Editor Mode from your real TikTok Studio record.">Draft</span><?php endif; ?></h1>
   <div class="bp-head-actions">
     <?php if ($edit): ?>
       <a class="bp-cancel" href="/boards/<?= (int)$board['id'] ?><?= $tile !== 'views' ? '?tile=' . e($tile) : '' ?>">Cancel</a>
-      <button class="bp-save" type="submit" form="editor-form"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19.5 2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg> Save</button>
+      <button class="bp-save" type="submit" form="editor-form"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> Save</button>
     <?php elseif (Auth::canEdit()): ?>
-      <a class="bp-studio" href="/boards/<?= (int)$board['id'] ?>?mode=edit<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" title="Open Editor Mode" aria-label="Open Editor Mode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19.5 2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg> TikTok Studio</a>
+      <a class="bp-studio" href="/boards/<?= (int)$board['id'] ?>?mode=edit<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" title="Open Editor Mode" aria-label="Open Editor Mode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> TikTok Studio</a>
     <?php endif; ?>
   </div>
 </div>
@@ -457,7 +460,7 @@ $emptyTab = function (string $what) use ($board): string {
    videos (copyright / not-eligible cases) and is useless, so it is
    never rendered on any board (user reversal, 2026-12-03). */ ?>
 
-<div class="bp-card">
+<div class="bp-card bp-km-card">
   <div class="bp-card-head"><h2>Key metrics</h2><span class="bp-info" title="Key metrics">ⓘ</span><?= $edit ? $provBadge(['metrics.views','metrics.likes','metrics.comments','metrics.shares','metrics.saves','metrics.total_play_time_s','metrics.avg_watch_time_s','metrics.watched_full_pct','metrics.new_followers']) : '' ?></div>
   <?php if ($edit): ?>
     <?php /* Editor Mode, in place: the SAME Key metrics card as view
@@ -499,7 +502,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if ($sec['series'] || $edit || !empty($chartSeries)): ?>
     <?php if ($edit): ?><h3 class="bp-chart-title">Views over time <?= $provBadge(['series.views']) ?></h3><?php endif; ?>
     <?php if (!empty($chartSeries) || $edit): ?>
-      <?= Chart::area($chartSeries, 640, 180, $darkTheme, $tile) ?>
+      <?= Chart::area($chartSeries, 640, 336, $darkTheme, $tile) ?>
       <?php if (!$edit): ?><div class="bp-note">Chart shows the data trend during the first 7 days after posting.</div><?php endif; ?>
     <?php elseif (!$edit): ?>
       <p><span class="na"><?= e(na()) ?></span> — no <?= e($trendDefs[$tile]['label']) ?> trend was provided for this board.</p>
@@ -528,7 +531,7 @@ $emptyTab = function (string $what) use ($board): string {
 </div>
 
 <?php if ($sec['retention'] || $edit): ?>
-<div class="bp-card">
+<div class="bp-card bp-ret-card">
   <div class="bp-card-head"><h2>Retention rate</h2><span class="bp-info" title="Retention rate">ⓘ</span><?= $edit ? $provBadge(['retention','metrics.avg_watched_pct','metrics.most_stopped_at']) : '' ?></div>
   <?php if ($edit): ?>
     <p>On average, viewers watched <input class="in in-inline<?= $t('metrics.avg_watched_pct') ?>" name="metrics[avg_watched_pct]" type="text" inputmode="decimal" style="width:70px" value="<?= e($edVal('avg_watched_pct')) ?>" placeholder="—" aria-label="Average watched percent"> of your video.</p>
@@ -552,7 +555,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php endif; ?>
   <?= $preview() ?>
   <?php if ((!empty($board['retention']) && $duration !== null) || $edit): ?>
-    <?= Chart::pctCurve($board['retention'], (float)($duration ?? 0), 'retention', 640, 200, $darkTheme) ?>
+    <?= Chart::pctCurve($board['retention'], (float)($duration ?? 0), 'retention', 640, 166, $darkTheme) ?>
     <?php if (!$edit): ?>
     <div class="bp-scrub">
       <input type="range" class="bp-range" data-scrub="retention" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
@@ -574,7 +577,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php endif; ?>
 
 <?php if ($sec['traffic'] || $edit): ?>
-<div class="bp-card">
+<div class="bp-card bp-traf-card">
   <div class="bp-card-head"><h2>Traffic sources</h2><span class="bp-info" title="Traffic sources">ⓘ</span><?= $edit ? $provBadge(['audience.traffic']) : '' ?></div>
   <?php if (!empty($aud['traffic'])): ?><?= Chart::bars($aud['traffic'], false, true) ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
@@ -585,7 +588,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php endif; ?>
 
 <?php if ($sec['search'] || $edit): ?>
-<div class="bp-card">
+<div class="bp-card bp-search-card">
   <div class="bp-card-head"><h2>Search queries</h2><span class="bp-info" title="Search queries">ⓘ</span><?= $edit ? $provBadge(['search']) : '' ?></div>
   <?php if (!empty($board['search'])): ?><?= Chart::bars($board['search'], false, true) ?>
   <?php elseif (!$edit): ?><p class="bp-sub">Each search query has low traffic at the moment. <span class="na"><?= e(na()) ?></span></p><?php endif; ?>
@@ -601,10 +604,10 @@ $emptyTab = function (string $what) use ($board): string {
    already live inside the Key metrics card. The two cards here were
    copied from the friend's board, not from real TikTok. */ ?>
 <?php if (!$edit): ?>
-<div class="bp-card bp-link-card">
+<div class="bp-card bp-link-card bp-want-card">
   <div><h2>Want more traffic?</h2><p class="bp-sub">Use Promote to grow your audience.</p></div><span class="bp-chev" aria-hidden="true">›</span>
 </div>
-<div class="bp-card bp-link-card">
+<div class="bp-card bp-link-card bp-view-card">
   <?php /* Round 19 (GAP 11): each sibling thumbnail links to ITS OWN
        board — the title still links to the archive. (The old markup
        wrapped everything in one link to /boards, so tapping a
@@ -816,7 +819,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php endif; ?>
   <?= $preview() ?>
   <?php if ((!empty($board['engagement']['likes']) && $duration !== null) || $edit): ?>
-    <?= Chart::pctCurve($board['engagement']['likes'], (float)($duration ?? 0), 'likes', 640, 200, $darkTheme) ?>
+    <?= Chart::pctCurve($board['engagement']['likes'], (float)($duration ?? 0), 'likes', 640, 166, $darkTheme) ?>
     <?php if (!$edit): ?>
     <div class="bp-scrub">
       <input type="range" class="bp-range" data-scrub="likes" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
@@ -843,7 +846,7 @@ $emptyTab = function (string $what) use ($board): string {
 <div class="bp-card">
   <div class="bp-card-head"><h2>Shares</h2><?= $edit ? $provBadge(['engagement.shares']) : '' ?></div>
   <?php if ((!empty($board['engagement']['shares']) && $duration !== null) || $edit): ?>
-    <?= Chart::pctCurve($board['engagement']['shares'], (float)($duration ?? 0), 'shares', 640, 200, $darkTheme) ?>
+    <?= Chart::pctCurve($board['engagement']['shares'], (float)($duration ?? 0), 'shares', 640, 166, $darkTheme) ?>
     <?php if (!$edit): ?><div class="bp-scrub-labels"><span><?= e(fmt_mmss2(0)) ?></span> <span><?= e(fmt_mmss2($duration)) ?></span></div><?php endif; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>

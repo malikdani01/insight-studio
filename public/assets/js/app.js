@@ -1365,6 +1365,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const viewsSvg0 = document.querySelector('svg[data-chart="views"]');
     const initialTrend = viewsSvg0 ? (viewsSvg0.dataset.trend || 'views') : 'views';
     let activeTrendKind = initialTrend === 'views' ? 'series' : 'trend_' + initialTrend;
+    // Section matching 1 (Retention): Catmull-Rom smoothing for the
+    // percentage curves — the same spline Chart::smoothCurve draws on
+    // the server, so an editor redraw matches the view render. The
+    // stored points are unchanged; only the rendered line/area is
+    // densely sampled (8 per segment). During a drag moveDotLine
+    // still draws straight segments (transient); the release redraw
+    // re-smooths.
+    const smoothCurvePts = (pts, h) => {
+      const n = pts.length;
+      if (n < 3) return pts;
+      const sub = 8;
+      const out = [];
+      for (let i = 0; i < n - 1; i++) {
+        const p0 = pts[Math.max(0, i - 1)];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const p3 = pts[Math.min(n - 1, i + 2)];
+        for (let j = 0; j < sub; j++) {
+          const t = j / sub;
+          const t2 = t * t;
+          const t3 = t2 * t;
+          const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+          const y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+          out.push([x, Math.max(26, Math.min(h - 26, y))]);
+        }
+      }
+      out.push(pts[n - 1]);
+      return out;
+    };
     const redrawChart = (kind) => {
       if (kind === 'views' || kind === 'series' || (typeof kind === 'string' && kind.indexOf('trend_') === 0)) {
         const tableKind = kind === 'views' ? 'series' : kind;
@@ -1459,16 +1488,21 @@ document.addEventListener('DOMContentLoaded', () => {
       // maps to different rows than the user is editing. The curve
       // sorts its own copy above; the table is sorted on blur and on
       // drag end only (sortTableRows).
-      const W = 640, H = 200, pad = 10;
+      // Section matching 1: the percentage curves render at 640x166
+      // (gridline spacing 29.3 CSS px, like real TikTok) — read H from
+      // the svg's own viewBox instead of hardcoding 200.
+      const vb = svg.viewBox.baseVal;
+      const W = vb.width || 640, H = vb.height || 200, pad = 10;
       const X = (t) => pad + Math.min(1, Math.max(0, t / duration)) * (W - 2 * pad);
       const Y = (p) => H - 30 - (Math.min(100, Math.max(0, p)) / 100) * (H - 56);
-      const line = rows.map(r => X(r.t).toFixed(1) + ',' + Y(r.pct).toFixed(1)).join(' ');
+      const smooth = smoothCurvePts(rows.map(r => [X(r.t), Y(r.pct)]), H);
+      const line = smooth.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
       const poly = svg.querySelector('.chart-line');
       if (poly) poly.setAttribute('points', line);
       const area = svg.querySelector('.chart-area');
       if (area) area.setAttribute('points', X(rows[0].t).toFixed(1) + ',' + (H - 26) + ' ' + line + ' ' + X(rows[rows.length - 1].t).toFixed(1) + ',' + (H - 26));
       svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
-      rows.forEach((r) => {
+      rows.forEach((r, i) => {
         const c = document.createElementNS(NS, 'circle');
         c.setAttribute('class', 'chart-point chart-point-drag');
         c.setAttribute('data-kind', curveId);
@@ -1483,7 +1517,8 @@ document.addEventListener('DOMContentLoaded', () => {
         c.setAttribute('data-pct', r.pct);
         c.setAttribute('cx', X(r.t).toFixed(1));
         c.setAttribute('cy', Y(r.pct).toFixed(1));
-        c.setAttribute('r', 5);
+        // The earliest point is the prominent one real TikTok shows.
+        c.setAttribute('r', i === 0 ? 7 : 5);
         svg.appendChild(c);
       });
       // Derived values (reference editor): the curve is the source of
@@ -1866,8 +1901,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (ins[1]) ins[1].value = drag.rows[drag.idx].b;
       } else {
         const duration = parseFloat(drag.svg.dataset.duration) || 0;
+        // Section matching 1: curve height comes from the svg's own
+        // viewBox (640x166 now), not the old hardcoded 200.
+        const cH = (drag.svg.viewBox.baseVal.height || 200);
         const t = Math.round(Math.max(0, Math.min(duration, ((x - 10) / 620) * duration)) * 10) / 10;
-        const pct = Math.round(Math.max(0, Math.min(100, ((170 - y) / 144) * 100)) * 10) / 10;
+        const pct = Math.round(Math.max(0, Math.min(100, (((cH - 30) - y) / (cH - 56)) * 100)) * 10) / 10;
         drag.rows[drag.idx].a = String(t);
         drag.rows[drag.idx].b = String(pct);
         const sorted = drag.rows
@@ -1875,9 +1913,9 @@ document.addEventListener('DOMContentLoaded', () => {
           .filter(r => r.t !== null && !isNaN(r.t) && !isNaN(r.pct))
           .sort((a, b) => a.t - b.t);
         const X = (tt) => 10 + Math.min(1, Math.max(0, tt / duration)) * 620;
-        const Y = (pp) => 170 - (Math.min(100, Math.max(0, pp)) / 100) * 144;
+        const Y = (pp) => (cH - 30) - (Math.min(100, Math.max(0, pp)) / 100) * (cH - 56);
         const pts = sorted.map(r => ({ x: X(r.t), y: Y(r.pct) }));
-        moveDotLine(drag.svg, pts, 174);
+        moveDotLine(drag.svg, pts, cH - 26);
         const pos = sorted.findIndex(r => r.i === drag.idx);
         if (pos >= 0) {
           drag.dot.setAttribute('cx', pts[pos].x.toFixed(1));
@@ -1919,7 +1957,9 @@ document.addEventListener('DOMContentLoaded', () => {
           const { x, y } = svgPoint(svg, ev);
           const duration = parseFloat(svg.dataset.duration) || 0;
           const t = Math.max(0, Math.min(duration, ((x - 10) / 620) * duration));
-          const pct = Math.max(0, Math.min(100, ((170 - y) / 144) * 100));
+          // Section matching 1: curve height from the svg's viewBox.
+          const cH = (svg.viewBox.baseVal.height || 200);
+          const pct = Math.max(0, Math.min(100, (((cH - 30) - y) / (cH - 56)) * 100));
           const addBtn = document.querySelector('.dp-add[data-table="' + kind + '"]');
           if (addBtn) {
             addBtn.click();

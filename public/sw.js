@@ -33,7 +33,10 @@
 // Round 23 (2026-12-04): CACHE v5 — app.js changed again (in-page
 // confirm dialog, form Generate gate, remove-review-media), so the
 // version + hashes bump together per the rule above.
-const CACHE = 'insight-studio-v5';
+// Section matching 1 (2026-12-04): CACHE v6 — app.js gained the
+// Catmull-Rom pctCurve smoothing + viewBox-height math, and app.css
+// gained the header / Key metrics / Retention matching rules.
+const CACHE = 'insight-studio-v6';
 const SHELL = [
   '/offline',
   '/assets/css/app.css',

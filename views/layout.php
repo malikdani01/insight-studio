@@ -12,7 +12,11 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="48x48" href="/app-icons/favicon.png">
-<meta name="theme-color" content="<?= ($theme ?? 'light') === 'dark' ? '#0a0a0a' : '#ffffff' ?>">
+<?php /* Section matching 1: on chrome-free board pages the status-bar
+   band must match the board page background (#f5f5f5 light / #000
+   dark) — with #ffffff it painted a white strip above the header
+   that real TikTok does not have. Other pages keep #ffffff/#0a0a0a. */ ?>
+<meta name="theme-color" content="<?= !empty($hideChrome) ? (($theme ?? 'light') === 'dark' ? '#000000' : '#f5f5f5') : (($theme ?? 'light') === 'dark' ? '#0a0a0a' : '#ffffff') ?>">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Insights">

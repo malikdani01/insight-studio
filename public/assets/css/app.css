@@ -273,9 +273,16 @@ html[data-theme="dark"] .bottomnav{background:rgba(10,14,24,.82); box-shadow:0 1
   --bp-accent:#2563eb; --bp-accent-soft:rgba(37,99,235,.07);
   /* Reference palette (exactly two blues): vivid royal blue for every
      filled portion, light blue as the secondary segment, pale blue for
-     the gender Other sliver. Never slate, never black. */
-  --bp-royal:#0d6efd; --bp-accent-light:#8db8f5; --bp-accent-pale:#c3d9f9;
-  --bp-track:#e5e5ea;
+     the gender Other sliver. Never slate, never black.
+     Section matching 1 (pair 5, 2026-12-04): the royal is TikTok's
+     measured analytics blue #0374d8 — sampled solid from the traffic
+     fill (3,116,216) and confirmed on the retention/KM chart-line
+     cores (~7,116,212). The old #0d6efd was too violet (B 253 vs 212).
+     --bp-bar-track is the percentage-bar track grey #dfe2e3 (real
+     223,226,227); the chart gridlines + global slider stay on
+     --bp-track #e5e5ea. */
+  --bp-royal:#0374d8; --bp-accent-light:#8db8f5; --bp-accent-pale:#c3d9f9;
+  --bp-track:#e5e5ea; --bp-bar-track:#dfe2e3;
   /* Round 19 (GAP 17) responsive auto-fit: the board scales with the
      phone instead of using one fixed px size everywhere. A32 (~360 CSS
      px) renders compact; Redmi 12 (~393-412) renders larger and more
@@ -283,8 +290,8 @@ html[data-theme="dark"] .bottomnav{background:rgba(10,14,24,.82); box-shadow:0 1
      the viewport width, so nothing overflows at 320px and nothing
      looks lost at 430px. --bp-page-bg is the sticky header/tabs
      background (same as the page behind the board). */
-  --bp-page-bg:#f2f2f7;
-  background:#f2f2f7; margin:16px -20px 0; padding:clamp(14px,4vw,18px) clamp(10px,3.5vw,14px) 24px;
+  --bp-page-bg:#f5f5f5;
+  background:#f5f5f5; margin:0 -20px 0; padding:0 clamp(10px,3.5vw,14px) 24px;
   color:var(--text);
 }
 html[data-theme="dark"] .board-page{
@@ -292,7 +299,7 @@ html[data-theme="dark"] .board-page{
   --border:rgba(255,255,255,.09); --card:#1c1c1e; --card2:#2c2c2e;
   --bp-accent:#5aa9ff; --bp-accent-soft:rgba(90,169,255,.10);
   --bp-royal:#5aa9ff;
-  --bp-track:#3a3a3c;
+  --bp-track:#3a3a3c; --bp-bar-track:#3a3a3c;
   --bp-page-bg:#000;
   background:#000;
 }
@@ -313,11 +320,20 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
    the chrome-free board page (no topbar/nav to collide with); the
    page background behind them is opaque so scrolled content never
    shows through. The tabs sit exactly below the 44px header + its
-   2px top / 16px bottom margins (top:62px). Sticky needs a scrolling
+   7px top / 16px bottom padding (top:67px). Sticky needs a scrolling
    ancestor without overflow:hidden — html/body use overflow-x:clip
    (see above) precisely so this keeps working. */
-.bp-head{display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:center; gap:8px; margin:0;
-  position:sticky; top:0; z-index:20; background:var(--bp-page-bg); padding:2px 0 16px}
+.bp-head{display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px; margin:0;
+  position:sticky; top:0; z-index:20; background:var(--bp-page-bg); padding:7px 0 16px}
+/* Section matching 1: the title is centred on the SCREEN, not in the
+   space left over after the back button — the two 1fr side columns
+   are equal, so the middle column sits dead centre. Back stays left,
+   actions stay right. */
+.bp-head .bp-back{justify-self:start}
+/* Section matching 1: real TikTok's back-arrow glyph starts ~18 CSS px
+   from the content edge, ~8px left of where a centred 24px svg in a
+   44px button lands it — pull the button left to match. */
+.board-page a.bp-back{margin-left:-9px}
 /* Board header — measured against the real TikTok Studio recording
    (1080px frames): title ~20px bold, back arrow a thick BLACK straight
    arrow (not a thin blue chevron), pill black text + black icon.
@@ -326,11 +342,14 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .board-page a.bp-back{width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
   text-decoration:none; color:var(--text)}
 .bp-back svg{width:24px; height:24px; display:block}
-.bp-title{margin:0; text-align:center; font-size:clamp(17px,5vw,20px); font-weight:700; color:var(--text); min-width:0; overflow-wrap:anywhere}
-.bp-head-actions{display:flex; gap:8px; align-items:center}
+.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,18px); font-weight:700; color:var(--text); min-width:0; overflow-wrap:anywhere; position:relative; top:2px}
+/* Section matching 1: real TikTok's title glyphs sit ~2px lower than
+   the arrow/pill centre line (their visual centre is below the row
+   centre) — the +2px keeps the title's glyph top on the real line. */
+.bp-head-actions{display:flex; gap:8px; align-items:center; justify-self:end}
 .board-page a.bp-studio{display:inline-flex; align-items:center; gap:5px; background:var(--card); color:var(--text);
-  border:1px solid var(--border); border-radius:999px; padding:7px 12px;
-  font-weight:500; font-size:clamp(12px,3.3vw,13px); text-decoration:none; white-space:nowrap}
+  border:1px solid var(--border); border-radius:999px; padding:4px 7px;
+  font-weight:500; font-size:clamp(11px,3.05vw,12px); text-decoration:none; white-space:nowrap}
 .bp-studio svg{width:14px; height:14px}
 .bp-save{display:inline-flex; align-items:center; gap:6px; background:#f43f5e; color:#fff; border:1px solid transparent; border-radius:999px;
   padding:8px 16px; font-weight:600; font-size:14px}
@@ -340,19 +359,18 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .btn-addword{background:var(--bp-accent); color:#fff; border:1px solid transparent;
   border-radius:50%; width:38px; height:38px; padding:0; font-size:22px; line-height:1}
 .ed-note{color:var(--muted)}
-.bp-hero{text-align:center; margin-bottom:6px}
-/* Hero thumbnail — round 19 (GAP 14): ~18-19% of the screen width,
-   like real TikTok (measured ~135px of 720, ~200px of 1080), not
-   22-24%. Fluid with the viewport (18.5vw, capped at 88px so it never
-   grows past the old size on wide screens, floored at 60px so it
-   never vanishes at 320px). Aspect/fit unchanged (5:6, cover). */
+.bp-hero{text-align:center; margin:8px 0 6px}
+/* Hero thumbnail — section matching 1: real TikTok's thumbnail is
+   ~20.6% of the screen width, 3:4 (not 5:6), ~8px corners — measured
+   221x294 image px on a 1080px frame. Fluid with the viewport
+   (20.6vw, capped at 92px, floored at 64px). */
 /* Round 21 (loop test 20 minor): the hero box keeps a VISIBLE
    placeholder background (var(--card2), the same grey as the
    .bp-thumb-ph placeholder) while its <img> loads — with var(--card)
    the box read as a blank hole in light theme on a revisit, and the
    loop test flagged it as a missing thumbnail. The img covers the
    background fully once loaded (cover, 100%x100%). */
-.bp-thumb{width:clamp(60px,18.5vw,88px); aspect-ratio:5/6; margin:0 auto; border-radius:12px;
+.bp-thumb{width:clamp(64px,20.5vw,92px); aspect-ratio:3/4; margin:0 auto; border-radius:8px;
   overflow:hidden; position:relative; background:var(--card2)}
 .bp-thumb img{width:100%; height:100%; object-fit:cover; display:block}
 .bp-thumb-ph{display:grid; place-items:center; align-content:center; gap:4px; background:var(--card2)}
@@ -404,25 +422,25 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    "47.97s" — not a small pill at the top-right overlapping the FOX
    watermark. No pill background; a soft text shadow keeps it readable
    over the caption area, exactly where real TikTok puts it. */
-.bp-dur{position:absolute; left:50%; bottom:8px; transform:translateX(-50%); color:#fff;
-  font-weight:700; font-size:clamp(15px,4.5vw,19px); line-height:1; padding:0;
+.bp-dur{position:absolute; left:50%; bottom:7px; transform:translateX(-50%); color:#fff;
+  font-weight:700; font-size:clamp(13px,3.8vw,15px); line-height:1; padding:0;
   text-shadow:0 1px 4px rgba(0,0,0,.75); white-space:nowrap}
 /* Round 19 (GAP 12): "Posted on" is GREY on real TikTok, not black. */
-.bp-posted{color:var(--muted); font-size:clamp(13px,3.8vw,15px); margin:14px 0 12px}
+.bp-posted{color:var(--muted); font-size:clamp(12px,3.3vw,13px); margin:8px 0 16px}
 .bp-counts{display:grid; grid-template-columns:repeat(5,1fr); margin:4px 0 8px}
-.bp-count{display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; padding:0 4px}
+.bp-count{display:flex; flex-direction:column; align-items:center; gap:7px; min-width:0; padding:0 4px}
 .bp-count + .bp-count{border-left:1px solid var(--border)}
 .bp-count-ic{color:var(--muted2); width:clamp(16px,5vw,20px); height:clamp(16px,5vw,20px)}
 .bp-count-ic svg{width:100%; height:100%; display:block}
-.bp-count-num{font-weight:600; font-size:clamp(13px,3.8vw,15px); color:var(--text); overflow-wrap:anywhere; line-height:1.2}
+.bp-count-num{font-weight:500; font-size:clamp(12px,3.6vw,14px); color:var(--text); overflow-wrap:anywhere; line-height:1.2}
 .bp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
-.bp-tabs{display:flex; gap:20px; border-bottom:1px solid var(--border);
-  margin:10px 0 16px; overflow-x:auto; scrollbar-width:none;
+.bp-tabs{display:flex; gap:0; border-bottom:1px solid var(--border);
+  margin:13px 0 16px; padding:0 3px; overflow-x:auto; scrollbar-width:none;
   /* Round 19 (GAP 6): the tabs row pins below the sticky header
-     (header is 44px + 2px top padding + 16px bottom margin = 62px). */
-  position:sticky; top:62px; z-index:19; background:var(--bp-page-bg)}
+     (header is 44px + 7px top padding + 16px bottom padding = 67px). */
+  position:sticky; top:67px; z-index:19; background:var(--bp-page-bg)}
 .bp-tabs::-webkit-scrollbar{display:none}
-.bp-tabs a{padding:10px 2px; text-decoration:none; color:var(--muted2); font-weight:400;
+.bp-tabs a{padding:8px 11px 10px; text-decoration:none; color:var(--muted2); font-weight:400;
   font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-1px}
 .bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}
 .bp-card{background:var(--card); border:1px solid var(--border); border-radius:16px;
@@ -454,16 +472,80 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    cell on ONE line, and the value shrinks so "2107h:42m" fits without
    wrapping to two lines. min-width:0 + overflow:hidden on the cell is
    the safety net (a spill is clipped, never pushed off-screen). */
-.bp-km{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px}
-.bp-km-cell{background:var(--card); border:1px solid var(--border); border-radius:12px;
-  padding:12px 14px; min-height:clamp(64px,18vw,76px); display:flex; flex-direction:column; justify-content:center;
+.bp-km{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px}
+.bp-km-cell{background:var(--card); border:1px solid var(--border); border-radius:10px;
+  padding:12px; min-height:clamp(64px,18vw,76px); display:flex; flex-direction:column; justify-content:center;
   min-width:0; overflow:hidden; text-decoration:none}
 .bp-km-cell.first{border-color:var(--bp-accent); background:var(--bp-accent-soft)}
-.bp-km-label{display:block; font-size:clamp(10.5px,3.4vw,13px); font-weight:500; color:var(--muted); white-space:nowrap}
-.bp-km-val{display:block; font-size:clamp(18px,6vw,26px); font-weight:700; color:var(--text); margin-top:4px; overflow-wrap:anywhere}
+.bp-km-label{display:block; font-size:clamp(10.5px,3.4vw,13px); font-weight:600; color:var(--text); white-space:nowrap}
+.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:700; color:var(--text); margin-top:2px; overflow-wrap:anywhere}
 .bp-km-val .na{font-size:13px; font-weight:500; font-style:normal; color:var(--muted2); white-space:nowrap}
 .bp-note{background:var(--card2); border-radius:14px; padding:16px 18px; color:var(--text);
   font-size:clamp(13px,3.8vw,15px); line-height:1.5; margin-top:14px}
+/* ---------- Section matching 1 (2026-12-04): Key metrics card ONLY —
+   scoped to .bp-km-card so no other Overview card moves. Measured vs
+   real TikTok (pairs 2–3): wider card, tighter heading/date gaps,
+   darker labels, smaller values, taller chart, neutral note box. */
+.bp-card.bp-km-card{margin:0 -5.5px 16px; padding:clamp(12px,4vw,16px) clamp(16px,5.6vw,22px); border-radius:8px}
+.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
+.bp-km-card .bp-card-head{margin-bottom:0}
+.bp-km-card .bp-updated{margin-top:2px; font-size:clamp(11.5px,3.1vw,12.5px); font-weight:500}
+.bp-km-card .chart{margin-top:22px}
+/* .chart-axis is shared with the retention/likes curves
+   (Chart::pctCurve) — those get their own 20-unit rule below
+   (.chart-pct), measured in the pair-4 pass, so this stays scoped to
+   the views chart only. */
+.bp-km-card .chart-axis{font-size:20px}
+.bp-km-card .bp-note{background:#f2f2f2; font-size:clamp(11px,3vw,12px); line-height:1.45; padding:8px 16px; margin-top:20px}
+html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
+/* ---------- Section matching 1 (2026-12-04): Retention card ONLY —
+   scoped to .bp-ret-card so Key metrics and later cards do not move.
+   Measured vs real TikTok (pair 4): same wide card as Key metrics,
+   8px corners, 17px/700 heading, 14px secondary text, preview 48.5%
+   wide with square corners, smaller play triangle, shorter curve
+   (640x166), one prominent dot, thin #d4d4d4 slider track starting
+   near the card edge with a 30px thumb, timestamps under the thumb. */
+.bp-card.bp-ret-card{margin:0 -5.5px 16px; border-radius:8px}
+.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
+.bp-ret-card .bp-card-head{margin-bottom:16px}
+.bp-ret-card .bp-sub{font-size:clamp(13px,3.8vw,14px); line-height:1.32; margin-top:2px}
+.bp-ret-card .bp-video{width:48.5%; border-radius:0; margin:19px auto 4px}
+.bp-ret-card .bp-video-ph{width:48.5%; border-radius:0; margin:19px auto 4px}
+.bp-ret-card .bp-play{font-size:clamp(28px,9vw,36px)}
+.bp-ret-card .chart{margin-top:7px}
+/* Slider: real TikTok's track starts ~8px from the card edge (not
+   inset by the card padding) and ends ~41px short of the content's
+   right edge; the thumb (30px) sits on the track's left end at 0 and
+   the left timestamp starts under the thumb's centre. */
+.bp-ret-card .bp-scrub{margin:-8px 12% 0 -2.45%}
+.bp-ret-card .bp-range{width:100%; height:4.5px; margin:0; background:#d4d4d4}
+.bp-ret-card .bp-range::-webkit-slider-runnable-track{height:4.5px; background:#d4d4d4}
+.bp-ret-card .bp-range::-webkit-slider-thumb{width:30px; height:30px; margin-top:-13px; box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.bp-ret-card .bp-range::-moz-range-track{height:4.5px; background:#d4d4d4}
+.bp-ret-card .bp-range::-moz-range-thumb{width:30px; height:30px; box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.bp-ret-card .bp-scrub-labels{margin-top:9px; padding-left:18px}
+/* Section matching 1 — Traffic sources (pair 5, 2026-12-04). Same wide
+   card as Key metrics/Retention (376.5px, 8px corners); content edges
+   at 25.2/367.4 (padding 16.9px sides); 17px/700 heading; 18px bottom
+   pad so the last bar sits 32.4px above the card bottom, like real. */
+.bp-card.bp-traf-card{margin:0 -5.5px 16px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
+.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
+.bp-traf-card .bp-card-head{margin-bottom:19px}
+/* Section matching 1 — Search queries (pair 6, 2026-12-04). The same
+   component as Traffic sources (Chart::bars, 5 rows instead of 6), so
+   the same wide card, heading and spacing; the bar rules above already
+   carry the 50px pitch, 10px bars and TikTok blue. Long queries
+   truncate with an ellipsis like real TikTok (see .bar-head span). */
+.bp-card.bp-search-card{margin:0 -5.5px 16px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
+.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
+.bp-search-card .bp-card-head{margin-bottom:19px}
+/* Percentage curves (retention/likes/shares): axis labels are 20
+   units like the views chart (measured pair 4: ~10px rendered), not
+   the shared 11-unit default. */
+.chart-pct .chart-axis{font-size:20px}
+/* View mode shows only the first (prominent) dot on a percentage
+   curve, like real TikTok — the rest are editor drag handles. */
+.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point:not(:first-of-type){display:none}
 /* "Complete your board" hint (view mode, under the tabs) + empty-tab
    state: small, quiet, dismissible — never auto-fills anything. */
 .bp-hint{background:var(--card); border:1px solid var(--border); border-radius:16px;
@@ -501,10 +583,11 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    NOT dashed, unlike the gridlines above. */
 .chart-axis-line{stroke:var(--muted2); stroke-width:1}
 .donut{width:clamp(150px,45vw,180px); height:auto}
-.bar-row{margin:14px 0}
-.bar-head{display:flex; justify-content:space-between; gap:10px; font-size:clamp(13px,3.8vw,15px); margin-bottom:8px; color:var(--text)}
-.bar-head b{font-weight:700}
-.bar-track{height:9px; background:var(--bp-track); border-radius:999px; overflow:hidden}
+.bar-row{margin:16px 0}
+.bar-head{display:flex; justify-content:space-between; gap:10px; font-size:clamp(13px,3.8vw,15px); line-height:1.2; margin-bottom:6px; color:var(--text)}
+.bar-head span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.bar-head b{font-weight:700; flex-shrink:0}
+.bar-track{height:10px; background:var(--bp-bar-track); border-radius:999px; overflow:hidden}
 .bar-fill{height:100%; background:var(--bp-royal); border-radius:999px}
 /* Retention/Likes video preview — measured from the real recording:
    centred, ~46% of the card width (not full-width), compact. The
@@ -588,8 +671,20 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-loc-open{display:inline-flex; align-items:center; gap:6px; background:none; border:none;
   color:var(--text); font-size:15px; padding:0; cursor:pointer}
 .bp-chev{color:var(--muted2); font-size:20px; line-height:1}
-.bp-link-card{display:flex; align-items:center; justify-content:space-between; gap:14px}
+.bp-link-card{display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 -5.5px 16px; border-radius:8px; padding-left:clamp(14px,4.1vw,16.5px); padding-right:clamp(14px,4.1vw,16.5px)}
 .bp-link-card h2{font-size:clamp(16px,4.6vw,19px)}
+/* Section matching 1 — Want more traffic? + View data (pair 6,
+   2026-12-04). Real's Want card is compact (70.8px): 15px/700 heading,
+   14px subtitle 5px below it, 14px top / 10px bottom padding, and a
+   BLACK chevron (22px/600) centred on the card — the grey 20px chevron
+   was wrong. Real's View card is compact too (51.6px): 14px/600 title,
+   three 28px square thumbnails with 6px gaps, vertically centred. */
+.bp-link-card.bp-want-card{padding-top:14px; padding-bottom:10px}
+.bp-want-card h2{font-size:clamp(14px,3.8vw,15px); font-weight:700; line-height:1.2}
+.bp-want-card .bp-sub{font-size:clamp(13px,3.6vw,14px); margin-top:5px}
+.bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600; margin-right:2px; position:relative; top:-4px}
+.bp-link-card.bp-view-card{padding-top:11px; padding-bottom:11px; padding-right:15px}
+.bp-view-card .bp-link-text{font-size:clamp(13px,3.6vw,14px); font-weight:600}
 .bp-link-row{display:flex; align-items:center; justify-content:space-between; gap:14px;
   width:100%; text-decoration:none}
 /* Round 19 (GAP 11): the "View data for other posts" title is its own
@@ -598,11 +693,11 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    colour (.board-page a). */
 .board-page a.bp-link-text{color:var(--text); text-decoration:none}
 .bp-link-text{font-size:clamp(16px,4.6vw,19px); font-weight:700; color:var(--text)}
-.bp-others{display:flex; gap:8px; align-items:center}
-.bp-others a{display:block; border-radius:10px}
+.bp-others{display:flex; gap:6px; align-items:center}
+.bp-others a{display:block; border-radius:5px}
 .bp-others a:focus-visible{outline:2px solid var(--bp-accent); outline-offset:2px}
-.bp-other-thumb{width:56px; height:76px; border-radius:10px; object-fit:cover; display:block}
-.bp-other-ph{display:grid; place-items:center; background:var(--card2); color:var(--muted2); font-size:20px}
+.bp-other-thumb{width:clamp(24px,7.2vw,30px); height:clamp(24px,7.2vw,30px); border-radius:5px; object-fit:cover; display:block}
+.bp-other-ph{display:grid; place-items:center; background:var(--card2); color:var(--muted2); font-size:12px}
 .bp-sheet{position:fixed; inset:0; z-index:50}
 .bp-sheet-backdrop{position:absolute; inset:0; background:rgba(0,0,0,.65)}
 .bp-sheet-card{position:absolute; left:0; right:0; bottom:0; max-width:720px; margin:0 auto;
@@ -645,7 +740,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
   color:#fff; font-size:13px; display:grid; place-items:center; cursor:pointer; padding:0}
 @media (max-width:340px){
   /* 320px phones: shrink the fixed back button so the title + pill fit. */
-  .bp-head{grid-template-columns:40px minmax(0,1fr) auto}
+  .bp-head{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
   .board-page a.bp-back{width:40px; height:40px}
   .bp-back svg{width:22px; height:22px}
   /* 320px tiles: "Average watch time" (103px at 10.5px) overflows its

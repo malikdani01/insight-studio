@@ -523,7 +523,7 @@ fails += not check('review board keeps fetched author', '@creator1' in rbi)
 # in the Inspiration notes card on every load.
 fails += not check('r6-3: caption (stored title) renders in the Inspiration notes card on a fresh load', 'In a sea of people' in rbi)
 fails += not check('r6-3: Inspiration notes card still shows the stored description too', 'Fetched from TikTok link. Author: @creator1' in rbi)
-fails += not check('hero thumbnail is reference size (~18.5% width, 5:6 — GAP 14)', 'width:clamp(60px,18.5vw,88px)' in css and 'aspect-ratio:5/6' in css)
+fails += not check('sm1: hero thumbnail matches real TikTok (20.5vw, 3:4 — supersedes GAP 14 5:6)', 'width:clamp(64px,20.5vw,92px)' in css and 'aspect-ratio:3/4' in css)
 fails += not check('duration badge fits the small thumbnail', 'font-size:13px' in css)
 fails += not check('key metrics tiles are compact with short NA', 'min-height:clamp(64px,18vw,76px)' in css and 'white-space:nowrap' in css)
 vw = load('/tmp/insight-verify/demo-viewers.html')
@@ -535,7 +535,7 @@ fails += not check('viewers US row has chevron, Egypt has none', 'data-sheet-ope
 fails += not check('viewers Others sheet text present', "didn't rank within the top 10" in vw)
 fails += not check('viewers cities sheet has Austin + Sauk Rapids', 'Austin' in vw and 'Sauk Rapids' in vw)
 fails += not check('viewers segmented bars', 'bp-seg-a' in vw and 'bp-seg-b' in vw)
-fails += not check('bug12: viewers use royal + light blue, never slate/black', '#0d6efd' in vw and '#5b7ba6' not in vw and '#3a3a3c' not in vw and '--bp-royal:#0d6efd' in css)
+fails += not check('bug12: viewers use royal + light blue, never slate/black', '#0374d8' in vw and '#5b7ba6' not in vw and '#3a3a3c' not in vw and '--bp-royal:#0374d8' in css)
 fails += not check('bug13: cities Other row opens an Others sheet (top 5)', 'data-sheet-open="others-cities"' in vw and "didn't rank within the top 5" in vw)
 fails += not check('bug13: age rows are whole numbers (6%, not 6.0%)', '6.0%' not in vw and '14.0%' not in vw)
 # Round 19 (supersedes round 9, BUG 4): real TikTok renders age
@@ -557,8 +557,8 @@ fails += not check('r19: demo 1.4M board players stay 9:16 portrait (576x1024)',
     'aspect-ratio:576/1024' in ov)
 fails += not check('r19: 16:9 board players render wide (1280x720)',
     'aspect-ratio:1280/720' in g1)
-fails += not check('r19: hero thumbnail is untouched by the player aspect rule (still 5:6)',
-    'aspect-ratio:5/6' in css)
+fails += not check('r19: hero thumbnail is untouched by the player aspect rule (still 3:4)', 
+    'aspect-ratio:3/4' in css)
 fails += not check('r19: Gender sheet is titled "Others" (not "Other")',
     'data-sheet-title="Others"' in vw)
 dinsp = load('/tmp/insight-verify/demo-inspiration.html')
@@ -692,21 +692,91 @@ me = load('/tmp/insight-verify/min-engagement.html')
 fails += not check('empty Engagement tab shows No data yet + Top words always', 'No data yet.' in me and 'Top words used in comments' in me and 'Top word insights are not ready yet' in me)
 # Typography match (side-by-side vs the real TikTok screenshots):
 # title 20/700, posted 15/400, counts 15/600 with 20px icons, tabs
-# 15px (inactive 400, active 600), card heading 19/600, Updated 13px,
-# tile label 13/500 nowrap, tile value 26/700, tiles white, pill
-# 13/500 with 7px vertical padding + 14px icon, back arrow a thick
-# black 24px SVG (not a thin blue text arrow).
+# Section matching 1 (2026-12-04) supersedes the old typography pins
+# below: posted 13px, counts 14px/500, Key metrics tile label 13px/600
+# near-black, tile value 22px/700, pill 12px/500 with 4px/7px padding,
+# back arrow M20.5 (longer shaft), page bg neutral #f5f5f5. The other
+# pins (tabs 15px, card heading 19/600, Updated 13px, tiles white,
+# back arrow thick black 24px SVG) are unchanged.
+# Section matching 1 (2026-12-04): header + Key metrics measured against
+# real TikTok screenshots (pairs 1-3) at 393 CSS px. The old pins below
+# (posted 15px, counts 15px/600, tile label 13px/500 grey, value 26px,
+# pill 13px/7px padding, arrow M19, page bg #f2f2f7) were the values the
+# matching round PROVED wrong — do not restore them. New pins:
+# page bg neutral #f5f5f5, no top gap, title 17.3px/700 screen-centred,
+# pill 12px/500 4px/7px padding with a 5-point star, thumb 3:4 20.5vw
+# 8px corners, duration badge 15px bottom 7px, posted 13px, counts
+# 14px/500 gap 7px, tabs gap 0 link padding 8px 11px 10px sticky 67px,
+# Key metrics card bp-km-card 376.5px wide, chart viewBox 640x336.
 fails += not check('typography: title 20px/700', 'font-size:20px; font-weight:700' in css)
-fails += not check('bug15: header is a black straight arrow, black pill, grey strip', 'M19 12H5' in ov and '.board-page a.bp-studio' in css and '.board-page a.bp-back' in css and 'background:#f2f2f7' in css)
+fails += not check('bug15: header is a black straight arrow, black pill, grey strip', 'M20.5 12H3.5' in ov and '.board-page a.bp-studio' in css and '.board-page a.bp-back' in css and 'background:#f5f5f5' in css)
 fails += not check('bug15: no Draft pill in the header on a fully corrected board', 'bp-draft' not in ov)
-fails += not check('typography: posted 15px at full size, grey (GAP 12)', '.bp-posted{color:var(--muted); font-size:clamp(13px,3.8vw,15px)' in css)
-fails += not check('typography: counts 15px/600, icons 20px', 'font-weight:600; font-size:clamp(13px,3.8vw,15px)' in css and '.bp-count-ic{color:var(--muted2); width:clamp(16px,5vw,20px); height:clamp(16px,5vw,20px)}' in css)
+fails += not check('sm1: no top gap above the header (board-page margin 0, padding-top 0)', 'margin:0 -20px 0; padding:0 clamp(10px,3.5vw,14px) 24px' in css)
+fails += not check('sm1: board theme-color matches the page bg (no white status-bar band)', 'content="#f5f5f5"' in ov)
+fails += not check('sm1: title screen-centred (equal 1fr side columns) + 17.3px/700', 'grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)' in css and 'font-size:clamp(16px,4.4vw,18px); font-weight:700' in css)
+fails += not check('sm1: pill 12px/500, 4px/7px padding, 5-point star icon', 'padding:4px 7px' in css and 'font-size:clamp(11px,3.05vw,12px)' in css and 'M19 2.3 L19.8 4.4 L22 4.5' in ov)
+fails += not check('sm1: hero thumbnail 3:4, 20.5vw, 8px corners', 'width:clamp(64px,20.5vw,92px); aspect-ratio:3/4' in css and 'border-radius:8px' in css)
+fails += not check('sm1: duration badge 15px, bottom 7px, no horizontal squash', 'bottom:7px; transform:translateX(-50%)' in css and 'font-size:clamp(13px,3.8vw,15px)' in css)
+fails += not check('typography: posted 13px at full size, grey (GAP 12)', '.bp-posted{color:var(--muted); font-size:clamp(12px,3.3vw,13px)' in css)
+fails += not check('typography: counts 14px/500, icons 20px, gap 7px', 'font-weight:500; font-size:clamp(12px,3.6vw,14px)' in css and '.bp-count-ic{color:var(--muted2); width:clamp(16px,5vw,20px); height:clamp(16px,5vw,20px)}' in css and 'gap:7px' in css)
+fails += not check('sm1: comments icon is a rounded bubble with three dot holes + tail', 'fill-rule="evenodd"' in ov and 'M15.8 17.3 L20.2 21.8 L21 16.9 Z' in ov)
+fails += not check('sm1: play icon is a large rounded triangle', 'M4.5 2.5 L20.5 12 L4.5 21.5 Z' in ov)
+fails += not check('sm1: tabs gap 0, link padding 8px 11px 10px, sticky top 67px', 'gap:0; border-bottom:1px solid var(--border)' in css and 'padding:8px 11px 10px' in css and 'position:sticky; top:67px' in css)
 fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-size:clamp(13.5px,3.8vw,15px)' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
 fails += not check('typography: card heading 19px/600', 'font-size:clamp(16px,4.6vw,19px); font-weight:600' in css)
 fails += not check('typography: Updated line 13px', '.bp-updated{font-size:clamp(12px,3.3vw,13px)}' in css)
-fails += not check('typography: tile label 13px/500 nowrap, value 26px/700', 'font-size:clamp(10.5px,3.4vw,13px); font-weight:500; color:var(--muted); white-space:nowrap' in css and 'font-size:clamp(18px,6vw,26px); font-weight:700' in css)
+fails += not check('typography: Key metrics tile label 13px/600 near-black, value 22px/700', 'font-size:clamp(10.5px,3.4vw,13px); font-weight:600; color:var(--text); white-space:nowrap' in css and 'font-size:clamp(17px,5.5vw,22px); font-weight:700' in css)
 fails += not check('typography: tiles white, first tile blue only', '.bp-km-cell{background:var(--card);' in css)
-fails += not check('typography: pill 13px/500, 7px padding, 14px icon', 'padding:7px 12px' in css and 'font-weight:500; font-size:clamp(12px,3.3vw,13px)' in css and '.bp-studio svg{width:14px; height:14px}' in css)
+fails += not check('sm1: Key metrics is a scoped bp-km-card (other cards untouched)', 'bp-card bp-km-card' in ov and '.bp-card.bp-km-card{margin:0 -5.5px 16px' in css)
+fails += not check('sm1: Key metrics heading 17px/700, tight heading/date gap', '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css and '.bp-km-card .bp-updated{margin-top:2px' in css)
+fails += not check('sm1: views chart is tall (viewBox 640x336) with large axis labels', 'viewBox="0 0 640 336"' in ov and '.bp-km-card .chart-axis{font-size:20px}' in css)
+fails += not check('sm1: note box neutral #f2f2f2, compact 12px text', '.bp-km-card .bp-note{background:#f2f2f2; font-size:clamp(11px,3vw,12px)' in css)
+# Section matching 1 — Retention (pair 4, 2026-12-04): same wide card
+# as Key metrics (376.5px, 8px corners), 17px/700 heading, avg sentence
+# on one line, 14px/1.32 secondary, preview 48.5% wide with square
+# corners, curve 640x166 (gridline spacing 29.3px like real TikTok),
+# smooth Catmull-Rom line, one prominent first dot (r=7) in view mode,
+# 4.5px #d4d4d4 slider track from the card edge, 30px thumb.
+fails += not check('sm1-ret: retention is a scoped bp-ret-card (Key metrics untouched)', 'bp-card bp-ret-card' in ov and '.bp-card.bp-ret-card{margin:0 -5.5px 16px; border-radius:8px}' in css)
+fails += not check('sm1-ret: retention heading 17px/700', '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css)
+fails += not check('sm1-ret: retention secondary 14px/1.32', '.bp-ret-card .bp-sub{font-size:clamp(13px,3.8vw,14px); line-height:1.32' in css)
+fails += not check('sm1-ret: preview 48.5% wide, square corners', '.bp-ret-card .bp-video{width:48.5%; border-radius:0' in css)
+fails += not check('sm1-ret: percentage curves render 640x166 with chart-pct class', 'viewBox="0 0 640 166"' in ov and 'class="chart chart-pct"' in ov)
+fails += not check('sm1-ret: first curve dot is prominent (r=7), axis labels 20 units', 'r="7"' in ov and '.chart-pct .chart-axis{font-size:20px}' in css)
+fails += not check('sm1-ret: view mode shows only the first dot on percentage curves', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point:not(:first-of-type){display:none}' in css)
+fails += not check('sm1-ret: slider track 4.5px #d4d4d4, thumb 30px, labels under thumb', '.bp-ret-card .bp-range{width:100%; height:4.5px; margin:0; background:#d4d4d4}' in css and '.bp-ret-card .bp-range::-webkit-slider-thumb{width:30px; height:30px' in css and '.bp-ret-card .bp-scrub-labels{margin-top:9px; padding-left:18px}' in css)
+# Section matching 1 — Traffic sources (pair 5, 2026-12-04): same wide
+# card (376.5px, 8px corners), 17px/700 heading, 50.2px row pitch,
+# 10px bars, fill width = the actual percentage (95.2% = 95.2% of the
+# track), TikTok blue #0374d8 (sampled solid from the real fill
+# (3,116,216) + chart-line cores), bar track grey #dfe2e3 (real
+# 223,226,227). The shared .bar-row/.bar-head/.bar-track rules also
+# drive Search queries / Age / Locations (same Chart::bars component).
+fails += not check('sm1-traf: traffic is a scoped bp-traf-card (Key metrics/Retention untouched)', 'bp-card bp-traf-card' in ov and '.bp-card.bp-traf-card{margin:0 -5.5px 16px; border-radius:8px' in css)
+fails += not check('sm1-traf: traffic heading 17px/700', '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css)
+fails += not check('sm1-traf: bar rows 16px apart, label-to-bar 6px, 1.2 line-height', '.bar-row{margin:16px 0}' in css and 'line-height:1.2; margin-bottom:6px' in css)
+fails += not check('sm1-traf: bar track 10px on the bar-track grey', '.bar-track{height:10px; background:var(--bp-bar-track)' in css and '--bp-bar-track:#dfe2e3' in css)
+fails += not check('sm1-traf: TikTok blue #0374d8 for fills, chart lines and dots', '--bp-royal:#0374d8' in css and 'stroke="#0374d8"' in ov and '.bar-fill{height:100%; background:var(--bp-royal)' in css)
+fails += not check('sm1-traf: fill width is the actual percentage, not a minimum', 'width:95.2%' in ov)
+# Section matching 1 — Search queries + Want more traffic? + View data
+# (pair 6, 2026-12-04). Search is the same Chart::bars component as
+# Traffic (5 rows, same 50px pitch, 10px bars, TikTok blue); long
+# queries truncate with an ellipsis and the % never shrinks. The Want
+# card is compact (70.8px): 15px/700 heading, 14px subtitle, black
+# 22px/600 chevron centred on the card — and it stays NON-tappable:
+# there is no honest Promote destination (round 19, user-accepted),
+# so no link is faked. The View card is compact (51.6px): 14px/600
+# title, three 28px square thumbnails (the controller already caps
+# siblings at 3 — public/index.php caps + dedups by thumbnail_path),
+# 6px gaps, vertically centred.
+fails += not check('sm1-p6: search is a scoped bp-search-card (Traffic untouched)', 'bp-card bp-search-card' in ov and '.bp-card.bp-search-card{margin:0 -5.5px 16px; border-radius:8px' in css)
+fails += not check('sm1-p6: search heading 17px/700', '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css)
+fails += not check('sm1-p6: long bar labels truncate with ellipsis, % never shrinks', '.bar-head span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}' in css and '.bar-head b{font-weight:700; flex-shrink:0}' in css)
+fails += not check('sm1-p6: Want card is compact with a 15px/700 heading + 14px subtitle', '.bp-link-card.bp-want-card{padding-top:14px; padding-bottom:10px}' in css and '.bp-want-card h2{font-size:clamp(14px,3.8vw,15px); font-weight:700' in css and '.bp-want-card .bp-sub{font-size:clamp(13px,3.6vw,14px); margin-top:5px}' in css)
+fails += not check('sm1-p6: Want chevron is black, 22px/600, centred (not grey 20px)', '.bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600' in css)
+fails += not check('sm1-p6: Want card renders as a plain div, not a link (no fake Promote destination)', '<div class="bp-card bp-link-card bp-want-card">' in ov)
+fails += not check('sm1-p6: View card is compact with a 14px/600 title', '.bp-link-card.bp-view-card{padding-top:11px; padding-bottom:11px; padding-right:15px}' in css and '.bp-view-card .bp-link-text{font-size:clamp(13px,3.6vw,14px); font-weight:600}' in css)
+fails += not check('sm1-p6: other-post thumbnails are 28px squares with 6px gaps', '.bp-other-thumb{width:clamp(24px,7.2vw,30px); height:clamp(24px,7.2vw,30px); border-radius:5px' in css and '.bp-others{display:flex; gap:6px' in css)
 fails += not check('header: back arrow is a thick black 24px SVG', 'stroke-width="2.5"' in ov and '.bp-back svg{width:24px; height:24px; display:block}' in css)
 ed = load('/tmp/insight-verify/min-editor.html')
 fails += not check('editor mode opens with red Save + data points', 'bp-save' in ed and 'Data points' in ed and 'id="editor-form"' in ed)
@@ -846,30 +916,33 @@ fails += not check('remaining1: wide image renders in the Retention preview slot
 fails += not check('remaining1: wide image renders in the Likes preview slot', 'bp-video' in _we and 'wide.png' in _we)
 fails += not check('remaining1: wide image renders in the editor thumbnail slot', 'label class="bp-thumb"' in _wed and 'wide.png' in _wed)
 # Round 19 (reverses the old rule): real TikTok shows a hollow dot at
-# every data point in VIEW mode too — no rule may hide .chart-point
-# outside Editor Mode. The scrubber-inset part of the check stays.
-fails += not check('r19: curve dots SHOW in view mode (retention/likes + views), scrubber inset',
-    '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point' not in css
+# Section matching 1 (pair 4) REVERSES the old view-mode rule: real
+# TikTok's retention/likes/shares curves show ONE prominent dot at the
+# start, so the pct-curve hide rule (all but :first-of-type) is now
+# required in view mode; the VIEWS chart dots still all show. The
+# retention scrubber is width:100% with margins (no calc inset).
+fails += not check('sm1: pct-curve dots hidden except first in view mode; views dots still show',
+    '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point:not(:first-of-type){display:none}' in css
     and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point' not in css
-    and 'width:calc(100% - 28px)' in css)
+    and '.bp-ret-card .bp-range{width:100%; height:4.5px' in css)
 # Round 19 (GAP 5, reverses the old rule): the duration badge is LARGE
 # white bold text centred at the BOTTOM of the thumbnail — like real
 # TikTok's "47.97s" — not a small pill at the top-right overlapping
 # the FOX watermark.
-fails += not check('r19-polish: duration badge is large white bold text, bottom-centre (not a top-right pill)', '.bp-dur{position:absolute; left:50%; bottom:8px' in css and 'font-weight:700' in css and 'right:6px; top:6px' not in css)
+fails += not check('r19-polish: duration badge is large white bold text, bottom-centre (not a top-right pill)', '.bp-dur{position:absolute; left:50%; bottom:7px' in css and 'font-weight:700' in css and 'right:6px; top:6px' not in css)
 # Round 19 responsive + polish (GAP 6, 12, 13, 14, 17; loop-test-18 minor ii).
 fails += not check('r19-polish: header + tabs are sticky (real TikTok pins both while scrolling)',
-    'position:sticky; top:0' in css and 'position:sticky; top:62px' in css)
+    'position:sticky; top:0' in css and 'position:sticky; top:67px' in css)
 fails += not check('r19-polish: sticky needs overflow-x:clip (overflow:hidden would break sticky)',
     'overflow-x:clip' in css and 'html,body{overflow-x:hidden' not in css)
-fails += not check('r19-polish: hero thumbnail is ~18.5vw (real TikTok ~18-19%, not 22-24%)',
-    'width:clamp(60px,18.5vw,88px)' in css)
+fails += not check('sm1: hero thumbnail is ~20.5vw (real TikTok ~20-21%, measured pair 1)',
+    'width:clamp(64px,20.5vw,92px)' in css)
 fails += not check('r19-polish: Posted-on line is grey (real TikTok), not black',
     '.bp-posted{color:var(--muted)' in css)
 fails += not check('r19-polish: views chart has a solid bottom axis line (not just dashed gridlines)',
     'chart-axis-line' in ov and '.chart-axis-line{stroke:var(--muted2)' in css)
-fails += not check('r19-polish: Key metrics label/value are fluid (fit at 320px, full size at 430px)',
-    'font-size:clamp(10.5px,3.4vw,13px)' in css and 'font-size:clamp(18px,6vw,26px)' in css)
+fails += not check('sm1: Key metrics label/value are fluid (fit at 320px, full size at 430px)',
+    'font-size:clamp(10.5px,3.4vw,13px)' in css and 'font-size:clamp(17px,5.5vw,22px)' in css)
 fails += not check('r19-polish: preview placeholder has no fixed 240px min-height breaking the 9:16 box',
     'min-height:240px' not in css)
 fails += not check('r19-polish: editor thumbnail bottom corners are near-square (caption not clipped by the rounded edge)',
@@ -877,7 +950,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v5' in load('/tmp/app-sw-check.js') and 'insight-studio-v4' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v6' in load('/tmp/app-sw-check.js') and 'insight-studio-v5' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
