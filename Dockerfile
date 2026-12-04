@@ -4,7 +4,7 @@
 FROM php:8.3-apache
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libsqlite3-dev curl ca-certificates python3 \
+    && apt-get install -y --no-install-recommends libsqlite3-dev curl ca-certificates python3 ffmpeg \
     && docker-php-ext-install pdo_sqlite \
     && a2enmod rewrite \
     && rm -rf /var/lib/apt/lists/*
@@ -19,10 +19,14 @@ RUN apt-get update \
 # yt-dlp imports at startup (e.g. getpass), so yt-dlp crashed with
 # exit 1 `ModuleNotFoundError: No module named 'getpass'` on the live
 # fetch (round 12, live Render log 2026-12-04). No ffmpeg is needed
-# (single combined mp4 download, no merge). Missing python3 entirely
-# = instant exit 127 and no video is ever attempted (round 11, live
-# log 2026-12-04). If TikTok changes break extraction, bump the
-# version + hash together.
+# for the DOWNLOAD (single combined mp4, no merge) — but ffmpeg IS
+# needed for the hero thumbnail: round 22 extracts the video's TRUE
+# first frame (t=0) with it, because TikTok's chosen cover is the ~1s
+# captioned frame, not t=0 (ThumbnailStore::extractFirstFrame). A
+# missing ffmpeg only degrades to the actor-cover fallback, never to
+# an error. Missing python3 entirely = instant exit 127 and no video
+# is ever attempted (round 11, live log 2026-12-04). If TikTok changes
+# break extraction, bump the version + hash together.
 RUN curl -fsSL -o /usr/local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp \
     && echo 'e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256  /usr/local/bin/yt-dlp' | sha256sum -c - \
     && chmod +x /usr/local/bin/yt-dlp

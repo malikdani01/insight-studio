@@ -17,7 +17,20 @@
 // phone with no active service worker at all. Each shell entry is now
 // cached individually and a failed entry is skipped (logged), so one
 // missing file can never kill the worker.
-const CACHE = 'insight-studio-v3';
+// Round 22 (2026-12-04): CACHE v4 — the shell (app.js/app.css) MUST
+// be re-cached on EVERY deploy that touches it. Round 21 changed
+// app.js but left the cache name at v3, so the loop-test browser kept
+// serving the CACHED round-20 app.js from the old worker (Chrome
+// checks for a new worker at most once/24h on its own) and loop test
+// 21 re-reported the already-fixed bugs as still failing. RULE: any
+// change to public/assets/js/app.js or public/assets/css/app.css MUST
+// bump this version AND update the recorded shell hashes in
+// tests/run_tests.php (the 'pwa: shell hashes' check fails otherwise).
+// The app also calls registration.update() on boot (see app.js),
+// which bypasses Chrome's 24h soft-update throttle, so the new worker
+// is found promptly; it takes over on the NEXT navigation (no forced
+// reload — a reload mid-edit would lose unsaved Editor Mode work).
+const CACHE = 'insight-studio-v4';
 const SHELL = [
   '/offline',
   '/assets/css/app.css',

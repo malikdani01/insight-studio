@@ -149,9 +149,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // PWA: register the service worker.
+  // PWA: register the service worker. Round 22: call update()
+  // explicitly — Chrome's own soft-update check runs at most once
+  // every 24h, so without this a deploy's new worker (and its fresh
+  // app.js/app.css shell) can sit undiscovered for a day while the
+  // phone keeps running the cached old code. update() bypasses that
+  // throttle; the new worker then takes over on the next navigation
+  // (skipWaiting + clients.claim in sw.js) — no forced reload here,
+  // which would lose unsaved Editor Mode work.
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => { /* offline/PWA unavailable; app still works */ });
+    navigator.serviceWorker.register('/sw.js').then((reg) => {
+      try { reg.update(); } catch (e) { /* update check failed; cached shell still works */ }
+    }).catch(() => { /* offline/PWA unavailable; app still works */ });
   }
 
   // PWA install prompt (dashboard "Install Insights Editor" card).

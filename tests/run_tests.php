@@ -28,6 +28,7 @@ require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/GeminiClient.php';
 require __DIR__ . '/../src/Providers.php';
 require __DIR__ . '/../src/VideoDims.php';
+require __DIR__ . '/../src/ThumbnailStore.php';
 require __DIR__ . '/../src/BoardService.php';
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION = [];
@@ -625,6 +626,28 @@ $bad4 = BoardService::updateAnalysis($wid, $uid, $before, ['posted_date' => 'not
 check('bad posted date rejected', $bad4['ok'] === false);
 $unchanged = BoardService::find($wid, $b1);
 check('failed saves change nothing (discard)', ($unchanged['metrics']['views'] ?? null) == 5000 && count($unchanged['search']) === 1);
+
+// Round 22 (loop test 21 note): "Temporary placeholder" badges in
+// Editor Mode must clear on SAVE for corrected values. The save path
+// already flips every submitted key from 'temporary' to 'corrected'
+// (paste path) — this pins it: mark two keys temporary, run a full
+// editor save submitting them, and assert neither is temporary after.
+// (Badges showing while typing pre-save is fine — they clear when the
+// save lands, and the Draft pill clears with them.) Placed AFTER the
+// discard check above on purpose: this save writes views 9000, which
+// the discard check expects to still be 5000.
+$tmpSrc = BoardService::find($wid, $b1);
+BoardService::markProvenance($b1, 'audience.gender', 'temporary');
+BoardService::markProvenance($b1, 'metrics.views', 'temporary');
+$saveTmp = BoardService::updateAnalysis($wid, $uid, $tmpSrc, [
+    'metrics' => ['views' => '9000'],
+    'audience' => ['gender' => [['label' => 'Male', 'pct' => '60'], ['label' => 'Female', 'pct' => '30']]],
+]);
+$afterTmp = BoardService::find($wid, $b1);
+check('r22: editor save flips temporary provenance to corrected for submitted keys (badges clear)',
+    $saveTmp['ok'] === true
+    && ($afterTmp['field_sources']['audience.gender'] ?? '') !== 'temporary'
+    && ($afterTmp['field_sources']['metrics.views'] ?? '') !== 'temporary', json_encode($saveTmp['errors'] ?? []));
 
 // --- Group totals are WARNINGS, not blocks (the reference editor saves
 // totals like 101.3% with no error — a real record with a rounding gap
@@ -2185,6 +2208,79 @@ check('r19: demo 1.4M board carries all four trend series + inspiration',
 check('r19-aspect: demo 1.4M board players stay 9:16 portrait (576x1024)',
     $demoFull !== null && ($demoFull['video_width'] ?? null) == 576 && ($demoFull['video_height'] ?? null) == 1024);
 
+// --- Round 22: hero thumbnail is the video's TRUE first frame (t=0) ---
+// Loop test 21 proved the stored thumb was TikTok's chosen cover (the
+// ~1s captioned frame), not t=0. ThumbnailStore::extractFirstFrame
+// pulls t=0 from the downloaded video with ffmpeg (-ss 0); the actor
+// cover is only the fallback. storeBytes validates + downscales +
+// saves. Files land in the repo's (gitignored) storage/uploads and are
+// unlinked again at the end of this section.
+$pngRaw = (function (): string {
+    $im = imagecreatetruecolor(200, 200);
+    for ($x = 0; $x < 200; $x++) for ($y = 0; $y < 200; $y++) {
+        imagesetpixel($im, $x, $y, ((($x * 7 + $y * 13) % 256) << 16) | ((($x * 3 + $y) % 256) << 8) | (($x + $y) % 256));
+    }
+    ob_start(); imagepng($im); $b = (string)ob_get_clean(); imagedestroy($im);
+    return $b;
+})();
+$storedThumb = ThumbnailStore::storeBytes($pngRaw, 0);
+check('r22: storeBytes stores a valid PNG as thumb_0_<hex>.png',
+    is_string($storedThumb) && (bool)preg_match('#^storage/uploads/thumb_0_[a-f0-9]+\.png$#', $storedThumb)
+    && is_file(APP_ROOT . '/' . $storedThumb));
+check('r22: stored thumb name matches the Review-in-form carry-over shape (underscore, not dash)',
+    is_string($storedThumb) && (bool)preg_match('#^storage/uploads/thumb_0_[a-f0-9]+\.(jpg|png|webp|gif)$#', $storedThumb));
+check('r22: storeBytes rejects non-image bytes', ThumbnailStore::storeBytes(str_repeat('x', 2000), 0) === null);
+check('r22: storeBytes rejects undersized input', ThumbnailStore::storeBytes('tiny', 0) === null);
+// Fake-runner seam: the runner must write the frame PNG to the output
+// path embedded in the command; the command must pin -ss 0 (t=0, never
+// the ~1s captioned frame).
+$fakeCmd = '';
+$fakeRunner = function (string $cmd) use ($pngRaw, &$fakeCmd): array {
+    $fakeCmd = $cmd;
+    if (preg_match("/'([^']+\.png)'\s*$/", $cmd, $m)) file_put_contents($m[1], $pngRaw);
+    return [0, ''];
+};
+$vidRel = 'storage/uploads/video_0_' . bin2hex(random_bytes(6)) . '.mp4';
+file_put_contents(APP_ROOT . '/' . $vidRel, str_repeat("\0", 2048));
+$frameThumb = ThumbnailStore::extractFirstFrame($vidRel, 0, $fakeRunner);
+check('r22: extractFirstFrame passes -ss 0 to ffmpeg (true first frame)',
+    str_contains($fakeCmd, '-ss 0'));
+check('r22: extractFirstFrame stores the runner-written frame as a thumb',
+    is_string($frameThumb) && is_file(APP_ROOT . '/' . $frameThumb));
+check('r22: extractFirstFrame rejects a non-upload path', ThumbnailStore::extractFirstFrame('/etc/passwd', 0, $fakeRunner) === null);
+check('r22: extractFirstFrame returns null (no crash) when ffmpeg fails',
+    ThumbnailStore::extractFirstFrame($vidRel, 0, fn(string $c): array => [1, 'err']) === null);
+// Real ffmpeg, guarded: a 2s video, red for the first second, blue for
+// the second — the extracted frame must be RED (t=0), not blue.
+$ffmpegBin = trim((string)shell_exec('command -v ffmpeg 2>/dev/null'));
+if ($ffmpegBin !== '') {
+    $mk = 'ffmpeg -v error -y -f lavfi -i color=c=red:s=320x576:d=1 -f lavfi -i color=c=blue:s=320x576:d=1 '
+        . '-filter_complex "[0:v][1:v]concat=n=2:v=1:a=0[v]" -map "[v]" -c:v libx264 -pix_fmt yuv420p -r 30 '
+        . escapeshellarg(APP_ROOT . '/' . $vidRel);
+    exec($mk . ' 2>&1', $mkOut, $mkCode);
+    $realThumb = ($mkCode === 0) ? ThumbnailStore::extractFirstFrame($vidRel, 0) : null;
+    $isRed = false;
+    if (is_string($realThumb) && is_file(APP_ROOT . '/' . $realThumb)) {
+        $im = @imagecreatefromstring((string)file_get_contents(APP_ROOT . '/' . $realThumb));
+        if ($im !== false) {
+            $rgb = imagecolorat($im, (int)(imagesx($im) / 2), (int)(imagesy($im) / 2));
+            $r = ($rgb >> 16) & 0xFF; $g = ($rgb >> 8) & 0xFF; $b = $rgb & 0xFF;
+            $isRed = $r > 200 && $g < 80 && $b < 80;
+            imagedestroy($im);
+        }
+    }
+    check('r22: real ffmpeg extraction from a red/blue video returns the RED t=0 frame', $isRed);
+    if (is_string($realThumb)) @unlink(APP_ROOT . '/' . $realThumb);
+} else {
+    // No ffmpeg here (Render image before round 22): the fallback path
+    // must degrade cleanly instead of crashing.
+    check('r22: extractFirstFrame degrades to null without ffmpeg (no crash)',
+        ThumbnailStore::extractFirstFrame($vidRel, 0) === null);
+}
+@unlink(APP_ROOT . '/' . $vidRel);
+if (is_string($storedThumb)) @unlink(APP_ROOT . '/' . $storedThumb);
+if (is_string($frameThumb)) @unlink(APP_ROOT . '/' . $frameThumb);
+
 // --- PWA installability (2026-12-04: live install proven broken) ---
 // ROOT CAUSE: the manifest icons lived under /icons/, which Apache's
 // built-in /icons/ Alias (Debian default -> /usr/share/apache2/icons/)
@@ -2229,8 +2325,32 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v3')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v4')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
+// Round 22 — SW shell staleness guard. Loop test 21 re-reported the
+// already-fixed round-21 bugs because round 21 changed app.js but
+// left the SW cache at v3: the loop-test browser kept serving the
+// CACHED round-20 app.js (Chrome checks for a new worker at most
+// once/24h on its own). RULE: any change to app.js/app.css MUST bump
+// the CACHE version in sw.js AND record the new hashes here — this
+// check fails the moment the shell changes without the bump, so the
+// staleness can never recur silently. app.js also calls
+// registration.update() on boot (bypasses the 24h throttle).
+$swCache = '';
+if (preg_match("/const CACHE = '(insight-studio-v\d+)'/", $swSrc, $swM)) $swCache = $swM[1];
+$shellHashes = [
+    // Filled in when the v4 shell lands; bump the version + hashes together.
+    'insight-studio-v4' => ['app.js' => '050c73a40bc1aae6f934fd9ca495111f', 'app.css' => '8bea6451468680c530486fa0c3cc1781'],
+];
+check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
+    isset($shellHashes[$swCache]));
+check('pwa: app.js/app.css match the hashes recorded for this SW cache version',
+    isset($shellHashes[$swCache])
+    && $shellHashes[$swCache]['app.js'] === md5_file(__DIR__ . '/../public/assets/js/app.js')
+    && $shellHashes[$swCache]['app.css'] === md5_file(__DIR__ . '/../public/assets/css/app.css'));
+$appJsSrc = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+check('pwa: app.js calls registration.update() on boot (bypasses Chrome 24h SW-update throttle)',
+    str_contains($appJsSrc, 'reg.update()') && str_contains($appJsSrc, "register('/sw.js')"));
 check('pwa: no /icons/ path remains anywhere (Apache Alias trap — see PROGRESS.md)',
     !str_contains($manRaw, '/icons/') && !str_contains($swSrc, '/icons/')
     && !str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), '/icons/'));

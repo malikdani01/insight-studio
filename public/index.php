@@ -18,6 +18,7 @@ require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/MediaDownload.php';
 require __DIR__ . '/../src/YtDlpDownload.php';
 require __DIR__ . '/../src/PreviewDownload.php';
+require __DIR__ . '/../src/ThumbnailStore.php';
 require __DIR__ . '/../src/VideoDims.php';
 require __DIR__ . '/../src/GeminiClient.php';
 require __DIR__ . '/../src/Providers.php';
@@ -79,75 +80,9 @@ function store_upload(string $field, array $allowed, int $maxBytes): ?string {
  * then keeps the placeholder; a thumbnail is never invented or faked.
  * The file is validated as a real image before it is kept.
  */
-function fetch_thumbnail_to_storage(string $url, int $boardId): ?string {
-    if (!filter_var($url, FILTER_VALIDATE_URL)
-        || !preg_match('#^https?://#i', $url)) {
-        error_log('InsightStudio thumbnail download skipped: invalid URL for board ' . $boardId);
-        return null;
-    }
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_MAXREDIRS => 3,
-        CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (compatible; InsightStudio/1.0)'],
-    ]);
-    $raw = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $cerr = curl_error($ch);
-    curl_close($ch);
-    if ($raw === false || $code !== 200) {
-        error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': HTTP ' . $code . ($cerr !== '' ? ' (' . $cerr . ')' : '') . ' — the CDN may block this host; keeping the grey placeholder.');
-        return null;
-    }
-    if (strlen((string)$raw) < 1024 || strlen((string)$raw) > 5 * 1024 * 1024) {
-        error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': unexpected size ' . strlen((string)$raw) . ' bytes.');
-        return null;
-    }
-    $info = @getimagesizefromstring((string)$raw);
-    if ($info === false) {
-        error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': response is not a valid image.');
-        return null;
-    }
-    $ext = match ($info['mime'] ?? '') {
-        'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif',
-        default => null,
-    };
-    if ($ext === null) {
-        error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': unsupported image type ' . ($info['mime'] ?? '?') . '.');
-        return null;
-    }
-    // Downscale huge covers so the hero paints fast on first paint:
-    // max 800px wide, JPEG quality 80 (photos); PNG/WebP scaled
-    // in-format; GIF kept as-is (animation). The <img> also carries
-    // width/height attributes (see show.php), so the header never shows
-    // a blank strip while the image decodes.
-    if ($ext !== 'gif' && function_exists('imagecreatefromstring')) {
-        $img = @imagecreatefromstring((string)$raw);
-        if ($img !== false) {
-            $w = imagesx($img); $h = imagesy($img);
-            if ($w > 800) {
-                $nw = 800; $nh = max(1, (int)round($h * 800 / $w));
-                $dst = imagecreatetruecolor($nw, $nh);
-                if ($ext === 'png' || $ext === 'webp') {
-                    imagealphablending($dst, false); imagesavealpha($dst, true);
-                    imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
-                }
-                imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
-                ob_start();
-                $okEnc = $ext === 'jpg' ? imagejpeg($dst, null, 80)
-                    : ($ext === 'png' ? imagepng($dst, null, 6) : imagewebp($dst, null, 80));
-                $enc = ob_get_clean();
-                if ($okEnc && is_string($enc) && $enc !== '') $raw = $enc;
-                imagedestroy($dst);
-            }
-            imagedestroy($img);
-        }
-    }
-    $name = 'thumb_' . $boardId . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
-    $dest = APP_ROOT . '/storage/uploads/' . $name;
-    if (file_put_contents($dest, $raw) === false) return null;
-    return 'storage/uploads/' . $name;
-}
+// Thumbnail downloads + first-frame extraction live in
+// ThumbnailStore (src/ThumbnailStore.php) — the fetch route below
+// calls it, and the PHP suite tests it directly.
 
 // ---------- Public routes ----------
 if ($path === '/manifest.webmanifest') {
@@ -371,18 +306,23 @@ if ($path === '/boards' && $method === 'POST') {
         // review downloaded the cover before any board existed; keep it
         // when the user did not upload one here. Strict shape check —
         // the value came from a hidden field, never trust it blindly.
-        // The real stored shape is storage/uploads/thumb_0-<hex>.<ext>
-        // (fetch_thumbnail_to_storage); the file must exist on disk.
+        // The real stored shape is storage/uploads/thumb_0_<hex>.<ext>
+        // (ThumbnailStore::storeBytes, underscore — round 22 fixed a
+        // dash here that never matched a real stored name, so the
+        // carry-over silently dropped the fetched thumbnail); the file
+        // must exist on disk.
         $reviewThumb = (string)($_POST['review_thumbnail_path'] ?? '');
-        if (!$thumb && $reviewThumb !== '' && preg_match('#^storage/uploads/thumb_0-[a-f0-9]+\.(jpg|png|webp|gif)$#', $reviewThumb)
+        if (!$thumb && $reviewThumb !== '' && preg_match('#^storage/uploads/thumb_0_[a-f0-9]+\.(jpg|png|webp|gif)$#', $reviewThumb)
             && is_file(APP_ROOT . '/' . $reviewThumb)) {
             $thumb = $reviewThumb;
         }
         // Downloaded playable video carried over from "Review in form":
-        // same strict shape check as the thumbnail (video_0-<hex>.<ext>,
-        // file must exist). The user's own upload wins when given.
+        // same strict shape check as the thumbnail (video_0_<hex>.<ext>,
+        // underscore — same round-22 dash fix; YtDlpDownload and
+        // MediaDownload both name files video_<id>_<hex>.<ext>),
+        // file must exist. The user's own upload wins when given.
         $reviewVideo = (string)($_POST['review_video_path'] ?? '');
-        if (!$video && $reviewVideo !== '' && preg_match('#^storage/uploads/video_0-[a-f0-9]+\.(mp4|webm|mov)$#', $reviewVideo)
+        if (!$video && $reviewVideo !== '' && preg_match('#^storage/uploads/video_0_[a-f0-9]+\.(mp4|webm|mov)$#', $reviewVideo)
             && is_file(APP_ROOT . '/' . $reviewVideo)) {
             $video = $reviewVideo;
         }
@@ -472,7 +412,7 @@ if ($path === '/boards/fetch' && $method === 'POST') {
     // thumbnail; the grey placeholder is used only when it fails.
     $thumb = '';
     if (!empty($d['thumbnail_url'])) {
-        $thumb = fetch_thumbnail_to_storage((string)$d['thumbnail_url'], 0) ?? '';
+        $thumb = ThumbnailStore::fetchToStorage((string)$d['thumbnail_url'], 0) ?? '';
     }
     // Playable preview, downloaded server-side: the friend's site
     // plays the same video because it downloads it to its own
@@ -489,6 +429,23 @@ if ($path === '/boards/fetch' && $method === 'POST') {
     // (host only, never the URL — expiring CDN credentials).
     $dl = PreviewDownload::fetch($url, $d['video_preview_urls'] ?? [], 0);
     $videoPath = (string)($dl['path'] ?? '');
+    // Round 22: the hero thumbnail must be the video's TRUE first
+    // frame (t=0). The actor cover downloaded above is TikTok's chosen
+    // cover, which for this video is the ~1s captioned frame — the
+    // players and the fetch preview show t=0, so the hero must too.
+    // Extract t=0 from the downloaded video when there is one; on any
+    // failure keep the actor cover (never a dead thumbnail). The
+    // replaced cover file is removed so storage does not fill with
+    // orphaned thumbs (ephemeral on Render Free, but tidy anyway).
+    if ($videoPath !== '') {
+        $frame = ThumbnailStore::extractFirstFrame($videoPath, 0);
+        if ($frame !== null) {
+            if ($thumb !== '' && $thumb !== $frame && str_starts_with($thumb, 'storage/uploads/thumb_0_')) {
+                @unlink(APP_ROOT . '/' . $thumb);
+            }
+            $thumb = $frame;
+        }
+    }
     // Round 19: the downloaded video's real dimensions (ffprobe on
     // the stored file — cheap, local) ride along in the review so the
     // board stores them and the players render in the video's own

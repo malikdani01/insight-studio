@@ -7,7 +7,7 @@
   neon brand), `start_url: /dashboard`, `scope: /`, icons 192×192 and
   512×512 in both `any` and `maskable` purposes, generated from the
   user's logo (`public/app-icons/logo.png` — see below).
-- `public/sw.js` (CACHE `insight-studio-v3`): install/activate/fetch.
+- `public/sw.js` (CACHE `insight-studio-v4`): install/activate/fetch.
   App-shell caching (offline page, CSS, JS, icons, manifest); static
   assets cache-first; pages network-first with offline fallback to
   `/offline`. No analytics data is cached. Install caches each shell
@@ -81,7 +81,32 @@
 ## NOT verified (needs a real device/browser)
 - The actual install prompt tap, Add to Home Screen on a phone, and
   standalone launch with splash screen. The user's phone will confirm
-  after the deploy. Note: the phone's old service worker updates at
-  most once every 24h (Chrome throttle) — if install still fails right
-  after the deploy, wait / reload the site once and retry; the v3
-  worker (skipWaiting + clients.claim) takes over on its next check.
+  after the deploy.
+
+## Round 22 — shell staleness (2026-12-04)
+- Loop test 21 re-reported the already-fixed round-21 bugs (curve
+  table not sorting on add, preview labels lagging one render) — but
+  the live `app.js` fetched with curl (no service worker involved)
+  was byte-identical to the repo's round-21 file (same md5) and DID
+  contain the fixes (`focusin` → `flushPendingSorts`,
+  `refreshPreviews()` in the editor focusout handler). The loop-test
+  browser was running the CACHED round-20 `app.js`: round 21 changed
+  `app.js` but left the SW cache name at v3, and Chrome checks for a
+  new worker at most once every 24h on its own — so the old worker
+  kept serving the old shell.
+- Fix, two layers: (1) CACHE bumped v3→v4, so the new worker is
+  found as soon as Chrome checks; (2) `app.js` now calls
+  `registration.update()` right after registering, which bypasses
+  Chrome's 24h soft-update throttle — the new worker installs,
+  `skipWaiting` + `clients.claim` take over, and the NEXT navigation
+  serves the fresh shell. There is deliberately NO forced reload on
+  `controllerchange`: a reload mid-edit would lose unsaved Editor Mode
+  work.
+- RULE (pinned by the `pwa: shell hashes` check in
+  `tests/run_tests.php`): any change to `public/assets/js/app.js` or
+  `public/assets/css/app.css` MUST bump the CACHE version in
+  `public/sw.js` AND record the new md5 hashes in the test — the
+  check fails the moment the shell changes without the bump, so this
+  staleness can never recur silently. (The old note about \"wait /
+  reload once and retry\" no longer applies once v4 + `update()` are
+  live: the update is picked up on the next page load.)
