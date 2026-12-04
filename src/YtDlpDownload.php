@@ -68,12 +68,18 @@ final class YtDlpDownload {
         // python3` shebang: with no Python interpreter in the image
         // it dies instantly with exit 127 ("env: 'python3': No such
         // file or directory") and no video is ever attempted (round
-        // 11, live Render log 2026-12-04). Fail fast with a clear log
-        // line instead of a bare exit 127. Runs through the same
-        // runner seam so tests stay hermetic.
-        [$pyCode] = ($runner ?? self::defaultRunner(...))('command -v python3');
+        // 11, live Render log 2026-12-04). `command -v python3`
+        // only proves the binary EXISTS — python3-minimal HAS the
+        // binary but strips stdlib modules yt-dlp imports at
+        // startup, so yt-dlp still crashed with exit 1
+        // (`ModuleNotFoundError: No module named 'getpass'`, round
+        // 12, live Render log 2026-12-04). The pre-flight therefore
+        // runs `yt-dlp --version`, which imports yt-dlp and fails
+        // fast when the interpreter is incomplete. Runs through the
+        // same runner seam so tests stay hermetic.
+        [$pyCode, $pyOut] = ($runner ?? self::defaultRunner(...))(escapeshellarg($bin) . ' --version');
         if ($pyCode !== 0) {
-            error_log('Insight Studio yt-dlp skipped for board ' . $boardId . ': python3 interpreter missing in image (yt-dlp needs it to run).');
+            error_log('Insight Studio yt-dlp skipped for board ' . $boardId . ': yt-dlp --version pre-flight failed (exit ' . $pyCode . ' — ' . self::lastLine($pyOut) . '); the Python interpreter is incomplete (python3-minimal lacks stdlib modules yt-dlp imports, e.g. getpass).');
             return null;
         }
         $dir = $dir ?? (APP_ROOT . '/storage/uploads');
