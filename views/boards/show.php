@@ -191,14 +191,22 @@ foreach (($board['children'] ?? []) as $par => $list) {
 $childrenFor = fn($label) => $childrenByLoc[$normLoc($label)] ?? [];
 $hasGenderOther = in_array('Other', array_column($aud['gender'] ?? [], 'label'), true);
 // Video preview (retention + likes cards): real video file with a play
-// overlay, else the thumbnail (tap opens the original link when known),
-// else a dark placeholder. No fake video is ever shown. A stored path
-// is only rendered when the file actually exists (thumb_src /
-// upload_src) — a stale path falls through to the placeholder.
+// overlay, else the CDN preview player, else the thumbnail still with
+// NO play button — a static image must never carry a dead play
+// control (loop test 9: the triangle looked inconsistent because the
+// CDN player errored and JS hid it; that is correct behaviour, the
+// bug was the still-image branch rendering a ▶ that plays nothing).
+// A stored path is only rendered when the file actually exists
+// (thumb_src / upload_src) — a stale path falls through.
 $preview = function () use ($board, $duration, $previewUrl) {
     $videoSrc = upload_src($board['video_path'] ?? '', ['mp4', 'webm', 'mov']);
     if ($videoSrc !== '') {
-        return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
+        // Poster + hidden thumbnail fallback, like the CDN branch:
+        // if the stored file fails to load, JS hides the dead player
+        // + triangle and shows the still instead.
+        $thumb = thumb_src($board['thumbnail_path'] ?? '');
+        return '<div class="bp-video"><video playsinline preload="metadata" src="' . e($videoSrc) . '"' . ($thumb !== '' ? ' poster="' . e($thumb) . '"' : '') . ' data-scrub-video></video>'
+            . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
     // Playable preview from the Apify fetch (expiring CDN link, kept
@@ -220,10 +228,11 @@ $preview = function () use ($board, $duration, $previewUrl) {
     }
     $thumb = thumb_src($board['thumbnail_path'] ?? '');
     if ($thumb !== '') {
-        $open = $board['video_url'] !== ''
-            ? '<a class="bp-play" href="' . e($board['video_url']) . '" target="_blank" rel="noopener" aria-label="Open the video">▶</a>'
-            : '<span class="bp-play" aria-hidden="true">▶</span>';
-        return '<div class="bp-video"><img src="' . e($thumb) . '" alt="Video preview">' . $open . '</div>';
+        // Static still only — no ▶ overlay: there is no video to
+        // play, and a play button that plays nothing is a dead
+        // control. The original link stays reachable from the
+        // Inspiration tab ("Open the video ↗").
+        return '<div class="bp-video"><img src="' . e($thumb) . '" alt="Video preview"></div>';
     }
     return '<div class="bp-video-ph"><span class="bp-ph-play">▶</span><span class="bp-ph-dur">' . ($duration !== null ? e(fmt_duration($duration)) : 'No video uploaded') . '</span></div>';
 };

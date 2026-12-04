@@ -4,10 +4,19 @@
 FROM php:8.3-apache
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libsqlite3-dev \
+    && apt-get install -y --no-install-recommends libsqlite3-dev curl ca-certificates \
     && docker-php-ext-install pdo_sqlite \
     && a2enmod rewrite \
     && rm -rf /var/lib/apt/lists/*
+
+# yt-dlp (free TikTok video download, user-approved 2026-12-04):
+# standalone binary, PINNED to the version proven against the live
+# link (2026.11.23) with a SHA-256 check. It lives in the image so it
+# survives container restarts (Render Free has no persistent disk).
+# If TikTok changes break extraction, bump the version + hash together.
+RUN curl -fsSL -o /usr/local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp \
+    && echo 'e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256  /usr/local/bin/yt-dlp' | sha256sum -c - \
+    && chmod +x /usr/local/bin/yt-dlp
 
 # Upload limits (thumbnails + optional video upload).
 COPY docker/php.ini /usr/local/etc/php/conf.d/insight-studio.ini
@@ -24,7 +33,8 @@ COPY docker-entrypoint.sh /usr/local/bin/insight-entrypoint.sh
 RUN chmod +x /usr/local/bin/insight-entrypoint.sh
 
 ENV APP_ENV=production \
-    DB_PATH=/var/www/html/storage/app.sqlite
+    DB_PATH=/var/www/html/storage/app.sqlite \
+    YT_DLP_PATH=/usr/local/bin/yt-dlp
 
 ENTRYPOINT ["insight-entrypoint.sh"]
 CMD ["apache2-foreground"]

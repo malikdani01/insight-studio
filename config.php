@@ -32,6 +32,7 @@ define('DB_PATH', $dbPath);
 define('APIFY_API_KEY', envv('APIFY_API_KEY', ''));
 define('APIFY_ACTOR_ID', envv('APIFY_ACTOR_ID', ''));
 define('APIFY_ACTOR2_ID', envv('APIFY_ACTOR2_ID', ''));
+define('YT_DLP_PATH', envv('YT_DLP_PATH', '/usr/local/bin/yt-dlp'));
 define('GEMINI_API_KEY', envv('GEMINI_API_KEY', ''));
 define('SESSION_NAME', envv('SESSION_NAME', 'insight_studio'));
 define('APP_ROOT', $root);

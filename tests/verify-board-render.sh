@@ -606,6 +606,26 @@ fails += not check('remaining1: wide image renders in the Likes preview slot', '
 fails += not check('remaining1: wide image renders in the editor thumbnail slot', 'label class="bp-thumb"' in _wed and 'wide.png' in _wed)
 fails += not check('curve dots hidden in view mode (retention/likes + views), scrubber inset', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point' in css and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point' in css and 'width:calc(100% - 28px)' in css)
 fails += not check('duration badge is a small top-right pill (never over the thumbnail caption)', '.bp-dur{position:absolute; right:6px; top:6px' in css and 'border-radius:999px' in css)
+# yt-dlp round: the play triangle is shown exactly when a video can
+# play, never on a static still. Board 4 carries a stored download:
+# Retention (Overview) AND Likes (Engagement) both render the <video>
+# player with the triangle; the stored preview also carries the
+# poster + thumbnail fallback, so a failed load swaps to the still.
+fails += not check('ytdlp: stored video renders a <video> player in Retention AND Likes',
+    ov.count('src="/storage/uploads/video_0-abcdef123456.mp4"') == 1
+    and en.count('src="/storage/uploads/video_0-abcdef123456.mp4"') == 1
+    and 'bp-play' in ov and 'bp-play' in en)
+fails += not check('ytdlp: stored video preview carries poster + thumbnail fallback',
+    'poster="/storage/uploads/demo.png"' in ov and 'data-preview-fallback' in ov)
+# The CDN-preview board (board 1, hotlink persisted) still renders
+# its player + triangle on a fresh load.
+fails += not check('ytdlp: CDN-preview board still renders the player + play triangle',
+    'data-preview-video' in g1 and 'bp-play' in g1)
+# The minimal board (board 5) has a thumbnail but NO video of any
+# kind: its still must carry NO play triangle — a dead play button on
+# a static image is the loop-test-9 complaint.
+fails += not check('ytdlp: a board with no video renders the still with NO play triangle',
+    'demo.png' in mn and 'bp-play' not in mn and 'bp-play' not in me)
 fails += not check('likes curve right labels are end-anchored (not clipped)', 'text-anchor="end">100%' in en and 'text-anchor="end">50%' in en)
 fails += not check('review screen has the fetch loading state element', 'id="fetch-status"' in rv and 'Fetching video' in rv)
 fails += not check('review Generate sits in the sticky bar and is primary', 'review-generate-bar' in rv and 'btn btn-block btn-primary' in rv)

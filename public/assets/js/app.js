@@ -264,12 +264,16 @@ document.addEventListener('DOMContentLoaded', () => {
     video.addEventListener('play', () => wrap.classList.add('playing'));
     video.addEventListener('pause', () => wrap.classList.remove('playing'));
     video.addEventListener('ended', () => wrap.classList.remove('playing'));
-    // A session CDN preview (data-preview-video): if the player cannot
-    // load it (TikTok's CDN rejects the hotlink), hide the black frame
-    // + play button and show the thumbnail still instead.
-    if (video.dataset.previewVideo !== undefined) {
-      const fb = wrap.querySelector('[data-preview-fallback]');
-      const fail = () => { video.hidden = true; if (btn) btn.hidden = true; if (fb) fb.hidden = false; };
+    // Any preview with a thumbnail fallback (stored download or CDN
+    // hotlink): if the player cannot load it, hide the black frame +
+    // play button and show the thumbnail still instead — never a dead
+    // player or a dead play button. (Loop test 9: the triangle looked
+    // inconsistent because the CDN player errored and this hid it;
+    // that is the correct behaviour — a still with no video shows no
+    // triangle at all.)
+    const fb = wrap.querySelector('[data-preview-fallback]');
+    if (fb) {
+      const fail = () => { video.hidden = true; if (btn) btn.hidden = true; fb.hidden = false; };
       video.addEventListener('error', fail);
       if (video.error) fail();
     }

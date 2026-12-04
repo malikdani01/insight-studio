@@ -1701,5 +1701,134 @@ $rvPrevAfter = BoardService::find($wid, $rvPrevId);
 check('r5-D: saving in Editor Mode does not wipe the stored preview URL',
     ($resP['ok'] ?? false) && ($rvPrevAfter['video_preview_url'] ?? '') === 'https://cdn.example.com/play.mp4');
 
+// ---- yt-dlp free video download (user-approved 2026-12-04) ----
+// Apify's CDN URL 403s every server download, so the fetch now tries
+// yt-dlp FIRST (it resolves the TikTok link itself and downloads the
+// real MP4). Stubbed runner — the real binary / network is never
+// touched here. The chain test proves a missing binary degrades
+// cleanly to the existing CDN attempts.
+if (is_file(__DIR__ . '/../src/YtDlpDownload.php')) require __DIR__ . '/../src/YtDlpDownload.php';
+if (is_file(__DIR__ . '/../src/PreviewDownload.php')) require __DIR__ . '/../src/PreviewDownload.php';
+$ytDir = $tmp . '/yt';
+mkdir($ytDir, 0775, true);
+$ytUrl = 'https://vm.tiktok.com/ZN8xMtU87/';
+check('ytdlp: accepts TikTok share/page hosts only',
+    class_exists('YtDlpDownload')
+    && YtDlpDownload::isTikTokUrl($ytUrl)
+    && YtDlpDownload::isTikTokUrl('https://www.tiktok.com/@u/video/123')
+    && YtDlpDownload::isTikTokUrl('https://m.tiktok.com/v/123.html')
+    && YtDlpDownload::isTikTokUrl('https://tiktok.com/@u/video/123'));
+check('ytdlp: rejects non-TikTok hosts, suffix tricks and non-http schemes',
+    !YtDlpDownload::isTikTokUrl('https://www.youtube.com/watch?v=1')
+    && !YtDlpDownload::isTikTokUrl('https://vm.tiktok.com.evil.com/x')
+    && !YtDlpDownload::isTikTokUrl('https://vm.tiktok.com@evil.com/x')
+    && !YtDlpDownload::isTikTokUrl('https://evilvm.tiktok.com/x')
+    && !YtDlpDownload::isTikTokUrl('file:///tmp/x.mp4')
+    && !YtDlpDownload::isTikTokUrl('ftp://vm.tiktok.com/x')
+    && !YtDlpDownload::isTikTokUrl('not a url')
+    && !YtDlpDownload::isTikTokUrl(''));
+// Stub runner: parses the --output path out of the command yt-dlp
+// would receive and writes the requested fixture there, so the class's
+// command construction + file handling are tested, not the binary.
+$ytLastCmd = '';
+$ytMakeRunner = function (string $kind) use (&$ytLastCmd): callable {
+    return function (string $cmd) use ($kind, &$ytLastCmd): array {
+        $ytLastCmd = $cmd;
+        if (!preg_match("/--output '([^']+)'/", $cmd, $m)) return [1, 'ERROR: no output'];
+        $out = str_replace('%(ext)s', $kind === 'webm' ? 'webm' : 'mp4', $m[1]);
+        if ($kind === 'mp4') file_put_contents($out, pack('N', 24) . 'ftypisom' . pack('N', 0) . 'isomiso2' . str_repeat("\0", 2048));
+        elseif ($kind === 'webm') file_put_contents($out, "\x1A\x45\xDF\xA3" . str_repeat("\0", 2048));
+        elseif ($kind === 'text') file_put_contents($out, "not a video\n");
+        elseif ($kind === 'big') file_put_contents($out, pack('N', 24) . 'ftypisom' . str_repeat("\0", 4096));
+        elseif ($kind === 'fail') return [1, 'ERROR: Unable to download video data: HTTP Error 403'];
+        elseif ($kind === 'timeout') return [124, ''];
+        elseif ($kind === 'none') return [0, ''];
+        return [0, ''];
+    };
+};
+$ytBin = $tmp . '/fake-ytdlp'; // a stand-in executable: the stub runner
+file_put_contents($ytBin, "#!/bin/sh\nexit 0\n"); // is "run", the real binary is
+chmod($ytBin, 0755); // never executed — hermetic on any machine.
+check('ytdlp: stubbed run stores a real mp4 (ftyp magic) with the board name',
+    ($yp = YtDlpDownload::download($ytUrl, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytMakeRunner('mp4'), $ytBin)) !== null
+    && is_file((string)$yp)
+    && str_starts_with(basename((string)$yp), 'video_0_')
+    && str_ends_with((string)$yp, '.mp4')
+    && substr((string)file_get_contents((string)$yp), 4, 4) === 'ftyp');
+check('ytdlp: stubbed run stores a real webm (EBML magic)',
+    ($yw = YtDlpDownload::download($ytUrl, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytMakeRunner('webm'), $ytBin)) !== null
+    && str_ends_with((string)$yw, '.webm'));
+check('ytdlp: the TikTok URL is passed escaped, never raw (no shell injection)',
+    strpos($ytLastCmd, "'https://vm.tiktok.com/ZN8xMtU87/'") !== false
+    && strpos($ytLastCmd, '--format \'best[height<=720][ext=mp4]/best[height<=720]/best\'') !== false
+    && strpos($ytLastCmd, '--max-filesize \'25M\'') !== false);
+$ytUrlQ = 'https://vm.tiktok.com/ZN8xMtU87/?a=1&b=2';
+YtDlpDownload::download($ytUrlQ, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytMakeRunner('mp4'), $ytBin);
+check('ytdlp: a URL with & in the query is still one escaped argument',
+    strpos($ytLastCmd, "'https://vm.tiktok.com/ZN8xMtU87/?a=1&b=2'") !== false
+    && strpos($ytLastCmd, 'a=1&b=2') !== false);
+check('ytdlp: a failed run returns null and leaves no file behind',
+    YtDlpDownload::download($ytUrl, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytMakeRunner('fail'), $ytBin) === null
+    && count(glob($ytDir . '/video_0_*') ?: []) === 3);
+check('ytdlp: a timed-out run (exit 124) returns null',
+    YtDlpDownload::download($ytUrl, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytMakeRunner('timeout'), $ytBin) === null);
+check('ytdlp: exit 0 with no file produced returns null',
+    YtDlpDownload::download($ytUrl, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytMakeRunner('none'), $ytBin) === null);
+check('ytdlp: non-video bytes are rejected',
+    YtDlpDownload::download($ytUrl, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytMakeRunner('text'), $ytBin) === null);
+check('ytdlp: an oversize result is rejected (25MB cap)',
+    YtDlpDownload::download($ytUrl, 0, $ytDir, 512, $ytMakeRunner('big'), $ytBin) === null);
+$ytNeverCalled = false;
+$ytNeverRunner = function (string $cmd) use (&$ytNeverCalled): array { $ytNeverCalled = true; return [0, '']; };
+check('ytdlp: a missing binary degrades cleanly without ever running anything',
+    YtDlpDownload::download($ytUrl, 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytNeverRunner, '/nonexistent/yt-dlp') === null
+    && $ytNeverCalled === false);
+$ytNeverCalled = false;
+check('ytdlp: a non-TikTok URL is rejected without ever running anything',
+    YtDlpDownload::download('https://www.youtube.com/watch?v=1', 0, $ytDir, YtDlpDownload::MAX_BYTES, $ytNeverRunner, $ytBin) === null
+    && $ytNeverCalled === false);
+putenv('YT_DLP_PATH=/tmp/fake-yt-dlp');
+$ytEnvPath = YtDlpDownload::binaryPath();
+putenv('YT_DLP_PATH');
+check('ytdlp: YT_DLP_PATH env overrides the default binary path',
+    $ytEnvPath === '/tmp/fake-yt-dlp' && YtDlpDownload::binaryPath() === '/usr/local/bin/yt-dlp');
+// PreviewDownload chain: (a) yt-dlp first, (b) CDN attempts, (c/d)
+// caller falls back. The "missing binary" case is the yt-dlp stub
+// returning null (the real missing-binary path is covered above).
+$ytCdnCalls = [];
+$ytCdnStub = function (string $u, int $id, ?string $d) use (&$ytCdnCalls): ?string {
+    $ytCdnCalls[] = $u;
+    return str_ends_with($u, '/2.mp4') ? '/tmp/x/video_0_2.mp4' : null;
+};
+$ytRes = PreviewDownload::fetch($ytUrl, ['https://cdn.example.com/1.mp4', 'https://cdn.example.com/2.mp4'], 0, $ytDir,
+    fn(string $u, int $id, ?string $d): ?string => '/tmp/x/video_0_yt.mp4', $ytCdnStub);
+check('chain: yt-dlp success wins and the CDN chain never runs',
+    ($ytRes['path'] ?? '') === '/tmp/x/video_0_yt.mp4' && ($ytRes['source'] ?? '') === 'ytdlp' && $ytCdnCalls === []);
+$ytCdnCalls = [];
+$ytRes2 = PreviewDownload::fetch($ytUrl, ['https://cdn.example.com/1.mp4', 'https://cdn.example.com/2.mp4'], 0, $ytDir,
+    fn(string $u, int $id, ?string $d): ?string => null, $ytCdnStub);
+check('chain: yt-dlp failure falls through to the CDN attempts in order',
+    ($ytRes2['path'] ?? '') === '/tmp/x/video_0_2.mp4' && ($ytRes2['source'] ?? '') === 'cdn'
+    && $ytCdnCalls === ['https://cdn.example.com/1.mp4', 'https://cdn.example.com/2.mp4']);
+$ytCdnCalls = [];
+$ytRes3 = PreviewDownload::fetch($ytUrl, ['https://cdn.example.com/1.mp4'], 0, $ytDir,
+    fn(string $u, int $id, ?string $d): ?string => null,
+    function (string $u, int $id, ?string $d) use (&$ytCdnCalls): ?string { $ytCdnCalls[] = $u; return null; });
+check('chain: total failure returns null path/source (caller falls back to hotlink/thumbnail)',
+    $ytRes3['path'] === null && $ytRes3['source'] === null && $ytCdnCalls === ['https://cdn.example.com/1.mp4']);
+$ytRes4 = PreviewDownload::fetch($ytUrl, ['https://cdn.example.com/9.mp4'], 0, $ytDir,
+    function (string $u, int $id, ?string $d): ?string { throw new RuntimeException('boom'); },
+    fn(string $u, int $id, ?string $d): ?string => '/tmp/x/video_0_9.mp4');
+check('chain: a throwing yt-dlp step never crashes the fetch — CDN still runs',
+    ($ytRes4['path'] ?? '') === '/tmp/x/video_0_9.mp4' && ($ytRes4['source'] ?? '') === 'cdn');
+$ytRes5 = PreviewDownload::fetch($ytUrl, ['https://cdn.example.com/1.mp4', 'https://cdn.example.com/2.mp4'], 0, $ytDir,
+    fn(string $u, int $id, ?string $d): ?string => null,
+    function (string $u, int $id, ?string $d): ?string {
+        if (str_ends_with($u, '/1.mp4')) throw new RuntimeException('boom');
+        return '/tmp/x/video_0_2.mp4';
+    });
+check('chain: a throwing CDN candidate is skipped and the next one is tried',
+    ($ytRes5['path'] ?? '') === '/tmp/x/video_0_2.mp4' && ($ytRes5['source'] ?? '') === 'cdn');
+
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

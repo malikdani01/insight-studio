@@ -1,0 +1,172 @@
+<?php
+declare(strict_types=1);
+// Free TikTok video download via yt-dlp (user-approved 2026-12-04):
+// Apify returns the metadata + an expiring CDN playUrl, but TikTok's
+// CDN refuses every server-side download of that URL (HTTP 403) and
+// the browser hotlink fails too — so no playable video anywhere.
+// yt-dlp resolves the TikTok link itself and downloads the real MP4
+// (proven locally on the loop link ZN8xMtU87: 2.05 MB in ~6s). The
+// binary lives in the Docker image (/usr/local/bin/yt-dlp, pinned
+// 2026.11.23 with a SHA-256 check) so it survives container restarts.
+// If the binary is missing or the run fails, this returns null and
+// the caller falls through to the CDN attempts, then the hotlink,
+// then thumbnail-only — the fetch NEVER crashes because of yt-dlp.
+// Only TikTok share/page hosts are ever passed to the binary (the URL
+// is escapeshellarg'd), and nothing but the host is ever logged.
+final class YtDlpDownload {
+    public const MAX_BYTES = 25 * 1024 * 1024; // same cap as MediaDownload
+    public const TIMEOUT_S = 60;
+    private const DEFAULT_BINARY = '/usr/local/bin/yt-dlp';
+    private const ALLOWED_HOSTS = ['vm.tiktok.com', 'www.tiktok.com', 'm.tiktok.com', 'tiktok.com'];
+
+    public static function binaryPath(?string $override = null): string {
+        if ($override !== null && $override !== '') return $override;
+        $env = getenv('YT_DLP_PATH');
+        if (is_string($env) && $env !== '') return $env;
+        if (defined('YT_DLP_PATH') && YT_DLP_PATH !== '') return (string)YT_DLP_PATH;
+        return self::DEFAULT_BINARY;
+    }
+
+    // Exact-host allow-list (never a suffix match — vm.tiktok.com.evil.com
+    // or a userinfo trick like vm.tiktok.com@evil.com must not pass).
+    public static function isTikTokUrl(string $url): bool {
+        if (!filter_var($url, FILTER_VALIDATE_URL)) return false;
+        $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+        if ($scheme !== 'http' && $scheme !== 'https') return false;
+        $host = strtolower((string)(parse_url($url, PHP_URL_HOST) ?? ''));
+        return in_array($host, self::ALLOWED_HOSTS, true);
+    }
+
+    /**
+     * Download the TikTok video at $url into storage/uploads/ (or $dir
+     * for tests) as video_<boardId>_<hex>.<ext>. $runner is the test
+     * seam: fn(string $cmd): [exitCode, combinedOutput] — the real
+     * binary / network is never touched when a runner is injected.
+     * Returns the stored path or null on ANY failure. Never throws.
+     */
+    public static function download(string $url, int $boardId, ?string $dir = null, int $maxBytes = self::MAX_BYTES, ?callable $runner = null, ?string $binary = null): ?string {
+        try {
+            return self::doDownload($url, $boardId, $dir, $maxBytes, $runner, $binary);
+        } catch (Throwable) {
+            error_log('Insight Studio yt-dlp download failed for board ' . $boardId . ': unexpected error.');
+            return null;
+        }
+    }
+
+    private static function doDownload(string $url, int $boardId, ?string $dir, int $maxBytes, ?callable $runner, ?string $binary): ?string {
+        if (!self::isTikTokUrl($url)) {
+            $host = (string)(parse_url($url, PHP_URL_HOST) ?? '?');
+            error_log('Insight Studio yt-dlp skipped for board ' . $boardId . ': not a TikTok link (host ' . $host . ').');
+            return null;
+        }
+        $bin = self::binaryPath($binary);
+        if (!is_executable($bin)) {
+            error_log('Insight Studio yt-dlp skipped for board ' . $boardId . ': binary not found at ' . $bin . '.');
+            return null;
+        }
+        $dir = $dir ?? (APP_ROOT . '/storage/uploads');
+        if (!is_dir($dir)) return null;
+        $work = sys_get_temp_dir() . '/isyt_' . bin2hex(random_bytes(6));
+        if (!mkdir($work, 0770, true)) return null;
+        try {
+            // Single combined file only (best mp4 ≤720p, else best
+            // ≤720p, else best): no video+audio merge, so no ffmpeg
+            // is needed in the image. --no-cache-dir: the container's
+            // HOME may not be writable for www-data. --max-filesize
+            // refuses huge files before downloading; the size is
+            // re-checked after the download anyway.
+            $sizeArg = $maxBytes >= 1048576 ? (string)intdiv($maxBytes, 1048576) . 'M' : (string)$maxBytes;
+            $cmd = 'timeout ' . self::TIMEOUT_S . ' ' . escapeshellarg($bin)
+                . ' --no-playlist --no-warnings --quiet --no-cache-dir --retries 2 --socket-timeout 15'
+                . ' --format ' . escapeshellarg('best[height<=720][ext=mp4]/best[height<=720]/best')
+                . ' --max-filesize ' . escapeshellarg($sizeArg)
+                . ' --output ' . escapeshellarg($work . '/video.%(ext)s')
+                . ' ' . escapeshellarg($url);
+            [$code, $output] = ($runner ?? self::defaultRunner(...))($cmd);
+            if ($code === 124) {
+                error_log('Insight Studio yt-dlp download failed for board ' . $boardId . ': timed out after ' . self::TIMEOUT_S . 's.');
+                return null;
+            }
+            if ($code !== 0) {
+                error_log('Insight Studio yt-dlp download failed for board ' . $boardId . ': exit ' . $code . ' — ' . self::lastLine($output));
+                return null;
+            }
+            $file = self::producedFile($work);
+            if ($file === null) {
+                error_log('Insight Studio yt-dlp download failed for board ' . $boardId . ': no video file produced (exit 0).');
+                return null;
+            }
+            $size = filesize($file);
+            if ($size === false || $size < 1024 || $size > $maxBytes) {
+                error_log('Insight Studio yt-dlp download failed for board ' . $boardId . ': produced file size ' . ($size === false ? '?' : (string)$size) . ' outside 1KB..' . $maxBytes . '.');
+                return null;
+            }
+            // Same magic-byte validation as MediaDownload: MP4/MOV
+            // carries 'ftyp' at offset 4, WebM starts with EBML.
+            $head = (string)file_get_contents($file, false, null, 0, 12);
+            $ext = null;
+            if (strlen($head) >= 8 && substr($head, 4, 4) === 'ftyp') $ext = 'mp4';
+            elseif (strlen($head) >= 4 && substr($head, 0, 4) === "\x1A\x45\xDF\xA3") $ext = 'webm';
+            if ($ext === null) {
+                error_log('Insight Studio yt-dlp download failed for board ' . $boardId . ': produced file is not a video.');
+                return null;
+            }
+            $name = 'video_' . $boardId . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+            $dest = rtrim($dir, '/') . '/' . $name;
+            if (!rename($file, $dest)) return null;
+            error_log('Insight Studio yt-dlp downloaded video for board ' . $boardId . ' (' . $size . ' bytes, host tiktok.com).');
+            // The DB holds the relative workspace path for the default
+            // dir; a custom dir (tests) gets the path as given.
+            if ($dir === (APP_ROOT . '/storage/uploads')) return 'storage/uploads/' . $name;
+            return $dest;
+        } finally {
+            self::rmDir($work);
+        }
+    }
+
+    // The file yt-dlp produced in the work dir (largest video.* file;
+    // .part files from a failed run are ignored).
+    private static function producedFile(string $work): ?string {
+        $best = null;
+        $bestSize = 0;
+        foreach (scandir($work) ?: [] as $f) {
+            if ($f === '.' || $f === '..') continue;
+            if (!str_starts_with($f, 'video.')) continue;
+            if (str_ends_with($f, '.part')) continue;
+            $p = $work . '/' . $f;
+            if (!is_file($p)) continue;
+            $s = filesize($p);
+            if ($s !== false && $s > $bestSize) { $best = $p; $bestSize = $s; }
+        }
+        return $best;
+    }
+
+    private static function rmDir(string $work): void {
+        foreach (scandir($work) ?: [] as $f) {
+            if ($f === '.' || $f === '..') continue;
+            @unlink($work . '/' . $f);
+        }
+        @rmdir($work);
+    }
+
+    // Last non-empty output line, with any URL scrubbed out (a
+    // yt-dlp error line can echo the requested URL) and capped.
+    private static function lastLine(string $output): string {
+        $lines = array_values(array_filter(array_map('trim', explode("\n", $output)), fn($l) => $l !== ''));
+        $last = $lines === [] ? '(no output)' : (string)end($lines);
+        $last = (string)preg_replace('#https?://\S+#', '[url]', $last);
+        return mb_substr($last, 0, 200);
+    }
+
+    private static function defaultRunner(string $cmd): array {
+        try {
+            $out = [];
+            $code = 0;
+            exec($cmd . ' 2>&1', $out, $code);
+            return [$code, implode("\n", $out)];
+        } catch (Throwable) {
+            // exec() disabled in this PHP build — degrade cleanly.
+            return [127, 'exec unavailable'];
+        }
+    }
+}

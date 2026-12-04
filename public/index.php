@@ -16,6 +16,8 @@ require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/MediaDownload.php';
+require __DIR__ . '/../src/YtDlpDownload.php';
+require __DIR__ . '/../src/PreviewDownload.php';
 require __DIR__ . '/../src/GeminiClient.php';
 require __DIR__ . '/../src/Providers.php';
 require __DIR__ . '/../src/CsvImport.php';
@@ -425,32 +427,21 @@ if ($path === '/boards/fetch' && $method === 'POST') {
     if (!empty($d['thumbnail_url'])) {
         $thumb = fetch_thumbnail_to_storage((string)$d['thumbnail_url'], 0) ?? '';
     }
-    // Playable preview, downloaded server-side (REMAINING 1): the
-    // friend's site plays the same video because it downloads it to
-    // its own storage; our hotlink of the expiring CDN URL kept
-    // failing in the live player. Try every candidate URL the actor
-    // returned until one stores as a real video; on total failure the
-    // review shows the thumbnail still + the honest note instead of a
-    // dead player. The log records only the candidate number + host —
-    // never the URL (expiring CDN credentials).
-    $videoPath = '';
-    foreach (($d['video_preview_urls'] ?? []) as $i => $cand) {
-        $dl = MediaDownload::downloadVideo((string)$cand, 0);
-        if ($dl !== null) {
-            $videoPath = $dl;
-            error_log('Insight Studio fetch: preview video downloaded for review (candidate #' . ($i + 1)
-                . ' of ' . count($d['video_preview_urls']) . ', host ' . (parse_url((string)$cand, PHP_URL_HOST) ?? '?') . ').');
-            break;
-        }
-    }
-    // Two failure modes, logged distinctly (REMAINING 1): no candidate
-    // URLs at all is logged by fetchVideo (preview field report); N
-    // candidates with every download failed is logged here, with the
-    // hosts — the review then falls back to the CDN hotlink.
-    if ($videoPath === '' && !empty($d['video_preview_urls'])) {
-        $hosts = array_unique(array_map(fn($c) => (string)(parse_url((string)$c, PHP_URL_HOST) ?? '?'), $d['video_preview_urls']));
-        error_log('Insight Studio fetch: ' . count($d['video_preview_urls']) . ' preview candidate(s), ALL downloads failed (hosts: ' . implode(',', $hosts) . ') — review falls back to the CDN hotlink.');
-    }
+    // Playable preview, downloaded server-side: the friend's site
+    // plays the same video because it downloads it to its own
+    // storage; our hotlink of the expiring CDN URL kept failing in
+    // the live player. Attempt order (PreviewDownload::fetch):
+    //   (a) yt-dlp from the TikTok link itself — the free route the
+    //       user approved: it resolves the short link and downloads
+    //       the real MP4, no Apify URL needed;
+    //   (b) direct CDN download of each Apify preview URL;
+    //   (c) the review falls back to the CDN hotlink;
+    //   (d) thumbnail-only + the honest note, never a dead player.
+    // A missing binary or any failure degrades cleanly to the next
+    // step. Failure modes are logged distinctly inside the chain
+    // (host only, never the URL — expiring CDN credentials).
+    $dl = PreviewDownload::fetch($url, $d['video_preview_urls'] ?? [], 0);
+    $videoPath = (string)($dl['path'] ?? '');
     $_SESSION['fetch_review'] = BoardService::reviewFromFetch($d, $url, $thumb, $videoPath);
     redirect('/boards/new');
 }

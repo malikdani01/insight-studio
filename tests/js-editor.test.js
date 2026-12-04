@@ -1645,5 +1645,37 @@ function buildLikesEditor() {
     domTimes().join(',') === '0,27,48', 'times=' + domTimes().join(','));
 }
 
+// ---- Test 15 (yt-dlp round): any preview with a thumbnail fallback
+// hides the dead player + play button when the video errors — a
+// stored download as well as a CDN hotlink. (Loop test 9: the
+// triangle looked inconsistent because the CDN player errored and
+// this hid it; that is correct — a still with no video must show no
+// triangle at all.)
+{
+  const doc = makeDocument();
+  const wrap = new El('div');
+  wrap.setAttribute('class', 'bp-video');
+  const video = new El('video');
+  video.setAttribute('data-scrub-video', '');
+  video.setAttribute('src', '/storage/uploads/video_0-abcdef123456.mp4');
+  wrap.appendChild(video);
+  const fb = new El('img');
+  fb.setAttribute('data-preview-fallback', '');
+  fb.hidden = true;
+  wrap.appendChild(fb);
+  const btn = new El('button');
+  btn.setAttribute('class', 'bp-play');
+  wrap.appendChild(btn);
+  doc.body.appendChild(wrap);
+  loadApp(doc);
+  check('ytdlp-js: stored-video preview shows the play button while the video loads',
+    btn.hidden !== true && video.hidden !== true && fb.hidden === true,
+    'btn.hidden=' + btn.hidden + ' video.hidden=' + video.hidden + ' fb.hidden=' + fb.hidden);
+  video.dispatchEvent(makeEvent('error', { target: video }));
+  check('ytdlp-js: a stored video that errors hides the player + triangle and shows the still',
+    video.hidden === true && btn.hidden === true && fb.hidden === false,
+    'video.hidden=' + video.hidden + ' btn.hidden=' + btn.hidden + ' fb.hidden=' + fb.hidden);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');
 process.exit(fail === 0 ? 0 : 1);
