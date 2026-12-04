@@ -3520,5 +3520,57 @@ function buildCreateForm(withReview) {
     'visible=' + ['inspiration', 'overview', 'viewers', 'engagement'].filter((t) => !sections[t].hidden).join(','));
 }
 
+// ---- Round 31: choosing an upload file shows its name + size ----
+// (Failure 1: a save that carried no file looked identical to one
+// that did — the label never showed what was attached.)
+{
+  const f = buildEditor();
+  // Mirror the real markup: each upload lives in its own parent
+  // (thumbnail in .bp-hero, video in its card) with exactly one
+  // [data-upload-name] line — the lookup is parent-scoped.
+  const hero = new El('div');
+  hero.setAttribute('class', 'bp-hero');
+  f.editor.appendChild(hero);
+  const retCard = new El('div');
+  retCard.setAttribute('class', 'bp-card bp-ret-card');
+  f.editor.appendChild(retCard);
+  const mkUpload = (parent, id, name) => {
+    const label = new El('label');
+    label.setAttribute('for', id);
+    const input = new El('input');
+    input.setAttribute('type', 'file');
+    input.setAttribute('id', id);
+    input.setAttribute('name', name);
+    label.appendChild(input);
+    parent.appendChild(label);
+    const span = new El('span');
+    span.setAttribute('class', 'tap-upload-name');
+    span.setAttribute('data-upload-name', '');
+    parent.appendChild(span);
+    return { input, span };
+  };
+  const vid = mkUpload(retCard, 'ed-video', 'video');
+  const th = mkUpload(hero, 'ed-thumb', 'thumbnail');
+  loadApp(f.doc);
+  check('r31-js: upload name lines start empty (nothing attached yet)',
+    vid.span.textContent === '' && th.span.textContent === '',
+    'vid=' + JSON.stringify(vid.span.textContent));
+  vid.input.files = [{ name: 'vault-clips.mp4', size: 2922619 }];
+  vid.input.dispatchEvent(makeEvent('change', { target: vid.input }));
+  check('r31-js: picking a video shows its name + size under the label',
+    vid.span.textContent === '\u2713 vault-clips.mp4 (2.8 MB)',
+    'got=' + JSON.stringify(vid.span.textContent));
+  th.input.files = [{ name: 'thumb.png', size: 52341 }];
+  th.input.dispatchEvent(makeEvent('change', { target: th.input }));
+  check('r31-js: picking a thumbnail shows its name + size (video line untouched)',
+    th.span.textContent === '\u2713 thumb.png (51 KB)'
+    && vid.span.textContent === '\u2713 vault-clips.mp4 (2.8 MB)',
+    'got=' + JSON.stringify(th.span.textContent));
+  vid.input.files = [];
+  vid.input.dispatchEvent(makeEvent('change', { target: vid.input }));
+  check('r31-js: clearing the file clears the name line again',
+    vid.span.textContent === '', 'got=' + JSON.stringify(vid.span.textContent));
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');
 process.exit(fail === 0 ? 0 : 1);

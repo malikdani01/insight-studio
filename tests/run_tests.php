@@ -2340,7 +2340,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v12')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v13')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2387,8 +2387,10 @@ $shellHashes = [
     // Round 30: app.js changed (scrubber --fill: black fill behind
     // the thumb on both players) and app.css changed (Engagement
     // cards scoped matching + thin Likes slider + Engagement-only
-    // bottom gap) — v12 + new hashes for both.
-    'insight-studio-v12' => ['app.js' => 'e8e82cf30c31636ea422816ee4c8ec70', 'app.css' => '276c367fe5d9be6f5883e5cc30f7b985'],
+    // Round 31: app.js changed (SHELL_VERSION marker + upload
+    // file-name feedback) and app.css changed (whole-row sheet tap
+    // targets + upload file-name line) — v13 + new hashes for both.
+    'insight-studio-v13' => ['app.js' => '22086dc8bb67a97d818af74041b49766', 'app.css' => 'e2b2b04d66b314a4532ce9348aa2cd15'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2399,6 +2401,35 @@ check('pwa: app.js/app.css match the hashes recorded for this SW cache version',
 $appJsSrc = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
 check('pwa: app.js calls registration.update() on boot (bypasses Chrome 24h SW-update throttle)',
     str_contains($appJsSrc, 'reg.update()') && str_contains($appJsSrc, "register('/sw.js')"));
+// Round 31 — stale-shell version agreement. A service-worker-cached
+// old app.js + new HTML silently broke the sheets live (the old
+// opener toggles panels inside the hidden store, which never
+// displays), so the version now lives in three places that MUST
+// agree: sw.js CACHE, app.js SHELL_VERSION (also exposed as
+// window.InsightStudioShell for a one-read live diagnosis), and the
+// ?v=N on the asset URLs in layout.php (a new URL is a different
+// cache key, so the old shell can never be served after a deploy).
+$swNum = preg_match("/insight-studio-v(\d+)/", $swCache, $swNM) ? $swNM[1] : '';
+$layoutSrc = file_get_contents(__DIR__ . '/../views/layout.php');
+check('pwa: app.js SHELL_VERSION matches the SW CACHE version',
+    $swCache !== '' && str_contains($appJsSrc, "const SHELL_VERSION = '" . $swCache . "'")
+    && str_contains($appJsSrc, 'window.InsightStudioShell = SHELL_VERSION'));
+check('pwa: layout asset URLs carry ?v=<cache number> matching the SW CACHE version',
+    $swNum !== '' && str_contains($layoutSrc, '/assets/css/app.css?v=' . $swNum)
+    && str_contains($layoutSrc, '/assets/js/app.js?v=' . $swNum));
+check('pwa: sw.js SHELL precaches the versioned asset URLs',
+    $swNum !== '' && str_contains($swSrc, "/assets/css/app.css?v=" . $swNum)
+    && str_contains($swSrc, "/assets/js/app.js?v=" . $swNum));
+// Round 31 — whole-row sheet targets + upload file names (template).
+$showSrc = file_get_contents(__DIR__ . '/../views/boards/show.php');
+check('sheets: Locations rows carry data-sheet-open on the whole .bp-loc-head row (not just the small % button)',
+    preg_match('/<div class="bp-loc-head"[^>]*data-sheet-open/', $showSrc) === 1);
+check('sheets: cities Other rows carry data-sheet-open on the whole .bar-head row',
+    preg_match('/<div class="bar-head"[^>]*data-sheet-open="others-cities"/', $showSrc) === 1);
+check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
+    substr_count($showSrc, 'data-upload-name') === 2
+    && str_contains($appJsSrc, "querySelector('[data-upload-name]')")
+    && str_contains($appJsSrc, "addEventListener('change'"));
 check('pwa: no /icons/ path remains anywhere (Apache Alias trap — see PROGRESS.md)',
     !str_contains($manRaw, '/icons/') && !str_contains($swSrc, '/icons/')
     && !str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), '/icons/'));

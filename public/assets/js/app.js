@@ -1,5 +1,13 @@
 // Insight Studio — Phase 1 client behaviour. No external dependencies.
+// Round 31: SHELL_VERSION — the running shell's version, matching the
+// service worker CACHE name (insight-studio-vN) and the ?v=N on the
+// asset URLs in layout.php. A stale service-worker-cached app.js
+// reports its OLD version here (window.InsightStudioShell), so a live
+// staleness is provable in one read instead of guessed. Bump together
+// with CACHE (the PHP suite asserts all three agree).
+const SHELL_VERSION = 'insight-studio-v13';
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
   const segBtns = document.querySelectorAll('[data-mode]');
   const panes = { form: document.getElementById('pane-form'), link: document.getElementById('pane-link') };
@@ -981,6 +989,33 @@ document.addEventListener('DOMContentLoaded', () => {
   const editor = document.querySelector('.board-page.editor-on');
   if (editor) {
     const form = document.getElementById('editor-form');
+
+    // Round 31 (Failure 1): show the attached file. A chosen video /
+    // thumbnail previously gave NO visible feedback — the label just
+    // kept saying "Tap to upload", so a save that carried no file
+    // looked identical to one that did (the live board lost its video
+    // exactly this way: the file never reached the server, yet the
+    // save still said "Saved."). The chosen file's name + size now
+    // show under the label the moment it is picked, so an empty input
+    // is visible before Save — and if the input is ever cleared
+    // (reload, stale node), the name disappears with it.
+    const fmtSize = (n) => {
+      const s = Number(n) || 0;
+      if (s >= 1048576) return (Math.round(s / 104857.6) / 10) + ' MB';
+      if (s >= 1024) return Math.round(s / 1024) + ' KB';
+      return s + ' B';
+    };
+    [['ed-video'], ['ed-thumb']].forEach(([id]) => {
+      const input = document.getElementById(id);
+      if (!input) return;
+      input.addEventListener('change', () => {
+        const label = input.closest('label');
+        const nameEl = label && label.parentNode ? label.parentNode.querySelector('[data-upload-name]') : null;
+        if (!nameEl) return;
+        const f = input.files && input.files[0];
+        nameEl.textContent = f ? ('\u2713 ' + f.name + ' (' + fmtSize(f.size) + ')') : '';
+      });
+    });
 
     // --- Touched tracking (Bug 2 / Bug 8c): which fields the user
     // actually typed in. A placeholder value the user reviews and saves

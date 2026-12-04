@@ -375,6 +375,7 @@ $hic = [
       <span class="bp-thumb-tap">Tap to upload</span>
       <input type="file" id="ed-thumb" name="thumbnail" accept="image/*" hidden>
     </label>
+    <span class="tap-upload-name" data-upload-name><?= ($board['thumbnail_path'] ?? '') !== '' ? e('Current: ' . basename((string)$board['thumbnail_path'])) : '' ?></span>
     <input class="in bp-title-in" name="title" required maxlength="255" value="<?= e((string)$ev('title', $board['title'])) ?>" placeholder="Video title" aria-label="Video title">
     <p class="bp-posted">Posted on <input class="in in-inline" name="posted_date" type="text" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" title="YYYY-MM-DD, or M/D/YYYY like 12/2/2026" value="<?= e((string)$ev('posted_date', substr((string)$posted, 0, 10))) ?>" aria-label="Posted on"> <input class="in in-inline" name="posted_time" type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM" pattern="([01]?\d|2[0-3]):[0-5]\d" style="width:74px" value="<?= e((string)$ev('posted_time', $postedTime)) ?>" aria-label="Posted time"> <button type="button" class="date-pick-btn" data-date-target="posted_date" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="posted_date" tabindex="-1" aria-hidden="true"></p>
     <div class="bp-counts">
@@ -561,6 +562,7 @@ $emptyTab = function (string $what) use ($board): string {
     <label class="tap-upload tap-upload-video" for="ed-video">Tap to upload video
       <input type="file" id="ed-video" name="video" accept="video/*" hidden>
     </label>
+    <span class="tap-upload-name" data-upload-name><?= ($board['video_path'] ?? '') !== '' ? e('Current: ' . basename((string)$board['video_path'])) : '' ?></span>
   <?php else: ?>
     <?php /* Zero-bug loop round 6: the value is NOT wrapped in <b>
          here on purpose. A <b> splits the sentence into three text
@@ -766,9 +768,9 @@ $emptyTab = function (string $what) use ($board): string {
 <div class="bp-card bp-loc-card">
   <div class="bp-card-head"><h2>Locations</h2><span class="bp-info" title="Locations">ⓘ</span><?= $edit ? $provBadge(['audience.location','locations.children']) : '' ?></div>
   <?php if (!empty($locRows)): ?>
-    <?php foreach ($locRows as $loc): $isOther = strtolower(trim((string)$loc['label'])) === 'other'; $hasCities = !empty($childrenFor($loc['label'])); $slugLoc = $slug($loc['label']); ?>
+    <?php foreach ($locRows as $loc): $isOther = strtolower(trim((string)$loc['label'])) === 'other'; $hasCities = !empty($childrenFor($loc['label'])); $slugLoc = $slug($loc['label']); $rowSheet = $isOther ? 'others' : ($hasCities ? 'loc-' . $slugLoc : ''); $rowSheetTitle = $isOther ? 'Others' : (string)$loc['label']; ?>
     <div class="bp-loc">
-      <div class="bp-loc-head"><span><?= e($loc['label']) ?></span> <?php if ($isOther): ?><button type="button" class="bp-loc-open" data-sheet-open="others" data-sheet-title="Others"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php elseif ($hasCities): ?><button type="button" class="bp-loc-open" data-sheet-open="loc-<?= e($slugLoc) ?>" data-sheet-title="<?= e($loc['label']) ?>"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php else: ?><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b><?php endif; ?></div>
+      <div class="bp-loc-head"<?= $rowSheet !== '' ? ' data-sheet-open="' . e($rowSheet) . '" data-sheet-title="' . e($rowSheetTitle) . '"' : '' ?>><span><?= e($loc['label']) ?></span> <?php if ($isOther): ?><button type="button" class="bp-loc-open" data-sheet-open="others" data-sheet-title="Others"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php elseif ($hasCities): ?><button type="button" class="bp-loc-open" data-sheet-open="loc-<?= e($slugLoc) ?>" data-sheet-title="<?= e($loc['label']) ?>"><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b> <span class="bp-chev" aria-hidden="true">›</span></button><?php else: ?><b><?= e(number_format((float)$loc['pct'], 1)) ?>%</b><?php endif; ?></div>
       <div class="bar-track"><div class="bar-fill" style="width:<?= e((string)max(0, min(100, (float)$loc['pct']))) ?>%"></div></div>
     </div>
     <?php endforeach; ?>
@@ -999,7 +1001,7 @@ foreach ($locRows as $loc) {
             $head = $isCityOther
                 ? '<button type="button" class="bp-loc-open" data-sheet-open="others-cities" data-sheet-title="Others"><b>' . e(number_format($pct, 1)) . '%</b> <span class="bp-chev" aria-hidden="true">›</span></button>'
                 : '<b>' . e(number_format($pct, 1)) . '%</b>';
-            $cityRows .= '<div class="bar-row"><div class="bar-head"><span>' . e($c['label']) . '</span> ' . $head . '</div>'
+            $cityRows .= '<div class="bar-row"><div class="bar-head"' . ($isCityOther ? ' data-sheet-open="others-cities" data-sheet-title="Others"' : '') . '><span>' . e($c['label']) . '</span> ' . $head . '</div>'
                 . '<div class="bar-track"><div class="bar-fill" style="width:' . $pct . '%"></div></div></div>';
         }
         $sheetPanels .= '<div class="bp-sheet-panel" data-panel="loc-' . e($slug($loc['label'])) . '" hidden>' . $cityRows . '</div>';

@@ -60,11 +60,19 @@
    8px cards, 12px descriptions, square Likes preview, thin Likes
    slider, Engagement-only 158px bottom gap) and Chart.php changed
    (dynamic pct-curve y-scale) — v12 + new hashes for both.
-const CACHE = 'insight-studio-v12';
+// Round 31 (2026-12-05): app.js changed (SHELL_VERSION marker +
+// upload file-name feedback) and app.css changed (whole-row sheet
+// tap targets + upload file-name line) — v13 + new hashes for both.
+// The asset URLs in layout.php now carry ?v=N matching this version,
+// so a service-worker-cached old shell can never be served again
+// after a deploy: the new URL is a different cache key, and the new
+// worker precaches it. The PHP suite asserts layout ?v=, app.js
+// SHELL_VERSION and this CACHE all agree.
+const CACHE = 'insight-studio-v13';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css',
-  '/assets/js/app.js',
+  '/assets/css/app.css?v=13',
+  '/assets/js/app.js?v=13',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

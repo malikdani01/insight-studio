@@ -840,6 +840,13 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    Locations rhythm (~50px pitch, ~13.8px labels, 10px fully-rounded
    bars) with a ~24px first-row gap under the divider. */
 .bp-sheet-layer{position:absolute; inset:0}
+/* Round 31 — whole-row tap targets (Failure 2: a tap on a country
+   row's label did nothing — only the small % + chevron button opened
+   the sheet; real TikTok opens the drill-down from anywhere on the
+   row) and the upload file-name line (Failure 1: a chosen file now
+   shows its name + size, so an empty input is visible before Save). */
+.bp-loc-head[data-sheet-open], .bp-sheet-panel .bar-head[data-sheet-open]{cursor:pointer}
+.tap-upload-name{display:block; font-size:12px; color:var(--muted); margin-top:6px; word-break:break-all; text-align:center}
 #bp-sheet .bp-sheet-card{padding-top:14px; overscroll-behavior:contain}
 #bp-sheet .bp-sheet-head h2{font-size:18px}
 .bp-sheet-panel .bp-sheet-text{color:var(--muted2)}
