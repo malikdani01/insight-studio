@@ -43,7 +43,7 @@
 // Round 47: v29 (app.js only — "+ Add point" prefills the new chart
 // row (next date + last value / next time + last %) so a dot appears
 // on tap; app.css unchanged).
-const SHELL_VERSION = 'insight-studio-v30';
+const SHELL_VERSION = 'insight-studio-v31';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -1705,16 +1705,21 @@ document.addEventListener('DOMContentLoaded', () => {
     // table's rows: the kind comes from the svg's own data-trend
     // (data-trend="views" -> 'series', data-trend="<kind>" ->
     // 'trend_<kind>'), never from a shared active kind.
-    // Round 48: right margins reserved for the y-axis label column —
+    // Round 50: right margins reserved for the y-axis label column —
     // the plot must end LEFT of the labels (real TikTok: the last dot
-    // sits clear of the bottom label with a visible gap). The area
-    // charts' labels end at W-25, so the plot ends at W-pad-78
-    // (last dot 554/640); the percentage curves' labels end at W-18,
-    // so the plot ends at W-pad-70 (last point 560/640). Chart::area
-    // and pctCurve use the SAME numbers — if these drift from the PHP,
-    // editor drag mismatches view render (R43/R46 lesson).
-    const CHART_RM = 78;
-    const CURVE_RM = 70;
+    // sits clear of the bottom label with a visible gap). Round 48
+    // set them to 78/70 (last dot 554/640, labels at W-25), which
+    // fixed the overlap but pulled the plot + labels too far left.
+    // Now the area charts' labels end at W-2, so the plot ends at
+    // W-pad-55 (last dot 577/640, ~85% of the card, as in real); the
+    // percentage curves' labels end at W-18, so the plot ends at
+    // W-pad-68 (last point 562/640 — the Editor-Mode dot, r=5, must
+    // stay left of the "100%" label's left edge at 567.9).
+    // Chart::area and pctCurve use the SAME numbers — if these drift
+    // from the PHP, editor drag mismatches view render (R43/R46
+    // lesson).
+    const CHART_RM = 55;
+    const CURVE_RM = 68;
     const trendTableKind = (svg) => {
       if (!svg || svg.dataset.chart !== 'views') return null;
       const t = svg.dataset.trend || 'views';

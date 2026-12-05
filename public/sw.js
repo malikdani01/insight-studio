@@ -118,11 +118,15 @@
 // Round 48 (2026-12-05): app.js + app.css (chevron 22px/600/black,
 // chart right margins + 0 baseline labels) + app.js SHELL_VERSION
 // bump — v30 + new app.js + app.css hashes.
-const CACHE = 'insight-studio-v30';
+// Round 50 (2026-12-05): app.js only (chart right margins shrink —
+// area RM 78->55 + labels W-25->W-2, curve RM 70->68, so the plot +
+// labels sit further right, as in real TikTok) + app.js
+// SHELL_VERSION bump — v31 + new app.js hash; app.css unchanged.
+const CACHE = 'insight-studio-v31';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=30',
-  '/assets/js/app.js?v=30',
+  '/assets/css/app.css?v=31',
+  '/assets/js/app.js?v=31',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

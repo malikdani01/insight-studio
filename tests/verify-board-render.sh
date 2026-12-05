@@ -401,10 +401,11 @@ fails += not check('overview avg watch shows one decimal (4.2s, not 4s)', '4.2s'
 fails += not check('bug9: overview has NO bottom summary cards (real TikTok has none)', 'bp-sumrow' not in ov and 'of viewers watched the full video' not in ov and 'of 47.97s total duration' not in ov and 'Profile views' not in ov)
 fails += not check('bug9: retention filmstrip removed', 'bp-filmstrip' not in ov)
 fails += not check('overview chart right labels 27.8K/18.5K/9.3K', all(x in ov for x in ['27.8K', '18.5K', '9.3K']))
-# Round 48: the per-series plot ends at 554/640 (last dot clear of the
-# labels) and total_play / watched_full carry the 0 baseline label
-# (0.00 / 0%) while views / avg_watch / new_followers have none.
-fails += not check('r48: last chart dot at 554 and labels at x=615', 'cx="554.0"' in ov and '<text x="615"' in ov and 'cx="632.0"' not in ov)
+# Round 50: the per-series plot ends at 577/640 (last dot clear of the
+# labels, which end at 638) and total_play / watched_full carry the 0
+# baseline label (0.00 / 0%) while views / avg_watch / new_followers
+# have none.
+fails += not check('r50: last chart dot at 577 and labels at x=638', 'cx="577.0"' in ov and '<text x="638"' in ov and 'cx="632.0"' not in ov and 'cx="554.0"' not in ov)
 fails += not check('r48: 0 baseline label on total_play (0.00) + watched_full (0%) only', 'chart-zero' in ov and '>0.00<' in ov and '>0%<' in ov and ov.count('chart-zero') == 2)
 fails += not check('bug16: eligibility notice never shown on Overview', 'not eligible for recommendation in the For You feed' not in ov and 'bp-notice' not in ov)
 fails += not check('bug2: typed retention summaries win on display', 'On average, viewers watched 9% of your video.' in ov and 'Most viewers stopped watching at 0:01.' in ov)
@@ -1019,7 +1020,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v30' in load('/tmp/app-sw-check.js') and 'insight-studio-v29' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v31' in load('/tmp/app-sw-check.js') and 'insight-studio-v30' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

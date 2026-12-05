@@ -33,18 +33,20 @@ final class Chart {
         // dots' heights do.
         if ($fmt === 'views') $max = $max * 8 / 7;
         $pad = 8;
-        // Round 48: a right margin for the y-axis label column — the
-        // plot used to run to W-pad (632/640) while the right-aligned
-        // labels (ending at W-2) extended left into the same x-range,
-        // so the last dot sat ON TOP of the bottom label (9.3K / 9.56 /
-        // 3 / 0.2% / 1). Real TikTok's last dot ends at ~554/640 with
-        // the labels ending at ~615/640, a ~15-unit gap to the bottom
-        // label. The labels move left to W-25 and the plot ends at
-        // W-pad-78; the gridlines + bottom axis end at the plot edge.
-        // app.js redrawChart + the drag handler use the SAME numbers
-        // (CHART_RM) — if they drift, editor drag mismatches view.
-        $rm = 78;
-        $labelX = $w - 25;
+        // Round 50: the right margin for the y-axis label column —
+        // Round 48 set it to 78 (last dot 554/640, labels at W-25),
+        // which fixed the overlap but pulled the whole plot + labels
+        // too far left: real TikTok's last dot ends at ~577/640
+        // (85.2% of the card width) with the labels ending at ~638
+        // (94.0%), a ~14-unit gap to the bottom label. So the plot
+        // ends at W-pad-55 (last dot 577/640) and the labels sit at
+        // W-2 (ending 638/640) — the gap stays ~14 units (~7 CSS px,
+        // positive, no overlap), and the first dot stays at pad=8
+        // (real's first dot is at the same place). app.js redrawChart
+        // + the drag handler use the SAME numbers (CHART_RM) — if
+        // they drift, editor drag mismatches view.
+        $rm = 55;
+        $labelX = $w - 2;
         $plotR = $w - $pad - $rm;
         $y = fn($v) => $h - 24 - ($v / $max) * ($h - 40);
         $xs = []; $ys = [];
@@ -142,16 +144,20 @@ final class Chart {
         // are scale-fixed, so they stay correct on an empty frame.
         $has = count($points) >= 1 && $duration > 0;
         $pad = 10;
-        // Round 48: a right margin for the y-axis label column — the
-        // curve used to run to W-pad (630/640), through and past the
-        // "100%"/"50%" labels (which end at W-18) to the card's right
-        // edge. Real TikTok's curve ends ~6 screenshot px left of the
-        // labels' left edge (last point ~560/640). The labels and the
-        // gridlines stay as they are (gridlines span under the label
-        // column, as in real); only the curve's line/area/dots stop
-        // early. app.js redrawChart + drag + dblclick use the SAME
-        // number (CURVE_RM) — if they drift, editor drag mismatches.
-        $rm = 70;
+        // Round 50: the right margin for the y-axis label column —
+        // Round 48 set it to 70 (last point 560/640), which left a
+        // ~10 CSS px gap on the demo data (last point t=47, not at
+        // duration) while real TikTok's line ends ~2-3 CSS px left of
+        // the labels. The labels (x=622) and gridlines (x2=630) stay
+        // as they are — they already match real (labels' left 85.3%
+        // vs real 85.7% of the card, right 93.0% vs 92.9%). The line
+        // can only move right by 2: the Editor-Mode dot (r=5) must
+        // stay left of the "100%" label's left edge (567.9), so a
+        // point at t=duration lands at 562/640 (line gap ~3.2 CSS px,
+        // dot clear by 0.9 units). app.js redrawChart + drag +
+        // dblclick use the SAME number (CURVE_RM) — if they drift,
+        // editor drag mismatches.
+        $rm = 68;
         // Round 30: the y-axis adapts to the data (real TikTok: a
         // max of 28% draws 30/20/10 gridlines; a max of 82% draws
         // 100/50). The top is the smallest "nice" ceiling with 2-3
