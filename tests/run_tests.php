@@ -2341,7 +2341,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v25')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v26')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2450,6 +2450,10 @@ $shellHashes = [
     // max, dragged dot follows the finger) + SHELL_VERSION bump —
     // v25 + new app.js hash; app.css unchanged.
     'insight-studio-v25' => ['app.js' => 'caf5b1918f462eeb2b38857feac77974', 'app.css' => 'b14da7d28e6eb142d2c393c00738eef8'],
+    // Round 44: app.js (sliding tab underline — separate .bp-tab-ink
+    // indicator) + app.css (link padding 8px -> 9px, inactive tabs
+    // via scoped --bp-tab-dim) — v26 + new hashes for both.
+    'insight-studio-v26' => ['app.js' => '4e9f548abb2a403f1dc0ab82738198f3', 'app.css' => '08b1a4cbcc549a500d0c761c5aa623db'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2911,8 +2915,9 @@ check('r39: back arrow untouched (24px svg, stroke-width 2.5, 44px button)',
     && str_contains($showSrc, 'stroke-width="2.5"'));
 check('r39: Save button icon keeps the original small star (header-only change — edit-mode chrome untouched)',
     str_contains($showSrc, 'M19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> Save</button>'));
-check('r40: tab link padding is 8px each side (was 11px — the four tabs overflowed: scrollWidth 383 vs clientWidth 366 at 393px, Engagement ink cut 3.06px, 9.57px at 360px)',
-    str_contains($cssSrc, '.bp-tabs a{padding:8px 8px 10px;')
+check('r40: tab link padding is 9px each side (R44: 8px -> 9px — real TikTok row ~10px wider, right gap 33px vs real 19-27px; was 11px in R40 — the four tabs overflowed: scrollWidth 383 vs clientWidth 366 at 393px, Engagement ink cut 3.06px, 9.57px at 360px)',
+    str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;')
+    && !str_contains($cssSrc, '.bp-tabs a{padding:8px 8px 10px;')
     && !str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;'));
 check('r40: tab container padding is 1px each side (was 3px — first tab ink started ~28 CSS px in, real TikTok ~22px)',
     str_contains($cssSrc, 'margin:15px 0 8px; padding:0 1px; overflow-x:auto;')
@@ -2929,9 +2934,9 @@ check('r41: posted date font size unchanged (real glyph band 33 screenshot px = 
 check('r41: hero margin-top is 12px (was 8px — header-to-thumbnail gap 33.5 CSS px vs real 37.5px, 103 screenshot px / DPR 2.75); thumbnail size untouched (3:4, 20.5vw, 222x295 vs real 220x294)',
     str_contains($cssSrc, '.bp-hero{text-align:center; margin:12px 0 6px}')
     && str_contains($cssSrc, '.bp-thumb{width:clamp(64px,20.5vw,92px); aspect-ratio:3/4;'));
-check('r41: tabs margin-top is 15px (was 13px — metrics-to-tabs gap ~29 CSS px vs real 30.5px, 84 screenshot px / DPR 2.75); tab padding/weights/underline/sticky top 67px untouched (R40 stands)',
+check('r41: tabs margin-top is 15px (was 13px — metrics-to-tabs gap ~29 CSS px vs real 30.5px, 84 screenshot px / DPR 2.75); tab weights/underline/sticky top 67px untouched (R40 stands; padding is 9px per R44)',
     str_contains($cssSrc, 'margin:15px 0 8px; padding:0 1px; overflow-x:auto;')
-    && str_contains($cssSrc, '.bp-tabs a{padding:8px 8px 10px;')
+    && str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;')
     && str_contains($cssSrc, 'position:sticky; top:67px;'));
 check('r42: Key metrics info icon gap is 3px (was 8px — Swati Raj: the i sits too far from the text; ink gap ~11px on the phone vs real ~6px, Inter Bold s RSB 0.62px + info LSB ~1.75px; scoped to .bp-km-card only, other card heads keep gap:8px)',
     str_contains($cssSrc, '.bp-km-card .bp-card-head{gap:3px}')
@@ -2941,6 +2946,34 @@ check('r42: Key metrics info icon nudged up 1px (was ~1px too low vs the cap-hei
 check('r42: Key metrics heading font size + icon size unchanged (16.899px/700, info 16px — text band heights 21 vs 21 panel px, icon 15 vs 16px; the 19-vs-16px band reading was a threshold artefact per the R41 lesson; no font-weight change, standing rule)',
     str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}')
     && str_contains($cssSrc, '.bp-info{color:var(--muted2); font-size:16px}'));
+check('r44: sliding underline indicator exists in the view-mode tab bar only (a separate .bp-tab-ink span, not the links border-bottom — real TikTok slides it ~200-400ms; the border teleported in one frame, CDP motion samples proved it: t=0 x=106.94 -> t=17ms x=258.42 at 393px)',
+    str_contains($showSrc, '<span class="bp-tab-ink" aria-hidden="true"></span>')
+    && substr_count($showSrc, 'bp-tab-ink') === 1);
+check('r44: indicator slides left + width over .3s, 3px tall, at the bar bottom, click-through (matches real TikTok ~200-400ms slide; text weight + content still switch immediately)',
+    str_contains($cssSrc, '.bp-tab-ink{position:absolute; bottom:-1px; left:0; width:0; height:3px; background:var(--text);')
+    && str_contains($cssSrc, 'transition:left .3s ease, width .3s ease; pointer-events:none}'));
+check('r44: JS hides the links border once the indicator is placed (.has-ink) but keeps it as the no-JS fallback (the .on rule still sets the border colour)',
+    str_contains($cssSrc, '.bp-tabs.has-ink a.on{border-bottom-color:transparent}')
+    && str_contains($cssSrc, '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}')
+    && str_contains($appJsSrc, "tabBar.classList.add('has-ink')")
+    && str_contains($appJsSrc, "tabBar.querySelector('.bp-tab-ink')"));
+check('r44: JS places the indicator from the active link offsetLeft/offsetWidth (layout-relative, so it scrolls with the bar), slides it on tab switch, re-places without animating on webfont load + resize',
+    str_contains($appJsSrc, 'tabInk.style.left = link.offsetLeft')
+    && str_contains($appJsSrc, 'tabInk.style.width = link.offsetWidth')
+    && str_contains($appJsSrc, 'placeInk(tab, true)')
+    && str_contains($appJsSrc, 'placeInk(currentTab, false)')
+    && str_contains($appJsSrc, 'document.fonts.ready.then(() => placeInk(currentTab, false))')
+    && str_contains($appJsSrc, "window.addEventListener('resize', () => placeInk(currentTab, false))"));
+check('r44: tab link padding is 9px each side (was 8px — real row 314-316px vs ours 305px at 360px, right gap 19-27px vs ours 33px; the row now overflows the bar by ~6-8px at 360px so the bar scrolls like real 6-8px shift; the overflow is only the last link right padding, Engagement ink stays visible)',
+    str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;'));
+check('r44: inactive tab text is real TikTok darker grey #818186 via scoped --bp-tab-dim (was #8e8e93 via --muted2; mean ink grey ~134 real vs ~147 ours, same measurement; --muted2 itself untouched — chevrons/field notes/chart axes still use it)',
+    str_contains($cssSrc, '--bp-tab-dim:#818186;')
+    && str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px; text-decoration:none; color:var(--bp-tab-dim); font-weight:400;')
+    && str_contains($cssSrc, '--muted2:#8e8e93;'));
+check('r44: tab weights + font size + underline thickness untouched (400/600, clamp 13.5/3.8vw/15, 3px — standing rule, no font-weight changes; the indicator is 3px like the old border)',
+    str_contains($cssSrc, 'font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent;')
+    && str_contains($cssSrc, '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}')
+    && str_contains($cssSrc, 'height:3px; background:var(--text);'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")

@@ -424,6 +424,14 @@ $hic = [
     <a href="/boards/<?= (int)$board['id'] ?>?tab=overview<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'overview' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'overview' ? 'true' : 'false' ?>" data-tab="overview">Overview</a>
     <a href="/boards/<?= (int)$board['id'] ?>?tab=viewers<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'viewers' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'viewers' ? 'true' : 'false' ?>" data-tab="viewers">Viewers</a>
     <a href="/boards/<?= (int)$board['id'] ?>?tab=engagement<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" class="<?= $tab === 'engagement' ? 'on' : '' ?>" role="tab" aria-selected="<?= $tab === 'engagement' ? 'true' : 'false' ?>" data-tab="engagement">Engagement</a>
+    <?php /* Round 44: the sliding underline — a separate indicator
+         element (not the links' border-bottom) so it can slide from
+         the old tab to the new one like real TikTok's (~300ms). The
+         links keep their border-bottom as the no-JS fallback; JS adds
+         .has-ink to the bar, which hides the border and drives this
+         indicator instead. Editor Mode has no indicator (its tabs are
+         anchor jumps with no active state). */ ?>
+    <span class="bp-tab-ink" aria-hidden="true"></span>
   </div>
 <?php endif; ?>
 

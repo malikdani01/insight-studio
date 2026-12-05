@@ -111,6 +111,10 @@ class El {
     this.dataset = {};
     this._value = ''; this.hidden = false; this.disabled = false;
     this.textContent = ''; this.viewBox = null;
+    // Round 44: tab-ink placement reads link.offsetLeft/offsetWidth
+    // (layout geometry); the stub defaults them to 0 and tests set
+    // them per fixture link.
+    this.offsetLeft = 0; this.offsetWidth = 0;
     // Media-element behaviour (player round 13): a stub <video> needs
     // play()/pause()/paused/currentTime/duration/error like a real one.
     // play() flips paused, fires 'play', and returns a thenable with
@@ -3665,6 +3669,54 @@ function buildCreateForm(withReview) {
     ['inspiration', 'overview', 'viewers', 'engagement'].filter((t) => !sections[t].hidden).length === 1
     && sections.overview.hidden === false,
     'visible=' + ['inspiration', 'overview', 'viewers', 'engagement'].filter((t) => !sections[t].hidden).join(','));
+}
+
+// ---- Round 44: the tab underline slides (separate .bp-tab-ink indicator) ----
+{
+  const doc = makeDocument();
+  const page = new El('div'); page.setAttribute('class', 'board-page'); doc.body.appendChild(page);
+  const tabs = new El('div'); tabs.setAttribute('class', 'bp-tabs'); page.appendChild(tabs);
+  const tabNames = ['inspiration', 'overview', 'viewers', 'engagement'];
+  // Settled 360px link boxes (from the 5fps frame analysis, rounded).
+  const boxes = { inspiration: [0, 86], overview: [86, 80], viewers: [166, 68], engagement: [234, 98] };
+  const links = {};
+  tabNames.forEach((t) => {
+    const a = new El('a');
+    a.setAttribute('href', '/boards/4?tab=' + t);
+    a.setAttribute('role', 'tab');
+    a.setAttribute('data-tab', t);
+    a.setAttribute('aria-selected', t === 'overview' ? 'true' : 'false');
+    if (t === 'overview') a.classList.add('on');
+    a.offsetLeft = boxes[t][0]; a.offsetWidth = boxes[t][1];
+    tabs.appendChild(a);
+    links[t] = a;
+  });
+  const ink = new El('span');
+  ink.setAttribute('class', 'bp-tab-ink');
+  ink.setAttribute('aria-hidden', 'true');
+  tabs.appendChild(ink);
+  const sections = {};
+  tabNames.forEach((t) => {
+    const s = new El('section');
+    s.setAttribute('id', 'sec-' + t);
+    if (t !== 'overview') s.hidden = true;
+    page.appendChild(s);
+    sections[t] = s;
+  });
+  loadApp(doc);
+  check('r44-js: on load the bar gets .has-ink and the indicator sits over the active tab (Overview)',
+    tabs.classList.contains('has-ink')
+    && ink.style.left === '86px' && ink.style.width === '80px',
+    'has-ink=' + tabs.classList.contains('has-ink') + ' left=' + ink.style.left + ' w=' + ink.style.width);
+  links.engagement.click();
+  check('r44-js: tapping Engagement moves the indicator to Engagement (the .on class moves too)',
+    links.engagement.classList.contains('on') && !links.overview.classList.contains('on')
+    && ink.style.left === '234px' && ink.style.width === '98px',
+    'left=' + ink.style.left + ' w=' + ink.style.width);
+  links.overview.click();
+  check('r44-js: tapping back moves the indicator to Overview again',
+    ink.style.left === '86px' && ink.style.width === '80px',
+    'left=' + ink.style.left + ' w=' + ink.style.width);
 }
 
 // ---- Round 31: choosing an upload file shows its name + size ----

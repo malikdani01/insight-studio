@@ -27,7 +27,15 @@
 // SHELL_VERSION bump).
 // Round 42: v24 (app.css only — Key metrics ⓘ gap 8px -> 3px, icon
 // translateY(-1px); app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v25';
+// Round 43: v25 (app.js only — editor trend drag: per-kind step,
+// frozen drag-start max; app.css unchanged).
+// Round 44: v26 (sliding tab underline + tab-bar fitting: the
+// underline is a separate .bp-tab-ink indicator that slides left +
+// width over .3s while text weight + content switch immediately;
+// link padding 8px -> 9px so the row widens ~8px toward real's and
+// the bar scrolls ~6-8px at 360px like real's; app.css inactive-tab
+// colour via scoped --bp-tab-dim).
+const SHELL_VERSION = 'insight-studio-v26';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -916,6 +924,41 @@ document.addEventListener('DOMContentLoaded', () => {
     const tabScroll = {};
     let currentTab = 'overview';
     tabLinks.forEach((a) => { if (a.classList.contains('on')) currentTab = a.dataset.tab; });
+    // Round 44: the sliding underline. The underline is a separate
+    // .bp-tab-ink indicator inside the bar (not the links'
+    // border-bottom, which teleports). placeInk positions it over the
+    // given tab's link (offsetLeft/offsetWidth — layout-relative, so
+    // it scrolls with the bar's content); with animate it slides
+    // left + width over .3s (CSS transition), matching real TikTok's
+    // ~200-400ms slide, while the text weight + content switch
+    // immediately in showTab. Without animation (initial placement,
+    // resize, webfont load) the transition is suppressed for one
+    // frame. .has-ink on the bar hides the links' border-bottom so
+    // only the indicator draws; without JS the border stays as the
+    // fallback underline.
+    const tabBar = tabLinks[0].closest('.bp-tabs');
+    const tabInk = tabBar ? tabBar.querySelector('.bp-tab-ink') : null;
+    const placeInk = (tab, animate) => {
+      if (!tabInk) return;
+      const link = tabLinks.filter((a) => a.dataset.tab === tab)[0];
+      if (!link || typeof link.offsetLeft !== 'number' || typeof link.offsetWidth !== 'number') return;
+      if (!animate) tabInk.style.transition = 'none';
+      tabInk.style.left = link.offsetLeft + 'px';
+      tabInk.style.width = link.offsetWidth + 'px';
+      if (!animate) { void tabInk.offsetWidth; tabInk.style.transition = ''; }
+    };
+    if (tabInk && tabBar) {
+      tabBar.classList.add('has-ink');
+      placeInk(currentTab, false);
+      // Link widths change when the webfont loads (fallback -> Inter)
+      // and on viewport resize — re-place without animating.
+      if (typeof document !== 'undefined' && document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+        document.fonts.ready.then(() => placeInk(currentTab, false)).catch(() => {});
+      }
+      if (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function') {
+        window.addEventListener('resize', () => placeInk(currentTab, false));
+      }
+    }
     const queryParam = (q, name) => {
       const parts = String(q || '').replace(/^\?/, '').split('&');
       for (let i = 0; i < parts.length; i++) {
@@ -961,6 +1004,7 @@ document.addEventListener('DOMContentLoaded', () => {
         a.setAttribute('aria-selected', on ? 'true' : 'false');
       });
       currentTab = tab;
+      placeInk(tab, true);
       scrollToY(tabScroll[tab] || 0);
       if (push) {
         const link = tabLinks.filter((a) => a.dataset.tab === tab)[0];

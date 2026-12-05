@@ -768,7 +768,7 @@ fails += not check('typography: posted 13px at full size, grey (GAP 12)', '.bp-p
 fails += not check('typography: counts 14px/500 dark-grey, icons 20px lighter grey, gap 9px, short separators (r38)', 'font-weight:500; font-size:clamp(12px,3.6vw,14px); color:var(--bp-count-num)' in css and '.bp-count-ic{color:var(--bp-count-ic); width:clamp(16px,5vw,20px); height:clamp(16px,5vw,20px)}' in css and 'gap:9px' in css and '.bp-count + .bp-count::before{content:""; position:absolute; left:0; top:7px; height:22px; width:1px; background:var(--border)}' in css)
 fails += not check('sm1: comments icon is a rounded bubble with three dot holes + smooth curved centre tail (r38)', 'fill-rule="evenodd"' in ov and 'M11.6 17 C11.6 19.5 11.8 21 12 22.3 C14 21.8 17 19.5 18.6 17 Z' in ov and 'M15.8 17.3 L20.2 21.8 L21 16.9 Z' not in ov)
 fails += not check('sm1: play icon is a large rounded triangle', 'M4.5 2.5 L20.5 12 L4.5 21.5 Z' in ov)
-fails += not check('sm1: tabs gap 0, link padding 8px 8px 10px (r40: was 11px — tabs overflowed, Engagement cut), sticky top 67px', 'gap:0; border-bottom:1px solid var(--border)' in css and 'padding:8px 8px 10px' in css and 'position:sticky; top:67px' in css)
+fails += not check('sm1: tabs gap 0, link padding 8px 9px 10px (r44: was 8px — real row ~10px wider, right gap 33px vs real 19-27px; r40 was 11px — tabs overflowed, Engagement cut), sticky top 67px', 'gap:0; border-bottom:1px solid var(--border)' in css and 'padding:8px 9px 10px' in css and 'position:sticky; top:67px' in css)
 fails += not check('r41: posted date #565656 via scoped --bp-posted (was #6e6e73 via --muted; modal grey 87 vs 111)', '--bp-posted:#565656' in css and '.bp-posted{color:var(--bp-posted)' in css and '--muted:#6e6e73' in css)
 fails += not check('r41: hero margin-top 12px (was 8px — header-to-thumbnail gap 33.5 vs real 37.5 CSS px)', 'margin:12px 0 6px' in css)
 fails += not check('r41: tabs margin-top 15px (was 13px — metrics-to-tabs gap ~29 vs real 30.5 CSS px)', 'margin:15px 0 8px' in css)
@@ -1010,7 +1010,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v25' in load('/tmp/app-sw-check.js') and 'insight-studio-v24' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v26' in load('/tmp/app-sw-check.js') and 'insight-studio-v25' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

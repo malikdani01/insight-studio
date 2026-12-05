@@ -347,6 +347,13 @@ html[data-theme="dark"] .bottomnav{background:rgba(10,14,24,.82); box-shadow:0 1
      --muted, which the cards, tiles, inspiration rows and everything
      else share); dark theme keeps the old value (below). */
   --bp-posted:#565656;
+  /* Round 44 (2026-12-05): inactive tab text is a DARKER grey on
+     real TikTok (mean ink grey ~134 sampled from the real screenshot
+     vs our #8e8e93's ~147 — same measurement, same scale). Scoped to
+     the tabs only (NOT --muted2, which the chevrons, field notes,
+     chart axes and everything else share); dark theme keeps its own
+     value below. */
+  --bp-tab-dim:#818186;
   /* Round 30: the scrubber's played portion fills BLACK behind the
      thumb (real TikTok — sampled pure #000); white in dark theme,
      where black on the dark track would be invisible. */
@@ -367,6 +374,7 @@ html[data-theme="dark"] .board-page{
   --border:rgba(255,255,255,.09); --card:#1c1c1e; --card2:#2c2c2e;
   --bp-count-ic:#8e8e93; --bp-count-num:#fff; /* Round 38: dark keeps the old bar colours (icons #8e8e93, numbers white). */
   --bp-posted:#a1a1a6; /* Round 41: dark keeps the old posted colour (same as dark --muted). */
+  --bp-tab-dim:#818186; /* Round 44: dark inactive tabs darken by the same step as light (#8e8e93 -> #818186). */
   --bp-accent:#5aa9ff; --bp-accent-soft:rgba(90,169,255,.10);
   --bp-royal:#5aa9ff;
   --bp-track:#3a3a3c; --bp-bar-track:#3a3a3c;
@@ -547,10 +555,36 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    real's) the 22px gaps had to give back exactly that: gaps are now
    16px (real ~20px) so the whole row fits at 360/393/412px with the
    Overview underline at ~79px (real 80px). Weights (400/600), font
-   size and the 3px underline are untouched. */
-.bp-tabs a{padding:8px 8px 10px; text-decoration:none; color:var(--muted2); font-weight:400;
+   size and the 3px underline are untouched. SUPERSEDED by Round 44
+   (below): the exact fit left a 33px empty gap after Engagement that
+   the user called out — real's row is ~10px wider and its bar
+   scrolls, so the padding goes back up to 9px. */
+/* Round 44 (2026-12-05): link padding 8px -> 9px each side — real
+   TikTok's tab row is ~10px wider than ours (settled underlines, 5fps
+   frame analysis: real 314-316px vs ours 305px at 360px; right gap
+   19-27px vs ours 33px), so the row grows ~8px and the right gap
+   closes toward real's. At 360px the row now overflows the bar by
+   ~3px (the bar is scrollable over that range — real's shifts 6-8px;
+   padding 10px would match it but clips ~1.4px of the Engagement ink
+   at scrollLeft 0, so 9px is the safe max) — the overflow is only the
+   last link's right padding, the Engagement ink stays fully visible
+   at scrollLeft 0. Inactive
+   tabs use the scoped --bp-tab-dim (Round 44), not --muted2. */
+.bp-tabs a{padding:8px 9px 10px; text-decoration:none; color:var(--bp-tab-dim); font-weight:400;
   font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-1px}
 .bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}
+/* Round 44: the sliding underline. The links' border-bottom above
+   stays as the no-JS fallback (without JS the server-rendered .on
+   still shows an underline); once JS places the indicator it adds
+   .has-ink to the bar, which hides the border so only the indicator
+   draws — the indicator then slides (left + width, .3s) from the old
+   tab to the new one while the text weight + content switch
+   immediately, matching real TikTok's ~200-400ms slide. The
+   indicator is positioned by JS from the active link's offsetLeft /
+   offsetWidth, so it scrolls with the bar's content. */
+.bp-tab-ink{position:absolute; bottom:-1px; left:0; width:0; height:3px; background:var(--text);
+  transition:left .3s ease, width .3s ease; pointer-events:none}
+.bp-tabs.has-ink a.on{border-bottom-color:transparent}
 /* Round 25 (2026-12-04) density: real TikTok's inter-card gap is ~8px
    (measured 21 screenshot px on the user's fresh phone shots vs our
    42px), and the page ends ~8px after the last card (ours trailed

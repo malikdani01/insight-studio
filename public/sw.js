@@ -105,11 +105,14 @@
 // after a deploy: the new URL is a different cache key, and the new
 // worker precaches it. The PHP suite asserts layout ?v=, app.js
 // SHELL_VERSION and this CACHE all agree.
-const CACHE = 'insight-studio-v25';
+// Round 44 (2026-12-05): app.js (sliding tab underline — separate
+// .bp-tab-ink indicator) + app.css (link padding 8px -> 9px, inactive
+// tabs via scoped --bp-tab-dim) — v26 + new hashes for both.
+const CACHE = 'insight-studio-v26';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=25',
-  '/assets/js/app.js?v=25',
+  '/assets/css/app.css?v=26',
+  '/assets/js/app.js?v=26',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
