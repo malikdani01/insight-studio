@@ -2397,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v38')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v39')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2558,6 +2558,12 @@ $shellHashes = [
     // ?saved=1 stripped from the URL via replaceState); app.css content
     // unchanged.
     'insight-studio-v38' => ['app.js' => '54766e21a5f8329ac05d3e240693ebcc', 'app.css' => '1f6ffb0322e908d692a560ce42769d4e'],
+    // Round 60: app.css only (info icon panel-wide — base .bp-card-head
+    // gap 8px -> 3px + base .bp-info translateY(-1px); the 12px info
+    // overrides for Total viewers / Viewer types / Locations are deleted,
+    // all info icons are 16px now); app.js content unchanged except the
+    // SHELL_VERSION bump.
+    'insight-studio-v39' => ['app.js' => '94563cfd1c539c77bf60d46d25d6d19b', 'app.css' => '6da7f0b5a3d7178087a2a423836c3284'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -3128,14 +3134,24 @@ check('r56: stuck tab gap closed by the tabs margin-top (15px -> 2px) — the ph
     && str_contains($cssSrc, 'position:sticky; top:67px;')
     && str_contains($cssSrc, 'position:sticky; top:0;')
     && str_contains($cssSrc, '.bp-head{display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px; margin:0;'));
-check('r42: Key metrics info icon gap is 3px (was 8px — Swati Raj: the i sits too far from the text; ink gap ~11px on the phone vs real ~6px, Inter Bold s RSB 0.62px + info LSB ~1.75px; scoped to .bp-km-card only, other card heads keep gap:8px)',
-    str_contains($cssSrc, '.bp-km-card .bp-card-head{gap:3px}')
-    && str_contains($cssSrc, '.bp-card-head{display:flex; align-items:center; gap:8px; margin-bottom:6px}'));
-check('r42: Key metrics info icon nudged up 1px (was ~1px too low vs the cap-height centre — CDP line-box delta +1.00, screenshot cap-centre +1.5 panel px, real 0.0; CDP centre delta now 0 at 360/393/412px)',
-    str_contains($cssSrc, '.bp-km-card .bp-info{transform:translateY(-1px)}'));
-check('r42: Key metrics heading font size + icon size unchanged (16.899px/700, info 16px — text band heights 21 vs 21 panel px, icon 15 vs 16px; the 19-vs-16px band reading was a threshold artefact per the R41 lesson; no font-weight change, standing rule)',
+check('r42: Key metrics info icon gap is 3px (was 8px — Swati Raj: the i sits too far from the text; ink gap ~11px on the phone vs real ~6px, Inter Bold s RSB 0.62px + info LSB ~1.75px; Round 60 generalised it: the 3px gap is now the BASE .bp-card-head rule, so every card head inherits it and the .bp-km-card override is deleted — Key metrics renders identically)',
+    str_contains($cssSrc, '.bp-card-head{display:flex; align-items:center; gap:3px; margin-bottom:6px}')
+    && !str_contains($cssSrc, '.bp-km-card .bp-card-head{gap:3px}'));
+check('r42: Key metrics info icon nudged up 1px (was ~1px too low vs the cap-height centre — CDP line-box delta +1.00, screenshot cap-centre +1.5 panel px, real 0.0; CDP centre delta now 0 at 360/393/412px; Round 60 generalised it: the -1px nudge is now the BASE .bp-info rule, so every info icon inherits it and the .bp-km-card override is deleted — Key metrics renders identically)',
+    str_contains($cssSrc, '.bp-info{color:var(--muted2); font-size:16px; transform:translateY(-1px)}')
+    && !str_contains($cssSrc, '.bp-km-card .bp-info{transform:translateY(-1px)}'));
+check('r42: Key metrics heading font size + icon size unchanged (16.899px/700, info 16px — text band heights 21 vs 21 panel px, icon 15 vs 16px; the 19-vs-16px band reading was a threshold artefact per the R41 lesson; no font-weight change, standing rule; Round 60: the base .bp-info rule now also carries the -1px nudge)',
     str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}')
-    && str_contains($cssSrc, '.bp-info{color:var(--muted2); font-size:16px}'));
+    && str_contains($cssSrc, '.bp-info{color:var(--muted2); font-size:16px; transform:translateY(-1px)}'));
+check('r60: info icon gap + size + vertical alignment panel-wide — the base .bp-card-head gap is 3px (was 8px) so EVERY card head (Retention, Traffic, Search, Total viewers, Viewer types, Locations, Top words, Likes) now sits the icon at the same ~7 shot-px ink gap from its heading as the Key metrics one has since Round 42 (five phone pairs 22:13-22:18: ours 12-13 shot px vs real 6-7 everywhere except Key metrics 7 = 7); the base .bp-info carries translateY(-1px) (CDP line-box delta +1.00 on every non-KM spot, 0.00 on KM after R42); the 12px info overrides for Total viewers / Viewer types / Locations are deleted so all info icons are the base 16px (real 14-16 shot px at those spots, ours rendered 12 at 12px)',
+    str_contains($cssSrc, '.bp-card-head{display:flex; align-items:center; gap:3px; margin-bottom:6px}')
+    && str_contains($cssSrc, '.bp-info{color:var(--muted2); font-size:16px; transform:translateY(-1px)}')
+    && !str_contains($cssSrc, '.bp-tv-card .bp-info,.bp-vt-card .bp-info{font-size:12px}')
+    && !str_contains($cssSrc, '.bp-loc-card .bp-info{font-size:12px}')
+    && !str_contains($cssSrc, 'bp-info{font-size:12px}'));
+check('r60: Gender + Age have NO info icon (confirmed in show.php — nothing to fix there); the other info-icon spots (Key metrics, Retention, Traffic, Search, Total viewers, Viewer types, Locations, Top words, Likes) are all the same base .bp-info element, so the base gap + size + nudge cover all of them; no heading text, weight, or other icon touched',
+    str_contains($showSrc, '<span class="bp-info" title="Key metrics">ⓘ</span>')
+    && substr_count($showSrc, 'class="bp-info"') === 9);
 check('r44: sliding underline indicator exists in the view-mode tab bar only (a separate .bp-tab-ink span, not the links border-bottom — real TikTok slides it ~200-400ms; the border teleported in one frame, CDP motion samples proved it: t=0 x=106.94 -> t=17ms x=258.42 at 393px)',
     str_contains($showSrc, '<span class="bp-tab-ink" aria-hidden="true"></span>')
     && substr_count($showSrc, 'bp-tab-ink') === 1);

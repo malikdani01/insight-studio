@@ -780,7 +780,8 @@ fails += not check('sm1: tabs gap 0, link padding 8px 9px 10px (r44: was 8px —
 fails += not check('r41: posted date #565656 via scoped --bp-posted (was #6e6e73 via --muted; modal grey 87 vs 111)', '--bp-posted:#565656' in css and '.bp-posted{color:var(--bp-posted)' in css and '--muted:#6e6e73' in css)
 fails += not check('r41: hero margin-top 12px (was 8px — header-to-thumbnail gap 33.5 vs real 37.5 CSS px); r56 moved only margin-bottom 6px -> 15px', 'margin:12px 0 15px' in css)
 fails += not check('r56: tabs margin-top 2px (was 15px — stuck tab gap 52 vs real 41 shot px; phone sticky offset counts the margin-top; hero margin-bottom 15px keeps the unscrolled collapsed gap at 15px)', 'margin:2px 0 8px' in css)
-fails += not check('r42: Key metrics info icon gap 3px (was 8px) + icon translateY(-1px), scoped to .bp-km-card', '.bp-km-card .bp-card-head{gap:3px}' in css and '.bp-km-card .bp-info{transform:translateY(-1px)}' in css and 'gap:8px; margin-bottom:6px' in css)
+fails += not check('r42/r60: Key metrics info icon gap 3px (was 8px) + icon translateY(-1px) — r60 generalised both to the BASE rules (all 9 info icons), so the .bp-km-card overrides are deleted; Key metrics renders identically', '.bp-card-head{display:flex; align-items:center; gap:3px; margin-bottom:6px}' in css and '.bp-info{color:var(--muted2); font-size:16px; transform:translateY(-1px)}' in css and '.bp-km-card .bp-card-head{gap:3px}' not in css and '.bp-km-card .bp-info{transform:translateY(-1px)}' not in css)
+fails += not check('r60: info icon panel-wide — base gap 3px + base info translateY(-1px), no 12px info overrides left (Total viewers / Viewer types / Locations now 16px like every other info icon)', 'gap:3px; margin-bottom:6px' in css and 'transform:translateY(-1px)' in css and '.bp-tv-card .bp-info,.bp-vt-card .bp-info{font-size:12px}' not in css and '.bp-loc-card .bp-info{font-size:12px}' not in css)
 fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-size:clamp(13.5px,3.8vw,15px)' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
 fails += not check('typography: card heading 19px/600', 'font-size:clamp(16px,4.6vw,19px); font-weight:600' in css)
 fails += not check('typography: Updated line 13px', '.bp-updated{font-size:clamp(12px,3.3vw,13px)}' in css)
@@ -1030,7 +1031,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v38' in load('/tmp/app-sw-check.js') and 'insight-studio-v37' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v39' in load('/tmp/app-sw-check.js') and 'insight-studio-v38' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

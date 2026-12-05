@@ -132,11 +132,17 @@
 // Round 59 (2026-12-05): app.js only ("Saved." toast auto-hides after
 // ~1.2s + ?saved=1 stripped from the URL via replaceState, so a reload
 // never re-shows it; app.css unchanged).
-const CACHE = 'insight-studio-v38';
+// Round 60 (2026-12-05): app.css only (info icon ⓘ panel-wide — base
+// .bp-card-head gap 8px -> 3px + base .bp-info translateY(-1px), so every
+// ⓘ matches real TikTok like the Key metrics one has since Round 42; the
+// 12px ⓘ overrides for Total viewers / Viewer types / Locations are
+// deleted, all ⓘ are 16px now) + app.js SHELL_VERSION bump — v39 + new
+// app.css hash; app.js content unchanged except the version string.
+const CACHE = 'insight-studio-v39';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=38',
-  '/assets/js/app.js?v=38',
+  '/assets/css/app.css?v=39',
+  '/assets/js/app.js?v=39',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

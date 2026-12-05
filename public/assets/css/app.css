@@ -627,7 +627,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-card h2{margin:0; font-size:clamp(16px,4.6vw,19px); font-weight:600; color:var(--text)}
 .bp-card h3{margin:0 0 4px; font-size:clamp(14px,4vw,16px); color:var(--text)}
 .bp-card p{margin:10px 0 0; font-size:clamp(13px,3.8vw,15px); line-height:1.55}
-.bp-card-head{display:flex; align-items:center; gap:8px; margin-bottom:6px}
+.bp-card-head{display:flex; align-items:center; gap:3px; margin-bottom:6px}
 .bp-card-head .badge{margin-left:auto}
 /* Round 34 — Editor Mode tab markers (user 2026-12-05): in Editor
    Mode all tab sections stack in one long scroll with no marker of
@@ -638,7 +638,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    heading — those editor sections are removed in Round 37. */
 .bp-tab-head{margin:14px 0 10px}
 .bp-tab-head h2{margin:0; font-size:clamp(16px,4.6vw,19px); color:var(--text)}
-.bp-info{color:var(--muted2); font-size:16px}
+.bp-info{color:var(--muted2); font-size:16px; transform:translateY(-1px)}
 .bp-sub{color:var(--muted); font-size:clamp(13px,3.8vw,15px); line-height:1.55}
 .bp-updated{font-size:clamp(12px,3.3vw,13px)}
 .bp-lead{color:var(--text); font-size:clamp(13px,3.8vw,15px); line-height:1.5; font-weight:600}
@@ -682,9 +682,14 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    on the phone (Inter Bold "s" RSB 0.62px + ⓘ LSB ~1.75px), real TikTok's
    ink gap is ~6px — and ~1px too low vs the cap-height centre (CDP
    line-box delta +1.00, screenshot cap-centre +1.5 panel px, real 0.0).
-   Gap 8px -> 3px, icon nudged up 1px. Scoped to .bp-km-card only. */
-.bp-km-card .bp-card-head{gap:3px}
-.bp-km-card .bp-info{transform:translateY(-1px)}
+   Gap 8px -> 3px, icon nudged up 1px. Scoped to .bp-km-card only.
+   Round 60 (2026-12-05, five phone pairs 22:13-22:18): the SAME gap +
+   vertical offset shows on EVERY other ⓘ (Retention, Traffic, Search,
+   Total viewers, Viewer types, Locations, Top words, Likes — ink gaps
+   12-13 shot px vs real 6-7, centreDelta ~+1px) — so the 3px gap and
+   the -1px nudge are now the BASE .bp-card-head / .bp-info rules and
+   the .bp-km-card overrides below are deleted (Key metrics inherits
+   the base, unchanged). */
 .bp-km-card .bp-updated{margin-top:2px; font-size:clamp(11.5px,3.1vw,12.5px); font-weight:500}
 /* Round 58 (21:56 phone pair): the views graph looks squeezed — the
    first dot sits at ~6.7% of the card vs real ~5.7% (a ~1% / ~4 CSS px
@@ -959,7 +964,12 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-tv-card,.bp-vt-card,.bp-gender-card{margin:0 -5.5px 8px; border-radius:8px;
   padding-left:14px; padding-right:14px}
 .bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}
-.bp-tv-card .bp-info,.bp-vt-card .bp-info{font-size:12px}
+/* Round 60 (2026-12-05, phone pairs 22:17 + 22:18): the 12px ⓘ override
+   below is DELETED — real TikTok's ⓘ at Total viewers / Viewer types /
+   Locations measures 14-16 shot px, the same as every other ⓘ, while
+   ours at 12px rendered only 12 shot px (vs 16-17 at the 16px spots).
+   All ⓘ are now the base 16px. (Set in Round 27; the fresh pairs
+   prove it too small.) */
 /* Total viewers: 12px top / 10px bottom padding, tight heading →
    number → growth stack (real's card is ~100px tall). */
 .bp-tv-card{padding-top:12px; padding-bottom:10px}
@@ -1031,7 +1041,10 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-loc-card{margin:0 -5.5px 8px; border-radius:8px; padding:20px 16px 16px;
   border:1px solid rgba(0,0,0,.04)}
 .bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}
-.bp-loc-card .bp-info{font-size:12px}
+/* Round 60: the 12px Locations-ⓘ override is DELETED — real TikTok's ⓘ
+   at Locations measures 15 shot px, same as every other ⓘ, while ours
+   at 12px rendered only 12 shot px; all ⓘ are now the base 16px.
+   (Set in Round 29; the fresh 22:18 pair proves it too small.) */
 .bp-loc-card .bp-loc{margin:16px 0}
 .bp-loc-card .bp-loc:last-child{margin-bottom:0}
 .bp-loc-card .bp-card-head + .bp-loc{margin-top:18px}
