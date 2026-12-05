@@ -15,7 +15,9 @@
 // read the kind + geometry from each chart's own svg).
 // Round 36: v18 (invisible hit circles around chart dots).
 // Round 37: v19 (Creation Inspiration fixed list + pill switcher).
-const SHELL_VERSION = 'insight-studio-v19';
+// Round 38: v20 (app.css only — metrics bar colours/gap/separators;
+// app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v20';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.

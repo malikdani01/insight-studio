@@ -2341,7 +2341,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v19')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v20')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2424,6 +2424,10 @@ $shellHashes = [
     // editor Save preserves the stored inspiration rows +
     // description) — v19 + new hashes for both.
     'insight-studio-v19' => ['app.js' => '7b841bd724eddb238ef2567bfe7dddfd', 'app.css' => 'a149996a1d1fe45c5f7fd759879eef77'],
+    // Round 38: app.css (header metrics bar — lighter grey icons,
+    // dark-grey numbers, 9px icon->number gap, short separators) +
+    // app.js only the SHELL_VERSION bump — v20 + new hashes for both.
+    'insight-studio-v20' => ['app.js' => 'a17c1a0e0ae99887c9cc6812cad0370c', 'app.css' => 'e38844f6b0aa13804d9089ca0da731ec'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2803,6 +2807,30 @@ check('r37: app.css styles the pill row + ranked list (black active pill, 2-line
     && str_contains($cssSrc, '.bp-insp-thumb{display:block; width:66px; height:89px; object-fit:cover; border-radius:8px}'));
 check('r37: Create form still accepts inspiration rows + description (out of scope — stored, never rendered)',
     str_contains($newSrc, 'inspiration[title][]') && str_contains($newSrc, 'name="description"'));
+// Round 38 (2026-12-05): header metrics bar — measured vs real TikTok
+// (WA0002 ours vs WA0003 real, same video): icons lighter grey, numbers
+// dark grey (not black), 9px icon->number gap, separators span only the
+// content height (short ::before, not a full-height border-left).
+// Colours are bar-scoped vars so --muted2/--text (tabs, chevrons, all
+// other text) stay untouched; dark theme keeps the old bar colours.
+check('r38: metrics icons use the lighter bar grey #9d9da2 (real mean 164 vs our #8e8e93 mean 149)',
+    str_contains($cssSrc, '--bp-count-ic:#9d9da2; --bp-count-num:#4a4a4a;')
+    && str_contains($cssSrc, '.bp-count-ic{color:var(--bp-count-ic);'));
+check('r38: metrics numbers use dark grey #4a4a4a, not pure black (real mean 93 vs our #111111 mean 49)',
+    str_contains($cssSrc, '.bp-count-num{font-weight:500; font-size:clamp(12px,3.6vw,14px); color:var(--bp-count-num);')
+    && !str_contains($cssSrc, '.bp-count-num{font-weight:500; font-size:clamp(12px,3.6vw,14px); color:var(--text);'));
+check('r38: dark theme keeps the old bar colours (icons #8e8e93, numbers white)',
+    str_contains($cssSrc, '--bp-count-ic:#8e8e93; --bp-count-num:#fff;'));
+check('r38: icon->number gap is 9px (real 37-38 screenshot px vs our 32-33)',
+    str_contains($cssSrc, '.bp-count{position:relative; display:flex; flex-direction:column; align-items:center; gap:9px;'));
+check('r38: separators are a short ::before (top 7px, height 22px, --border), not a full-height border-left',
+    str_contains($cssSrc, '.bp-count + .bp-count::before{content:""; position:absolute; left:0; top:7px; height:22px; width:1px; background:var(--border)}')
+    && !str_contains($cssSrc, '.bp-count + .bp-count{border-left:'));
+check('r38: number weight stays 500 (standing rule — no font-weight change in this round)',
+    str_contains($cssSrc, '.bp-count-num{font-weight:500;'));
+check('r38: comment icon tail is a smooth curved centre tail, not a sharp far-right triangle (Swati Raj: "comment button bhi check kijiye")',
+    str_contains($showSrc, 'M11.6 17 C11.6 19.5 11.8 21 12 22.3 C14 21.8 17 19.5 18.6 17 Z')
+    && !str_contains($showSrc, 'M15.8 17.3 L20.2 21.8 L21 16.9 Z'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")
