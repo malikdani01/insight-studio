@@ -509,12 +509,22 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-count-num{font-weight:500; font-size:clamp(12px,3.6vw,14px); color:var(--bp-count-num); overflow-wrap:anywhere; line-height:1.2}
 .bp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 .bp-tabs{display:flex; gap:0; border-bottom:1px solid var(--border);
-  margin:13px 0 8px; padding:0 3px; overflow-x:auto; scrollbar-width:none;
+  margin:13px 0 8px; padding:0 1px; overflow-x:auto; scrollbar-width:none;
   /* Round 19 (GAP 6): the tabs row pins below the sticky header
      (header is 44px + 7px top padding + 16px bottom padding = 67px). */
+  /* Round 40 (2026-12-05): container padding 3px -> 1px — the four
+     tabs overflowed the viewport (scrollWidth 383 vs clientWidth 366
+     at 393px; Engagement's final "t" cut by 3px, 9.6px at 360px) and
+     real TikTok's first tab starts ~22 CSS px in (ours was ~28). */
   position:sticky; top:67px; z-index:19; background:var(--bp-page-bg)}
 .bp-tabs::-webkit-scrollbar{display:none}
-.bp-tabs a{padding:8px 11px 10px; text-decoration:none; color:var(--muted2); font-weight:400;
+/* Round 40 (2026-12-05): link padding 11px -> 8px each side — with the
+   Inter-vs-TikTok-font residual (our tab text runs ~12px wider than
+   real's) the 22px gaps had to give back exactly that: gaps are now
+   16px (real ~20px) so the whole row fits at 360/393/412px with the
+   Overview underline at ~79px (real 80px). Weights (400/600), font
+   size and the 3px underline are untouched. */
+.bp-tabs a{padding:8px 8px 10px; text-decoration:none; color:var(--muted2); font-weight:400;
   font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-1px}
 .bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}
 /* Round 25 (2026-12-04) density: real TikTok's inter-card gap is ~8px

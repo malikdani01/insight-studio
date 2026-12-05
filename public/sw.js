@@ -96,16 +96,20 @@
 // -> 17.3px + top 2px -> 1px; TikTok Studio pill icon 14px -> 17px
 // with a 1.3x bigger star, gap 5px -> 1px, vertical padding 4px -> 5px)
 // — v21 + new hash for app.css (app.js unchanged).
+// Round 40 (2026-12-05): app.css only (nav tabs — link padding 11px
+// -> 8px, container padding 3px -> 1px, so all four tabs fit without
+// clipping at 360/393/412px) — v22 + new hash for app.css (app.js
+// only the SHELL_VERSION bump).
 // The asset URLs in layout.php now carry ?v=N matching this version,
 // so a service-worker-cached old shell can never be served again
 // after a deploy: the new URL is a different cache key, and the new
 // worker precaches it. The PHP suite asserts layout ?v=, app.js
 // SHELL_VERSION and this CACHE all agree.
-const CACHE = 'insight-studio-v21';
+const CACHE = 'insight-studio-v22';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=21',
-  '/assets/js/app.js?v=21',
+  '/assets/css/app.css?v=22',
+  '/assets/js/app.js?v=22',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

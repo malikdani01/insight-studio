@@ -2341,7 +2341,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v21')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v22')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2432,6 +2432,11 @@ $shellHashes = [
     // 17px + bigger star, gap 1px, padding 5px 7px) + app.js only the
     // SHELL_VERSION bump — v21 + new hashes for both.
     'insight-studio-v21' => ['app.js' => 'add3ea56f1e7b752cc7aa83befb5f4ff', 'app.css' => '98d8de4bbb2279c6906eb2a569634813'],
+    // Round 40: app.css (nav tabs — link padding 11px -> 8px, container
+    // padding 3px -> 1px, so all four tabs fit without clipping at
+    // 360/393/412px) + app.js only the SHELL_VERSION bump — v22 + new
+    // hashes for both.
+    'insight-studio-v22' => ['app.js' => 'ae361994e50194fdb113cbea1d1b03ab', 'app.css' => 'e80f75d65de6247964bcdee36db3c4c1'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2865,6 +2870,15 @@ check('r39: back arrow untouched (24px svg, stroke-width 2.5, 44px button)',
     && str_contains($showSrc, 'stroke-width="2.5"'));
 check('r39: Save button icon keeps the original small star (header-only change — edit-mode chrome untouched)',
     str_contains($showSrc, 'M19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> Save</button>'));
+check('r40: tab link padding is 8px each side (was 11px — the four tabs overflowed: scrollWidth 383 vs clientWidth 366 at 393px, Engagement ink cut 3.06px, 9.57px at 360px)',
+    str_contains($cssSrc, '.bp-tabs a{padding:8px 8px 10px;')
+    && !str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;'));
+check('r40: tab container padding is 1px each side (was 3px — first tab ink started ~28 CSS px in, real TikTok ~22px)',
+    str_contains($cssSrc, 'margin:13px 0 8px; padding:0 1px; overflow-x:auto;')
+    && !str_contains($cssSrc, 'margin:13px 0 8px; padding:0 3px; overflow-x:auto;'));
+check('r40: tab weights + font size + underline thickness untouched (400/600, clamp 13.5/3.8vw/15, 3px border — standing rule, no font-weight changes)',
+    str_contains($cssSrc, 'font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent;')
+    && str_contains($cssSrc, '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")

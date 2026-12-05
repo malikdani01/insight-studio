@@ -723,7 +723,7 @@ fails += not check('empty Engagement tab shows No data yet + Top words always', 
 # pill 12px/500 5px/7px padding with a 5-point star (17px icon, star
 # redrawn 1.3x bigger in Round 39), thumb 3:4 20.5vw
 # 8px corners, duration badge 15px bottom 7px, posted 13px, counts
-# 14px/500 gap 7px, tabs gap 0 link padding 8px 11px 10px sticky 67px,
+# 14px/500 gap 7px, tabs gap 0 link padding 8px 8px 10px sticky 67px,
 # Key metrics card bp-km-card 376.5px wide, chart viewBox 640x336.
 fails += not check('typography: title 20px/700', 'font-size:20px; font-weight:700' in css)
 fails += not check('bug15: header is a black straight arrow, black pill, grey strip', 'M20.5 12H3.5' in ov and '.board-page a.bp-studio' in css and '.board-page a.bp-back' in css and 'background:#f5f5f5' in css)
@@ -768,7 +768,7 @@ fails += not check('typography: posted 13px at full size, grey (GAP 12)', '.bp-p
 fails += not check('typography: counts 14px/500 dark-grey, icons 20px lighter grey, gap 9px, short separators (r38)', 'font-weight:500; font-size:clamp(12px,3.6vw,14px); color:var(--bp-count-num)' in css and '.bp-count-ic{color:var(--bp-count-ic); width:clamp(16px,5vw,20px); height:clamp(16px,5vw,20px)}' in css and 'gap:9px' in css and '.bp-count + .bp-count::before{content:""; position:absolute; left:0; top:7px; height:22px; width:1px; background:var(--border)}' in css)
 fails += not check('sm1: comments icon is a rounded bubble with three dot holes + smooth curved centre tail (r38)', 'fill-rule="evenodd"' in ov and 'M11.6 17 C11.6 19.5 11.8 21 12 22.3 C14 21.8 17 19.5 18.6 17 Z' in ov and 'M15.8 17.3 L20.2 21.8 L21 16.9 Z' not in ov)
 fails += not check('sm1: play icon is a large rounded triangle', 'M4.5 2.5 L20.5 12 L4.5 21.5 Z' in ov)
-fails += not check('sm1: tabs gap 0, link padding 8px 11px 10px, sticky top 67px', 'gap:0; border-bottom:1px solid var(--border)' in css and 'padding:8px 11px 10px' in css and 'position:sticky; top:67px' in css)
+fails += not check('sm1: tabs gap 0, link padding 8px 8px 10px (r40: was 11px — tabs overflowed, Engagement cut), sticky top 67px', 'gap:0; border-bottom:1px solid var(--border)' in css and 'padding:8px 8px 10px' in css and 'position:sticky; top:67px' in css)
 fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-size:clamp(13.5px,3.8vw,15px)' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
 fails += not check('typography: card heading 19px/600', 'font-size:clamp(16px,4.6vw,19px); font-weight:600' in css)
 fails += not check('typography: Updated line 13px', '.bp-updated{font-size:clamp(12px,3.3vw,13px)}' in css)
@@ -1006,7 +1006,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v21' in load('/tmp/app-sw-check.js') and 'insight-studio-v20' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v22' in load('/tmp/app-sw-check.js') and 'insight-studio-v21' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

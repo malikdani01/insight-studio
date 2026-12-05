@@ -20,7 +20,9 @@
 // Round 39: v21 (app.css only — header title 17.3px + top 1px; pill
 // icon 17px + bigger star, gap 1px, padding 5px 7px;
 // app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v21';
+// Round 40: v22 (app.css only — nav tabs fit: link padding 11px -> 8px,
+// container padding 3px -> 1px; app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v22';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
