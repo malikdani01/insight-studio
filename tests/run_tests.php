@@ -2341,7 +2341,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v22')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v23')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2437,6 +2437,10 @@ $shellHashes = [
     // 360/393/412px) + app.js only the SHELL_VERSION bump — v22 + new
     // hashes for both.
     'insight-studio-v22' => ['app.js' => 'ae361994e50194fdb113cbea1d1b03ab', 'app.css' => 'e80f75d65de6247964bcdee36db3c4c1'],
+    // Round 41: app.css (posted date #565656 via scoped --bp-posted,
+    // hero margin-top 8px -> 12px, tabs margin-top 13px -> 15px) +
+    // app.js only the SHELL_VERSION bump — v23 + new hashes for both.
+    'insight-studio-v23' => ['app.js' => 'a8ccbf5191614657299b9004916c5fe9', 'app.css' => '1b9d8b2244a52842c8726c73ea2b8718'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2874,11 +2878,24 @@ check('r40: tab link padding is 8px each side (was 11px — the four tabs overfl
     str_contains($cssSrc, '.bp-tabs a{padding:8px 8px 10px;')
     && !str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;'));
 check('r40: tab container padding is 1px each side (was 3px — first tab ink started ~28 CSS px in, real TikTok ~22px)',
-    str_contains($cssSrc, 'margin:13px 0 8px; padding:0 1px; overflow-x:auto;')
-    && !str_contains($cssSrc, 'margin:13px 0 8px; padding:0 3px; overflow-x:auto;'));
+    str_contains($cssSrc, 'margin:15px 0 8px; padding:0 1px; overflow-x:auto;')
+    && !str_contains($cssSrc, 'margin:15px 0 8px; padding:0 3px; overflow-x:auto;'));
 check('r40: tab weights + font size + underline thickness untouched (400/600, clamp 13.5/3.8vw/15, 3px border — standing rule, no font-weight changes)',
     str_contains($cssSrc, 'font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent;')
     && str_contains($cssSrc, '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}'));
+check('r41: posted date is real TikTok dark grey #565656 via scoped --bp-posted (was #6e6e73 via --muted; modal grey 87 vs 111 sampled from the real screenshot; --muted itself untouched — cards/tiles/inspiration still use it)',
+    str_contains($cssSrc, '--bp-posted:#565656;')
+    && str_contains($cssSrc, '.bp-posted{color:var(--bp-posted); font-size:clamp(12px,3.3vw,13px); margin:8px 0 16px}')
+    && str_contains($cssSrc, '--muted:#6e6e73;'));
+check('r41: posted date font size unchanged (real glyph band 33 screenshot px = ours; the 27px reading was a threshold artefact that cut the descender rows)',
+    str_contains($cssSrc, 'font-size:clamp(12px,3.3vw,13px); margin:8px 0 16px}'));
+check('r41: hero margin-top is 12px (was 8px — header-to-thumbnail gap 33.5 CSS px vs real 37.5px, 103 screenshot px / DPR 2.75); thumbnail size untouched (3:4, 20.5vw, 222x295 vs real 220x294)',
+    str_contains($cssSrc, '.bp-hero{text-align:center; margin:12px 0 6px}')
+    && str_contains($cssSrc, '.bp-thumb{width:clamp(64px,20.5vw,92px); aspect-ratio:3/4;'));
+check('r41: tabs margin-top is 15px (was 13px — metrics-to-tabs gap ~29 CSS px vs real 30.5px, 84 screenshot px / DPR 2.75); tab padding/weights/underline/sticky top 67px untouched (R40 stands)',
+    str_contains($cssSrc, 'margin:15px 0 8px; padding:0 1px; overflow-x:auto;')
+    && str_contains($cssSrc, '.bp-tabs a{padding:8px 8px 10px;')
+    && str_contains($cssSrc, 'position:sticky; top:67px;'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")
