@@ -71,16 +71,20 @@
 // Round 33 (2026-12-05): app.js only (Shares curve removed — every
 // Shares-curve handler goes; real TikTok Studio has no Shares
 // graph) — v15 + new app.js hash; app.css unchanged.
+// Round 34 (2026-12-05): app.css only (editor-only tab headings —
+// Overview / Viewers / Engagement markers above each section group
+// in Editor Mode) and app.js only (SHELL_VERSION v15 -> v16) —
+// v16 + new hashes for both.
 // The asset URLs in layout.php now carry ?v=N matching this version,
 // so a service-worker-cached old shell can never be served again
 // after a deploy: the new URL is a different cache key, and the new
 // worker precaches it. The PHP suite asserts layout ?v=, app.js
 // SHELL_VERSION and this CACHE all agree.
-const CACHE = 'insight-studio-v15';
+const CACHE = 'insight-studio-v16';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=15',
-  '/assets/js/app.js?v=15',
+  '/assets/css/app.css?v=16',
+  '/assets/js/app.js?v=16',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

@@ -8,7 +8,9 @@
 // Round 32: v14 (app.css only — global tap-highlight suppression).
 // Round 33: v15 (app.js only — Shares curve removed: real TikTok
 // Studio has no Shares graph, so every Shares-curve handler goes).
-const SHELL_VERSION = 'insight-studio-v15';
+// Round 34: v16 (app.css only — editor-only tab headings; app.js
+// only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v16';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.

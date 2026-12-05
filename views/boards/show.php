@@ -465,6 +465,7 @@ $emptyTab = function (string $what) use ($board): string {
    unchanged). ?tab= still picks the visible section on first load /
    refresh / deep link. */ ?>
 <section id="sec-overview"<?= (!$edit && $tab !== 'overview') ? ' hidden' : '' ?>>
+<?php if ($edit): ?><div class="bp-tab-head"><h2>Overview</h2></div><?php endif; ?>
 <?php /* No eligibility notice anywhere: the orange "not eligible for
    recommendation" box is NOT analytics — it only appears on some
    videos (copyright / not-eligible cases) and is useless, so it is
@@ -652,6 +653,7 @@ $emptyTab = function (string $what) use ($board): string {
 </section>
 
 <section id="sec-viewers"<?= (!$edit && $tab !== 'viewers') ? ' hidden' : '' ?>>
+<?php if ($edit): ?><div class="bp-tab-head"><h2>Viewers</h2></div><?php endif; ?>
 <?php if (!$edit && !$hasViewersTab): ?><?= $emptyTab('viewer data') ?><?php endif; ?>
 <?php if ($sec['total_viewers'] || $edit): ?>
 <div class="bp-card bp-tv-card">
@@ -827,6 +829,7 @@ $emptyTab = function (string $what) use ($board): string {
 </section>
 
 <section id="sec-engagement"<?= (!$edit && $tab !== 'engagement') ? ' hidden' : '' ?>>
+<?php if ($edit): ?><div class="bp-tab-head"><h2>Engagement</h2></div><?php endif; ?>
 <?php if (!$edit && !$hasEngagementTab): ?><?= $emptyTab('engagement data') ?><?php endif; ?>
 <?php /* Top words always renders on the Engagement tab (the reference
      always shows the card; empty state is the "not ready yet" text). */ ?>

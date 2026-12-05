@@ -2340,7 +2340,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v15')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v16')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2399,6 +2399,11 @@ $shellHashes = [
     // shares_series handler goes; real TikTok Studio has no Shares
     // graph) — v15 + new app.js hash; app.css unchanged.
     'insight-studio-v15' => ['app.js' => 'cb3efe45f7c3e105784026d40059e6cd', 'app.css' => '090eec285801b31f6c7c0e2ed115af92'],
+    // Round 34: app.css only (editor-only tab headings — Overview /
+    // Viewers / Engagement markers above each section group in
+    // Editor Mode) and app.js only (SHELL_VERSION v15 -> v16) —
+    // v16 + new hashes for both.
+    'insight-studio-v16' => ['app.js' => 'b4f12f59481459988de0833a0e31000d', 'app.css' => 'd7cdeeaab7949389afacfa96dbf4eef9'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2523,6 +2528,36 @@ check('r33: editor render has no Shares card or points table even with legacy sh
     !str_contains($r33Edit, '<h2>Shares</h2>') && !str_contains($r33Edit, 'shares_series')
     && !str_contains($r33Edit, 'data-curve="shares"') && !str_contains($r33Edit, '% of shares'));
 check('r33: editor render still shows the Likes card', str_contains($r33Edit, '<h2>Likes</h2>'));
+// Round 34 — editor-only tab headings (user 2026-12-05: in Editor
+// Mode all tab sections stack in one long scroll with no marker of
+// where one tab's sections end and the next begins). Each group gets
+// its tab name as a heading above its first card — Overview above Key
+// metrics, Viewers above Total viewers, Engagement above Top words.
+// Edit mode only (an $edit guard in show.php); view mode never sees
+// them. No Inspiration heading — those editor sections are removed
+// in Round 37.
+check('r34: show.php has the three edit-guarded tab headings',
+    str_contains($showSrc, '<?php if ($edit): ?><div class="bp-tab-head"><h2>Overview</h2></div><?php endif; ?>')
+    && str_contains($showSrc, '<?php if ($edit): ?><div class="bp-tab-head"><h2>Viewers</h2></div><?php endif; ?>')
+    && str_contains($showSrc, '<?php if ($edit): ?><div class="bp-tab-head"><h2>Engagement</h2></div><?php endif; ?>'));
+check('r34: show.php has no Inspiration tab heading', !str_contains($showSrc, '<h2>Inspiration</h2></div>')
+    && !str_contains($showSrc, 'bp-tab-head"><h2>Inspiration'));
+check('r34: app.css styles the tab heading like a card heading',
+    str_contains($cssSrc, '.bp-tab-head{margin:14px 0 10px}')
+    && str_contains($cssSrc, '.bp-tab-head h2{margin:0; font-size:clamp(16px,4.6vw,19px); color:var(--text)}'));
+$r34Edit = $renderShow33($r33Legacy, 'edit');
+$r34View = $renderShow33($r33Legacy, 'view');
+$r34o = strpos($r34Edit, '<h2>Overview</h2></div>');
+$r34v = strpos($r34Edit, '<h2>Viewers</h2></div>');
+$r34e = strpos($r34Edit, '<h2>Engagement</h2></div>');
+check('r34: editor render has all three headings in Overview < Viewers < Engagement order',
+    $r34o !== false && $r34v !== false && $r34e !== false && $r34o < $r34v && $r34v < $r34e);
+check('r34: editor headings sit above their first card (Overview/Key metrics, Viewers/Total viewers, Engagement/Top words)',
+    $r34o < strpos($r34Edit, '<h2>Key metrics</h2>')
+    && $r34v < strpos($r34Edit, '<h2>Total viewers</h2>')
+    && $r34e < strpos($r34Edit, '<h2>Top words used in comments</h2>'));
+check('r34: editor render has no Inspiration heading', !str_contains($r34Edit, '<h2>Inspiration</h2></div>'));
+check('r34: view render has no tab heading at all', !str_contains($r34View, 'bp-tab-head'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")
