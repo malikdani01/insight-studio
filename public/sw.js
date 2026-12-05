@@ -129,11 +129,14 @@
 // so the first dot lands at ~5.7% of the card like real TikTok)
 // + Chart.php (labels W-2 -> W-1 = 639, fill opacity .35 -> .20) —
 // app.js content unchanged except the SHELL_VERSION bump.
-const CACHE = 'insight-studio-v37';
+// Round 59 (2026-12-05): app.js only ("Saved." toast auto-hides after
+// ~1.2s + ?saved=1 stripped from the URL via replaceState, so a reload
+// never re-shows it; app.css unchanged).
+const CACHE = 'insight-studio-v38';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=37',
-  '/assets/js/app.js?v=37',
+  '/assets/css/app.css?v=38',
+  '/assets/js/app.js?v=38',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

@@ -43,9 +43,28 @@
 // Round 47: v29 (app.js only — "+ Add point" prefills the new chart
 // row (next date + last value / next time + last %) so a dot appears
 // on tap; app.css unchanged).
-const SHELL_VERSION = 'insight-studio-v37';
+const SHELL_VERSION = 'insight-studio-v38';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
+  // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
+  // used to stay forever — ?saved=1 stayed in the URL so every reload
+  // re-showed it, and there was no auto-hide. Now: (a) strip ?saved=1
+  // from the URL via replaceState (every other param — ?tile=, ?tab= —
+  // is kept), so a reload never brings it back; (b) fade the toast out
+  // after ~1.2s and remove it. Look unchanged (green pill #16a34a).
+  const toast = document.querySelector('.bp-toast');
+  if (toast) {
+    const toastUrl = new URL(window.location.href);
+    if (toastUrl.searchParams.has('saved')) {
+      toastUrl.searchParams.delete('saved');
+      window.history.replaceState(null, '', toastUrl.pathname + toastUrl.search + toastUrl.hash);
+    }
+    toast.style.transition = 'opacity .3s ease';
+    window.setTimeout(() => {
+      toast.style.opacity = '0';
+      window.setTimeout(() => { toast.remove(); }, 350);
+    }, 1200);
+  }
   // Create form: Form / TikTok link toggle.
   const segBtns = document.querySelectorAll('[data-mode]');
   const panes = { form: document.getElementById('pane-form'), link: document.getElementById('pane-link') };

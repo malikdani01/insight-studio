@@ -353,6 +353,7 @@ export TODAY
 echo "saved to /tmp/insight-verify/"
 cp "$TMP/app/public/assets/css/app.css" /tmp/app-css-check.css
 cp "$TMP/app/public/sw.js" /tmp/app-sw-check.js
+cp "$TMP/app/public/assets/js/app.js" /tmp/app-js-check.js
 python3 - "$@" <<'PY'
 import re, sys
 def load(p):
@@ -962,6 +963,12 @@ _toast = sv.find('bp-toast')
 _toast_rule = css.split('.bp-toast')[1].split('}')[0] if '.bp-toast' in css else ''
 fails += not check('r4-4: Saved toast is in-flow above the hero, not a fixed pill',
     _toast >= 0 and sv.find('bp-hero', _toast) > _toast and 'position:fixed' not in _toast_rule)
+# Round 59: the toast must auto-hide (~1.2s fade) + ?saved=1 must be
+# stripped from the URL via replaceState (only the saved param), so a
+# reload never re-shows it (was stuck forever, re-shown on every reload).
+_js = load('/tmp/app-js-check.js')
+fails += not check('r59: Saved toast auto-hides + ?saved=1 stripped via replaceState (app.js)',
+    "querySelector('.bp-toast')" in _js and "searchParams.delete('saved')" in _js and 'history.replaceState' in _js and "toast.style.opacity = '0'" in _js and 'toast.remove()' in _js)
 fails += not check('retention preview is centred + narrow, video fills its frame without side crop', 'width:46%' in css and '.bp-video video{width:100%; height:100%; object-fit:contain' in css)
 # REMAINING 1: the three preview slots show the FULL frame. A wide
 # (1080x1454, wider than 9:16) test image renders in the Retention
@@ -1023,7 +1030,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v37' in load('/tmp/app-sw-check.js') and 'insight-studio-v36' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v38' in load('/tmp/app-sw-check.js') and 'insight-studio-v37' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

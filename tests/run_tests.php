@@ -2397,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v37')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v38')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2554,6 +2554,10 @@ $shellHashes = [
     // (labels W-2 -> W-1 = 639, fill opacity .35 -> .20); app.js content
     // unchanged except the SHELL_VERSION bump.
     'insight-studio-v37' => ['app.js' => 'e591c971257b0994fe429697b05546db', 'app.css' => '1f6ffb0322e908d692a560ce42769d4e'],
+    // Round 59: app.js only ("Saved." toast auto-hides after ~1.2s +
+    // ?saved=1 stripped from the URL via replaceState); app.css content
+    // unchanged.
+    'insight-studio-v38' => ['app.js' => '54766e21a5f8329ac05d3e240693ebcc', 'app.css' => '1f6ffb0322e908d692a560ce42769d4e'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -2568,6 +2572,21 @@ check('pwa: app.js/app.css match the hashes recorded for this SW cache version',
     && $shellHashes[$swCache]['app.js'] === md5_file(__DIR__ . '/../public/assets/js/app.js')
     && $shellHashes[$swCache]['app.css'] === md5_file(__DIR__ . '/../public/assets/css/app.css'));
 $appJsSrc = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+// Round 59: the "Saved." toast must auto-hide (~1.2s, fade out) and
+// ?saved=1 must be stripped from the URL via replaceState (only the
+// saved param — ?tile=/ ?tab= are kept), so a reload never re-shows
+// it. The toast markup itself is unchanged (green pill, "Saved.").
+check('r59: Saved toast auto-hides + ?saved=1 stripped via replaceState (was stuck forever, re-shown on every reload)',
+    str_contains($appJsSrc, "document.querySelector('.bp-toast')")
+    && str_contains($appJsSrc, "searchParams.delete('saved')")
+    && str_contains($appJsSrc, 'history.replaceState')
+    && str_contains($appJsSrc, "toast.style.opacity = '0'")
+    && str_contains($appJsSrc, 'toast.remove()'));
+$showSrc = file_get_contents(__DIR__ . '/../views/boards/show.php');
+check('r59: toast markup unchanged (green pill #16a34a, "Saved.", rendered only when $saved)',
+    str_contains($showSrc, '<div class="bp-toast" role="status">Saved.</div>')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.bp-toast{display:block;')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'background:#16a34a;'));
 check('pwa: app.js calls registration.update() on boot (bypasses Chrome 24h SW-update throttle)',
     str_contains($appJsSrc, 'reg.update()') && str_contains($appJsSrc, "register('/sw.js')"));
 // Round 31 — stale-shell version agreement. A service-worker-cached
