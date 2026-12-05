@@ -453,7 +453,22 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .btn-addword{background:var(--bp-accent); color:#fff; border:1px solid transparent;
   border-radius:50%; width:38px; height:38px; padding:0; font-size:22px; line-height:1}
 .ed-note{color:var(--muted)}
-.bp-hero{text-align:center; margin:12px 0 15px}
+.bp-hero{text-align:center; margin:8px 0 15px}
+/* Round 62 (2026-12-06): hero margin-top 12px -> 8px — the parent
+   measured both screenshots himself (user asked, 00:44 PKT; fresh
+   full-page pair OURS 00-43-33 vs REAL 00-43-50, same method on both):
+   the thumbnail SIZE is identical (ours 246x185 vs real 245x183 shot
+   px), so the thumb is NOT made taller (an earlier 13/18 attempt was
+   reverted). The real defect is the gap header-title-bottom ->
+   thumb-top: ours 91 shot px vs real 83 (8 shot px too big) — that is
+   why ours looks shorter at the top (it sits lower). The -4px moves
+   the whole hero block (thumb + Posted + counts) up together, so all
+   relative spacing below is preserved; the thumb-bottom -> Posted-on
+   gap (27 vs 29 shot px) was already correct. Margin-bottom stays
+   15px (R56 compensation untouched). NOTE: R41 had raised this margin
+   8px -> 12px on a different-video 1080px pair (33.5 vs 37.5 CSS px);
+   the parent's new same-video pair (41.7 vs 38.1 CSS px) is the
+   reliable signal. */
 /* Round 56 (2026-12-05): hero margin-bottom 6px -> 15px — COMPENSATION
    for the tabs margin-top below (15px -> 2px). The hero bottom margin
    and the tabs top margin collapse to the larger one, so the unscrolled

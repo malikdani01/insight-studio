@@ -2397,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v40')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v41')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2569,6 +2569,12 @@ $shellHashes = [
     // reset + focus ring on the card, per-thumbnail links gone); app.js
     // content unchanged except the SHELL_VERSION bump.
     'insight-studio-v40' => ['app.js' => 'f1dfae158a3bc0fdc09bf904f8f76c63', 'app.css' => '4c959f07b0ebd4db1da2643b4c914cdd'],
+    // Round 62: app.css only (hero margin-top 12px -> 8px — the parent
+    // measured both screenshots himself: the thumbnail SIZE is identical
+    // (246x185 vs 245x183 shot px), the header->thumb gap is 8 shot px
+    // too big (91 vs 83); the -4px moves the whole hero block up
+    // together); app.js content unchanged except the SHELL_VERSION bump.
+    'insight-studio-v41' => ['app.js' => '72089aad1d80e4c6ac07caaa507e59ec', 'app.css' => '224fc9fe7500d449004c86590f0fdfbe'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -3126,15 +3132,20 @@ check('r41: posted date is real TikTok dark grey #565656 via scoped --bp-posted 
     && str_contains($cssSrc, '--muted:#6e6e73;'));
 check('r41: posted date font size unchanged (real glyph band 33 screenshot px = ours; the 27px reading was a threshold artefact that cut the descender rows)',
     str_contains($cssSrc, 'font-size:clamp(12px,3.3vw,13px); margin:8px 0 16px}'));
-check('r41: hero margin-top is 12px (was 8px — header-to-thumbnail gap 33.5 CSS px vs real 37.5px, 103 screenshot px / DPR 2.75); thumbnail size untouched (3:4, 20.5vw, 222x295 vs real 220x294); R56 moved only the margin-BOTTOM 6px -> 15px (compensation for the tabs margin-top, collapsed gap still 15px)',
-    str_contains($cssSrc, '.bp-hero{text-align:center; margin:12px 0 15px}')
+check('r41: hero margin-top is 12px (was 8px — header-to-thumbnail gap 33.5 CSS px vs real 37.5px, 103 screenshot px / DPR 2.75); thumbnail size untouched (3:4, 20.5vw, 222x295 vs real 220x294); R56 moved only the margin-BOTTOM 6px -> 15px (compensation for the tabs margin-top, collapsed gap still 15px); R62 SUPERSEDES the margin-top: the parent measured both screenshots himself (00:44 PKT, fresh same-video pair 00-43-33 vs 00-43-50) — the thumbnail SIZE is identical (246x185 vs 245x183 shot px) but the header->thumb gap is 8 shot px too big (91 vs 83), so the margin-top is 8px now (R41\'s 37.5px reading was a different-video pair)',
+    str_contains($cssSrc, '.bp-hero{text-align:center; margin:8px 0 15px}')
     && str_contains($cssSrc, '.bp-thumb{width:clamp(64px,20.5vw,92px); aspect-ratio:3/4;'));
+check('r62: hero thumbnail top moved up 4px by the hero margin-top (12px -> 8px) — thumbnail size UNCHANGED (3/4, 20.5vw, width clamp; an earlier 13/18 taller-thumb attempt was reverted because the parent proved the size identical); the whole hero block (thumb + Posted + counts) moves up together so all relative spacing below is preserved; hero margin-bottom stays 15px (R56)',
+    str_contains($cssSrc, '.bp-hero{text-align:center; margin:8px 0 15px}')
+    && str_contains($cssSrc, '.bp-thumb{width:clamp(64px,20.5vw,92px); aspect-ratio:3/4; margin:0 auto;')
+    && !str_contains($cssSrc, 'aspect-ratio:13/18')
+    && !str_contains($cssSrc, '.bp-hero{text-align:center; margin:12px 0 15px}'));
 check('r41: tabs margin-top was 15px (was 13px — metrics-to-tabs gap ~29 CSS px vs real 30.5px, 84 screenshot px / DPR 2.75); R56 moved it to 2px and compensated with the hero margin-bottom (collapsed gap still 15px, so the ~29px gap stands); tab weights/underline/sticky top 67px untouched (R40 stands; padding is 9px per R44)',
     str_contains($cssSrc, 'margin:2px 0 8px; padding:0 1px; overflow-x:auto;')
     && str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;')
     && str_contains($cssSrc, 'position:sticky; top:67px;'));
-check('r56: stuck tab gap closed by the tabs margin-top (15px -> 2px) — the phone stuck the tabs at top + margin-top = 82px (stuck ink gap ~54 CSS px) vs real TikTok 41 shot px (21:46 + 22:13:11 pairs, same 52/41 in both); with margin-top 2px the phone stuck border top is 67+2 = 69px and the stuck ink gap is (69+8) - 35.6 = ~41 CSS px, matching real; hero margin-bottom 6px -> 15px so the unscrolled collapsed gap stays 15px; sticky top stays 67px, header untouched',
-    str_contains($cssSrc, '.bp-hero{text-align:center; margin:12px 0 15px}')
+check('r56: stuck tab gap closed by the tabs margin-top (15px -> 2px) — the phone stuck the tabs at top + margin-top = 82px (stuck ink gap ~54 CSS px) vs real TikTok 41 shot px (21:46 + 22:13:11 pairs, same 52/41 in both); with margin-top 2px the phone stuck border top is 67+2 = 69px and the stuck ink gap is (69+8) - 35.6 = ~41 CSS px, matching real; hero margin-bottom 6px -> 15px so the unscrolled collapsed gap stays 15px; sticky top stays 67px, header untouched; R62 moved only the hero margin-TOP 12px -> 8px (header->thumb gap), the 15px bottom is untouched',
+    str_contains($cssSrc, '.bp-hero{text-align:center; margin:8px 0 15px}')
     && str_contains($cssSrc, 'margin:2px 0 8px; padding:0 1px; overflow-x:auto;')
     && str_contains($cssSrc, 'position:sticky; top:67px;')
     && str_contains($cssSrc, 'position:sticky; top:0;')

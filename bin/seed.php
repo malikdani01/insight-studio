@@ -7,6 +7,7 @@ require __DIR__ . '/../src/Database.php';
 require __DIR__ . '/../src/Helpers.php';
 require __DIR__ . '/../src/Auth.php';
 require __DIR__ . '/../src/Audit.php';
+require __DIR__ . '/../src/Inspiration.php';
 require __DIR__ . '/../src/BoardService.php';
 Database::migrate();
 $pdo = Database::pdo();
