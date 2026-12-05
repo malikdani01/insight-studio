@@ -2340,7 +2340,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v16')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v17')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2404,6 +2404,12 @@ $shellHashes = [
     // Editor Mode) and app.js only (SHELL_VERSION v15 -> v16) —
     // v16 + new hashes for both.
     'insight-studio-v16' => ['app.js' => 'b4f12f59481459988de0833a0e31000d', 'app.css' => 'd7cdeeaab7949389afacfa96dbf4eef9'],
+    // Round 35: app.js only (per-series inline charts in Editor Mode
+    // — shared trend chart + pill switcher gone, each series has its
+    // own Chart::area above its table; redrawChart/drag derive the
+    // kind from the svg's own data-trend and read geometry from the
+    // viewBox) — v17 + new app.js hash; app.css unchanged.
+    'insight-studio-v17' => ['app.js' => '3d93dddd6de94f003b0bdc11b6f4eef8', 'app.css' => 'd7cdeeaab7949389afacfa96dbf4eef9'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2558,6 +2564,60 @@ check('r34: editor headings sit above their first card (Overview/Key metrics, Vi
     && $r34e < strpos($r34Edit, '<h2>Top words used in comments</h2>'));
 check('r34: editor render has no Inspiration heading', !str_contains($r34Edit, '<h2>Inspiration</h2></div>'));
 check('r34: view render has no tab heading at all', !str_contains($r34View, 'bp-tab-head'));
+// Round 35 — per-series inline charts in Editor Mode (user 2026-12-05:
+// the shared trend chart + pill switcher meant editing a series table
+// far below, then scrolling all the way up to check the one chart.
+// Each series now has its OWN Chart::area directly above its own
+// table; the pills + "Tap a metric above" hint are gone. View mode
+// keeps the tappable tiles + per-tile charts (real TikTok behaviour)
+// — untouched. Fixed along the way: redrawChart's trend branch
+// hardcoded H=180 while the server renders 640x336, so the first
+// keystroke compressed the line into the top half; geometry now comes
+// from the svg's own viewBox (same pattern as the pct curves).
+check('r35: show.php has no trend pills or preview hint', !str_contains($showSrc, 'data-trend-chart') && !str_contains($showSrc, 'Tap a metric above'));
+check('r35: app.js has no pill handler or shared active trend kind', !str_contains($appJsSrc, 'data-trend-chart') && !str_contains($appJsSrc, 'activeTrendKind'));
+check('r35: app.js derives the drag kind from the svg data-trend', str_contains($appJsSrc, 'trendTableKind(svg)'));
+check('r35: app.js redraws the per-series svg (not the shared chart)', str_contains($appJsSrc, 'svg[data-chart="views"][data-trend="'));
+check('r35: app.js trend geometry comes from the svg viewBox (no hardcoded H=180)', str_contains($appJsSrc, 'const vb = svg.viewBox.baseVal;') && !str_contains($appJsSrc, 'const W = 640, H = 180'));
+$labels7 = ['Aug 4', 'Aug 5', 'Aug 6', 'Aug 7', 'Aug 8', 'Aug 9', 'Aug 10'];
+$r35Created = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate(BoardService::parseCreateForm([
+    'title' => 'R35 per-series board', 'views' => '1400000', 'likes' => '11600', 'comments' => '66',
+    'shares' => '1234', 'saves' => '738', 'avg_watch_time_s' => '4.2', 'video_duration_s' => '47.97',
+    'series' => ['label' => $labels7, 'value' => ['12100', '24300', '11000', '10400', '15900', '17300', '10200']],
+    'trend_total_play' => ['label' => $labels7, 'value' => ['28.68', '24', '19.12', '15', '12', '9.56', '7']],
+    'trend_avg_watch' => ['label' => $labels7, 'value' => ['9', '8', '6', '5', '4', '3', '2']],
+    'trend_watched_full' => ['label' => $labels7, 'value' => ['0.7', '0.6', '0.5', '0.4', '0.3', '0.2', '0.1']],
+    'trend_new_followers' => ['label' => $labels7, 'value' => ['3', '3', '2', '2', '1', '1', '1']],
+])), 'exact');
+$r35Board = BoardService::find($wid, $r35Created['id']);
+check('r35: board stores all five trend series', count($r35Board['series'] ?? []) === 7 && count($r35Board['trends']['total_play'] ?? []) === 7 && count($r35Board['trends']['new_followers'] ?? []) === 7);
+$r35Edit = $renderShow33($r35Board, 'edit');
+check('r35: editor render has one chart per trend series (views + 4)', substr_count($r35Edit, 'data-chart="views"') === 5);
+check('r35: editor render has the four per-series chart svgs', str_contains($r35Edit, 'data-trend="total_play"') && str_contains($r35Edit, 'data-trend="avg_watch"') && str_contains($r35Edit, 'data-trend="watched_full"') && str_contains($r35Edit, 'data-trend="new_followers"'));
+check('r35: editor render has no pills or preview hint', !str_contains($r35Edit, 'data-trend-chart') && !str_contains($r35Edit, 'Tap a metric above'));
+$r35tpC = strpos($r35Edit, 'data-trend="total_play"'); $r35tpT = strpos($r35Edit, 'data-kind="trend_total_play"');
+$r35awC = strpos($r35Edit, 'data-trend="avg_watch"'); $r35awT = strpos($r35Edit, 'data-kind="trend_avg_watch"');
+$r35wfC = strpos($r35Edit, 'data-trend="watched_full"'); $r35wfT = strpos($r35Edit, 'data-kind="trend_watched_full"');
+$r35nfC = strpos($r35Edit, 'data-trend="new_followers"'); $r35nfT = strpos($r35Edit, 'data-kind="trend_new_followers"');
+check('r35: each per-series chart sits directly above its own table', $r35tpC !== false && $r35tpC < $r35tpT && $r35awC !== false && $r35awC < $r35awT && $r35wfC !== false && $r35wfC < $r35wfT && $r35nfC !== false && $r35nfC < $r35nfT);
+check('r35: per-series charts carry per-kind axis labels (28.68 / 0.7%)', str_contains($r35Edit, '>28.68</text>') && str_contains($r35Edit, '>0.7%</text>'));
+$r35View = $renderShow33($r35Board, 'view');
+check('r35: view render is unchanged (5 km charts, tiles, no pills)', substr_count($r35View, 'data-chart="views"') === 5 && str_contains($r35View, 'data-km-chart="total_play"') && !str_contains($r35View, 'data-trend-chart'));
+$renderShow35Tile = function (array $board): string {
+    $tab = 'overview';
+    $siblings = [];
+    $previewUrl = '';
+    $errors = [];
+    $oldInput = null;
+    $saved = false;
+    $tile = 'total_play';
+    $mode = 'edit';
+    ob_start();
+    include __DIR__ . '/../views/boards/show.php';
+    return (string)ob_get_clean();
+};
+$r35TileEdit = $renderShow35Tile($r35Board);
+check('r35: editor opened with ?tile=total_play still shows the views chart on top (tile input preserved for Save)', strpos($r35TileEdit, 'data-trend="views"') < strpos($r35TileEdit, 'data-trend="total_play"') && str_contains($r35TileEdit, 'id="editor-tile" name="tile" value="total_play"'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")

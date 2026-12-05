@@ -322,6 +322,7 @@ function buildEditor() {
   form.appendChild(seriesGroup);
   const svgViews = new El('svg');
   svgViews.setAttribute('data-chart', 'views');
+  svgViews.setAttribute('data-trend', 'views');
   svgViews.viewBox = { baseVal: { width: 640, height: 180 } };
   const vLine = new El('polyline'); vLine.setAttribute('class', 'chart-line'); svgViews.appendChild(vLine);
   const vArea = new El('polygon'); vArea.setAttribute('class', 'chart-area'); svgViews.appendChild(vArea);
@@ -974,7 +975,7 @@ function buildEditor2() {
     return { svg, line, area };
   };
   // Empty views frame: 3 gridlines + 5 blank axis texts + empty line/area.
-  const v = mkFrame({ 'data-chart': 'views' });
+  const v = mkFrame({ 'data-chart': 'views', 'data-trend': 'views' });
   for (let i = 0; i < 3; i++) { const ln = new El('line'); ln.setAttribute('class', 'chart-grid'); v.svg.appendChild(ln); }
   const vAxes = [];
   for (let i = 0; i < 5; i++) { const t = new El('text'); t.setAttribute('class', 'chart-axis'); t.textContent = ''; v.svg.appendChild(t); vAxes.push(t); }
@@ -2442,6 +2443,7 @@ function buildLikesEditor() {
   form.appendChild(seriesGroup);
   const svgViews = new El('svg');
   svgViews.setAttribute('data-chart', 'views');
+  svgViews.setAttribute('data-trend', 'views');
   svgViews.viewBox = { baseVal: { width: 640, height: 180 } };
   const vLine = new El('polyline'); vLine.setAttribute('class', 'chart-line'); svgViews.appendChild(vLine);
   const vArea = new El('polygon'); vArea.setAttribute('class', 'chart-area'); svgViews.appendChild(vArea);
@@ -2478,9 +2480,10 @@ function buildLikesEditor() {
 }
 
 // ---- Round 19 JS tests ----
-// Fixture: editor with a views chart svg + trend tables + pills,
-// traffic/search/location/children groups, gender/age/viewer-type
-// groups, inspiration table, age-total readout.
+// Fixture: editor with a views chart svg + a per-series Total play
+// chart svg + trend tables (Round 35: no pills — each series has its
+// own chart above its table), traffic/search/location/children groups,
+// gender/age/viewer-type groups, inspiration table, age-total readout.
 function buildR19Editor() {
   const doc = makeDocument();
   const editor = new El('div');
@@ -2507,6 +2510,23 @@ function buildR19Editor() {
     svgViews.appendChild(c);
   }
   editor.appendChild(svgViews);
+  // Round 35: the per-series Total play chart — the fixture mirrors
+  // the real editor (one Chart::area per series above its table).
+  const svgTp = new El('svg');
+  svgTp.setAttribute('data-chart', 'views');
+  svgTp.setAttribute('data-trend', 'total_play');
+  svgTp.viewBox = { baseVal: { width: 640, height: 180 } };
+  const tpLine = new El('polyline'); tpLine.setAttribute('class', 'chart-line'); svgTp.appendChild(tpLine);
+  const tpArea = new El('polygon'); tpArea.setAttribute('class', 'chart-area'); svgTp.appendChild(tpArea);
+  const tpAxes = [];
+  for (let i = 0; i < 5; i++) { const t = new El('text'); t.setAttribute('class', 'chart-axis'); t.textContent = ''; svgTp.appendChild(t); tpAxes.push(t); }
+  for (let i = 0; i < 3; i++) {
+    const c = new El('circle');
+    c.setAttribute('class', 'chart-point chart-point-drag');
+    c.setAttribute('data-i', String(i));
+    svgTp.appendChild(c);
+  }
+  editor.appendChild(svgTp);
   const mkTable = (kind, rows, n1, n2) => {
     const g = new El('table');
     g.setAttribute('class', 'tbl dp-table dp-group');
@@ -2555,17 +2575,6 @@ function buildR19Editor() {
   };
   const series = mkTable('series', [['Aug 4', '490000'], ['Aug 5', '350000'], ['Aug 6', '168000']], 'label', 'value');
   const tp = mkTable('trend_total_play', [['Aug 4', '28.68'], ['Aug 5', '19.12'], ['Aug 6', '9.56']], 'label', 'value');
-  const pills = {};
-  ['views', 'total_play', 'avg_watch', 'watched_full', 'new_followers'].forEach((k) => {
-    const b = new El('button');
-    b.setAttribute('type', 'button');
-    b.setAttribute('class', 'btn ' + (k === 'views' ? 'btn-primary' : 'btn-ghost') + ' btn-sm');
-    b.setAttribute('data-trend-chart', k);
-    b.setAttribute('aria-pressed', k === 'views' ? 'true' : 'false');
-    b.textContent = k;
-    form.appendChild(b);
-    pills[k] = b;
-  });
   const traffic = mkAud('traffic', [['For You', '4.4'], ['Search', '95.2'], ['Other', '0.3']]);
   const search = mkTable('search', [['love', '1.1'], ['romantic videos best romance', '6.6']], 'label', 'pct');
   const location = mkAud('location', [['Egypt', '8.6'], ['Other', '51.9'], ['United States', '5.8']]);
@@ -2593,30 +2602,36 @@ function buildR19Editor() {
   form.appendChild(ageTotal);
   const vt = mkAud('viewer_type', [['New viewers', '83'], ['Returning viewers', '17'], ['Non-followers', '100'], ['Followers', '0']]);
   const insp = mkTable('inspiration', [['Post one', 'Lenny'], ['Post two', 'Dean']], 'title', 'author');
-  return { doc, editor, form, svgViews, axes, series, tp, pills, traffic, search, location, childrenG, chRows, gender, age, ageTotal, vt, insp };
+  return { doc, editor, form, svgViews, axes, svgTp, tpAxes, tpLine, series, tp, traffic, search, location, childrenG, chRows, gender, age, ageTotal, vt, insp };
 }
 const r19Labels = (rows) => rows.map((r) => r.querySelectorAll('input')[0].value);
 const r19Vals = (rows) => rows.map((r) => r.querySelectorAll('input')[1].value);
 
-// Trend pills switch the chart + axis format; dragging a dot then
-// edits the ACTIVE trend's rows, not the views rows.
+// Round 35: each series has its OWN chart above its table — typing
+// in a trend table redraws THAT chart (per-kind axis format) and
+// leaves the views chart untouched; dragging a dot on that chart
+// edits the trend row, not the views row. (The pill switcher is gone.)
 {
   const f = buildR19Editor();
   loadApp(f.doc);
-  f.pills.total_play.click();
-  check('r19-js: tapping the Total play pill switches the axis to 28.68/19.12/9.56',
-    f.axes[0].textContent === '28.68' && f.axes[1].textContent === '19.12' && f.axes[2].textContent === '9.56',
-    'axes=' + f.axes.slice(0, 3).map((a) => a.textContent).join(','));
-  check('r19-js: the tapped pill becomes primary, views returns to ghost',
-    f.pills.total_play.classList.contains('btn-primary') && f.pills.views.classList.contains('btn-ghost')
-    && f.pills.total_play.getAttribute('aria-pressed') === 'true' && f.pills.views.getAttribute('aria-pressed') === 'false');
-  const dots = f.svgViews.querySelectorAll('circle.chart-point-drag');
+  const viewsLineBefore = f.svgViews.querySelector('.chart-line').getAttribute('points');
+  fireInput(f.tp.trs[0].querySelectorAll('input')[1]);
+  check('r35-js: typing in the Total play table redraws its own chart with the 28.68/19.12/9.56 axis',
+    f.tpAxes[0].textContent === '28.68' && f.tpAxes[1].textContent === '19.12' && f.tpAxes[2].textContent === '9.56',
+    'axes=' + f.tpAxes.slice(0, 3).map((a) => a.textContent).join(','));
+  check('r35-js: the Total play chart plots its own series (28.68 first, 9.56 last)',
+    f.tpLine.getAttribute('points') === '8.0,16.0 320.0,62.7 632.0,109.3',
+    'points=' + f.tpLine.getAttribute('points'));
+  check('r35-js: editing the Total play table leaves the views chart untouched',
+    f.svgViews.querySelector('.chart-line').getAttribute('points') === viewsLineBefore,
+    'views points=' + f.svgViews.querySelector('.chart-line').getAttribute('points'));
+  const dots = f.svgTp.querySelectorAll('circle.chart-point-drag');
   const dot0 = dots.find((c) => c.getAttribute('data-i') === '0');
   dot0.dispatchEvent(makeEvent('pointerdown', { target: dot0, clientX: 8, clientY: 18, pointerId: 1 }));
   dot0.dispatchEvent(makeEvent('pointermove', { target: dot0, clientX: 8, clientY: 30, pointerId: 1 }));
   dot0.dispatchEvent(makeEvent('pointerup', { target: dot0, pointerId: 1 }));
-  check('r19-js: dragging a dot on the Total play chart edits the trend row, not the views row',
-    f.tp.trs[0].querySelectorAll('input')[1].value !== '28.68'
+  check('r35-js: dragging a dot on the Total play chart edits the trend row, not the views row',
+    f.tp.trs[0].querySelectorAll('input')[1].value === '26'
     && f.series.trs[0].querySelectorAll('input')[1].value === '490000',
     'trend=' + f.tp.trs[0].querySelectorAll('input')[1].value + ' views=' + f.series.trs[0].querySelectorAll('input')[1].value);
 }
@@ -2987,26 +3002,21 @@ const r19Vals = (rows) => rows.map((r) => r.querySelectorAll('input')[1].value);
     thumb.hidden === true, 'hidden=' + thumb.hidden);
 }
 
-// ---- Round 19 polish JS tests ----
-// The tapped trend pill rides along with the Save: #editor-tile is
-// updated on every pill tap, and the server redirect reads it.
+// ---- Round 35: no pill switcher — #editor-tile keeps the
+// server-rendered ?tile= value through the edit session (nothing in
+// JS rewrites it); the post-save view still shows that tile's chart
+// via the server redirect.
 {
   const f = buildR19Editor();
   const tileInput = new El('input');
   tileInput.setAttribute('type', 'hidden');
   tileInput.setAttribute('id', 'editor-tile');
   tileInput.setAttribute('name', 'tile');
-  tileInput.value = 'views';
+  tileInput.value = 'total_play';
   f.form.appendChild(tileInput);
   loadApp(f.doc);
-  check('r19-polish-js: editor tile input starts on views',
-    tileInput.value === 'views', 'got ' + tileInput.value);
-  f.pills.total_play.click();
-  check('r19-polish-js: tapping Total play updates the editor tile input',
+  check('r35-js: editor tile input keeps the server ?tile= value (no pill handler rewrites it)',
     tileInput.value === 'total_play', 'got ' + tileInput.value);
-  f.pills.views.click();
-  check('r19-polish-js: tapping Views back resets the editor tile input',
-    tileInput.value === 'views', 'got ' + tileInput.value);
 }
 
 // Grouped city drill-down (.city-group > .city-row): add city under a
@@ -3116,9 +3126,9 @@ function buildCityGroupsEditor() {
       .map((r) => r.querySelectorAll('input')[1].value).join(',') === 'Cairo');
 }
 
-// Round 19 polish: an editor opened with ?tile=total_play starts on
-// the Total play series — dragging a dot edits the trend rows without
-// any pill tap first (the pills, drag target and chart must agree).
+// Round 35: a chart's dots edit its own series — the svg whose
+// data-trend is total_play (the per-series chart above that table)
+// drags the trend rows, not the views rows, with no switcher tap.
 {
   const f = buildR19Editor();
   f.svgViews.setAttribute('data-trend', 'total_play');
@@ -3128,7 +3138,7 @@ function buildCityGroupsEditor() {
   dot0.dispatchEvent(makeEvent('pointerdown', { target: dot0, clientX: 8, clientY: 18, pointerId: 1 }));
   dot0.dispatchEvent(makeEvent('pointermove', { target: dot0, clientX: 8, clientY: 30, pointerId: 1 }));
   dot0.dispatchEvent(makeEvent('pointerup', { target: dot0, pointerId: 1 }));
-  check('r19-polish-js: editor opened on total_play drags the trend row, not views, with no pill tap',
+  check('r35-js: a Total play chart drags the trend row, not views, with no switcher tap',
     f.tp.trs[0].querySelectorAll('input')[1].value !== '28.68'
     && f.series.trs[0].querySelectorAll('input')[1].value === '490000',
     'trend=' + f.tp.trs[0].querySelectorAll('input')[1].value + ' views=' + f.series.trs[0].querySelectorAll('input')[1].value);

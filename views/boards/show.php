@@ -521,7 +521,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if ($anyTrend || $edit): ?>
     <?php if ($edit): ?><h3 class="bp-chart-title">Views over time <?= $provBadge(['series.views']) ?></h3><?php endif; ?>
     <?php if ($edit): ?>
-      <?= Chart::area($chartSeries, 640, 336, $darkTheme, $tile) ?>
+      <?= Chart::area($board['series'] ?? [], 640, 336, $darkTheme, 'views') ?>
     <?php else: ?>
       <?php foreach ($trendDefs as $kind => $def): $kSeries = $kind === 'views' ? ($board['series'] ?? []) : ($board['trends'][$kind] ?? []); ?>
       <div data-km-chart="<?= e($kind) ?>"<?= $tile === $kind ? '' : ' hidden' ?>>
@@ -536,17 +536,16 @@ $emptyTab = function (string $what) use ($board): string {
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="series">+ Add point</button></div>
       <p class="small">Drag dots to reshape. Edit label (date/time) and views value per point.</p>
       <?= $dpTable('series', array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['series']), 'Label (date / hour)', 'Views', 'label', 'value', 'text', BoardService::sectionIsTemporary($src, ['series.views'])) ?>
-      <?php /* Round 19: the other four trend series, editable per day
-           exactly like the views chart. The chart above previews the
-           series picked with the buttons below (views by default). */ ?>
-      <div class="row" style="margin-top:18px;gap:8px;flex-wrap:wrap" role="group" aria-label="Trend chart preview">
-        <?php foreach ($trendDefs as $kind => $def): ?>
-          <button type="button" class="btn <?= $kind === $tile ? 'btn-primary' : 'btn-ghost' ?> btn-sm" data-trend-chart="<?= e($kind) ?>" aria-pressed="<?= $kind === $tile ? 'true' : 'false' ?>"><?= e($def['label']) ?></button>
-        <?php endforeach; ?>
-      </div>
-      <p class="small">Tap a metric above to preview its trend on the chart. Edit each series below — every point stays editable.</p>
+      <?php /* Round 35: every trend series has its OWN chart, directly
+           above its own table (the old shared chart + pill switcher
+           below is gone — editing a table far below the one chart
+           meant scrolling up to check every change). Each chart is
+           the same Chart::area as Views over time (640x336, same
+           gridlines/dots/colours), fed by its own series, and
+           redraws live from its own table (see redrawChart). */ ?>
       <?php foreach (['total_play' => 'Total play time (hours per day)', 'avg_watch' => 'Average watch time (seconds per day)', 'watched_full' => 'Watched full video (% per day)', 'new_followers' => 'New followers (per day)'] as $kind => $heading): ?>
         <h3 style="margin-top:14px"><?= e($heading) ?> <?= $provBadge(['series.' . $kind]) ?></h3>
+        <?= Chart::area($board['trends'][$kind] ?? [], 640, 336, $darkTheme, $kind) ?>
         <?= $dpTable('trend_' . $kind, array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['trends'][$kind] ?? []), 'Label (date)', $trendDefs[$kind]['unit'], 'label', 'value', 'text', BoardService::sectionIsTemporary($src, ['series.' . $kind])) ?>
         <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_<?= e($kind) ?>">+ Add point</button>
       <?php endforeach; ?>

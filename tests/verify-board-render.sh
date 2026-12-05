@@ -584,9 +584,10 @@ _bogus = load('/tmp/insight-verify/demo-overview-tile-bogus.html')
 fails += not check('r19-int: unknown ?tile= falls back to the views chart',
     'data-trend="views"' in _bogus and 'data-trend="bogus"' not in _bogus)
 de = load('/tmp/insight-verify/demo4-editor.html')
-fails += not check('r19: editor has the four trend tables + trend pills',
+fails += not check('r35: editor has the four trend tables + one chart per series, no shared pills',
     'name="trend_total_play[label][]"' in de and 'name="trend_new_followers[label][]"' in de
-    and 'data-trend-chart="total_play"' in de)
+    and 'data-trend="total_play"' in de and 'data-trend="new_followers"' in de
+    and 'data-trend-chart' not in de and 'Tap a metric above' not in de)
 fails += not check('r19: editor has row-reorder buttons + age total readout',
     'row-up' in de and 'data-age-total' in de)
 cr = load('/tmp/insight-verify/create.html')
@@ -1000,7 +1001,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v16' in load('/tmp/app-sw-check.js') and 'insight-studio-v15' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v17' in load('/tmp/app-sw-check.js') and 'insight-studio-v16' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
@@ -1013,10 +1014,10 @@ fails += not check('r19-polish: editor city drill-down is grouped under its coun
 fails += not check('r19-polish: editor carries the tile input for the Save redirect',
     'id="editor-tile"' in ed4 and 'name="tile"' in ed4)
 ed4t = load('/tmp/insight-verify/demo4-editor-tile.html')
-_m = re.search(r'<button[^>]*data-trend-chart="total_play"[^>]*>', ed4t)
-fails += not check('r19-polish: editor opened with ?tile=total_play starts on the Total play pill + chart',
-    _m is not None and 'btn-primary' in _m.group(0) and 'aria-pressed="true"' in _m.group(0)
-    and 'data-trend="total_play"' in ed4t and 'id="editor-tile" name="tile" value="total_play"' in ed4t)
+fails += not check('r35: editor opened with ?tile=total_play still shows the views chart on top (tile input preserved for Save)',
+    ed4t.find('data-trend="views"') < ed4t.find('data-trend="total_play"')
+    and 'data-trend="total_play"' in ed4t and 'id="editor-tile" name="tile" value="total_play"' in ed4t
+    and 'data-trend-chart' not in ed4t)
 create = load('/tmp/insight-verify/create.html')
 fails += not check('r19-polish: create form is grouped by tab — Other, then Overview, Viewers, Engagement, buttons last (GAP 15)',
     in_order(create, ['Other — top / header', 'Overview', 'Viewers', 'Engagement', 'Generate analytics']))

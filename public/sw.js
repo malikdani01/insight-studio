@@ -75,16 +75,23 @@
 // Overview / Viewers / Engagement markers above each section group
 // in Editor Mode) and app.js only (SHELL_VERSION v15 -> v16) —
 // v16 + new hashes for both.
+// Round 35 (2026-12-05): app.js only (per-series inline charts in
+// Editor Mode — the shared trend chart + pill switcher is gone, each
+// series has its own Chart::area above its table; redrawChart/drag
+// derive the kind from the svg's own data-trend and read geometry
+// from the viewBox, fixing the old H=180 redraw that compressed the
+// 640x336 chart into its top half on the first keystroke) — v17 +
+// new app.js hash; app.css unchanged.
 // The asset URLs in layout.php now carry ?v=N matching this version,
 // so a service-worker-cached old shell can never be served again
 // after a deploy: the new URL is a different cache key, and the new
 // worker precaches it. The PHP suite asserts layout ?v=, app.js
 // SHELL_VERSION and this CACHE all agree.
-const CACHE = 'insight-studio-v16';
+const CACHE = 'insight-studio-v17';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=16',
-  '/assets/js/app.js?v=16',
+  '/assets/css/app.css?v=17',
+  '/assets/js/app.js?v=17',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

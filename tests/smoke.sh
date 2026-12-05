@@ -30,7 +30,7 @@ ck() { # ck "name" "expected-substring" "url" [extra curl args...]
 ck "login page loads" "Enter the" "http://localhost:8123/login"
 MANIFEST_OK=$(curl -s "http://localhost:8123/manifest.webmanifest" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name')=='Insights Editor' and d.get('short_name')=='Insights' and d.get('display')=='standalone' and d.get('start_url')=='/dashboard' and len(d.get('icons',[]))>=4 else 'bad')" 2>/dev/null)
 if [ "$MANIFEST_OK" = "ok" ]; then echo "PASS manifest is valid JSON"; pass=$((pass+1)); else echo "FAIL manifest is valid JSON"; fail=$((fail+1)); fi
-ck "service worker serves" "insight-studio-v16" "http://localhost:8123/sw.js"
+ck "service worker serves" "insight-studio-v17" "http://localhost:8123/sw.js"
 ICON_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/app-icons/icon-512.png")
 if [ "$ICON_CODE" = "200" ]; then echo "PASS PWA 512 icon serves 200"; pass=$((pass+1)); else echo "FAIL PWA 512 icon serves 200 (got $ICON_CODE)"; fail=$((fail+1)); fi
 FAV_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/favicon.ico")
@@ -169,7 +169,7 @@ curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST \
   "http://localhost:8123/boards/1/analysis"
 ED2_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit")
 if echo "$ED2_BODY" | grep -q 'trend_total_play\[value\]\[\]"' && echo "$ED2_BODY" | grep -q 'value="30"' && echo "$ED2_BODY" | grep -q 'Smoke inspo post'; then echo "PASS editor round-trip: trend series + inspiration persist"; pass=$((pass+1)); else echo "FAIL editor round-trip: trend series + inspiration persist"; fail=$((fail+1)); fi
-if echo "$ED2_BODY" | grep -q 'data-trend-chart="total_play"'; then echo "PASS editor has the trend-chart pill selector"; pass=$((pass+1)); else echo "FAIL editor has the trend-chart pill selector"; fail=$((fail+1)); fi
+if echo "$ED2_BODY" | grep -q 'data-trend="total_play"' && ! echo "$ED2_BODY" | grep -q 'data-trend-chart'; then echo "PASS editor has a per-series Total play chart, no shared pills"; pass=$((pass+1)); else echo "FAIL editor has a per-series Total play chart, no shared pills"; fail=$((fail+1)); fi
 if echo "$ED2_BODY" | grep -q 'data-age-total'; then echo "PASS editor shows the Age running total"; pass=$((pass+1)); else echo "FAIL editor shows the Age running total"; fail=$((fail+1)); fi
 # Round 19 polish: the active tile survives the editor Save redirect —
 # POST with tile=total_play must redirect to ?saved=1&tile=total_play

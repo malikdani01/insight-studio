@@ -10,7 +10,10 @@
 // Studio has no Shares graph, so every Shares-curve handler goes).
 // Round 34: v16 (app.css only — editor-only tab headings; app.js
 // only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v16';
+// Round 35: v17 (app.js only — per-series inline charts in Editor
+// Mode; the shared chart + pill switcher is gone, redrawChart/drag
+// read the kind + geometry from each chart's own svg).
+const SHELL_VERSION = 'insight-studio-v17';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -1607,18 +1610,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (withIdx.some((r) => isNaN(Date.parse(r.a)))) return withIdx;
       return withIdx.sort((x, y) => Date.parse(x.a) - Date.parse(y.a));
     };
-    // Round 19: which trend the chart previews in Editor Mode —
-    // 'series' (views) by default, or 'trend_<kind>'. The pill
-    // buttons below the chart switch it; editing a trend table
-    // switches to that series too (see the input handler below).
-    // Round 19 polish: the server renders the chart for the ?tile=
-    // the editor was opened with (data-trend on the svg) — start
-    // there, so the pills, the drag target and the chart agree
-    // instead of the drag silently editing the views rows while the
-    // chart shows another metric.
-    const viewsSvg0 = document.querySelector('svg[data-chart="views"]');
-    const initialTrend = viewsSvg0 ? (viewsSvg0.dataset.trend || 'views') : 'views';
-    let activeTrendKind = initialTrend === 'views' ? 'series' : 'trend_' + initialTrend;
+    // Round 35: every trend series has its OWN chart in Editor Mode
+    // (one svg per series, data-trend="<kind>", rendered by
+    // Chart::area in show.php) — the old shared chart + pill
+    // switcher is gone. The chart above a table always edits that
+    // table's rows: the kind comes from the svg's own data-trend
+    // (data-trend="views" -> 'series', data-trend="<kind>" ->
+    // 'trend_<kind>'), never from a shared active kind.
+    const trendTableKind = (svg) => {
+      if (!svg || svg.dataset.chart !== 'views') return null;
+      const t = svg.dataset.trend || 'views';
+      return t === 'views' ? 'series' : 'trend_' + t;
+    };
     // Section matching 1 (Retention): Catmull-Rom smoothing for the
     // percentage curves — the same spline Chart::smoothCurve draws on
     // the server, so an editor redraw matches the view render. The
@@ -1651,8 +1654,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const redrawChart = (kind) => {
       if (kind === 'views' || kind === 'series' || (typeof kind === 'string' && kind.indexOf('trend_') === 0)) {
         const tableKind = kind === 'views' ? 'series' : kind;
-        activeTrendKind = tableKind;
-        const svg = document.querySelector('svg[data-chart="views"]');
+        // Round 35: one chart per series — redraw the svg that
+        // belongs to this table (data-trend on the svg), never a
+        // shared chart. Geometry comes from the svg's own viewBox
+        // (like the percentage curves below): the server renders
+        // 640x336, and the old hardcoded H=180 compressed the line
+        // into the top half on the first keystroke.
+        const trendName = tableKind === 'series' ? 'views' : tableKind.slice(6);
+        const svg = document.querySelector('svg[data-chart="views"][data-trend="' + trendName + '"]');
         if (!svg) return;
         const rows = readRows(tableKind).filter(r => r.a !== '' && r.b !== '' && !isNaN(parseFloat(r.b)));
         if (rows.length < 2) {
@@ -1673,7 +1682,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const vals = sorted.map(r => parseFloat(r.b));
         // 0-based scale, matching Chart::area (gridlines at max, 2/3, 1/3).
         const max = Math.max(...vals, 1);
-        const W = 640, H = 180, pad = 8;
+        const vb = svg.viewBox.baseVal;
+        const W = vb.width || 640, H = vb.height || 180, pad = 8;
         const xs = sorted.map((_, i) => pad + (i / (sorted.length - 1)) * (W - 2 * pad));
         const ys = vals.map(v => H - 24 - (v / max) * (H - 40));
         const line = xs.map((x, i) => x.toFixed(1) + ',' + ys[i].toFixed(1)).join(' ');
@@ -2073,29 +2083,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    // Round 19: the trend-chart pill buttons below the views chart
-    // switch the preview to that metric's series (no page reload).
-    editor.addEventListener('click', (ev) => {
-      const pill = ev.target.closest ? ev.target.closest('[data-trend-chart]') : null;
-      if (!pill) return;
-      const kind = pill.dataset.trendChart;
-      activeTrendKind = kind === 'views' ? 'series' : 'trend_' + kind;
-      editor.querySelectorAll('[data-trend-chart]').forEach(b => {
-        const on = b === pill;
-        b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        b.classList.toggle('btn-primary', on);
-        b.classList.toggle('btn-ghost', !on);
-      });
-      const svg = document.querySelector('svg[data-chart="views"]');
-      if (svg) svg.dataset.trend = kind;
-      // Round 19: the tapped tile rides along with the Save — the
-      // hidden #editor-tile input is what the redirect reads, so the
-      // view after Save keeps this chart active instead of falling
-      // back to views.
-      const tileInput = document.getElementById('editor-tile');
-      if (tileInput) tileInput.value = kind;
-      redrawChart(activeTrendKind);
-    });
+    // Round 35: the trend-chart pill switcher is gone (each series
+    // has its own chart now — see the Round 35 note in show.php),
+    // so there is no pill handler here anymore. #editor-tile keeps
+    // the server-rendered ?tile= value through Save; the post-save
+    // view still shows that tile's chart.
 
     // --- Drag dots ---    // During a drag we move the dot + line in place (no full redraw, which
     // would destroy the dot under the pointer); on release we redraw fully
@@ -2107,7 +2099,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const svg = dot.closest('svg');
       if (!svg) return;
       ev.preventDefault();
-      const kind = svg.dataset.chart === 'views' ? activeTrendKind : (svg.dataset.curve === 'retention' ? 'retention' : (svg.dataset.curve === 'likes' ? 'likes_series' : null));
+      // Round 35: the chart above a table edits that table's rows —
+      // the kind comes from the svg's own data-trend, not a shared
+      // active kind (the pill switcher is gone).
+      const kind = svg.dataset.chart === 'views' ? trendTableKind(svg) : (svg.dataset.curve === 'retention' ? 'retention' : (svg.dataset.curve === 'likes' ? 'likes_series' : null));
+      if (!kind) return;
       const idx = parseInt(dot.dataset.i, 10);
       const rows = readRows(kind).map(r => ({ a: r.a, b: r.b }));
       drag = { dot, svg, kind, idx, rows };
@@ -2130,10 +2126,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const ins = row.querySelectorAll('input');
       if (drag.svg.dataset.chart === 'views') {
         // Vertical drag only: label is edited in the table. 0-based
-        // scale, matching Chart::area.
+        // scale, matching Chart::area. Geometry comes from the svg's
+        // own viewBox (Round 35): the server renders 640x336, so the
+        // old hardcoded 156/140/160 (H=180) dragged the wrong values
+        // on the lower half of the chart.
+        const vb = drag.svg.viewBox.baseVal;
+        const cW = vb.width || 640, cH = vb.height || 180;
         const vals0 = drag.rows.map(r => parseFloat(r.b) || 0);
         const max0 = Math.max(...vals0, 1);
-        const v = Math.max(0, Math.round(((156 - y) / 140) * max0));
+        const v = Math.max(0, Math.round((((cH - 24) - y) / (cH - 40)) * max0));
         drag.rows[drag.idx].b = String(v);
         const vals = drag.rows.map(r => parseFloat(r.b) || 0);
         const max = Math.max(...vals, 1);
@@ -2143,10 +2144,10 @@ document.addEventListener('DOMContentLoaded', () => {
         // index inside the sorted copy.
         const sorted = sortViewsDisplay(drag.rows);
         const pts = sorted.map((r, i) => ({
-          x: 8 + (i / (sorted.length - 1)) * 624,
-          y: 156 - (parseFloat(r.b) || 0) / max * 140,
+          x: 8 + (i / (sorted.length - 1)) * (cW - 16),
+          y: (cH - 24) - (parseFloat(r.b) || 0) / max * (cH - 40),
         }));
-        moveDotLine(drag.svg, pts, 160);
+        moveDotLine(drag.svg, pts, cH - 20);
         const pos = sorted.findIndex((r) => r.dom === drag.idx);
         if (pos >= 0) {
           drag.dot.setAttribute('cx', pts[pos].x.toFixed(1));
