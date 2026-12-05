@@ -5,7 +5,8 @@
 // reports its OLD version here (window.InsightStudioShell), so a live
 // staleness is provable in one read instead of guessed. Bump together
 // with CACHE (the PHP suite asserts all three agree).
-const SHELL_VERSION = 'insight-studio-v13';
+// Round 32: v14 (app.css only — global tap-highlight suppression).
+const SHELL_VERSION = 'insight-studio-v14';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.

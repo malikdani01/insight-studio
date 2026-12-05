@@ -2340,7 +2340,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v13')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v14')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2391,6 +2391,10 @@ $shellHashes = [
     // file-name feedback) and app.css changed (whole-row sheet tap
     // targets + upload file-name line) — v13 + new hashes for both.
     'insight-studio-v13' => ['app.js' => '22086dc8bb67a97d818af74041b49766', 'app.css' => 'e2b2b04d66b314a4532ce9348aa2cd15'],
+    // Round 32: app.css only (tap highlight suppression went
+    // global: * instead of a/button/input/select/textarea) and
+    // app.js only (SHELL_VERSION v13 -> v14) — v14 + new hashes.
+    'insight-studio-v14' => ['app.js' => '3f0aa05028ab872b1c206e8767204f82', 'app.css' => '090eec285801b31f6c7c0e2ed115af92'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2426,6 +2430,27 @@ check('sheets: Locations rows carry data-sheet-open on the whole .bp-loc-head ro
     preg_match('/<div class="bp-loc-head"[^>]*data-sheet-open/', $showSrc) === 1);
 check('sheets: cities Other rows carry data-sheet-open on the whole .bar-head row',
     preg_match('/<div class="bar-head"[^>]*data-sheet-open="others-cities"/', $showSrc) === 1);
+// Round 32 — tap highlight on DIV targets (user phone recording
+// 2026-12-05: light-blue flash on the United States row, the cities
+// Other row, and a light-blue bar under the Others sheet text).
+// Round 26 suppressed the highlight only on a/button/input/select/
+// textarea; every div tap target (.bp-loc-head, .bar-head,
+// .bp-sheet-panel, .bp-sheet-layer, .bp-want-card, .bp-view-card)
+// still carried Chrome's default highlight — computed
+// rgba(0,0,0,0.18) on the unpatched build, which renders light-blue
+// on Android. The suppression must be global. The SELECTED Key
+// metrics tile's light-blue background/border is a PERSISTENT
+// selected state matching real TikTok — it is NOT the bug and the
+// guard below pins it in place.
+$cssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+check('r32: tap highlight is suppressed globally (every element, not just a/button/input)',
+    preg_match('/\*\s*\{\s*-webkit-tap-highlight-color\s*:\s*transparent/', $cssSrc) === 1);
+check('r32: the old narrow a/button/input/select/textarea-only tap-highlight rule is gone',
+    !str_contains($cssSrc, 'a, button, input, select, textarea{-webkit-tap-highlight-color:transparent}'));
+check('r32: no :active rule paints a background (the flash must have no second source)',
+    preg_match('/:active\s*\{[^}]*background/', $cssSrc) !== 1);
+check('r32: selected Key-metrics tile keeps its persistent light-blue selected state (not the bug)',
+    str_contains($cssSrc, '.bp-km-cell.first{border-color:var(--bp-accent); background:var(--bp-accent-soft)}'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")

@@ -63,16 +63,21 @@
 // Round 31 (2026-12-05): app.js changed (SHELL_VERSION marker +
 // upload file-name feedback) and app.css changed (whole-row sheet
 // tap targets + upload file-name line) — v13 + new hashes for both.
+// Round 32 (2026-12-05): app.css only (tap highlight suppression
+// went global: * instead of a/button/input/select/textarea, so the
+// div row/sheet targets stop flashing light-blue on the user's
+// phone) and app.js only (SHELL_VERSION v13 -> v14) — v14 + new
+// hashes for both.
 // The asset URLs in layout.php now carry ?v=N matching this version,
 // so a service-worker-cached old shell can never be served again
 // after a deploy: the new URL is a different cache key, and the new
 // worker precaches it. The PHP suite asserts layout ?v=, app.js
 // SHELL_VERSION and this CACHE all agree.
-const CACHE = 'insight-studio-v13';
+const CACHE = 'insight-studio-v14';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=13',
-  '/assets/js/app.js?v=13',
+  '/assets/css/app.css?v=14',
+  '/assets/js/app.js?v=14',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

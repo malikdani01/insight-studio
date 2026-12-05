@@ -19,8 +19,14 @@
    -webkit-tap-highlight-color painted a light-blue box on the tapped
    tab/tile while the (old) page load ran. The persistent selected
    states (tab underline, tile blue border) are real styles and are
-   untouched — only the transient tap flash is removed. */
-a, button, input, select, textarea{-webkit-tap-highlight-color:transparent}
+   untouched — only the transient tap flash is removed.
+   Round 32: the Round 26 rule covered only a/button/input/select/
+   textarea, so every DIV tap target (.bp-loc-head rows, .bar-head
+   rows, .bp-sheet-panel/.bp-sheet-layer, .bp-want-card/.bp-view-card)
+   still flashed light-blue on the user's phone (2026-12-05
+   recording) — the suppression is now global (*) so no element can
+   flash. */
+*{-webkit-tap-highlight-color:transparent}
 :root{
   --bg:#f4f6fb; --bg2:#ffffff; --card:#ffffff;
   --card2:#f2f2f7; --border:rgba(0,0,0,.10);
