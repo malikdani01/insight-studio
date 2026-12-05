@@ -40,11 +40,10 @@
 // a 24,300 data max, peak at 7/8 of the axis), per-series charts keep
 // the data max; Chart::area does the same on the server; app.css
 // unchanged).
-// Round 46: v28 (app.js only — the drag scale is truly frozen at
-// pointerdown: drag.max0 is captured once from the drag-start rows
-// and pointermove reuses it instead of recomputing the max from the
-// mutated rows; app.css unchanged).
-const SHELL_VERSION = 'insight-studio-v28';
+// Round 47: v29 (app.js only — "+ Add point" prefills the new chart
+// row (next date + last value / next time + last %) so a dot appears
+// on tap; app.css unchanged).
+const SHELL_VERSION = 'insight-studio-v29';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -2522,6 +2521,82 @@ document.addEventListener('DOMContentLoaded', () => {
       row.appendChild(bar);
       return row;
     };
+    // Round 47: defaults for a chart's "+ Add point" — a blank row
+    // adds NO dot (redrawChart only plots rows with a label AND a
+    // numeric value), so the new row is prefilled and a dot appears
+    // on tap. Trend tables (series / trend_*): the next date after
+    // the latest stored date (+1 day, "Aug 11" like the existing
+    // labels) and the latest point's value, so the line continues
+    // flat — the user then drags the dot or types the exact value.
+    // Curves (retention / likes_series): the last time + 1s and the
+    // last %, unless that runs past the video duration — then the
+    // midpoint of the last segment, which is always inside the chart
+    // and distinct from every stored time. Any other group keeps the
+    // blank row (a new traffic source or location has no "next"
+    // value to continue).
+    const fmtCurveTime = (s) => {
+      // "0:45" for whole seconds, "0:45.5" for fractions — both parse
+      // (parseMmss handles "m:ss.d" like the server's parse_mmss).
+      if (Math.abs(s - Math.round(s)) < 1e-9) return fmtMss(s);
+      const whole = Math.floor(s);
+      return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0') + '.' + Math.round((s - whole) * 10);
+    };
+    const nextChartPoint = (kind) => {
+      const isTrend = kind === 'series' || (typeof kind === 'string' && kind.indexOf('trend_') === 0);
+      const isCurve = kind === 'retention' || kind === 'likes_series';
+      if (!isTrend && !isCurve) return null;
+      const rows = readRows(kind);
+      if (!rows.length) return null;
+      if (isTrend) {
+        // Latest date in the table (max, not DOM-last — the table can
+        // sit out of order mid-edit) + its value.
+        let best = null;
+        let lastVal = '';
+        rows.forEach((r) => {
+          const v = (r.b ?? '').trim();
+          if (v !== '' && !isNaN(parseFloat(v))) lastVal = v;
+          const ts = Date.parse((r.a ?? '').trim());
+          if (!isNaN(ts) && (best === null || ts > best.ts)) best = { ts, val: v };
+        });
+        if (best === null) {
+          // No parseable date (hour labels, say): leave the label
+          // blank but prefill the value, so a dot appears as soon as
+          // a label is typed. No numeric value either: stay blank.
+          return lastVal === '' ? null : { a: '', b: lastVal };
+        }
+        // setDate(+1) rather than +86400000ms, so a DST day still
+        // lands on the next calendar date.
+        const next = new Date(best.ts);
+        next.setDate(next.getDate() + 1);
+        const label = next.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const val = (best.val !== '' && !isNaN(parseFloat(best.val))) ? best.val : lastVal;
+        return { a: label, b: val };
+      }
+      // Curves: times are "m:ss" (parseMmss), values are %.
+      let best = null;
+      let lastPct = '';
+      rows.forEach((r) => {
+        const p = (r.b ?? '').trim();
+        if (p !== '' && !isNaN(parseFloat(p))) lastPct = p;
+        const t = parseMmss((r.a ?? '').trim());
+        if (t !== null && !isNaN(t) && (best === null || t > best.t)) best = { t, pct: p };
+      });
+      if (best === null) return lastPct === '' ? null : { a: '', b: lastPct };
+      const pct = (best.pct !== '' && !isNaN(parseFloat(best.pct))) ? best.pct : lastPct;
+      const durInput = form ? form.querySelector('[name="metrics[video_duration_s]"]') : null;
+      const duration = (durInput && parseFloat(durInput.value) > 0) ? parseFloat(durInput.value) : 0;
+      if (duration <= 0 || best.t + 1 <= duration) return { a: fmtCurveTime(best.t + 1), b: pct };
+      // Past the end: midpoint of the last segment — always inside
+      // the chart and distinct from every stored time (it lies
+      // strictly between the two largest times).
+      let prev = null;
+      rows.forEach((r) => {
+        const t = parseMmss((r.a ?? '').trim());
+        if (t !== null && !isNaN(t) && t < best.t && (prev === null || t > prev)) prev = t;
+      });
+      if (prev === null) return { a: fmtCurveTime(best.t), b: pct };
+      return { a: fmtCurveTime((best.t + prev) / 2), b: pct };
+    };
     document.addEventListener('click', (ev) => {
       // Consume the row-button mousedown flag (see the focusout guard):
       // the click has landed, so a later blur must sort again.
@@ -2536,6 +2611,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const g = addBtn.closest('.dp-group') || groupFor(kind);
         if (!g) return;
         const isTable = g.tagName === 'TABLE';
+        // Round 47: derive the new chart point BEFORE appending — the
+        // row is prefilled (next date + last value / next time + last
+        // %) so redrawChart below plots a dot for it immediately. A
+        // blank row plots nothing, which is the reported defect.
+        const defaults = nextChartPoint(kind);
         const rows = g.querySelectorAll(isTable ? 'tbody tr' : '.ed-row');
         const last = rows[rows.length - 1];
         let row;
@@ -2549,15 +2629,29 @@ document.addEventListener('DOMContentLoaded', () => {
           row = blankRow(g, isTable);
           if (!row) return;
         }
+        if (kind) {
+          // Round 47: sort the EXISTING rows BEFORE appending the
+          // new one — so the new row stays last (append order). The
+          // chart double-tap handler and the commit-sort flows both
+          // find the just-added row as the last row; sorting after
+          // the append moved the prefilled row into time order (e.g.
+          // retention "0:45" between 0:43 and 0:48) and the
+          // double-tap handler then overwrote the wrong row. The new
+          // row sorts into its place on the next commit, and the
+          // chart's display copy is sorted anyway, so the dot lands
+          // in the right place. This also keeps the table ordered if
+          // an earlier edit left it unsorted (e.g. typed then + Add
+          // before blur).
+          sortTableRows(kind);
+        }
         if (isTable) g.querySelector('tbody').appendChild(row);
         else g.insertBefore(row, addBtn);
-        if (kind) {
-          // A fresh row has a blank time and sorts last; sorting here
-          // keeps the table ordered if an earlier edit left it unsorted
-          // (e.g. typed then + Add before blur).
-          sortTableRows(kind);
-          redrawChart(kind);
+        if (defaults) {
+          const ins = row.querySelectorAll('input');
+          if (ins[0]) ins[0].value = defaults.a;
+          if (ins[1]) ins[1].value = defaults.b;
         }
+        if (kind) redrawChart(kind);
         refreshPreviews();
         updateAgeTotals();
         return;

@@ -2348,7 +2348,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v28')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v29')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2469,6 +2469,10 @@ $shellHashes = [
     // pointerdown — drag.max0 captured once, pointermove reuses it) +
     // SHELL_VERSION bump — v28 + new app.js hash; app.css unchanged.
     'insight-studio-v28' => ['app.js' => '9415d9196d4a786bda2d1995e1035f84', 'app.css' => '08b1a4cbcc549a500d0c761c5aa623db'],
+    // Round 47: app.js only ("+ Add point" prefills the new chart row
+    // so a dot appears on tap) + SHELL_VERSION bump — v29 + new app.js
+    // hash; app.css unchanged.
+    'insight-studio-v29' => ['app.js' => '5f59b0be37f342c5a16d6b1f929ea487', 'app.css' => '08b1a4cbcc549a500d0c761c5aa623db'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2772,6 +2776,28 @@ check('r46: drag scale is captured once at pointerdown and reused in pointermove
     && str_contains($appJsSrc, "const max0 = drag.max0;")
     && !str_contains($appJsSrc, "const max0 = trendMax(vals0, drag.kind);")
     && !str_contains($appJsSrc, "const vals0 = drag.rows.map"));
+// --- Round 47: "+ Add point" must add a DOT, not just a blank row ---
+// The user tapped "+ Add point" on the trend charts (New followers /
+// Watched full / Average watch / Total play) and no new dot ever
+// appeared, however many points he added — blank rows accumulated
+// under Aug 10 while the chart stayed at 7 dots (phone recording
+// 2026-12-05). Root cause: the handler cloned the last row, cleared
+// ALL its inputs, then redrawChart filtered the blank row out (it
+// only plots rows with a label AND a numeric value). The fix prefills
+// the new row via nextChartPoint: trend tables get the next date
+// after the latest stored date (+1 day, "Aug 11") + the latest
+// value (flat continuation); curves get the last time + 1s + the
+// last % — or the midpoint of the last segment when last+1s runs
+// past the video duration (a point past the end would stack on the
+// last dot). Any other group keeps the blank row (a new traffic
+// source or location has no "next" value to continue).
+check('r47: "+ Add point" on a chart prefills the new row so a dot appears at once (blank rows plot nothing)',
+    str_contains($appJsSrc, "const defaults = nextChartPoint(kind);")
+    && str_contains($appJsSrc, "if (ins[0]) ins[0].value = defaults.a;")
+    && str_contains($appJsSrc, "if (ins[1]) ins[1].value = defaults.b;")
+    && str_contains($appJsSrc, "if (!isTrend && !isCurve) return null;")
+    && str_contains($appJsSrc, "next.setDate(next.getDate() + 1);")
+    && str_contains($appJsSrc, "return { a: fmtCurveTime((best.t + prev) / 2), b: pct };"));
 // --- Round 37: Creation Inspiration is the FIXED list from real TikTok ---
 // The editor Inspiration sections + the "Inspiration & notes" card are
 // gone; view mode shows the same six ranked trending posts on every

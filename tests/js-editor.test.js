@@ -623,7 +623,10 @@ function buildEditor2() {
   const mkPctSvg = (kind) => {
     const svg = new El('svg');
     svg.setAttribute('data-chart', 'pct');
-    svg.setAttribute('data-curve', kind);
+    // Round 47: the likes curve id is 'likes' (Chart::pctCurve id),
+    // like the real page — 'likes_series' is the table kind, not the
+    // curve id, and redrawChart looks the curve up by curve id.
+    svg.setAttribute('data-curve', kind === 'likes_series' ? 'likes' : kind);
     svg.setAttribute('data-duration', '47.97');
     svg.viewBox = { baseVal: { width: 640, height: 200 } };
     const line = new El('polyline'); line.setAttribute('class', 'chart-line'); svg.appendChild(line);
@@ -637,15 +640,39 @@ function buildEditor2() {
   mkPctSvg('likes_series');
   return { doc, editor, form, ret, likes };
 }
+// Round 47: "+ Add point" used to append a BLANK row, and a blank row
+// plots nothing — the user tapped "+ Add point" on the trend charts
+// and no dot ever appeared (phone recording 2026-12-05). The new row
+// is now prefilled, so a dot appears at once: retention gets the last
+// time + 1s + the last % (7 -> "0:08", 18%), likes gets 9 -> "0:10".
 {
   const f = buildEditor2();
   loadApp(f.doc);
+  // Draw the initial curves first (the fixture svgs start empty).
+  fireInput(f.ret.rows[0].querySelectorAll('input')[1]);
+  fireInput(f.likes.rows[0].querySelectorAll('input')[1]);
+  const retSvg = f.doc.querySelector('svg[data-curve="retention"]');
+  const likesSvg = f.doc.querySelector('svg[data-curve="likes"]');
+  const retDotsBefore = retSvg.querySelectorAll('circle.chart-point-drag').length;
+  const likesDotsBefore = likesSvg.querySelectorAll('circle.chart-point-drag').length;
   f.ret.btn.dispatchEvent(makeEvent('click', { target: f.ret.btn }));
-  check('bug3-js: retention "+ Add point" adds a blank row',
-    f.ret.body.querySelectorAll('tr').length === 3, 'rows=' + f.ret.body.querySelectorAll('tr').length);
+  const retRows = f.ret.body.querySelectorAll('tr');
+  const retLast = retRows[retRows.length - 1].querySelectorAll('input');
+  const retDots = retSvg.querySelectorAll('circle.chart-point-drag');
+  check('r47-js: retention "+ Add point" prefills the next time + last % and a dot appears at once',
+    retRows.length === 3 && retLast[0].value === '0:08' && retLast[1].value === '18'
+    && retDots.length === retDotsBefore + 1
+    && retDots.some((c) => c.getAttribute('data-t') === '8' && c.getAttribute('data-pct') === '18'),
+    'rows=' + retRows.length + ' last=' + retLast[0].value + '/' + retLast[1].value + ' dots=' + retDots.length);
   f.likes.btn.dispatchEvent(makeEvent('click', { target: f.likes.btn }));
-  check('bug3-js: likes "+ Add point" adds a blank row',
-    f.likes.body.querySelectorAll('tr').length === 3, 'rows=' + f.likes.body.querySelectorAll('tr').length);
+  const likesRows = f.likes.body.querySelectorAll('tr');
+  const likesLast = likesRows[likesRows.length - 1].querySelectorAll('input');
+  const likesDots = likesSvg.querySelectorAll('circle.chart-point-drag');
+  check('r47-js: likes "+ Add point" prefills the next time + last % and a dot appears at once',
+    likesRows.length === 3 && likesLast[0].value === '0:10' && likesLast[1].value === '0'
+    && likesDots.length === likesDotsBefore + 1
+    && likesDots.some((c) => c.getAttribute('data-t') === '10' && c.getAttribute('data-pct') === '0'),
+    'rows=' + likesRows.length + ' last=' + likesLast[0].value + '/' + likesLast[1].value + ' dots=' + likesDots.length);
 }
 
 // ---- Test 5: editor previews cover Locations, Total viewers, Top words ----
@@ -2697,6 +2724,69 @@ function buildLikesEditor() {
   check('r46-js: release settles the max dot onto the frozen-scale value (no rescale)',
     settled[0] === '168000' && settled[1] === '372000' && settled[2] === '350000',
     'got ' + settled.join(','));
+}
+
+// ---- Test 27 (round 47): "+ Add point" on a trend table adds a DOT ----
+// The user tapped "+ Add point" on the trend charts and no dot ever
+// appeared — blank rows accumulated under Aug 10 while the chart
+// stayed at 7 dots (phone recording 2026-12-05). The new row is now
+// prefilled with the next date after the latest stored date (+1 day)
+// + the latest value, so redrawChart plots it at once. A second tap
+// chains to the next date.
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const seriesGroup = new El('table');
+  seriesGroup.setAttribute('class', 'tbl dp-table dp-group');
+  seriesGroup.setAttribute('data-kind', 'series');
+  const sBody = new El('tbody'); seriesGroup.appendChild(sBody);
+  const sRows = [];
+  [['Aug 4', '12100'], ['Aug 5', '24300'], ['Aug 7', '10400'], ['Aug 10', '10200']].forEach(([l, v]) => {
+    const tr = new El('tr');
+    tr.appendChild(inputEl('series[label][]', l));
+    tr.appendChild(inputEl('series[value][]', v));
+    sBody.appendChild(tr); sRows.push(tr);
+  });
+  form.appendChild(seriesGroup);
+  const addBtn = new El('button');
+  addBtn.setAttribute('class', 'btn btn-ghost btn-sm dp-add');
+  addBtn.setAttribute('data-table', 'series');
+  addBtn.setAttribute('type', 'button');
+  form.appendChild(addBtn);
+  const svgViews = new El('svg');
+  svgViews.setAttribute('data-chart', 'views');
+  svgViews.setAttribute('data-trend', 'views');
+  svgViews.viewBox = { baseVal: { width: 640, height: 180 } };
+  const vLine = new El('polyline'); vLine.setAttribute('class', 'chart-line'); svgViews.appendChild(vLine);
+  const vArea = new El('polygon'); vArea.setAttribute('class', 'chart-area'); svgViews.appendChild(vArea);
+  editor.appendChild(svgViews);
+  loadApp(doc);
+  fireInput(sRows[0].querySelectorAll('input')[1]);
+  const dotsBefore = svgViews.querySelectorAll('circle.chart-point-drag');
+  addBtn.dispatchEvent(makeEvent('click', { target: addBtn }));
+  const rowsAfter = sBody.querySelectorAll('tr');
+  const last = rowsAfter[rowsAfter.length - 1].querySelectorAll('input');
+  const dotsAfter = svgViews.querySelectorAll('circle.chart-point-drag');
+  check('r47-js: trend "+ Add point" prefills the next date + last value and a dot appears at once',
+    rowsAfter.length === 5 && last[0].value === 'Aug 11' && last[1].value === '10200'
+    && dotsAfter.length === dotsBefore.length + 1
+    && dotsAfter.some((c) => c.getAttribute('data-label') === 'Aug 11' && c.getAttribute('data-value') === '10200'
+      && c.getAttribute('cx') === '632.0'),
+    'rows=' + rowsAfter.length + ' last=' + last[0].value + '/' + last[1].value + ' dots=' + dotsAfter.length);
+  // A second tap chains to the next date (Aug 12), still one dot each.
+  addBtn.dispatchEvent(makeEvent('click', { target: addBtn }));
+  const rows2 = sBody.querySelectorAll('tr');
+  const last2 = rows2[rows2.length - 1].querySelectorAll('input');
+  const dots2 = svgViews.querySelectorAll('circle.chart-point-drag');
+  check('r47-js: a second "+ Add point" chains to the next date (Aug 12) with another dot',
+    rows2.length === 6 && last2[0].value === 'Aug 12' && last2[1].value === '10200'
+    && dots2.length === dotsAfter.length + 1,
+    'rows=' + rows2.length + ' last=' + last2[0].value + '/' + last2[1].value + ' dots=' + dots2.length);
 }
 
 // ---- Round 19 JS tests ----
