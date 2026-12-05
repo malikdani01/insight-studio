@@ -2384,7 +2384,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v33')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v34')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2527,6 +2527,11 @@ $shellHashes = [
     // for the shoulder cut) + SHELL_VERSION bump — v33 + new app.css
     // hash; app.js content unchanged.
     'insight-studio-v33' => ['app.js' => '3db46d9c69814a823eedf617060a01e0', 'app.css' => '286f00aeda454d0ac639b05596dea1b5'],
+    // Round 54: app.css only (header — "Video analysis" title weight
+    // 700->600, back-arrow stroke-width 2.5->2; both measured ~10-19%
+    // denser than real TikTok) + SHELL_VERSION bump — v34 + new
+    // app.css hash; app.js content unchanged.
+    'insight-studio-v34' => ['app.js' => 'b02d2a574fc7f179f10d3a607271e53b', 'app.css' => 'f44c10ad5ca1421a2182b4f27dc13979'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -3012,10 +3017,10 @@ check('r38: comment icon tail is a smooth curved centre tail, not a sharp far-ri
 // pill vertical padding 4px -> 5px (pill 25px -> 29px vs real 29.4px).
 // Back arrow untouched (54w vs 56w — same within noise, stroke 2.5).
 check('r39: title clamp max is 17.3px (not 18px — 18px only engaged on >=409px viewports, i.e. the user phone)',
-    str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,17.3px); font-weight:700;')
-    && !str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,18px); font-weight:700;'));
-check('r39: title weight stays 700 (standing rule — the width gap is size, not weight)',
-    str_contains($cssSrc, '.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:700;'));
+    str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,17.3px); font-weight:600;')
+    && !str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,18px); font-weight:600;'));
+check('r54: title weight is 600 (R39 pinned 700; R54 lowered one step — title ink density 0.343 vs real 0.312, user: bolder than real)',
+    str_contains($cssSrc, '.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:600;'));
 check('r39: title nudge is 1px (baseline sat ~1.3 CSS px too low vs real)',
     str_contains($cssSrc, 'overflow-wrap:anywhere; position:relative; top:1px}')
     && !str_contains($cssSrc, 'overflow-wrap:anywhere; position:relative; top:2px}'));
@@ -3026,9 +3031,9 @@ check('r39: pill icon is 17px (glyph 31px vs real 32px) and the star is redrawn 
 check('r39: pill gap is 1px and vertical padding is 5px (glyph gap 8px = real, pill 29px tall = real 29.4px)',
     str_contains($cssSrc, 'align-items:center; gap:1px;')
     && str_contains($cssSrc, 'border-radius:999px; padding:5px 7px;'));
-check('r39: back arrow untouched (24px svg, stroke-width 2.5, 44px button)',
+check('r54: back arrow stroke-width is 2 (R39 pinned 2.5; R54 lowered one step — arrow full-ink shaft 8px vs real 6px, density 0.323 vs 0.271; 24px svg, 44px button unchanged)',
     str_contains($cssSrc, '.bp-back svg{width:24px; height:24px; display:block}')
-    && str_contains($showSrc, 'stroke-width="2.5"'));
+    && str_contains($showSrc, 'stroke-width="2"'));
 check('r39: Save button icon keeps the original small star (header-only change — edit-mode chrome untouched)',
     str_contains($showSrc, 'M19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> Save</button>'));
 check('r40: tab link padding is 9px each side (R44: 8px -> 9px — real TikTok row ~10px wider, right gap 33px vs real 19-27px; was 11px in R40 — the four tabs overflowed: scrollWidth 383 vs clientWidth 366 at 393px, Engagement ink cut 3.06px, 9.57px at 360px)',

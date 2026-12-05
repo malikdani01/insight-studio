@@ -766,7 +766,7 @@ fails += not check('r26: no tap highlight anywhere (real TikTok shows no blue fl
 # (The app.js switcher behaviour itself is pinned by the PHP suite
 # (r26: tab/tile strings) and the node suite (r26-js: 7 checks).)
 fails += not check('sm1: board theme-color matches the page bg (no white status-bar band)', 'content="#f5f5f5"' in ov)
-fails += not check('sm1: title screen-centred (equal 1fr side columns) + 17.3px/700', 'grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)' in css and 'font-size:clamp(16px,4.4vw,17.3px); font-weight:700' in css)
+fails += not check('sm1: title screen-centred (equal 1fr side columns) + 17.3px/600 (R54: was 700)', 'grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)' in css and 'font-size:clamp(16px,4.4vw,17.3px); font-weight:600' in css)
 fails += not check('sm1: pill 12px/500, 5px/7px padding, 17px icon, 1.3x bigger 5-point star (r39)', 'padding:5px 7px' in css and 'font-size:clamp(11px,3.05vw,12px)' in css and 'M19 1.43 L20.04 4.16 L22.9 4.29' in ov)
 fails += not check('sm1: hero thumbnail 3:4, 20.5vw, 8px corners', 'width:clamp(64px,20.5vw,92px); aspect-ratio:3/4' in css and 'border-radius:8px' in css)
 fails += not check('sm1: duration badge 15px, bottom 7px, no horizontal squash', 'bottom:7px; transform:translateX(-50%)' in css and 'font-size:clamp(13px,3.8vw,15px)' in css)
@@ -840,7 +840,7 @@ fails += not check('r51: all drill-down chevrons are black 22px/400', '.bp-chev{
 fails += not check('sm1-p6: Want card renders as a plain div, not a link (no fake Promote destination)', '<div class="bp-card bp-link-card bp-want-card">' in ov)
 fails += not check('sm1-p6: View card is compact with a 14px/600 title', '.bp-link-card.bp-view-card{padding-top:11px; padding-bottom:11px; padding-right:15px}' in css and '.bp-view-card .bp-link-text{font-size:clamp(13px,3.6vw,14px); font-weight:600}' in css)
 fails += not check('sm1-p6: other-post thumbnails are 28px squares with 6px gaps', '.bp-other-thumb{width:clamp(24px,7.2vw,30px); height:clamp(24px,7.2vw,30px); border-radius:5px' in css and '.bp-others{display:flex; gap:6px' in css)
-fails += not check('header: back arrow is a thick black 24px SVG', 'stroke-width="2.5"' in ov and '.bp-back svg{width:24px; height:24px; display:block}' in css)
+fails += not check('header: back arrow is a black 24px SVG, stroke-width 2 (R54: was 2.5)', 'class="bp-back"' in ov and 'stroke="currentColor" stroke-width="2" stroke-linecap="round"' in ov and '.bp-back svg{width:24px; height:24px; display:block}' in css)
 ed = load('/tmp/insight-verify/min-editor.html')
 fails += not check('editor mode opens with red Save + data points', 'bp-save' in ed and 'Data points' in ed and 'id="editor-form"' in ed)
 fails += not check('editor has all sections stacked', all(x in ed for x in ['Key metrics', 'Retention rate', 'Traffic sources', 'Search queries', 'Total viewers', 'Gender', 'Age', 'Locations', 'Top words used in comments', 'Likes']))
@@ -1022,7 +1022,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v33' in load('/tmp/app-sw-check.js') and 'insight-studio-v32' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v34' in load('/tmp/app-sw-check.js') and 'insight-studio-v33' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

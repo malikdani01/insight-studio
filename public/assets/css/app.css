@@ -421,15 +421,19 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .board-page a.bp-back{width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
   text-decoration:none; color:var(--text)}
 .bp-back svg{width:24px; height:24px; display:block}
-.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:700; color:var(--text); min-width:0; overflow-wrap:anywhere; position:relative; top:1px}
+.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:600; color:var(--text); min-width:0; overflow-wrap:anywhere; position:relative; top:1px}
 /* Round 39 (2026-12-05): the title's clamp max was 18px, which only
    engaged on viewports >=409px — on the user's 412px phone the title
    rendered 18px/127px wide vs real TikTok's 17.3px/121px (same cap
-   height 33px, so SIZE not weight — weight stays 700). Capping at
+   height 33px, so SIZE not weight — weight stayed 700 at the time). Capping at
    17.3px keeps 393px rendering unchanged (4.4vw = 17.29px there).
    The glyph baseline also sat ~1.3 CSS px too low vs real (baseline
    vs arrow centre +0.5px ours vs -3.0px real, screenshot px), so the
    +2px nudge is now +1px. */
+/* Round 54 (2026-12-05): title weight 700->600 + back-arrow stroke-width
+   2.5->2 — both measured denser than real TikTok (title ink density
+   0.343 vs 0.312; arrow full-ink shaft 8px vs 6px, density 0.323 vs
+   0.271). One step down each; size/position unchanged. */
 .bp-head-actions{display:flex; gap:8px; align-items:center; justify-self:end}
 .board-page a.bp-studio{display:inline-flex; align-items:center; gap:1px; background:var(--card); color:var(--text);
   border:1px solid var(--border); border-radius:999px; padding:5px 7px;
