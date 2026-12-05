@@ -122,11 +122,14 @@
 // area RM 78->55 + labels W-25->W-2, curve RM 70->68, so the plot +
 // labels sit further right, as in real TikTok) + app.js
 // SHELL_VERSION bump — v31 + new app.js hash; app.css unchanged.
-const CACHE = 'insight-studio-v31';
+// Round 51 (2026-12-05): app.css only (drill-down chevron weight
+// 600->400 — R48's 600 overshot on stroke vs real TikTok) + app.js
+// SHELL_VERSION bump — v32 + new app.css hash; app.js content unchanged.
+const CACHE = 'insight-studio-v32';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=31',
-  '/assets/js/app.js?v=31',
+  '/assets/css/app.css?v=32',
+  '/assets/js/app.js?v=32',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

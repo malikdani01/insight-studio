@@ -867,11 +867,19 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    var(--muted2)); real's is a big bold BLACK chevron (~12×18 shot px,
    stroke 4–5px, darkest 0). Every drill-down chevron — Gender Other,
    Locations rows, Cities Other in the sheet — now uses the SAME
-   22px/600/black as the already-correct "Want more traffic?" chevron
+   22px/black as the already-correct "Want more traffic?" chevron
    (.bp-link-card .bp-chev, untouched). The two 12px overrides below
    (.bp-loc-card, .bp-sheet-panel) and .bp-legend-chev's grey 18px are
-   removed/aligned so the arrow is the same everywhere. */
-.bp-chev{color:var(--text); font-size:22px; font-weight:600; line-height:1}
+   removed/aligned so the arrow is the same everywhere.
+   Round 51 (2026-12-05): R48's weight 600 overshot — real's stroke is
+   ~half of ours (real ~3-4px horizontal vs ours ~6-7px; the glyph is the
+   same size, only the stroke is thinner). Measured the Inter › glyph at
+   22px in the headless browser with the real weight files: 400 gives
+   ink 6.5x10.1, stroke 2.3, ink 22.7; 500 gives 6.8x10.1, stroke 2.7,
+   ink 26.9; 600 gives 7.2x10.1, stroke 3.1, ink 30.8. Real's stroke and
+   ink are closest to 400, so the drill-down chevrons use weight 400.
+   The "Want more traffic?" chevron stays 600 (already correct). */
+.bp-chev{color:var(--text); font-size:22px; font-weight:400; line-height:1}
 .bp-link-card{display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 -5.5px 8px; border-radius:8px; padding-left:clamp(14px,4.1vw,16.5px); padding-right:clamp(14px,4.1vw,16.5px)}
 .bp-link-card h2{font-size:clamp(16px,4.6vw,19px)}
 /* Section matching 1 — Want more traffic? + View data (pair 6,
@@ -927,7 +935,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-legend-right{display:flex; align-items:center; gap:6px}
 .bp-legend-name,.bp-legend-pct{font-size:clamp(13px,3.5vw,14px); color:var(--text)}
 .bp-gender-card .dot{width:8px; height:8px}
-.bp-legend-chev{font-size:22px; line-height:1; font-weight:600; color:var(--text)}
+.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text)} /* Round 51: 600->400, same as .bp-chev (real's stroke is thinner) */
 /* Round 28 — Viewers Age card vs the real TikTok pair (2026-12-04).
    Measured from the 1080px screenshots (CSS px = shot px / 2.62 —
    the phone renders at ~412 CSS px: live pitch 49.9 at 393 == the

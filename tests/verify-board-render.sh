@@ -834,7 +834,9 @@ fails += not check('sm1-p6: Want chevron is black, 22px/600, centred (not grey 2
 # Round 48: EVERY drill-down chevron is black 22px/600 (Gender Other,
 # Locations rows, Cities Other in the sheet) — the grey 20px base and
 # both 12px overrides are gone; the Want card chevron is unchanged.
-fails += not check('r48: all drill-down chevrons are black 22px/600', '.bp-chev{color:var(--text); font-size:22px; font-weight:600' in css and '.bp-legend-chev{font-size:22px; line-height:1; font-weight:600; color:var(--text)}' in css and '.bp-loc-card .bp-chev' not in css and '.bp-sheet-panel .bp-chev' not in css)
+# Round 51 (2026-12-05): R48's 600 overshot on stroke vs real TikTok —
+# the drill-down chevrons are now black 22px/400 (Want card stays 600).
+fails += not check('r51: all drill-down chevrons are black 22px/400', '.bp-chev{color:var(--text); font-size:22px; font-weight:400' in css and '.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text)}' in css and '.bp-loc-card .bp-chev' not in css and '.bp-sheet-panel .bp-chev' not in css)
 fails += not check('sm1-p6: Want card renders as a plain div, not a link (no fake Promote destination)', '<div class="bp-card bp-link-card bp-want-card">' in ov)
 fails += not check('sm1-p6: View card is compact with a 14px/600 title', '.bp-link-card.bp-view-card{padding-top:11px; padding-bottom:11px; padding-right:15px}' in css and '.bp-view-card .bp-link-text{font-size:clamp(13px,3.6vw,14px); font-weight:600}' in css)
 fails += not check('sm1-p6: other-post thumbnails are 28px squares with 6px gaps', '.bp-other-thumb{width:clamp(24px,7.2vw,30px); height:clamp(24px,7.2vw,30px); border-radius:5px' in css and '.bp-others{display:flex; gap:6px' in css)
@@ -1020,7 +1022,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v31' in load('/tmp/app-sw-check.js') and 'insight-studio-v30' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v32' in load('/tmp/app-sw-check.js') and 'insight-studio-v31' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

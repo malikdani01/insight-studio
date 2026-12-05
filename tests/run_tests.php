@@ -2384,7 +2384,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v31')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v32')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2518,6 +2518,10 @@ $shellHashes = [
     // labels sit further right, as in real TikTok) + SHELL_VERSION
     // bump — v31 + new app.js hash; app.css unchanged.
     'insight-studio-v31' => ['app.js' => '407ab45569013bbcbc6114e7e5691b48', 'app.css' => '01578d12b5a42eaf678cb6db404761ab'],
+    // Round 51: app.css only (drill-down chevron weight 600->400 —
+    // R48's 600 overshot on stroke vs real TikTok) + SHELL_VERSION
+    // bump — v32 + new app.css hash; app.js content unchanged.
+    'insight-studio-v32' => ['app.js' => 'b14ea8857857e5c71d39960fec495e77', 'app.css' => '72bc9f144b57169b57f0755e57affcfa'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
