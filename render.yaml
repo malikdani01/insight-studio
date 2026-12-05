@@ -20,3 +20,10 @@ services:
         sync: false
       - key: APIFY_ACTOR_ID
         sync: false
+      # Step 3 (backup/restore): private backup repo — see docs/backup.md.
+      # Without these the app works as before, but data is lost on every
+      # deploy/restart. Values are secrets: never commit them.
+      - key: BACKUP_REPO_URL
+        sync: false
+      - key: BACKUP_TOKEN
+        sync: false

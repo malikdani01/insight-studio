@@ -4,7 +4,7 @@
 FROM php:8.3-apache
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libsqlite3-dev curl ca-certificates python3 ffmpeg \
+    && apt-get install -y --no-install-recommends libsqlite3-dev curl ca-certificates python3 ffmpeg git \
     && docker-php-ext-install pdo_sqlite \
     && a2enmod rewrite \
     && rm -rf /var/lib/apt/lists/*

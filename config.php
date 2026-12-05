@@ -36,4 +36,9 @@ define('YT_DLP_PATH', envv('YT_DLP_PATH', '/usr/local/bin/yt-dlp'));
 define('GEMINI_API_KEY', envv('GEMINI_API_KEY', ''));
 define('SESSION_NAME', envv('SESSION_NAME', 'insight_studio'));
 define('APP_ROOT', $root);
+// Step 3 (backup/restore): BACKUP_REPO_URL / BACKUP_TOKEN are read
+// LIVE from the environment by src/Backup.php (envv) — no constants,
+// so a rotated token takes effect without a code change. Empty =
+// backup not configured; the app works exactly as before.
+require __DIR__ . '/src/Backup.php';
 date_default_timezone_set(APP_TZ);

@@ -12,12 +12,15 @@
    `$PORT` with document root `public/`. Health check: `/login`.
 5. After first deploy, open `<live-url>/setup` and create the owner
    account (one-time), then sign in at `/login`.
-6. **SQLite caveat (Render Free): the database file lives on the
+6. **SQLite caveat (Render Free) — solved by the backup system
+   (Step 3, see `docs/backup.md`):** the database file lives on the
    container's ephemeral disk — data (boards, users, uploads) resets
-   on redeploy/restart.** For the live test, re-create the owner via
-   `/setup` after each deploy. Persistent storage needs a Render disk
-   (paid) or a hosted MySQL/Postgres + a Database.php DSN change
-   (MySQL schema is in `migrations/mysql_schema.sql`).
+   on redeploy/restart. With `BACKUP_REPO_URL` + `BACKUP_TOKEN` set
+   (Render env vars, pointing at a PRIVATE GitHub repo), every write
+   is backed up automatically and `docker-entrypoint.sh` restores the
+   backup on boot when the local data is gone — boards, keys and
+   uploads survive deploys and restarts. Until those two variables are
+   set, re-create the owner via `/setup` after each deploy.
 
 ## Generic PHP hosting
 

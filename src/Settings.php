@@ -31,10 +31,14 @@ final class Settings {
         Database::pdo()->prepare("INSERT INTO settings (key, value, updated_at) VALUES (?,?,datetime('now'))
             ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')")
             ->execute([$key, $value]);
+        // Step 3: a setting changed — back it up.
+        Backup::requestBackup();
     }
 
     public static function delete(string $key): void {
         self::ensure();
         Database::pdo()->prepare('DELETE FROM settings WHERE key=?')->execute([$key]);
+        // Step 3: a setting was deleted — back it up.
+        Backup::requestBackup();
     }
 }

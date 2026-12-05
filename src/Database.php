@@ -73,6 +73,13 @@ final class Database {
         }
     }
 
+    public static function reset(): void {
+        // Step 3 (backup/restore): after a restore replaces the DB file,
+        // the already-open PDO still points at the old (unlinked) file —
+        // drop it so the next pdo() call re-opens the restored file.
+        self::$pdo = null;
+    }
+
     public static function tableExists(string $table): bool {
         $st = self::pdo()->prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?");
         $st->execute([$table]);

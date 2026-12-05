@@ -13,7 +13,7 @@ $actor2Source = ApifyClient::actor2Source();
 <h1 class="display">Apify <span class="grad">settings</span></h1>
 <p class="lede">Paste your Apify API key and Actor ID here to enable TikTok link fetch. A fetch only ever returns public fields (title, thumbnail, duration, posted date, author, views, likes, comments, shares, saves) — detailed data is never available from a link.</p>
 
-<p><a href="/admin/keys">← Back to Access keys</a></p>
+<p><a href="/admin/keys">← Back to Access keys</a> · <a href="/admin/gemini">Gemini settings →</a> · <a href="/admin/boards">Boards →</a> · <a href="/admin/backup">Backup →</a></p>
 
 <div class="card">
   <h3>TikTok link fetch — <?= ApifyClient::configured() ? 'Configured' : 'Not configured' ?></h3>

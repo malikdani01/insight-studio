@@ -2572,5 +2572,96 @@ check('r26: Chart::area gradient ids are per-trend (no duplicate id="ag" across 
     && str_contains(Chart::area([['label' => 'a', 'value' => 1], ['label' => 'b', 'value' => 2]], 640, 180, false, 'total_play'), 'id="ag-total_play"')
     && !str_contains(Chart::area([['label' => 'a', 'value' => 1], ['label' => 'b', 'value' => 2]], 640, 180, false, 'views'), 'id="ag"'));
 
+// ---- Step 3: backup + restore (Phase A) + admin boards overview (Phase B) ----
+// A local bare repo stands in for the private GitHub repo — a file://
+// remote needs no network and no token. BACKUP_SYNC=1 makes the
+// write hooks run inline so the test can assert deterministically
+// (in production the backup spawns in the background instead).
+check('s3: backup is not configured without env vars', !Backup::isConfigured());
+check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);
+check('s3: runRestore without config fails cleanly (no crash)', Backup::runRestore()['ok'] === false);
+Backup::requestBackup(); // silent no-op when unconfigured
+check('s3: requestBackup without config does not create backup state', !is_dir($tmp . '/.backup-repo'));
+
+$bkTmp = sys_get_temp_dir() . '/insight-backup-' . bin2hex(random_bytes(4));
+mkdir($bkTmp, 0775, true);
+$bkBare = $bkTmp . '/remote.git';
+shell_exec('git init --bare ' . escapeshellarg($bkBare) . ' 2>/dev/null');
+shell_exec('git --git-dir=' . escapeshellarg($bkBare) . ' symbolic-ref HEAD refs/heads/main 2>/dev/null'); // default branch main, like GitHub
+$bkWork = $bkTmp . '/work'; mkdir($bkWork, 0775, true);
+$bkUp = $bkTmp . '/uploads'; mkdir($bkUp, 0775, true);
+foreach (['BACKUP_REPO_URL' => 'file://' . $bkBare, 'BACKUP_WORK_DIR' => $bkWork,
+          'BACKUP_UPLOADS_DIR' => $bkUp, 'BACKUP_SYNC' => '1'] as $k => $v) {
+    putenv($k . '=' . $v); $_SERVER[$k] = $v;
+}
+check('s3: backup is configured with a file:// repo', Backup::isConfigured());
+check('s3: local DB is usable before backup', Backup::isLocalDbUsable());
+
+// A board + a key + uploads. The create/key hooks back up inline.
+$bkBoard = BoardService::create($wid, $uid, ['title' => 'Backup test board', 'source_type' => 'manual', 'status' => 'published'],
+    ['views' => 1234, 'likes' => 56, 'comments' => 7, 'shares' => 8, 'saves' => 9], [], [], [], []);
+file_put_contents($bkUp . '/thumb_test.jpg', str_repeat('x', 1000));
+file_put_contents($bkUp . '/video_test.mp4', str_repeat('y', 5000));
+$bkKey = AccessKeys::createKey($wid, $uid, 'Backup Person', '', 'viewer', 'random');
+check('s3: write hooks already backed up (marker exists)', Backup::lastBackup() !== null);
+check('s3: marker records the board count', (Backup::lastBackup()['boards'] ?? 0) >= 1);
+// Change data WITHOUT the model hooks (raw SQL) so the next backup has something to commit.
+$pdo->prepare('UPDATE analytics_boards SET title=? WHERE id=?')->execute(['Backup test board (edited)', $bkBoard]);
+$res = Backup::runBackup();
+check('s3: backup run succeeds and commits the change', $res['ok'] === true && ($res['committed'] ?? false) === true);
+$res2 = Backup::runBackup();
+check('s3: second backup is a no-op (already up to date)', $res2['ok'] === true && ($res2['committed'] ?? true) === false);
+// The backup repo really holds the data: clone it and open the snapshot.
+$bkCheck = $bkTmp . '/check';
+shell_exec('git clone -q ' . escapeshellarg('file://' . $bkBare) . ' ' . escapeshellarg($bkCheck) . ' 2>/dev/null');
+check('s3: backup repo contains the DB snapshot', is_file($bkCheck . '/app.sqlite') && Backup::isLocalDbUsable($bkCheck . '/app.sqlite'));
+check('s3: backup repo contains the uploads', is_file($bkCheck . '/uploads/thumb_test.jpg') && is_file($bkCheck . '/uploads/video_test.mp4'));
+$bkMeta = json_decode((string)file_get_contents($bkCheck . '/backup.json'), true);
+check('s3: backup.json records boards + uploads', is_array($bkMeta) && ($bkMeta['boards'] ?? 0) >= 1 && ($bkMeta['uploads'] ?? 0) === 2);
+$bkDb = new PDO('sqlite:' . $bkCheck . '/app.sqlite');
+check('s3: snapshot holds the edited board title',
+    $bkDb->query("SELECT COUNT(*) FROM analytics_boards WHERE title='Backup test board (edited)' AND deleted_at IS NULL")->fetchColumn() == 1);
+
+// ---- WIPE SIMULATION: delete the DB + uploads, then restore. ----
+unlink($tmp . '/app.sqlite');
+@unlink($bkUp . '/thumb_test.jpg'); @unlink($bkUp . '/video_test.mp4');
+Database::reset();
+check('s3: wipe leaves the local DB unusable', !Backup::isLocalDbUsable());
+$rr = Backup::runRestore();
+check('s3: restore succeeds after wipe', $rr['ok'] === true && ($rr['restored'] ?? false) === true);
+check('s3: local DB is usable again after restore', Backup::isLocalDbUsable());
+$rb = BoardService::find($wid, $bkBoard);
+check('s3: restored board keeps its values', ($rb['metrics']['views'] ?? null) == 1234 && ($rb['metrics']['likes'] ?? null) == 56);
+check('s3: restored uploads are back', is_file($bkUp . '/thumb_test.jpg') && filesize($bkUp . '/thumb_test.jpg') === 1000
+    && is_file($bkUp . '/video_test.mp4') && filesize($bkUp . '/video_test.mp4') === 5000);
+check('s3: restored key still signs in', Auth::loginByKey($bkKey['key']) === null);
+check('s3: restore is a no-op when local data is present', Backup::runRestore()['restored'] === false);
+$st = Backup::status();
+check('s3: status reports configured + usable + last backup',
+    $st['configured'] === true && $st['local_db_usable'] === true && $st['last_backup'] !== null);
+
+// ---- Phase B: admin boards overview + totals + delete. ----
+$bkBoard2 = BoardService::create($wid, $uid, ['title' => 'Backup second board', 'source_type' => 'manual', 'status' => 'published'],
+    ['views' => 100, 'likes' => 10, 'comments' => 1, 'shares' => 2, 'saves' => 3], [], [], [], []);
+$rows = BoardService::adminList($wid);
+$byTitle = [];
+foreach ($rows as $r) $byTitle[$r['title']] = $r;
+check('s3: adminList shows both boards with owner + stats',
+    isset($byTitle['Backup test board (edited)'], $byTitle['Backup second board'])
+    && ($byTitle['Backup test board (edited)']['owner_name'] ?? '') === 'Swati'
+    && (int)$byTitle['Backup test board (edited)']['views'] === 1234
+    && (int)$byTitle['Backup second board']['likes'] === 10);
+$tot = BoardService::adminTotals($wid);
+$sumViews = array_sum(array_map(fn($r) => (int)($r['views'] ?? 0), $rows));
+check('s3: adminTotals total matches the list, views sum matches',
+    (int)$tot['total'] === count($rows) && (int)$tot['views'] === $sumViews);
+BoardService::delete($wid, $uid, $bkBoard2);
+$rows2 = BoardService::adminList($wid);
+$tot2 = BoardService::adminTotals($wid);
+check('s3: deleting a board removes it from the overview + totals',
+    count($rows2) === count($rows) - 1 && !isset(array_column($rows2, null, 'title')['Backup second board'])
+    && (int)$tot2['views'] === $sumViews - 100);
+shell_exec('rm -rf ' . escapeshellarg($bkTmp));
+
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

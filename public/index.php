@@ -796,6 +796,45 @@ if (preg_match('#^/admin/keys/(\d+)/(revoke|reactivate|delete)$#', $path, $m) &&
     redirect('/admin/keys');
 }
 
+// ---------- Admin Panel: backup (owner/admin only) — Step 3, Phase A ----------
+if ($path === '/admin/backup' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/backup', ['status' => Backup::status(), 'active' => 'settings'], 'Backup');
+    exit;
+}
+if ($path === '/admin/backup' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    $res = Backup::runBackup();
+    Audit::log($wid, (int)$user['id'], 'backup.run', 'backup', null, $res['message']);
+    flash($res['ok'] ? 'ok' : 'err', $res['message']);
+    redirect('/admin/backup');
+}
+if ($path === '/admin/backup/restore' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    $res = Backup::runRestore(true);
+    Audit::log($wid, (int)$user['id'], 'backup.restore', 'backup', null, $res['message']);
+    flash($res['ok'] ? 'ok' : 'err', $res['message']);
+    redirect('/admin/backup');
+}
+
+// ---------- Admin Panel: all boards (owner/admin only) — Step 3, Phase B ----------
+if ($path === '/admin/boards' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/boards', ['boards' => BoardService::adminList($wid), 'totals' => BoardService::adminTotals($wid), 'active' => 'settings'], 'All boards');
+    exit;
+}
+if (preg_match('#^/admin/boards/(\\d+)/delete$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    $b = BoardService::find($wid, (int)$m[1]);
+    if (!$b) not_found();
+    BoardService::delete($wid, (int)$user['id'], (int)$m[1]);
+    flash('ok', 'Board deleted.');
+    redirect('/admin/boards');
+}
+
 if ($path === '/settings' && $method === 'GET') {
     View::render('settings', ['workspace' => $ws, 'active' => 'settings',
         'myKeys' => AccessKeys::myKeys($wid, (int)$user['id'])], 'Settings');

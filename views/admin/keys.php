@@ -3,7 +3,7 @@
 <h1 class="display">Access <span class="grad">keys</span></h1>
 <p class="lede">Sign-in is by access key only — no email login. Create one key per person, share it with them once, and revoke it any time. Full keys are never shown again after creation; only the first 8 characters (prefix) are listed here.</p>
 
-<p><a href="/admin/apify">Apify settings (TikTok link fetch) →</a> · <a href="/admin/gemini">Gemini settings (Generate AI) →</a> · <a href="/dashboard">← Back to Dashboard</a></p>
+<p><a href="/admin/apify">Apify settings (TikTok link fetch) →</a> · <a href="/admin/gemini">Gemini settings (Generate AI) →</a> · <a href="/admin/boards">Boards →</a> · <a href="/admin/backup">Backup →</a> · <a href="/dashboard">← Back to Dashboard</a></p>
 
 <div class="card">
   <h3>Create an access key</h3>

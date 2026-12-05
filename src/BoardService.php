@@ -61,6 +61,9 @@ final class BoardService {
             if ($keys) self::markProvenanceMany($id, $keys, $prov);
             Audit::log($wsId, $userId, 'board.create', 'board', $id, $board['title'] . ' (' . $board['source_type'] . ')');
             $pdo->commit();
+            // Step 3: a board was created — back it up (fire-and-forget;
+            // no-op when backup is not configured).
+            Backup::requestBackup();
             return $id;
         } catch (Throwable $e) {
             $pdo->rollBack();
@@ -701,6 +704,39 @@ final class BoardService {
             'week' => $q("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL AND created_at >= datetime('now','-7 days')", [$wsId]),
             'total' => $q('SELECT COUNT(*) FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL', [$wsId]),
         ];
+    }
+
+    /**
+     * Step 3, Phase B — Admin Panel boards overview: every board with its
+     * owner and its key stats (views/likes/comments/shares/saves).
+     * Deleted boards are excluded (delete() only soft-deletes).
+     */
+    public static function adminList(int $wsId): array {
+        $st = Database::pdo()->prepare(
+            'SELECT b.*, u.display_name AS owner_name, m.views, m.likes, m.comments, m.shares, m.saves
+             FROM analytics_boards b
+             LEFT JOIN users u ON u.id = b.user_id
+             LEFT JOIN board_metrics m ON m.board_id = b.id
+             WHERE b.workspace_id=? AND b.deleted_at IS NULL
+             ORDER BY b.updated_at DESC, b.id DESC');
+        $st->execute([$wsId]);
+        return $st->fetchAll();
+    }
+
+    /** Step 3, Phase B — totals across all boards (counts + summed stats). */
+    public static function adminTotals(int $wsId): array {
+        $pdo = Database::pdo();
+        $sum = function (string $col) use ($pdo, $wsId): int {
+            $st = $pdo->prepare("SELECT COALESCE(SUM(m.{$col}),0) FROM board_metrics m
+                JOIN analytics_boards b ON b.id = m.board_id
+                WHERE b.workspace_id=? AND b.deleted_at IS NULL");
+            $st->execute([$wsId]);
+            return (int)$st->fetchColumn();
+        };
+        return array_merge(self::counts($wsId), [
+            'views' => $sum('views'), 'likes' => $sum('likes'), 'comments' => $sum('comments'),
+            'shares' => $sum('shares'), 'saves' => $sum('saves'),
+        ]);
     }
 
     /**
@@ -2009,6 +2045,8 @@ final class BoardService {
             // move or a chart edit can change the span).
             self::refreshPeriodEnd($wsId, $id);
             $pdo->commit();
+            // Step 3: the analysis changed — back it up.
+            Backup::requestBackup();
             return ['ok' => true, 'errors' => [], 'warnings' => $warnings, 'changed' => array_values(array_unique($changed))];
         } catch (Throwable $e) {
             $pdo->rollBack();
@@ -2029,6 +2067,8 @@ final class BoardService {
              WHERE workspace_id=? AND id=? AND deleted_at IS NULL");
         $ok = $st->execute($params);
         if ($ok) Audit::log($wsId, $userId, 'board.update', 'board', $id, 'metadata updated');
+        // Step 3: metadata changed — back it up.
+        if ($ok) Backup::requestBackup();
         return $ok;
     }
 
@@ -2036,8 +2076,11 @@ final class BoardService {
         $st = Database::pdo()->prepare(
             "UPDATE analytics_boards SET deleted_at=datetime('now') WHERE workspace_id=? AND id=? AND deleted_at IS NULL");
         $ok = $st->execute([$wsId, $id]);
-        if ($ok && $st->rowCount()) Audit::log($wsId, $userId, 'board.delete', 'board', $id, 'board deleted');
-        return (bool)$st->rowCount();
+        $deleted = $ok && $st->rowCount() > 0;
+        if ($deleted) Audit::log($wsId, $userId, 'board.delete', 'board', $id, 'board deleted');
+        // Step 3: a board was deleted — back it up.
+        if ($deleted) Backup::requestBackup();
+        return $deleted;
     }
 
     /** Demo dataset — clearly labelled DEMO DATA, never real analytics. */

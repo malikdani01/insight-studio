@@ -3,3 +3,6 @@
 storage/*.sqlite
 storage/uploads/*
 !storage/uploads/.gitkeep
+# Step 3 (backup/restore): never ship backup state in the image.
+storage/.backup*
+storage/backup.log

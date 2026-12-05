@@ -120,6 +120,10 @@ final class AccessKeys {
             $st->execute([$workspaceId, $userId, $holderName, $holderEmail, self::hashKey($key), self::prefix($key), $role, 'active', $expires, $createdBy]);
             $id = (int)$pdo->lastInsertId();
             if ($ownTx) $pdo->commit();
+            // Step 3: a key was created — back it up (only when this call
+            // owned the transaction; otherwise the outer caller commits
+            // first and the route hooks the backup — see /setup + /admin/keys).
+            if ($ownTx) Backup::requestBackup();
         } catch (Throwable $e) {
             if ($ownTx && $pdo->inTransaction()) $pdo->rollBack();
             throw $e;
@@ -152,13 +156,19 @@ final class AccessKeys {
         if (!in_array($status, ['active', 'revoked'], true)) return false;
         $st = Database::pdo()->prepare('UPDATE access_keys SET status=? WHERE workspace_id=? AND id=?');
         $st->execute([$status, $workspaceId, $id]);
-        return $st->rowCount() > 0;
+        $changed = $st->rowCount() > 0;
+        // Step 3: a key status changed — back it up.
+        if ($changed) Backup::requestBackup();
+        return $changed;
     }
 
     public static function deleteKey(int $workspaceId, int $id): bool {
         $st = Database::pdo()->prepare('DELETE FROM access_keys WHERE workspace_id=? AND id=?');
         $st->execute([$workspaceId, $id]);
-        return $st->rowCount() > 0;
+        $changed = $st->rowCount() > 0;
+        // Step 3: a key was deleted — back it up.
+        if ($changed) Backup::requestBackup();
+        return $changed;
     }
 
     public static function countActive(): int {

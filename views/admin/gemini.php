@@ -7,7 +7,7 @@ $keySource = GeminiClient::apiKeySource();
 <h1 class="display">Gemini <span class="grad">settings</span></h1>
 <p class="lede">Paste your Gemini API key here so Generate AI and Generate Graphs use Gemini. Gemini only builds starter graphs/curves from the numbers you entered in the form — it never fetches TikTok data and never invents traffic sources, gender, age, locations, search queries or top words.</p>
 
-<p><a href="/admin/keys">← Back to Access keys</a> · <a href="/admin/apify">Apify settings →</a></p>
+<p><a href="/admin/keys">← Back to Access keys</a> · <a href="/admin/apify">Apify settings →</a> · <a href="/admin/boards">Boards →</a> · <a href="/admin/backup">Backup →</a></p>
 
 <div class="card">
   <h3>Generate AI / Generate Graphs — <?= GeminiClient::configured() ? 'Configured' : 'Not configured' ?></h3>
