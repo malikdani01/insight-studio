@@ -38,7 +38,7 @@ $keySource = GeminiClient::apiKeySource();
 
 <div class="card">
   <h3>What Gemini does — and what it never does</h3>
-  <p><b>Does:</b> when you fill the Create form partly and click Generate AI, Gemini builds starter curves for the tables you left empty (retention, likes/shares timing, views over time by interpolating between points you entered) and the derived total play time (views × avg watch). Generate Graphs builds only the curves. Every point stays editable in Editor Mode afterwards.</p>
+  <p><b>Does:</b> when you fill the Create form partly and click Generate AI, Gemini builds starter curves for the tables you left empty (retention, likes timing, views over time by interpolating between points you entered) and the derived total play time (views × avg watch). Generate Graphs builds only the curves. Every point stays editable in Editor Mode afterwards.</p>
   <p><b>Never:</b> fetch TikTok data (that is Apify&rsquo;s job, public fields only), or invent traffic sources, gender, age, locations, search queries or top words. If you did not enter those, they stay empty and their sections stay hidden.</p>
   <p><b>Where the key lives:</b> keys saved in this form live in this app&rsquo;s database. <b>On Render Free the database is wiped on every redeploy or restart</b>, so a key saved here can disappear without warning. For a permanent key, set <code>GEMINI_API_KEY</code> as an environment variable in Render (Dashboard → your service → Environment) instead.</p>
 </div>

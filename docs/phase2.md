@@ -38,8 +38,8 @@ copy):
   bars, Locations list with city drill-down toggle (e.g. United States
   → Austin, Sauk Rapids, …) when stored data provides it.
 - **Engagement**: Top words (or the "Top word insights are not ready
-  yet" state), Likes timing curve with scrubbing, Shares curve only
-  when the source provides shares timing.
+  yet" state), Likes timing curve with scrubbing. There is no Shares
+  curve — real TikTok Studio has no Shares graph (Round 33).
 - **Inspiration**: notes/description, period, source, video link.
 - Missing data anywhere shows **"Not available from this data source"**
   — never guessed, never auto-generated.

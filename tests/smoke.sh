@@ -30,7 +30,7 @@ ck() { # ck "name" "expected-substring" "url" [extra curl args...]
 ck "login page loads" "Enter the" "http://localhost:8123/login"
 MANIFEST_OK=$(curl -s "http://localhost:8123/manifest.webmanifest" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name')=='Insights Editor' and d.get('short_name')=='Insights' and d.get('display')=='standalone' and d.get('start_url')=='/dashboard' and len(d.get('icons',[]))>=4 else 'bad')" 2>/dev/null)
 if [ "$MANIFEST_OK" = "ok" ]; then echo "PASS manifest is valid JSON"; pass=$((pass+1)); else echo "FAIL manifest is valid JSON"; fail=$((fail+1)); fi
-ck "service worker serves" "insight-studio-v14" "http://localhost:8123/sw.js"
+ck "service worker serves" "insight-studio-v15" "http://localhost:8123/sw.js"
 ICON_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/app-icons/icon-512.png")
 if [ "$ICON_CODE" = "200" ]; then echo "PASS PWA 512 icon serves 200"; pass=$((pass+1)); else echo "FAIL PWA 512 icon serves 200 (got $ICON_CODE)"; fail=$((fail+1)); fi
 FAV_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/favicon.ico")

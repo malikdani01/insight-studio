@@ -16,7 +16,7 @@ Manual, shown once only. See PROGRESS.md. **Full manual Create form +
 Generate AI starter is built (2026-12-03, tested):** `/boards/new` now
 takes the whole TikTok Studio record in one form — retention/views-chart
 points, traffic, search, gender, age, locations + cities, top words,
-likes/shares timing, notice, custom text. **Generate analytics** saves
+likes timing, notice, custom text. **Generate analytics** saves
 exactly what was entered; **Generate AI** fills only starter
 retention/likes curves from the numbers already entered (never
 demographics, traffic, search or views) — every starter point stays

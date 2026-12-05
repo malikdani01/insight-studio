@@ -6,7 +6,9 @@
 // staleness is provable in one read instead of guessed. Bump together
 // with CACHE (the PHP suite asserts all three agree).
 // Round 32: v14 (app.css only — global tap-highlight suppression).
-const SHELL_VERSION = 'insight-studio-v14';
+// Round 33: v15 (app.js only — Shares curve removed: real TikTok
+// Studio has no Shares graph, so every Shares-curve handler goes).
+const SHELL_VERSION = 'insight-studio-v15';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -1062,10 +1064,10 @@ document.addEventListener('DOMContentLoaded', () => {
         // one must never move the other (the old code copied posted_date
         // into metrics_updated_on on every keystroke).
         // A duration change rescales every time-based chart (retention,
-        // likes, shares) to the new length — the old code read only the
+        // likes) to the new length — the old code read only the
         // static svg dataset duration, so likes kept ending at the old time.
         if (el.name === 'metrics[video_duration_s]') {
-          ['retention', 'likes_series', 'shares_series'].forEach(redrawChart);
+          ['retention', 'likes_series'].forEach(redrawChart);
         }
       });
       // Paste-path backup: some automation sets .value without firing
@@ -1705,8 +1707,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         return;
       }
-      // Percentage curves: retention / likes / shares.
-      const curveId = kind === 'retention' ? 'retention' : (kind === 'likes_series' ? 'likes' : (kind === 'shares_series' ? 'shares' : null));
+      // Percentage curves: retention / likes.
+      const curveId = kind === 'retention' ? 'retention' : (kind === 'likes_series' ? 'likes' : null);
       if (!curveId) return;
       const svg = document.querySelector('svg[data-curve="' + curveId + '"]');
       if (!svg) return;
@@ -1914,7 +1916,7 @@ document.addEventListener('DOMContentLoaded', () => {
         groups.forEach(grp => grp.rows.forEach(r => body.appendChild(r)));
         return;
       }
-      if (kind !== 'retention' && kind !== 'likes_series' && kind !== 'shares_series') return;
+      if (kind !== 'retention' && kind !== 'likes_series') return;
       const body = g.querySelector('tbody') || g;
       const rows = [...body.querySelectorAll('tr')];
       if (rows.length < 2) return;
@@ -1940,7 +1942,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ↑ (loop test 19). Pending kinds flush on the next click (the tap
     // has landed by then) or the next guard-passing blur/change —
     // never while focus sits inside the group being sorted.
-    const sortableKinds = new Set(['traffic', 'location', 'search', 'children', 'retention', 'likes_series', 'shares_series']);
+    const sortableKinds = new Set(['traffic', 'location', 'search', 'children', 'retention', 'likes_series']);
     const pendingSorts = new Set();
     const deferSort = (kind) => { if (sortableKinds.has(kind)) pendingSorts.add(kind); };
     const flushPendingSorts = () => {
@@ -2103,7 +2105,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const svg = dot.closest('svg');
       if (!svg) return;
       ev.preventDefault();
-      const kind = svg.dataset.chart === 'views' ? activeTrendKind : (svg.dataset.curve === 'retention' ? 'retention' : (svg.dataset.curve === 'likes' ? 'likes_series' : 'shares_series'));
+      const kind = svg.dataset.chart === 'views' ? activeTrendKind : (svg.dataset.curve === 'retention' ? 'retention' : (svg.dataset.curve === 'likes' ? 'likes_series' : null));
       const idx = parseInt(dot.dataset.i, 10);
       const rows = readRows(kind).map(r => ({ a: r.a, b: r.b }));
       drag = { dot, svg, kind, idx, rows };
@@ -2191,7 +2193,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Double-tap chart to add a point, double-tap a dot to delete ---
     editor.querySelectorAll('svg[data-chart="pct"]').forEach((svg) => {
       svg.addEventListener('dblclick', (ev) => {
-        const kind = svg.dataset.curve === 'retention' ? 'retention' : (svg.dataset.curve === 'likes' ? 'likes_series' : 'shares_series');
+        const kind = svg.dataset.curve === 'retention' ? 'retention' : (svg.dataset.curve === 'likes' ? 'likes_series' : null);
         const dot = ev.target.closest('circle.chart-point-drag');
         const g = groupFor(kind);
         if (!g) return;
@@ -2431,7 +2433,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // a stored summary. A kind whose summaries are all blank keeps no
     // signature, so its first redraw still fills the missing values
     // once from the curve.
-    ['retention', 'likes_series', 'shares_series'].forEach((kind) => {
+    ['retention', 'likes_series'].forEach((kind) => {
       if (groupFor(kind) && !summariesBlank(kind)) lastDerived[kind] = curveSigFor(kind);
     });
 

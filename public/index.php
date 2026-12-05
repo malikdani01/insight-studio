@@ -574,7 +574,6 @@ if ($path === '/boards/csv/confirm' && $method === 'POST') {
                 'retention' => ($r['retention'] ?? '') !== '' ? (CsvImport::parseTimed($r['retention']) ?? []) : [],
                 'engagement' => array_filter([
                     'likes' => ($r['likes_series'] ?? '') !== '' ? (CsvImport::parseTimed($r['likes_series']) ?? []) : [],
-                    'shares' => ($r['shares_series'] ?? '') !== '' ? (CsvImport::parseTimed($r['shares_series']) ?? []) : [],
                 ]),
                 'search' => ($r['search_queries'] ?? '') !== '' ? (CsvImport::parsePairs($r['search_queries']) ?? []) : [],
                 'children' => ($r['location_children'] ?? '') !== '' ? (CsvImport::parseLocationChildren($r['location_children']) ?? []) : [],
@@ -664,7 +663,6 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
         'inspiration' => $zip3($_POST['inspiration'] ?? [], 'title', 'author', 'likes'),
         'retention' => $zip2($_POST['retention'] ?? [], 't', 'pct'),
         'likes_series' => $zip2($_POST['likes_series'] ?? [], 't', 'pct'),
-        'shares_series' => $zip2($_POST['shares_series'] ?? [], 't', 'pct'),
         'search' => $zip2($_POST['search'] ?? [], 'label', 'pct'),
         'children' => $zip3($_POST['children'] ?? [], 'parent', 'label', 'pct'),
         'words' => $zip2($_POST['words'] ?? [], 'word', 'cnt'),

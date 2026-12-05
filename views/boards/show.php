@@ -101,7 +101,7 @@ $t = fn(string $key) => ($src[$key] ?? '') === 'temporary' ? ' ed-temp' : '';
 // A requested tab with no content at all falls back to Overview.
 $sec = BoardService::visibleSections($board);
 $hasViewersTab = $sec['total_viewers'] || $sec['viewer_types'] || $sec['gender'] || $sec['age'] || $sec['locations'];
-$hasEngagementTab = $sec['words'] || $sec['likes'] || $sec['shares'];
+$hasEngagementTab = $sec['words'] || $sec['likes'];
 // All four tabs ALWAYS render (real TikTok always shows Inspiration /
 // Overview / Viewers / Engagement). An empty tab shows a short "No data
 // yet" line with a link to Editor Mode instead of vanishing.
@@ -873,23 +873,14 @@ $emptyTab = function (string $what) use ($board): string {
 </div>
 <?php endif; ?>
 
-<?php /* No Shares card in view mode: real TikTok's Engagement tab has
-   only Top words + Likes. Shares timing stays editable/stored in
-   Editor Mode when the user enters real values, but never renders a
-   card on the board. */ ?>
-<?php if ($edit): ?>
-<div class="bp-card">
-  <div class="bp-card-head"><h2>Shares</h2><?= $edit ? $provBadge(['engagement.shares']) : '' ?></div>
-  <?php if ((!empty($board['engagement']['shares']) && $duration !== null) || $edit): ?>
-    <?= Chart::pctCurve($board['engagement']['shares'], (float)($duration ?? 0), 'shares', 640, 166, $darkTheme) ?>
-    <?php if (!$edit): ?><div class="bp-scrub-labels"><span><?= e(fmt_mmss2(0)) ?></span> <span><?= e(fmt_mmss2($duration)) ?></span></div><?php endif; ?>
-  <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
-  <?php if ($edit): ?>
-    <?= $dpTable('shares_series', $board['engagement']['shares'], 'Time (s)', '% of shares', 't', 'pct', 'text', BoardService::sectionIsTemporary($src, ['engagement.shares'])) ?>
-    <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="shares_series">+ Add point</button>
-  <?php endif; ?>
-</div>
-<?php endif; ?>
+<?php /* Round 33 (2026-12-05): NO Shares card anywhere. Real TikTok
+   Studio's Engagement tab has only Top words + Likes — there is no
+   Shares-over-time graph, so the Shares curve + points table were
+   removed from Editor Mode, view mode and the Create form entirely.
+   The header Shares COUNT (1,234) stays — that is a real TikTok
+   Studio header metric; only the curve goes. Stored shares series
+   rows in engagement_series (kind='shares') are inert: nothing
+   reads them any more (BoardService::find no longer loads them). */ ?>
 </section>
 
 <section id="sec-inspiration"<?= (!$edit && $tab !== 'inspiration') ? ' hidden' : '' ?>>

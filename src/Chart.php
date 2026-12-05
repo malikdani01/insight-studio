@@ -73,7 +73,7 @@ final class Chart {
     }
 
     /**
-     * Percentage-over-time curve (retention / likes / shares).
+     * Percentage-over-time curve (retention / likes).
      * $points = [['t'=>seconds,'pct'=>0-100], ...], $duration = video length in seconds.
      * Dots carry data-t / data-pct so Editor Mode can drag them; the scrub
      * slider in the view reads the same points from a data attribute.

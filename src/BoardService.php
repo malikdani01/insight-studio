@@ -10,7 +10,7 @@ declare(strict_types=1);
 final class BoardService {
     /**
      * $extra (Phase 2, all optional, stored only when the source provides them):
-     *  retention: [['t'=>s,'pct'=>%],...], engagement: ['likes'=>[...],'shares'=>[...]],
+     *  retention: [['t'=>s,'pct'=>%],...], engagement: ['likes'=>[...]],
      *  search: [['label'=>query,'pct'=>%],...], children: [['parent'=>..,'label'=>..,'pct'=>..],...].
      */
     public static function create(int $wsId, int $userId, array $board, ?array $metrics, array $series = [], array $audience = [], array $words = [], array $extra = []): int {
@@ -36,7 +36,7 @@ final class BoardService {
             self::saveAudience($id, $audience);
             self::saveWords($id, $words);
             if (!empty($extra['retention'])) self::saveRetention($id, $extra['retention']);
-            foreach (['likes', 'shares'] as $kind) {
+            foreach (['likes'] as $kind) {
                 if (!empty($extra['engagement'][$kind])) self::saveEngagement($id, $kind, $extra['engagement'][$kind]);
             }
             if (!empty($extra['search'])) self::saveSearch($id, $extra['search']);
@@ -53,7 +53,7 @@ final class BoardService {
             foreach (array_keys($audience) as $k) $keys[] = 'audience.' . $k;
             if ($words) $keys[] = 'top_words';
             if (!empty($extra['retention'])) $keys[] = 'retention';
-            foreach (['likes', 'shares'] as $k) if (!empty($extra['engagement'][$k])) $keys[] = 'engagement.' . $k;
+            foreach (['likes'] as $k) if (!empty($extra['engagement'][$k])) $keys[] = 'engagement.' . $k;
             if (!empty($extra['search'])) $keys[] = 'search';
             if (!empty($extra['children'])) $keys[] = 'locations.children';
             if (!empty($extra['trends'])) foreach (array_keys($extra['trends']) as $k) $keys[] = 'series.' . $k;
@@ -73,7 +73,7 @@ final class BoardService {
 
     /**
      * Parse a Create-form POST into the analysis shape validateAnalysis()
-     * takes (metrics / series / retention / likes_series / shares_series /
+     * takes (metrics / series / retention / likes_series /
      * search / children / words / audience + title / description /
      * posted_date / metrics_updated_on / custom_text). Raw values
      * are kept as typed (human formats like "5k", "1d:5h:13m", "0:07"
@@ -144,7 +144,6 @@ final class BoardService {
             'inspiration' => $zip3($p['inspiration'] ?? [], 'title', 'author', 'likes'),
             'retention' => $zip2($p['retention'] ?? [], 't', 'pct'),
             'likes_series' => $zip2($p['likes_series'] ?? [], 't', 'pct'),
-            'shares_series' => $zip2($p['shares_series'] ?? [], 't', 'pct'),
             'search' => $zip2($p['search'] ?? [], 'label', 'pct'),
             'children' => $zip3($p['children'] ?? [], 'parent', 'label', 'pct'),
             'words' => $zip2($p['words'] ?? [], 'word', 'cnt'),
@@ -280,7 +279,6 @@ final class BoardService {
         }
         $retention = $timed($input['retention'] ?? []);
         $likes = $timed($input['likes_series'] ?? []);
-        $shares = $timed($input['shares_series'] ?? []);
         $aud = [];
         foreach (['gender', 'age', 'location', 'traffic', 'viewer_type'] as $k) {
             $rows = [];
@@ -353,7 +351,6 @@ final class BoardService {
             $fd = $fill['data'];
             if (!empty($fd['retention']) && !$retention) $retention = array_map(fn($p) => ['t' => (float)$p['t'], 'pct' => (float)$p['pct']], $fd['retention']);
             if (!empty($fd['likes_series']) && !$likes) $likes = array_map(fn($p) => ['t' => (float)$p['t'], 'pct' => (float)$p['pct']], $fd['likes_series']);
-            if (!empty($fd['shares_series']) && !$shares) $shares = array_map(fn($p) => ['t' => (float)$p['t'], 'pct' => (float)$p['pct']], $fd['shares_series']);
             if (!empty($fd['series']) && !$series) $series = $fd['series'];
             if (isset($fd['total_play_time_s']) && ($metrics['total_play_time_s'] ?? '') === '') {
                 $metrics['total_play_time_s'] = $fd['total_play_time_s'];
@@ -361,7 +358,7 @@ final class BoardService {
         }
         $extra = array_filter([
             'retention' => $retention,
-            'engagement' => array_filter(['likes' => $likes, 'shares' => $shares]),
+            'engagement' => array_filter(['likes' => $likes]),
             'search' => $search,
             'children' => $children,
             'trends' => $trends,
@@ -601,7 +598,6 @@ final class BoardService {
             'likes' => !empty($eng['likes'])
                 || (($m['most_liked_at'] ?? '') !== '')
                 || !empty($board['video_path']),
-            'shares' => !empty($eng['shares']),
             // Round 19: per-metric trend flags + Inspiration list.
             'trend_total_play' => !empty($board['trends']['total_play'] ?? []),
             'trend_avg_watch' => !empty($board['trends']['avg_watch'] ?? []),
@@ -624,7 +620,7 @@ final class BoardService {
         $b['audience'] = self::audience($id);
         $b['words'] = self::words($id);
         $b['retention'] = self::retention($id);
-        $b['engagement'] = ['likes' => self::engagement($id, 'likes'), 'shares' => self::engagement($id, 'shares')];
+        $b['engagement'] = ['likes' => self::engagement($id, 'likes')];
         $b['search'] = self::search($id);
         $b['children'] = self::children($id);
         $b['field_sources'] = self::fieldSources($id);
@@ -747,7 +743,7 @@ final class BoardService {
      * requiring the caller to pass a can-edit flag — see updateAnalysis()).
      * Returns ['ok'=>bool, 'errors'=>[...], 'changed'=>[field keys]].
      * Validation: percentages 0–100 and group totals 99–101 when a group
-     * is filled in; retention/likes/shares pct 0–100 and t within the video
+     * is filled in; retention/likes pct 0–100 and t within the video
      * duration when known; dates YYYY-MM-DD; numbers >= 0.
      * Nothing is saved when validation fails (all-or-nothing). Every
      * saved field is marked 'manual' provenance and audited.
@@ -790,7 +786,7 @@ final class BoardService {
                 if ($v !== null) $input['inspiration'][$i]['likes'] = $v;
             }
         }
-        foreach (['retention','likes_series','shares_series'] as $kind) {
+        foreach (['retention','likes_series'] as $kind) {
             foreach (($input[$kind] ?? []) as $i => $p) {
                 if (($p['t'] ?? '') !== '') {
                     $t = parse_mmss($p['t']);
@@ -897,10 +893,9 @@ final class BoardService {
         if ($dur === false) $dur = null;
         $effDur = ($dur !== null && $dur > 0) ? $dur : $duration;
         // Series times may run to the rounded-up duration: a 47.97s
-        // video shows its last point at 0:48, and the placeholder
-        // shares curve itself ends at round(duration, 1) = 48.0.
+        // video shows its last point at 0:48.
         $effDurCeil = $effDur !== null ? (float)ceil($effDur) : null;
-        foreach (['retention','likes_series','shares_series'] as $kind) {
+        foreach (['retention','likes_series'] as $kind) {
             foreach (($input[$kind] ?? []) as $p) {
                 if (($p['t'] ?? '') === '' || ($p['pct'] ?? '') === '') continue;
                 if (!is_numeric($p['t']) || !is_numeric($p['pct'])) { $errs[] = ucfirst($kind) . ' points must be numbers.'; break; }
@@ -1379,21 +1374,12 @@ final class BoardService {
                     if (array_key_exists($k, $fillMetrics)) $prov[] = 'metrics.' . $k;
                 }
             }
-            // --- Likes / shares timing curves. ---
+            // --- Likes timing curve. ---
             if (empty($eng['likes']) && $dur !== null && $dur > 0) {
                 self::saveEngagement($id, 'likes', self::starterLikes($dur, null));
                 if (($m['most_liked_at'] ?? '') === '') $fillMetrics['most_liked_at'] = fmt_mmss($dur * 4 / 7);
                 $filled[] = 'likes timing'; $prov[] = 'engagement.likes';
                 if (array_key_exists('most_liked_at', $fillMetrics)) $prov[] = 'metrics.most_liked_at';
-            }
-            if (empty($eng['shares']) && $dur !== null && $dur > 0) {
-                $pts = [];
-                for ($i = 0; $i <= 7; $i++) {
-                    $t = round($dur * $i / 7, 1);
-                    $pts[] = ['t' => $t, 'pct' => max(0, round(50 * (1 - $t / $dur), 1))];
-                }
-                self::saveEngagement($id, 'shares', $pts);
-                $filled[] = 'shares timing'; $prov[] = 'engagement.shares';
             }
             // --- Key metrics that can be derived from what is known. ---
             if (($m['total_play_time_s'] ?? null) === null && $views !== null && $avg !== null) {
@@ -1566,13 +1552,13 @@ final class BoardService {
     /**
      * Touched field keys → provenance keys (the names field_sources
      * uses). Editor kinds map: series→series.views, retention→retention,
-     * likes_series→engagement.likes, shares_series→engagement.shares,
+     * likes_series→engagement.likes,
      * search→search, children→locations.children, words→top_words;
      * metrics.* and audience.* pass through unchanged.
      */
     public static function touchedProvenanceKeys(array $touched): array {
         $map = ['series' => 'series.views', 'retention' => 'retention', 'likes_series' => 'engagement.likes',
-            'shares_series' => 'engagement.shares', 'search' => 'search', 'children' => 'locations.children', 'words' => 'top_words',
+            'search' => 'search', 'children' => 'locations.children', 'words' => 'top_words',
             'trend_total_play' => 'series.total_play', 'trend_avg_watch' => 'series.avg_watch',
             'trend_watched_full' => 'series.watched_full', 'trend_new_followers' => 'series.new_followers',
             'inspiration' => 'inspiration'];
@@ -1779,7 +1765,7 @@ final class BoardService {
                     'inspiration: ' . count($oldRows) . ' posts → ' . count($rows) . ' posts');
                 self::saveInspiration($id, $rows);
             }
-            // --- Retention / likes / shares timing ---
+            // --- Retention / likes timing ---
             if (array_key_exists('retention', $input)) {
                 $pts = [];
                 foreach ($input['retention'] as $p) {
@@ -1791,7 +1777,7 @@ final class BoardService {
                     'retention: ' . count($oldPts) . ' points → ' . count($pts) . ' points');
                 self::saveRetention($id, $pts);
             }
-            foreach (['likes_series' => 'likes', 'shares_series' => 'shares'] as $inKey => $kind) {
+            foreach (['likes_series' => 'likes'] as $inKey => $kind) {
                 if (array_key_exists($inKey, $input)) {
                     $pts = [];
                     foreach ($input[$inKey] as $p) {
@@ -2014,7 +2000,6 @@ final class BoardService {
             if (array_key_exists('inspiration', $input)) $submittedProv[] = 'inspiration';
             if (array_key_exists('retention', $input)) $submittedProv[] = 'retention';
             if (array_key_exists('likes_series', $input)) $submittedProv[] = 'engagement.likes';
-            if (array_key_exists('shares_series', $input)) $submittedProv[] = 'engagement.shares';
             if (array_key_exists('search', $input)) $submittedProv[] = 'search';
             if (array_key_exists('children', $input)) $submittedProv[] = 'locations.children';
             if (array_key_exists('words', $input)) $submittedProv[] = 'top_words';

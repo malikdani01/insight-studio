@@ -303,9 +303,6 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <p class="small">When likes happened — time in seconds and % of total likes by then. Leave empty and Generate AI will build a starter curve peaking at the “Most liked at” time above, if you entered one.</p>
       <?= $dpTable('likes_series', 'Time (s)', '% of likes', 't', 'pct') ?>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="likes_series">+ Add point</button>
-      <h3 style="margin-top:18px">Shares timing</h3>
-      <?= $dpTable('shares_series', 'Time (s)', '% of shares', 't', 'pct') ?>
-      <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="shares_series">+ Add point</button>
     </div>
 
     <p class="eyebrow">Inspiration</p>
@@ -343,7 +340,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     <button class="btn btn-block btn-ghost" type="submit" name="generate" value="ai"<?= $review ? ' disabled' : '' ?>>✦ &nbsp;Generate AI — starter curves from my numbers</button>
     <div style="height:10px"></div>
     <button class="btn btn-block btn-ghost" type="submit" name="generate" value="graphs"<?= $review ? ' disabled' : '' ?>>✦ &nbsp;Generate Graphs — build only the graphs/curves</button>
-    <p class="small" style="text-align:center">Generate analytics saves exactly what you entered — blank stays Not available. Generate AI additionally fills <b>only</b> empty curves (retention, likes/shares timing, views over time) and the derived total play time, using Gemini when a key is set (<?= GeminiClient::configured() ? 'Gemini is configured' : 'no Gemini key set — local starter formulas are used instead' ?>) and the local starter formulas otherwise. Generate Graphs builds <b>only</b> the graphs/curves from what you entered — nothing else is filled. All three never fill traffic, gender, age, locations, search queries or top words, and never invent a views trend from nothing (views over time is only interpolated between points you entered). Every starter point stays editable in Editor Mode — check it against your real record and correct it there.</p>
+    <p class="small" style="text-align:center">Generate analytics saves exactly what you entered — blank stays Not available. Generate AI additionally fills <b>only</b> empty curves (retention, likes timing, views over time) and the derived total play time, using Gemini when a key is set (<?= GeminiClient::configured() ? 'Gemini is configured' : 'no Gemini key set — local starter formulas are used instead' ?>) and the local starter formulas otherwise. Generate Graphs builds <b>only</b> the graphs/curves from what you entered — nothing else is filled. All three never fill traffic, gender, age, locations, search queries or top words, and never invent a views trend from nothing (views over time is only interpolated between points you entered). Every starter point stays editable in Editor Mode — check it against your real record and correct it there.</p>
     <?php if ($review): ?>
     <p class="small" style="text-align:center">Saved as: <b>Apify fetch — TikTok link</b>. Public fields came from the fetch; the rest is your own record.</p>
     <?php else: ?>

@@ -303,7 +303,7 @@ $prompt = GeminiClient::buildPrompt($gemInput);
 $schemaPos = strpos($prompt, 'Allowed keys');
 $schemaPart = $schemaPos !== false ? substr($prompt, $schemaPos, 200) : '';
 check('Gemini prompt allows only curve keys',
-    str_contains($schemaPart, 'series, retention, likes_series, shares_series, total_play_time_s'));
+    str_contains($schemaPart, 'series, retention, likes_series, total_play_time_s'));
 check('Gemini prompt forbids inventing demographics/traffic',
     str_contains($prompt, 'NEVER invent traffic sources, gender, age, locations, search queries or top words'));
 $body = GeminiClient::buildRequestBody($gemInput);
@@ -834,7 +834,7 @@ check('full form human formats normalize', ($normed['metrics']['views'] ?? null)
 $created = BoardService::createFromForm($wid, $uid, $normed, false);
 check('full form creates a board', $created['id'] > 0 && $created['ai_notes'] === []);
 $full = BoardService::find($wid, $created['id']);
-check('full form stores retention + likes + shares series', count($full['retention']) === 2 && count($full['engagement']['likes']) === 2 && count($full['engagement']['shares']) === 2);
+check('r33: full form stores retention + likes series and DROPS shares_series input', count($full['retention']) === 2 && count($full['engagement']['likes']) === 2 && empty($full['engagement']['shares'] ?? []));
 check('full form stores views series', count($full['series']) === 2 && $full['series'][1]['value'] == 1283);
 check('full form stores traffic + search + words', count($full['audience']['traffic']) === 2 && count($full['search']) === 1 && $full['search'][0]['label'] === 'reaction videos' && count($full['words']) === 1);
 check('full form stores gender/age/locations + city child', count($full['audience']['gender']) === 2 && count($full['audience']['location']) === 2 && ($full['children']['United States'][0]['label'] ?? '') === 'Austin');
@@ -879,7 +879,7 @@ $minId = BoardService::create($wid, $uid, ['title' => 'Minimal board', 'source_t
 $minBoard = BoardService::find($wid, $minId);
 $secMin = BoardService::visibleSections($minBoard);
 check('minimal board hides search + words + traffic + retention', !$secMin['search'] && !$secMin['words'] && !$secMin['traffic'] && !$secMin['retention'] && !$secMin['series'] && !$secMin['gender']);
-check('minimal board hides viewers + engagement sections', !$secMin['total_viewers'] && !$secMin['viewer_types'] && !$secMin['likes'] && !$secMin['shares']);
+check('minimal board hides viewers + engagement sections', !$secMin['total_viewers'] && !$secMin['viewer_types'] && !$secMin['likes']);
 
 // --- Link fetch still provides public fields only (no detail invented) ---
 $fetchedBoard = BoardService::create($wid, $uid, ['title' => 'Fetched board', 'source_type' => 'integration', 'status' => 'published', 'period_start' => '2026-11-29'],
@@ -1072,7 +1072,7 @@ check('bug1: search rows keep distinct pcts', array_column($pb2['search'], 'pct'
 check('bug1: city rows keep distinct pcts', array_column($pb2['children']['United States'], 'pct') == [15, 5]);
 check('bug1: top-word counts keep distinct values', array_column($pb2['words'], 'cnt') == [20, 9]);
 check('bug1: likes rows keep distinct pcts', array_column($pb2['engagement']['likes'], 'pct') == [82, 10, 1]);
-check('bug1: shares rows keep distinct pcts', array_column($pb2['engagement']['shares'], 'pct') == [50, 30, 5]);
+check('r33: editor save drops shares_series rows (no Shares graph in real TikTok Studio)', empty($pb2['engagement']['shares'] ?? []));
 // BUG 2: Draft clears when placeholder values are CONFIRMED even when the
 // corrected value happens to equal the placeholder (avg 9%, stopped
 // 0:01, liked 0:00 all coincide with the real record for this video).
@@ -2340,7 +2340,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v14')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v15')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2395,6 +2395,10 @@ $shellHashes = [
     // global: * instead of a/button/input/select/textarea) and
     // app.js only (SHELL_VERSION v13 -> v14) — v14 + new hashes.
     'insight-studio-v14' => ['app.js' => '3f0aa05028ab872b1c206e8767204f82', 'app.css' => '090eec285801b31f6c7c0e2ed115af92'],
+    // Round 33: app.js only (Shares curve removed — every
+    // shares_series handler goes; real TikTok Studio has no Shares
+    // graph) — v15 + new app.js hash; app.css unchanged.
+    'insight-studio-v15' => ['app.js' => 'cb3efe45f7c3e105784026d40059e6cd', 'app.css' => '090eec285801b31f6c7c0e2ed115af92'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2451,6 +2455,74 @@ check('r32: no :active rule paints a background (the flash must have no second s
     preg_match('/:active\s*\{[^}]*background/', $cssSrc) !== 1);
 check('r32: selected Key-metrics tile keeps its persistent light-blue selected state (not the bug)',
     str_contains($cssSrc, '.bp-km-cell.first{border-color:var(--bp-accent); background:var(--bp-accent-soft)}'));
+// Round 33 — REMOVE the Shares curve (user 2026-12-05: real TikTok
+// Studio has NO Shares graph; the Engagement tab is only Top words +
+// Likes). The Shares card + points table are gone from Editor Mode,
+// view mode and the Create form, and no code path accepts, generates
+// or renders a shares series any more. The header Shares COUNT stays
+// (a real TikTok Studio header metric — only the curve goes).
+// Stored shares rows (board 1's app-generated placeholder series)
+// are inert: find() no longer loads them and nothing renders them.
+$newSrc = file_get_contents(__DIR__ . '/../views/boards/new.php');
+$bsSrc = file_get_contents(__DIR__ . '/../src/BoardService.php');
+check('r33: show.php has no Shares card heading', !str_contains($showSrc, '<h2>Shares</h2>'));
+check('r33: show.php has no shares_series table', !str_contains($showSrc, 'shares_series'));
+check('r33: show.php Engagement tab is words || likes only (no shares section)',
+    preg_match('/\$hasEngagementTab = \$sec\[\'words\'\] \|\| \$sec\[\'likes\'\];/', $showSrc) === 1);
+check('r33: new.php has no Shares timing section', !str_contains($newSrc, 'Shares timing') && !str_contains($newSrc, 'shares_series'));
+check('r33: new.php Generate text no longer promises shares timing', !str_contains($newSrc, 'likes/shares timing'));
+check('r33: app.js has no shares_series handling', !str_contains($appJsSrc, 'shares_series'));
+check('r33: BoardService has no shares_series handling', !str_contains($bsSrc, 'shares_series'));
+check('r33: Gemini no longer allows shares_series',
+    !in_array('shares_series', GeminiClient::ALLOWED_KEYS, true)
+    && !str_contains(GeminiClient::buildPrompt($gemInput), 'shares_series'));
+check('r33: CsvImport no longer accepts a shares_series column', !in_array('shares_series', CsvImport::HEADERS, true));
+check('r33: editor route no longer zips shares_series from POST',
+    !str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "shares_series"));
+// A form that still submits shares_series rows stores none of them;
+// the header Shares COUNT still stores, and Likes still stores.
+$r33Created = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate(BoardService::parseCreateForm([
+    'title' => 'R33 shares board', 'views' => '1400000', 'likes' => '11600', 'comments' => '66',
+    'shares' => '1234', 'saves' => '738', 'avg_watch_time_s' => '4.2', 'video_duration_s' => '47.97',
+    'likes_series' => ['t' => ['0', '9'], 'pct' => ['82', '0']],
+    'shares_series' => ['t' => ['0', '25'], 'pct' => ['50', '0']],
+])), 'exact');
+$r33Board = BoardService::find($wid, $r33Created['id']);
+check('r33: create form drops shares_series rows but keeps the Shares count + Likes series',
+    empty($r33Board['engagement']['shares'] ?? []) && ($r33Board['metrics']['shares'] ?? null) == 1234
+    && count($r33Board['engagement']['likes']) === 2);
+check('r33: visibleSections has no shares key',
+    !array_key_exists('shares', BoardService::visibleSections($r33Board)));
+// Legacy stored shares rows (board 1's placeholder series, written
+// before Round 33) stay in the DB but are never read or rendered.
+$pdo->prepare('INSERT INTO engagement_series (board_id, kind, t_seconds, pct, sort_order) VALUES (?,?,?,?,?), (?,?,?,?,?)')
+    ->execute([$r33Created['id'], 'shares', 0, 50, 0, $r33Created['id'], 'shares', 25, 0, 1]);
+$r33Legacy = BoardService::find($wid, $r33Created['id']);
+check('r33: legacy stored shares rows are inert (find loads no shares)',
+    !array_key_exists('shares', $r33Legacy['engagement'] ?? []));
+$renderShow33 = function (array $board, string $mode): string {
+    $tab = 'engagement';
+    $siblings = [];
+    $previewUrl = '';
+    $errors = [];
+    $oldInput = null;
+    $saved = false;
+    $tile = 'views';
+    ob_start();
+    include __DIR__ . '/../views/boards/show.php';
+    return (string)ob_get_clean();
+};
+$r33View = $renderShow33($r33Legacy, 'view');
+check('r33: view render has no Shares card even with legacy shares rows stored',
+    !str_contains($r33View, '<h2>Shares</h2>') && !str_contains($r33View, 'shares_series')
+    && !str_contains($r33View, 'data-curve="shares"') && !str_contains($r33View, '% of shares'));
+check('r33: view render still shows the header Shares count + the Likes card',
+    str_contains($r33View, 'Shares') && str_contains($r33View, '<h2>Likes</h2>'));
+$r33Edit = $renderShow33($r33Legacy, 'edit');
+check('r33: editor render has no Shares card or points table even with legacy shares rows stored',
+    !str_contains($r33Edit, '<h2>Shares</h2>') && !str_contains($r33Edit, 'shares_series')
+    && !str_contains($r33Edit, 'data-curve="shares"') && !str_contains($r33Edit, '% of shares'));
+check('r33: editor render still shows the Likes card', str_contains($r33Edit, '<h2>Likes</h2>'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")

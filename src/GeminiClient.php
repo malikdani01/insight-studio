@@ -14,7 +14,7 @@ declare(strict_types=1);
 // those are private owner-only TikTok Studio data. If the user did not
 // enter them, they stay empty and their sections stay hidden. Gemini
 // only ever fills curve/series tables (views-over-time, retention,
-// likes/shares timing) and the derived total-play-time helper
+// likes timing) and the derived total-play-time helper
 // (views × avg watch). Everything it fills is starter data, labelled
 // "AI starter data — verify in Editor Mode, never TikTok-verified",
 // and stays fully editable afterwards.
@@ -30,7 +30,7 @@ declare(strict_types=1);
 final class GeminiClient {
     public const MODEL = 'gemini-2.5-flash';
     public const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-    public const ALLOWED_KEYS = ['series', 'retention', 'likes_series', 'shares_series', 'total_play_time_s'];
+    public const ALLOWED_KEYS = ['series', 'retention', 'likes_series', 'total_play_time_s'];
 
     /**
      * Resolution order: Admin Panel form (settings table) first, then env
@@ -92,7 +92,6 @@ final class GeminiClient {
         if ($series) $out['series'] = $series;
         if ($timed($input['retention'] ?? [])) $out['retention'] = $timed($input['retention']);
         if ($timed($input['likes_series'] ?? [])) $out['likes_series'] = $timed($input['likes_series']);
-        if ($timed($input['shares_series'] ?? [])) $out['shares_series'] = $timed($input['shares_series']);
         return $out;
     }
 
@@ -106,10 +105,10 @@ final class GeminiClient {
         $entered = json_encode(self::buildEnteredPayload($input), JSON_UNESCAPED_SLASHES);
         return 'You are helping complete a TikTok video analytics board from the video owner\'s own numbers. '
             . 'The owner filled in SOME fields of a form; your job is to build smooth starter graphs/curves for the tables they left empty, using ONLY the numbers below. '
-            . 'Return ONLY a JSON object, no other text. Allowed keys (use only the ones the owner left empty; omit any key you cannot build): series, retention, likes_series, shares_series, total_play_time_s. '
+            . 'Return ONLY a JSON object, no other text. Allowed keys (use only the ones the owner left empty; omit any key you cannot build): series, retention, likes_series, total_play_time_s. '
             . 'Rules: '
             . '(1) retention is a list of {"t": seconds, "pct": 0-100} points from t=0 (100%) falling to 0% at the video duration; shape it from avg_watched_pct and most_stopped_at when given. '
-            . '(2) likes_series is a list of {"t": seconds, "pct": 0-100} rising to 100% at most_liked_at then falling to 0% at the end; shares_series mirrors the same shape at lower values. '
+            . '(2) likes_series is a list of {"t": seconds, "pct": 0-100} rising to 100% at most_liked_at then falling to 0% at the end. '
             . '(3) series (views over time) may ONLY be filled by interpolating between at least 2 points the owner already entered — if fewer than 2 points were entered, OMIT series entirely, never invent a trend. Each point is {"label": "as entered", "value": views}. '
             . '(4) total_play_time_s may only be views multiplied by avg_watch_time_s when both were entered and it was left empty. '
             . '(5) NEVER invent traffic sources, gender, age, locations, search queries or top words. Do not include any key other than the allowed keys above. '
@@ -146,7 +145,7 @@ final class GeminiClient {
                 break;
             }
         }
-        foreach (['retention', 'likes_series', 'shares_series'] as $kind) {
+        foreach (['retention', 'likes_series'] as $kind) {
             foreach ($data[$kind] ?? [] as $p) {
                 if (!is_array($p) || !isset($p['t']) || !isset($p['pct'])
                     || !is_numeric($p['t']) || !is_numeric($p['pct'])) {
@@ -200,7 +199,7 @@ final class GeminiClient {
      * $http: optional callable (string $url, string $body): array{0:int HTTP code, 1:string body}
      * for tests; the default transport is curl with a 20s timeout.
      * Returns ['source'=>'gemini'|'local-nokey'|'local-failed'|'none',
-     * 'data'=>[retention, likes, shares, series, total_play_time_s?],
+     * 'data'=>[retention, likes, series, total_play_time_s?],
      * 'notes'=>[plain curve names], 'error'=>?string].
      * Only tables the user left empty are ever filled.
      */
@@ -217,14 +216,13 @@ final class GeminiClient {
         $want = [
             'retention' => !$has($input['retention'] ?? [], 't', 'pct'),
             'likes_series' => !$has($input['likes_series'] ?? [], 't', 'pct'),
-            'shares_series' => !$has($input['shares_series'] ?? [], 't', 'pct'),
             'series' => !$has($input['series'] ?? [], 'label', 'value'),
             'total_play_time_s' => $mode === 'ai'
                 && (($m['total_play_time_s'] ?? '') === '' || ($m['total_play_time_s'] ?? null) === null)
                 && isset($m['views'], $m['avg_watch_time_s'])
                 && $m['views'] !== '' && $m['avg_watch_time_s'] !== '',
         ];
-        if (!$want['retention'] && !$want['likes_series'] && !$want['shares_series'] && !$want['series'] && !$want['total_play_time_s']) {
+        if (!$want['retention'] && !$want['likes_series'] && !$want['series'] && !$want['total_play_time_s']) {
             return ['source' => 'none', 'data' => [], 'notes' => []];
         }
         $local = function () use ($input, $want, $m, $dur): array {
@@ -239,10 +237,9 @@ final class GeminiClient {
                     $data['likes_series'] = BoardService::starterLikes($dur, (string)$m['most_liked_at']);
                     $notes[] = 'starter likes curve';
                 }
-                // No local shares formula: shares timing has no basis in
-                // the entered numbers, so it is left empty rather than
-                // invented. (Gemini may propose a starter shares curve;
-                // that is labelled AI starter data like the rest.)
+                // Shares timing is never filled: real TikTok Studio
+                // has no Shares graph, so no starter shares curve is
+                // ever built (Round 33).
             }
             if ($want['total_play_time_s']) {
                 $data['total_play_time_s'] = (float)$m['views'] * (float)$m['avg_watch_time_s'];
@@ -281,9 +278,9 @@ final class GeminiClient {
         $data = [];
         $notes = [];
         $names = ['retention' => 'starter retention curve', 'likes_series' => 'starter likes curve',
-            'shares_series' => 'starter shares curve', 'series' => 'views-over-time curve',
+            'series' => 'views-over-time curve',
             'total_play_time_s' => 'total play time'];
-        foreach (['retention', 'likes_series', 'shares_series', 'series', 'total_play_time_s'] as $k) {
+        foreach (['retention', 'likes_series', 'series', 'total_play_time_s'] as $k) {
             if (!$want[$k] || !isset($parsed['data'][$k])) continue;
             if ($k === 'total_play_time_s') {
                 $data[$k] = (float)$parsed['data'][$k];

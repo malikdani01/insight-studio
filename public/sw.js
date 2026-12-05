@@ -68,16 +68,19 @@
 // div row/sheet targets stop flashing light-blue on the user's
 // phone) and app.js only (SHELL_VERSION v13 -> v14) — v14 + new
 // hashes for both.
+// Round 33 (2026-12-05): app.js only (Shares curve removed — every
+// Shares-curve handler goes; real TikTok Studio has no Shares
+// graph) — v15 + new app.js hash; app.css unchanged.
 // The asset URLs in layout.php now carry ?v=N matching this version,
 // so a service-worker-cached old shell can never be served again
 // after a deploy: the new URL is a different cache key, and the new
 // worker precaches it. The PHP suite asserts layout ?v=, app.js
 // SHELL_VERSION and this CACHE all agree.
-const CACHE = 'insight-studio-v14';
+const CACHE = 'insight-studio-v15';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=14',
-  '/assets/js/app.js?v=14',
+  '/assets/css/app.css?v=15',
+  '/assets/js/app.js?v=15',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

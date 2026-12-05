@@ -7,7 +7,7 @@ declare(strict_types=1);
 // most_stopped_at, most_liked_at, period_start, period_end,
 // time_series (label:value;label:value), gender, age, location, traffic,
 // viewer_type (label:pct;label:pct), top_words (word:count;...),
-// Phase 2: retention, likes_series, shares_series (seconds:pct;...),
+// Phase 2: retention, likes_series (seconds:pct;...),
 // search_queries (query:pct;...), location_children
 // (Country>City:pct;...), total_viewers, total_viewers_delta.
 // (No eligibility_notice column: the notice is not analytics and is
@@ -20,7 +20,7 @@ final class CsvImport {
         'avg_watch_time_s','video_duration_s','new_followers','total_play_time_s',
         'watched_full_pct','most_stopped_at','most_liked_at','period_start','period_end',
         'time_series','gender','age','location','traffic','viewer_type','top_words',
-        'retention','likes_series','shares_series','search_queries','location_children',
+        'retention','likes_series','search_queries','location_children',
         'total_viewers','total_viewers_delta',
     ];
     private const NUMERIC = ['views','likes','comments','shares','saves','new_followers','total_play_time_s','total_viewers'];
@@ -73,7 +73,7 @@ final class CsvImport {
             if (($row['time_series'] ?? '') !== '' && self::parseSeries($row['time_series']) === null) {
                 $rowErrs[] = 'time_series must be label:value pairs separated by ;';
             }
-            foreach (['retention','likes_series','shares_series'] as $f) {
+            foreach (['retention','likes_series'] as $f) {
                 if (($row[$f] ?? '') !== '' && self::parseTimed($row[$f]) === null) {
                     $rowErrs[] = "{$f} must be seconds:pct pairs separated by ; (e.g. 0:100;7:18)";
                 }
@@ -159,6 +159,6 @@ final class CsvImport {
     }
     public static function template(): string {
         return implode(',', self::HEADERS) . "\n"
-            . "My video,Notes about this video,https://www.tiktok.com/@me/video/123,5000,300,45,120,89,21,26,12,450000,35,0:07,0:26,2026-11-29,2026-11-29,\"5h:800;10h:1200;22h:1300\",\"Male:54.3;Female:45.7\",\"18-24:56.7;25-34:23.2\",\"Pakistan:100\",\"For You:85.5;Search:0.5\",\"New viewers:52.8;Returning viewers:47.2\",\"great:12;love:8\",\"0:100;7:18;11:10;27:2\",\"0:82;9:0\",\"\",\"romantic videos best romance:6.6;love:1.1\",\"United States>Austin:8.0\",4800,928\n";
+            . "My video,Notes about this video,https://www.tiktok.com/@me/video/123,5000,300,45,120,89,21,26,12,450000,35,0:07,0:26,2026-11-29,2026-11-29,\"5h:800;10h:1200;22h:1300\",\"Male:54.3;Female:45.7\",\"18-24:56.7;25-34:23.2\",\"Pakistan:100\",\"For You:85.5;Search:0.5\",\"New viewers:52.8;Returning viewers:47.2\",\"great:12;love:8\",\"0:100;7:18;11:10;27:2\",\"0:82;9:0\",\"romantic videos best romance:6.6;love:1.1\",\"United States>Austin:8.0\",4800,928\n";
     }
 }

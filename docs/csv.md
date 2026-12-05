@@ -20,7 +20,7 @@ Template: [csv-template.csv](csv-template.csv) (also served at
 | gender, age, location, traffic, viewer_type | no | `label:pct;label:pct` — only from your own export |
 | top_words | no | `word:count;word:count` |
 | retention | no | `seconds:pct;seconds:pct` — retention curve points, e.g. `0:100;7:18;11:10;27:2` (t within video duration, pct 0–100) |
-| likes_series, shares_series | no | `seconds:pct;seconds:pct` — likes/shares timing, e.g. `0:82;9:0` |
+| likes_series | no | `seconds:pct;seconds:pct` — likes timing, e.g. `0:82;9:0` |
 | search_queries | no | `query:pct;query:pct` — top search queries, e.g. `romantic videos best romance:6.6;love:1.1` |
 | location_children | no | `Country>City:pct;Country>City:pct` — city drill-down, e.g. `United States>Austin:8.0;United States>Other:81.0` |
 | total_viewers | no | Whole number ≥ 0 — total viewers (Viewers tab) |
@@ -29,7 +29,7 @@ Template: [csv-template.csv](csv-template.csv) (also served at
 
 ## Rules
 - **This CSV is the ONLY way to get the full detailed fields** (retention,
-  traffic sources, demographics, search queries, likes/shares timing). A
+  traffic sources, demographics, search queries, likes timing). A
   public TikTok link fetch (Apify) returns public fields only — title,
   thumbnail, duration, posted date, views, likes, comments, shares, saves
   — and everything else shows as "Not available from this data source".
