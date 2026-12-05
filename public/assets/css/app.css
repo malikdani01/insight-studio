@@ -612,6 +612,14 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-card.bp-km-card{margin:0 -5.5px 8px; padding:clamp(12px,4vw,16px) clamp(16px,5.6vw,22px); border-radius:8px}
 .bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
 .bp-km-card .bp-card-head{margin-bottom:0}
+/* Round 42 (Swati Raj feedback + side-by-side 95585_8_aylk.jpg): the ⓘ
+   sits too far from "Key metrics" — flex gap 8px gives a ~11px ink gap
+   on the phone (Inter Bold "s" RSB 0.62px + ⓘ LSB ~1.75px), real TikTok's
+   ink gap is ~6px — and ~1px too low vs the cap-height centre (CDP
+   line-box delta +1.00, screenshot cap-centre +1.5 panel px, real 0.0).
+   Gap 8px -> 3px, icon nudged up 1px. Scoped to .bp-km-card only. */
+.bp-km-card .bp-card-head{gap:3px}
+.bp-km-card .bp-info{transform:translateY(-1px)}
 .bp-km-card .bp-updated{margin-top:2px; font-size:clamp(11.5px,3.1vw,12.5px); font-weight:500}
 .bp-km-card .chart{margin-top:22px}
 /* .chart-axis is shared with the retention/likes curves

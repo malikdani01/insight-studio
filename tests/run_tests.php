@@ -2341,7 +2341,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v23')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v24')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2441,6 +2441,10 @@ $shellHashes = [
     // hero margin-top 8px -> 12px, tabs margin-top 13px -> 15px) +
     // app.js only the SHELL_VERSION bump — v23 + new hashes for both.
     'insight-studio-v23' => ['app.js' => 'a8ccbf5191614657299b9004916c5fe9', 'app.css' => '1b9d8b2244a52842c8726c73ea2b8718'],
+    // Round 42: app.css (Key metrics ⓘ gap 8px -> 3px, icon
+    // translateY(-1px), scoped to .bp-km-card) + app.js only the
+    // SHELL_VERSION bump — v24 + new hashes for both.
+    'insight-studio-v24' => ['app.js' => '2651c301dbdec941457e846b90913031', 'app.css' => 'b14da7d28e6eb142d2c393c00738eef8'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2896,6 +2900,14 @@ check('r41: tabs margin-top is 15px (was 13px — metrics-to-tabs gap ~29 CSS px
     str_contains($cssSrc, 'margin:15px 0 8px; padding:0 1px; overflow-x:auto;')
     && str_contains($cssSrc, '.bp-tabs a{padding:8px 8px 10px;')
     && str_contains($cssSrc, 'position:sticky; top:67px;'));
+check('r42: Key metrics info icon gap is 3px (was 8px — Swati Raj: the i sits too far from the text; ink gap ~11px on the phone vs real ~6px, Inter Bold s RSB 0.62px + info LSB ~1.75px; scoped to .bp-km-card only, other card heads keep gap:8px)',
+    str_contains($cssSrc, '.bp-km-card .bp-card-head{gap:3px}')
+    && str_contains($cssSrc, '.bp-card-head{display:flex; align-items:center; gap:8px; margin-bottom:6px}'));
+check('r42: Key metrics info icon nudged up 1px (was ~1px too low vs the cap-height centre — CDP line-box delta +1.00, screenshot cap-centre +1.5 panel px, real 0.0; CDP centre delta now 0 at 360/393/412px)',
+    str_contains($cssSrc, '.bp-km-card .bp-info{transform:translateY(-1px)}'));
+check('r42: Key metrics heading font size + icon size unchanged (16.899px/700, info 16px — text band heights 21 vs 21 panel px, icon 15 vs 16px; the 19-vs-16px band reading was a threshold artefact per the R41 lesson; no font-weight change, standing rule)',
+    str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}')
+    && str_contains($cssSrc, '.bp-info{color:var(--muted2); font-size:16px}'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")

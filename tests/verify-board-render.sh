@@ -772,6 +772,7 @@ fails += not check('sm1: tabs gap 0, link padding 8px 8px 10px (r40: was 11px �
 fails += not check('r41: posted date #565656 via scoped --bp-posted (was #6e6e73 via --muted; modal grey 87 vs 111)', '--bp-posted:#565656' in css and '.bp-posted{color:var(--bp-posted)' in css and '--muted:#6e6e73' in css)
 fails += not check('r41: hero margin-top 12px (was 8px — header-to-thumbnail gap 33.5 vs real 37.5 CSS px)', 'margin:12px 0 6px' in css)
 fails += not check('r41: tabs margin-top 15px (was 13px — metrics-to-tabs gap ~29 vs real 30.5 CSS px)', 'margin:15px 0 8px' in css)
+fails += not check('r42: Key metrics info icon gap 3px (was 8px) + icon translateY(-1px), scoped to .bp-km-card', '.bp-km-card .bp-card-head{gap:3px}' in css and '.bp-km-card .bp-info{transform:translateY(-1px)}' in css and 'gap:8px; margin-bottom:6px' in css)
 fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-size:clamp(13.5px,3.8vw,15px)' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
 fails += not check('typography: card heading 19px/600', 'font-size:clamp(16px,4.6vw,19px); font-weight:600' in css)
 fails += not check('typography: Updated line 13px', '.bp-updated{font-size:clamp(12px,3.3vw,13px)}' in css)
@@ -1009,7 +1010,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v23' in load('/tmp/app-sw-check.js') and 'insight-studio-v22' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v24' in load('/tmp/app-sw-check.js') and 'insight-studio-v23' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

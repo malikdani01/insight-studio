@@ -25,7 +25,9 @@
 // Round 41: v23 (app.css only — posted date #565656, hero margin-top
 // 8px -> 12px, tabs margin-top 13px -> 15px; app.js only the
 // SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v23';
+// Round 42: v24 (app.css only — Key metrics ⓘ gap 8px -> 3px, icon
+// translateY(-1px); app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v24';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
