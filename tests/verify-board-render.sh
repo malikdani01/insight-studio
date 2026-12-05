@@ -400,7 +400,7 @@ fails += not check('overview key metrics grid (first card blue)', 'bp-km-cell fi
 fails += not check('overview avg watch shows one decimal (4.2s, not 4s)', '4.2s' in ov)
 fails += not check('bug9: overview has NO bottom summary cards (real TikTok has none)', 'bp-sumrow' not in ov and 'of viewers watched the full video' not in ov and 'of 47.97s total duration' not in ov and 'Profile views' not in ov)
 fails += not check('bug9: retention filmstrip removed', 'bp-filmstrip' not in ov)
-fails += not check('overview chart right labels 24.3K/16.2K/8.1K', all(x in ov for x in ['24.3K', '16.2K', '8.1K']))
+fails += not check('overview chart right labels 27.8K/18.5K/9.3K', all(x in ov for x in ['27.8K', '18.5K', '9.3K']))
 fails += not check('bug16: eligibility notice never shown on Overview', 'not eligible for recommendation in the For You feed' not in ov and 'bp-notice' not in ov)
 fails += not check('bug2: typed retention summaries win on display', 'On average, viewers watched 9% of your video.' in ov and 'Most viewers stopped watching at 0:01.' in ov)
 # Round 6: the sentences are ONE text node now (the <b> around the
@@ -1010,7 +1010,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v26' in load('/tmp/app-sw-check.js') and 'insight-studio-v25' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v27' in load('/tmp/app-sw-check.js') and 'insight-studio-v26' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

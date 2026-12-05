@@ -105,14 +105,15 @@
 // after a deploy: the new URL is a different cache key, and the new
 // worker precaches it. The PHP suite asserts layout ?v=, app.js
 // SHELL_VERSION and this CACHE all agree.
-// Round 44 (2026-12-05): app.js (sliding tab underline — separate
-// .bp-tab-ink indicator) + app.css (link padding 8px -> 9px, inactive
-// tabs via scoped --bp-tab-dim) — v26 + new hashes for both.
-const CACHE = 'insight-studio-v26';
+// Round 45 (2026-12-05): app.js only (trendMax takes the kind — the
+// views chart's axis max is the data max × 8/7, per-series charts keep
+// the data max) + app.js SHELL_VERSION bump — v27 + new app.js hash;
+// app.css unchanged.
+const CACHE = 'insight-studio-v27';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=26',
-  '/assets/js/app.js?v=26',
+  '/assets/css/app.css?v=27',
+  '/assets/js/app.js?v=27',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

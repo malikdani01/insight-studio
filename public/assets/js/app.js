@@ -35,7 +35,12 @@
 // link padding 8px -> 9px so the row widens ~8px toward real's and
 // the bar scrolls ~6-8px at 360px like real's; app.css inactive-tab
 // colour via scoped --bp-tab-dim).
-const SHELL_VERSION = 'insight-studio-v26';
+// Round 45: v27 (app.js only — trendMax takes the kind: the views
+// chart's axis max is the data max × 8/7 (real TikTok: 27.8K axis for
+// a 24,300 data max, peak at 7/8 of the axis), per-series charts keep
+// the data max; Chart::area does the same on the server; app.css
+// unchanged).
+const SHELL_VERSION = 'insight-studio-v27';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -1775,7 +1780,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const sorted = sortViewsDisplay(rows);
         const vals = sorted.map(r => parseFloat(r.b));
         // 0-based scale, matching Chart::area (gridlines at max, 2/3, 1/3).
-        const max = trendMax(vals);
+        // Round 45: trendMax takes the kind — the views chart's axis
+        // carries 1/7 headroom (27.8K for a 24,300 data max), the
+        // per-series charts use the data max.
+        const max = trendMax(vals, trendName);
         const vb = svg.viewBox.baseVal;
         const W = vb.width || 640, H = vb.height || 180, pad = 8;
         const xs = sorted.map((_, i) => pad + (i / (sorted.length - 1)) * (W - 2 * pad));
@@ -2225,9 +2233,17 @@ document.addEventListener('DOMContentLoaded', () => {
     // the chart rescaled (0.7 -> 1.0) on release, dropping the whole
     // line. Only watched_full is affected — every other series has
     // max >= 1.
-    const trendMax = (vals) => {
+    // Round 45: the views chart's axis max carries 1/7 headroom on
+    // top of that (real TikTok: 27.8K axis for a 24,300 data max —
+    // the peak sits at 7/8 of the axis), matching Chart::area. The
+    // kind is 'views' from redrawChart (trendName) or 'series' from
+    // the drag (trendTableKind); every other series uses the data max.
+    // If this drifts from Chart::area again, the drag breaks (Round 43
+    // fixed that class of mismatch).
+    const trendMax = (vals, kind) => {
       const m = Math.max(...vals);
-      return m > 0 ? m : 1;
+      const base = m > 0 ? m : 1;
+      return (kind === 'views' || kind === 'series') ? base * 8 / 7 : base;
     };
 
     // Round 36: resolve a pointer target to the visible dot it grabs —
@@ -2304,7 +2320,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // (max0). Recomputing it from the dragged value rescaled the
         // whole chart mid-drag whenever the dragged dot was the
         // unique max — every other dot jumped with it.
-        const max0 = trendMax(vals0);
+        // Round 45: trendMax takes the kind — drag.kind is 'series'
+        // for the views chart (trendTableKind), 'trend_X' for the
+        // per-series charts — so the frozen drag scale matches
+        // Chart::area's axis (views 8/7 headroom, others data max).
+        const max0 = trendMax(vals0, drag.kind);
         // Round 43: per-kind drag step (see dragStep above) + the
         // pointer clamped to the chart's drawable band, so the dot
         // never leaves the frame; the value is computed from the

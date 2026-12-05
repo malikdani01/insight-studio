@@ -176,10 +176,17 @@ check('key metrics tile still formats real values', metric_or_na(1400000, fn($v)
 check('full Not available sentence still used elsewhere', na() === 'Not available from this data source');
 check('scrubber time pads minutes', fmt_mmss2(48) === '00:48' && fmt_mmss2(0) === '00:00' && fmt_mmss2(7) === '00:07');
 $demoArea = Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 5', 'value' => 24300], ['label' => 'Aug 7', 'value' => 10400], ['label' => 'Aug 10', 'value' => 10200]]);
-check('area chart gridlines at max thirds', str_contains($demoArea, '24.3K') && str_contains($demoArea, '16.2K') && str_contains($demoArea, '8.1K'));
+check('area chart gridlines at max thirds', str_contains($demoArea, '27.8K') && str_contains($demoArea, '18.5K') && str_contains($demoArea, '9.3K'));
 check('area chart gridlines are dashed', substr_count($demoArea, 'class="chart-grid"') === 3);
 check('area chart line is royal blue in light, bright blue in dark', str_contains($demoArea, 'stroke="#0374d8"') && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 5', 'value' => 24300]], 640, 180, true), 'stroke="#5aa9ff"'));
-check('area chart is 0-based: max point sits on the top gridline', str_contains($demoArea, '24.3K') && str_contains($demoArea, 'cy="16.0"'));
+// Round 45: the views chart's axis carries 1/7 headroom — real TikTok
+// reads 27.8K/18.5K/9.3K for a 24,300 data max, so the peak sits at
+// 7/8 of the axis (cy 33.5 at h=180), NOT on the top gridline. The
+// per-series charts keep the data max, so their peak DOES sit on the
+// top gridline (total_play 28.68 -> cy 16.0).
+check('area chart views axis has 8/7 headroom: peak at 7/8 height, not the top gridline', str_contains($demoArea, '27.8K') && str_contains($demoArea, 'cy="33.5"'));
+$demoTrend = Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 5', 'value' => 24.30], ['label' => 'Aug 10', 'value' => 6.20]], 640, 180, false, 'total_play');
+check('r45: per-series area chart keeps data max (total_play 28.68 top label, peak on top gridline)', str_contains($demoTrend, '28.68') && str_contains($demoTrend, 'cy="16.0"'));
 $pct = Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention');
 check('pct curve keeps 100/50 labels, no bottom time labels (scrubber shows them)', str_contains($pct, '100%') && str_contains($pct, '50%') && !str_contains($pct, '0:00 (100%)'));
 check('pct curve line is royal blue in light, bright blue in dark', str_contains($pct, 'stroke="#0374d8"') && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention', 640, 200, true), 'stroke="#5aa9ff"'));
@@ -2341,7 +2348,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v26')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v27')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2454,6 +2461,10 @@ $shellHashes = [
     // indicator) + app.css (link padding 8px -> 9px, inactive tabs
     // via scoped --bp-tab-dim) — v26 + new hashes for both.
     'insight-studio-v26' => ['app.js' => '4e9f548abb2a403f1dc0ab82738198f3', 'app.css' => '08b1a4cbcc549a500d0c761c5aa623db'],
+    // Round 45: app.js only (trendMax takes the kind — views axis max
+    // is the data max × 8/7, per-series charts keep the data max) +
+    // SHELL_VERSION bump — v27 + new app.js hash; app.css unchanged.
+    'insight-studio-v27' => ['app.js' => '98a368888ca3c3e6e85f407a0cff3974', 'app.css' => '08b1a4cbcc549a500d0c761c5aa623db'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2729,11 +2740,17 @@ check('r43: trend drag freezes the scale at the drag-start max and the dragged d
     str_contains($appJsSrc, "const yC = Math.max(8, Math.min(cH - 20, y));")
     && str_contains($appJsSrc, "y: (cH - 24) - (parseFloat(r.b) || 0) / max0 * (cH - 40),")
     && str_contains($appJsSrc, "if (pos >= 0) pts[pos].y = yC;"));
-check('r43: trend scale matches Chart::area (data max, floor 1 only when max <= 0) — no rescale on first drag',
-    str_contains($appJsSrc, "const trendMax = (vals) => {")
-    && str_contains($appJsSrc, "return m > 0 ? m : 1;")
-    && str_contains($appJsSrc, "const max = trendMax(vals);")
-    && str_contains($appJsSrc, "const max0 = trendMax(vals0);")
+// Round 45: trendMax now takes the kind — the views chart's axis max
+// is the data max × 8/7 (real TikTok: 27.8K for a 24,300 data max),
+// the per-series charts keep the data max, and the floor is still 1
+// only when the max is <= 0. Server and JS must stay in lockstep or
+// the drag breaks (Round 43 fixed that class of mismatch).
+check('r45: trend scale matches Chart::area (views 8/7 headroom, per-series data max, floor 1 only when max <= 0) — no rescale on first drag',
+    str_contains($appJsSrc, "const trendMax = (vals, kind) => {")
+    && str_contains($appJsSrc, "const base = m > 0 ? m : 1;")
+    && str_contains($appJsSrc, "return (kind === 'views' || kind === 'series') ? base * 8 / 7 : base;")
+    && str_contains($appJsSrc, "const max = trendMax(vals, trendName);")
+    && str_contains($appJsSrc, "const max0 = trendMax(vals0, drag.kind);")
     && !str_contains($appJsSrc, "Math.max(...vals, 1)")
     && !str_contains($appJsSrc, "Math.max(...vals0, 1)"));
 // --- Round 37: Creation Inspiration is the FIXED list from real TikTok ---

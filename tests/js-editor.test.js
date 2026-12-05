@@ -1000,8 +1000,10 @@ function buildEditor2() {
   check('leftover4-js: typing into an empty views chart draws the line',
     v.line.getAttribute('points') !== null && v.line.getAttribute('points') !== '',
     'points=' + v.line.getAttribute('points'));
+  // Round 45: the views axis carries 1/7 headroom — data max 490,000
+  // reads a 560,000 axis (560K / 373.3K / 186.7K), not 490K / 326.7K.
   check('leftover4-js: views axis labels follow the typed max',
-    vAxes[0].textContent === '490K' && vAxes[1].textContent === '326.7K'
+    vAxes[0].textContent === '560K' && vAxes[1].textContent === '373.3K'
     && vAxes[3].textContent === 'Aug 4' && vAxes[4].textContent === 'Aug 5',
     'axes=' + vAxes.map(a => a.textContent).join('|'));
   // (b) Typing the first two retention points draws the curve.
@@ -2455,8 +2457,12 @@ function buildLikesEditor() {
   loadApp(doc);
   // Any input in the group redraws the chart (no value change needed).
   fireInput(sRows[0].querySelectorAll('input')[1]);
+  // Round 45: the views axis carries 1/7 headroom — data max 490,000
+  // reads a 560,000 axis, so the peak sits at 7/8 of the chart height
+  // (y 33.5 at h=180, not 16.0 on the top gridline) and the other
+  // points scale down by 7/8 too.
   check('r17-js: views chart plots points in date order, not list order (no spike from an out-of-order row)',
-    vLine.getAttribute('points') === '8.0,16.0 320.0,56.0 632.0,108.0',
+    vLine.getAttribute('points') === '8.0,33.5 320.0,68.5 632.0,114.0',
     'points=' + vLine.getAttribute('points'));
   const dots = svgViews.querySelectorAll('circle.chart-point-drag');
   const firstDot = dots.find((c) => c.getAttribute('cx') === '8.0');
@@ -2473,8 +2479,10 @@ function buildLikesEditor() {
   dragDot.dispatchEvent(makeEvent('pointermove', { target: dragDot, clientX: 8, clientY: 30, pointerId: 1 }));
   dragDot.dispatchEvent(makeEvent('pointerup', { target: dragDot, pointerId: 1 }));
   const afterDrag = sRows.map((tr) => tr.querySelectorAll('input')[1].value);
+  // Round 45: the drag scale follows the new axis max — the dragged
+  // value at the same finger position is 451,500 × 8/7 = 516,000.
   check('r17-js: dragging an out-of-order views dot changes only its own row',
-    afterDrag[0] === '168000' && afterDrag[1] === '451500' && afterDrag[2] === '350000',
+    afterDrag[0] === '168000' && afterDrag[1] === '516000' && afterDrag[2] === '350000',
     'got ' + afterDrag.join(','));
   const dotsAfter = svgViews.querySelectorAll('circle.chart-point-drag');
   const moved = dotsAfter.find((c) => c.getAttribute('data-i') === '1');
@@ -2542,8 +2550,10 @@ function buildLikesEditor() {
     + ' dot cx/cy=' + dotsMid[1].getAttribute('cx') + '/' + dotsMid[1].getAttribute('cy'));
   hits[1].dispatchEvent(makeEvent('pointerup', { target: hits[1], pointerId: 1 }));
   const afterDrag = sRows.map((tr) => tr.querySelectorAll('input')[1].value);
+  // Round 45: the drag scale follows the new axis max — the dragged
+  // value at the same finger position is 451,500 × 8/7 = 516,000.
   check('r36-js: pointerdown on a dot hit circle drags its own row (visible dot untouched)',
-    afterDrag[0] === '490000' && afterDrag[1] === '451500' && afterDrag[2] === '168000',
+    afterDrag[0] === '490000' && afterDrag[1] === '516000' && afterDrag[2] === '168000',
     'got ' + afterDrag.join(','));
   // ... and the redraw after the drag re-stamps the hit circles next
   // to the dots, so the next grab works too.

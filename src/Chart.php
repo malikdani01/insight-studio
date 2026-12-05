@@ -7,9 +7,11 @@ final class Chart {
     /** Area chart. $points = [['label'=>..,'value'=>..], ...]
      * 0-based scale like the reference: three dashed gridlines at max,
      * 2/3 max and 1/3 max, right-side compact labels (27.8K / 18.5K /
-     * 9.3K style), x labels first/last point only. The line/area use
-     * the reference royal blue in Light theme, the bright blue in
-     * Dark theme. */
+     * 9.3K style), x labels first/last point only. Round 45: the views
+     * chart's axis max is the data max × 8/7 (the peak sits at 7/8 of
+     * the axis, as real TikTok shows); every other format uses the data
+     * max. The line/area use the reference royal blue in Light theme,
+     * the bright blue in Dark theme. */
     public static function area(array $points, int $w = 640, int $h = 180, bool $dark = false, string $fmt = 'views'): string {
         $accent = $dark ? '#5aa9ff' : '#0374d8';
         // Fewer than 2 points: render the empty frame (gridlines +
@@ -21,6 +23,15 @@ final class Chart {
         $vals = $has ? array_column($points, 'value') : [1];
         $max = max($vals);
         $max = $max > 0 ? $max : 1;
+        // Round 45: the views chart's axis carries 1/7 headroom — real
+        // TikTok's axis reads 27.8K/18.5K/9.3K for a 24,300 data max
+        // (the peak sits at 7/8 of the axis), while the per-series
+        // charts sit at data max exactly (28.68/9/0.7/3). So only the
+        // views chart scales its max by 8/7; every other format keeps
+        // the data max. The gridline positions never depend on the max
+        // (it cancels out of the grid math); only the labels and the
+        // dots' heights do.
+        if ($fmt === 'views') $max = $max * 8 / 7;
         $pad = 8;
         $y = fn($v) => $h - 24 - ($v / $max) * ($h - 40);
         $xs = []; $ys = [];
