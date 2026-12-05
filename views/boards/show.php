@@ -354,7 +354,7 @@ $hic = [
       <a class="bp-cancel" href="/boards/<?= (int)$board['id'] ?><?= $tile !== 'views' ? '?tile=' . e($tile) : '' ?>">Cancel</a>
       <button class="bp-save" type="submit" form="editor-form"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> Save</button>
     <?php elseif (Auth::canEdit()): ?>
-      <a class="bp-studio" href="/boards/<?= (int)$board['id'] ?>?mode=edit<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" title="Open Editor Mode" aria-label="Open Editor Mode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> TikTok Studio</a>
+      <a class="bp-studio" href="/boards/<?= (int)$board['id'] ?>?mode=edit<?= $tile !== 'views' ? '&amp;tile=' . e($tile) : '' ?>" title="Open Editor Mode" aria-label="Open Editor Mode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2zM19 1.43 L20.04 4.16 L22.9 4.29 L20.56 6.11 L21.47 8.97 L19 7.28 L16.53 8.97 L17.44 6.11 L15.1 4.29 L17.96 4.16 Z"/></svg> TikTok Studio</a>
     <?php endif; ?>
   </div>
 </div>

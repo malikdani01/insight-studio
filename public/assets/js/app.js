@@ -17,7 +17,10 @@
 // Round 37: v19 (Creation Inspiration fixed list + pill switcher).
 // Round 38: v20 (app.css only — metrics bar colours/gap/separators;
 // app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v20';
+// Round 39: v21 (app.css only — header title 17.3px + top 1px; pill
+// icon 17px + bigger star, gap 1px, padding 5px 7px;
+// app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v21';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.

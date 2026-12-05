@@ -710,7 +710,7 @@ fails += not check('empty Engagement tab shows No data yet + Top words always', 
 # title 20/700, posted 15/400, counts 15/600 with 20px icons, tabs
 # Section matching 1 (2026-12-04) supersedes the old typography pins
 # below: posted 13px, counts 14px/500, Key metrics tile label 13px/600
-# near-black, tile value 22px/700, pill 12px/500 with 4px/7px padding,
+# near-black, tile value 22px/700, pill 12px/500 with 5px/7px padding,
 # back arrow M20.5 (longer shaft), page bg neutral #f5f5f5. The other
 # pins (tabs 15px, card heading 19/600, Updated 13px, tiles white,
 # back arrow thick black 24px SVG) are unchanged.
@@ -720,7 +720,8 @@ fails += not check('empty Engagement tab shows No data yet + Top words always', 
 # pill 13px/7px padding, arrow M19, page bg #f2f2f7) were the values the
 # matching round PROVED wrong — do not restore them. New pins:
 # page bg neutral #f5f5f5, no top gap, title 17.3px/700 screen-centred,
-# pill 12px/500 4px/7px padding with a 5-point star, thumb 3:4 20.5vw
+# pill 12px/500 5px/7px padding with a 5-point star (17px icon, star
+# redrawn 1.3x bigger in Round 39), thumb 3:4 20.5vw
 # 8px corners, duration badge 15px bottom 7px, posted 13px, counts
 # 14px/500 gap 7px, tabs gap 0 link padding 8px 11px 10px sticky 67px,
 # Key metrics card bp-km-card 376.5px wide, chart viewBox 640x336.
@@ -759,8 +760,8 @@ fails += not check('r26: no tap highlight anywhere (real TikTok shows no blue fl
 # (The app.js switcher behaviour itself is pinned by the PHP suite
 # (r26: tab/tile strings) and the node suite (r26-js: 7 checks).)
 fails += not check('sm1: board theme-color matches the page bg (no white status-bar band)', 'content="#f5f5f5"' in ov)
-fails += not check('sm1: title screen-centred (equal 1fr side columns) + 17.3px/700', 'grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)' in css and 'font-size:clamp(16px,4.4vw,18px); font-weight:700' in css)
-fails += not check('sm1: pill 12px/500, 4px/7px padding, 5-point star icon', 'padding:4px 7px' in css and 'font-size:clamp(11px,3.05vw,12px)' in css and 'M19 2.3 L19.8 4.4 L22 4.5' in ov)
+fails += not check('sm1: title screen-centred (equal 1fr side columns) + 17.3px/700', 'grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)' in css and 'font-size:clamp(16px,4.4vw,17.3px); font-weight:700' in css)
+fails += not check('sm1: pill 12px/500, 5px/7px padding, 17px icon, 1.3x bigger 5-point star (r39)', 'padding:5px 7px' in css and 'font-size:clamp(11px,3.05vw,12px)' in css and 'M19 1.43 L20.04 4.16 L22.9 4.29' in ov)
 fails += not check('sm1: hero thumbnail 3:4, 20.5vw, 8px corners', 'width:clamp(64px,20.5vw,92px); aspect-ratio:3/4' in css and 'border-radius:8px' in css)
 fails += not check('sm1: duration badge 15px, bottom 7px, no horizontal squash', 'bottom:7px; transform:translateX(-50%)' in css and 'font-size:clamp(13px,3.8vw,15px)' in css)
 fails += not check('typography: posted 13px at full size, grey (GAP 12)', '.bp-posted{color:var(--muted); font-size:clamp(12px,3.3vw,13px)' in css)
@@ -1005,7 +1006,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v20' in load('/tmp/app-sw-check.js') and 'insight-studio-v19' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v21' in load('/tmp/app-sw-check.js') and 'insight-studio-v20' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

@@ -2341,7 +2341,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v20')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v21')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2428,6 +2428,10 @@ $shellHashes = [
     // dark-grey numbers, 9px icon->number gap, short separators) +
     // app.js only the SHELL_VERSION bump — v20 + new hashes for both.
     'insight-studio-v20' => ['app.js' => 'a17c1a0e0ae99887c9cc6812cad0370c', 'app.css' => 'e38844f6b0aa13804d9089ca0da731ec'],
+    // Round 39: app.css (header — title 17.3px + top 1px; pill icon
+    // 17px + bigger star, gap 1px, padding 5px 7px) + app.js only the
+    // SHELL_VERSION bump — v21 + new hashes for both.
+    'insight-studio-v21' => ['app.js' => 'add3ea56f1e7b752cc7aa83befb5f4ff', 'app.css' => '98d8de4bbb2279c6906eb2a569634813'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2831,6 +2835,36 @@ check('r38: number weight stays 500 (standing rule — no font-weight change in 
 check('r38: comment icon tail is a smooth curved centre tail, not a sharp far-right triangle (Swati Raj: "comment button bhi check kijiye")',
     str_contains($showSrc, 'M11.6 17 C11.6 19.5 11.8 21 12 22.3 C14 21.8 17 19.5 18.6 17 Z')
     && !str_contains($showSrc, 'M15.8 17.3 L20.2 21.8 L21 16.9 Z'));
+// Round 39 (2026-12-05): Video Analysis header — measured vs real
+// TikTok (WA0004 ours vs WA0005 real, 1080w crops + full-page pair):
+// title clamp max 18px -> 17.3px (ours rendered 336px wide vs real
+// 318px at the same cap height 33px, so SIZE not weight — weight
+// stays 700); title nudge 2px -> 1px (baseline vs arrow centre
+// +0.5px ours vs -3.0px real); pill icon 14px -> 17px with the star
+// redrawn 1.3x bigger (glyph 25px -> 31px vs real 32px, star clearly
+// visible); pill gap 5px -> 1px (glyph gap 20px -> 8px = real 8px);
+// pill vertical padding 4px -> 5px (pill 25px -> 29px vs real 29.4px).
+// Back arrow untouched (54w vs 56w — same within noise, stroke 2.5).
+check('r39: title clamp max is 17.3px (not 18px — 18px only engaged on >=409px viewports, i.e. the user phone)',
+    str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,17.3px); font-weight:700;')
+    && !str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,18px); font-weight:700;'));
+check('r39: title weight stays 700 (standing rule — the width gap is size, not weight)',
+    str_contains($cssSrc, '.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:700;'));
+check('r39: title nudge is 1px (baseline sat ~1.3 CSS px too low vs real)',
+    str_contains($cssSrc, 'overflow-wrap:anywhere; position:relative; top:1px}')
+    && !str_contains($cssSrc, 'overflow-wrap:anywhere; position:relative; top:2px}'));
+check('r39: pill icon is 17px (glyph 31px vs real 32px) and the star is redrawn 1.3x bigger',
+    str_contains($cssSrc, '.bp-studio svg{width:17px; height:17px}')
+    && str_contains($showSrc, 'M19 1.43 L20.04 4.16 L22.9 4.29 L20.56 6.11 L21.47 8.97 L19 7.28 L16.53 8.97 L17.44 6.11 L15.1 4.29 L17.96 4.16 Z')
+    && !str_contains($showSrc, 'M19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> TikTok Studio</a>'));
+check('r39: pill gap is 1px and vertical padding is 5px (glyph gap 8px = real, pill 29px tall = real 29.4px)',
+    str_contains($cssSrc, 'align-items:center; gap:1px;')
+    && str_contains($cssSrc, 'border-radius:999px; padding:5px 7px;'));
+check('r39: back arrow untouched (24px svg, stroke-width 2.5, 44px button)',
+    str_contains($cssSrc, '.bp-back svg{width:24px; height:24px; display:block}')
+    && str_contains($showSrc, 'stroke-width="2.5"'));
+check('r39: Save button icon keeps the original small star (header-only change — edit-mode chrome untouched)',
+    str_contains($showSrc, 'M19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> Save</button>'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")
