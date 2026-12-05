@@ -40,7 +40,11 @@
 // a 24,300 data max, peak at 7/8 of the axis), per-series charts keep
 // the data max; Chart::area does the same on the server; app.css
 // unchanged).
-const SHELL_VERSION = 'insight-studio-v27';
+// Round 46: v28 (app.js only — the drag scale is truly frozen at
+// pointerdown: drag.max0 is captured once from the drag-start rows
+// and pointermove reuses it instead of recomputing the max from the
+// mutated rows; app.css unchanged).
+const SHELL_VERSION = 'insight-studio-v28';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -2279,6 +2283,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const idx = parseInt(dot.dataset.i, 10);
       const rows = readRows(kind).map(r => ({ a: r.a, b: r.b }));
       drag = { dot, svg, kind, idx, rows };
+      // Round 46: the drag scale is FROZEN at the drag-start max —
+      // captured here, once, from the rows as they are at pointerdown.
+      // The pointermove handler mutates drag.rows[drag.idx].b, so
+      // recomputing the max there (Round 43's code) shrank it step
+      // by step whenever the dragged dot was the unique max and was
+      // dragged down — the value dropped faster than the finger and
+      // the line's other vertices jumped with it. trendMax takes
+      // the kind, so the frozen scale carries the views 8/7 headroom
+      // (Round 45); the retention/likes branch never reads it.
+      drag.max0 = trendMax(rows.map(r => parseFloat(r.b) || 0), kind);
       // Round 36: the hit circle stays under the finger for the whole
       // drag — it is moved with its dot below, so the touch never
       // leaves the touch-action:none element and the page never
@@ -2315,16 +2329,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // on the lower half of the chart.
         const vb = drag.svg.viewBox.baseVal;
         const cW = vb.width || 640, cH = vb.height || 180;
-        const vals0 = drag.rows.map(r => parseFloat(r.b) || 0);
-        // Round 43: the drag scale is FROZEN at the drag-start max
-        // (max0). Recomputing it from the dragged value rescaled the
-        // whole chart mid-drag whenever the dragged dot was the
-        // unique max — every other dot jumped with it.
-        // Round 45: trendMax takes the kind — drag.kind is 'series'
-        // for the views chart (trendTableKind), 'trend_X' for the
-        // per-series charts — so the frozen drag scale matches
-        // Chart::area's axis (views 8/7 headroom, others data max).
-        const max0 = trendMax(vals0, drag.kind);
+        // Round 46: the drag scale is the max frozen at pointerdown
+        // (drag.max0) — never recomputed here, so the value tracks
+        // the finger 1:1 for the whole drag and the line's other
+        // vertices never move.
+        const max0 = drag.max0;
         // Round 43: per-kind drag step (see dragStep above) + the
         // pointer clamped to the chart's drawable band, so the dot
         // never leaves the frame; the value is computed from the

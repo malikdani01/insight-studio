@@ -2627,6 +2627,78 @@ function buildLikesEditor() {
     'got ' + wfAfter.join(','));
 }
 
+// ---- Test 26 (round 46): the drag scale is TRULY frozen at the
+// drag-start max. Round 43's comment said "frozen", but the code
+// recomputed max0 on every pointermove from drag.rows — which the
+// handler itself mutates — so dragging the UNIQUE-MAX dot down
+// shrank the scale step by step and the value dropped faster than
+// the finger (live CDP probe: a 28,000 max dragged down 30 CSS px
+// read 11,863 where the finger implied 21,719, and the line's other
+// vertices climbed off their dots). The fix captures max0 once at
+// pointerdown (drag.max0). Fixture mirrors the r17 one (views chart
+// 640x180, stub rect 640x200 so vb y = clientY x 0.9): Aug 4
+// 490,000 is the unique max, frozen max0 = 490,000 x 8/7 = 560,000.
+// Two moves down: move 1 (clientY 50 -> vb 45) reads 444,000 in both
+// old and new code (the first move still sees the un-mutated rows);
+// move 2 (clientY 70 -> vb 63) must read 372,000 on the frozen
+// scale — the old recompute gave 337,029 (444,000 x 8/7 scale).
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const seriesGroup = new El('table');
+  seriesGroup.setAttribute('class', 'tbl dp-table dp-group');
+  seriesGroup.setAttribute('data-kind', 'series');
+  const sBody = new El('tbody'); seriesGroup.appendChild(sBody);
+  const sRows = [];
+  [['Aug 6', '168000'], ['Aug 4', '490000'], ['Aug 5', '350000']].forEach(([l, v]) => {
+    const tr = new El('tr');
+    tr.appendChild(inputEl('series[label][]', l));
+    tr.appendChild(inputEl('series[value][]', v));
+    sBody.appendChild(tr); sRows.push(tr);
+  });
+  form.appendChild(seriesGroup);
+  const svgViews = new El('svg');
+  svgViews.setAttribute('data-chart', 'views');
+  svgViews.setAttribute('data-trend', 'views');
+  svgViews.viewBox = { baseVal: { width: 640, height: 180 } };
+  const vLine = new El('polyline'); vLine.setAttribute('class', 'chart-line'); svgViews.appendChild(vLine);
+  const vArea = new El('polygon'); vArea.setAttribute('class', 'chart-area'); svgViews.appendChild(vArea);
+  editor.appendChild(svgViews);
+  loadApp(doc);
+  fireInput(sRows[0].querySelectorAll('input')[1]);
+  const maxDots = svgViews.querySelectorAll('circle.chart-point-drag');
+  const maxDot = maxDots.find((c) => c.getAttribute('data-i') === '1');
+  maxDot.dispatchEvent(makeEvent('pointerdown', { target: maxDot, clientX: 8, clientY: 37, pointerId: 1 }));
+  maxDot.dispatchEvent(makeEvent('pointermove', { target: maxDot, clientX: 8, clientY: 50, pointerId: 1 }));
+  maxDot.dispatchEvent(makeEvent('pointermove', { target: maxDot, clientX: 8, clientY: 70, pointerId: 1 }));
+  // Mid-drag (before pointerup): the value tracks the FROZEN scale —
+  // 372,000 at vb y 63, not the 337,029 the per-move recompute gave.
+  const midVals = sRows.map((tr) => tr.querySelectorAll('input')[1].value);
+  check('r46-js: a second move on the unique-max dot still uses the drag-start scale (value tracks the finger)',
+    midVals[0] === '168000' && midVals[1] === '372000' && midVals[2] === '350000',
+    'got ' + midVals.join(','));
+  check('r46-js: the dragged max dot follows the finger mid-drag',
+    maxDot.getAttribute('cy') === '63.0',
+    'cy=' + maxDot.getAttribute('cy'));
+  // The line's other vertices never move mid-drag (the old recompute
+  // climbed them off their dots: Aug 6 114.0 -> 109.6, Aug 5 68.5 ->
+  // 59.4 on the second move). Points are in date order: Aug 4
+  // (dragged, at the finger) first, then Aug 5, Aug 6.
+  check('r46-js: the line vertices of the untouched dots stay put during a max-dot drag',
+    vLine.getAttribute('points') === '8.0,63.0 320.0,68.5 632.0,114.0',
+    'points=' + vLine.getAttribute('points'));
+  maxDot.dispatchEvent(makeEvent('pointerup', { target: maxDot, pointerId: 1 }));
+  const settled = sRows.map((tr) => tr.querySelectorAll('input')[1].value);
+  check('r46-js: release settles the max dot onto the frozen-scale value (no rescale)',
+    settled[0] === '168000' && settled[1] === '372000' && settled[2] === '350000',
+    'got ' + settled.join(','));
+}
+
 // ---- Round 19 JS tests ----
 // Fixture: editor with a views chart svg + a per-series Total play
 // chart svg + trend tables (Round 35: no pills — each series has its

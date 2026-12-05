@@ -109,11 +109,14 @@
 // views chart's axis max is the data max × 8/7, per-series charts keep
 // the data max) + app.js SHELL_VERSION bump — v27 + new app.js hash;
 // app.css unchanged.
-const CACHE = 'insight-studio-v27';
+// Round 46 (2026-12-05): app.js only (the drag scale is truly frozen
+// at pointerdown — drag.max0 captured once, pointermove reuses it) +
+// app.js SHELL_VERSION bump — v28 + new app.js hash; app.css unchanged.
+const CACHE = 'insight-studio-v28';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=27',
-  '/assets/js/app.js?v=27',
+  '/assets/css/app.css?v=28',
+  '/assets/js/app.js?v=28',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

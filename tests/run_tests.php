@@ -2348,7 +2348,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v27')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v28')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2465,6 +2465,10 @@ $shellHashes = [
     // is the data max × 8/7, per-series charts keep the data max) +
     // SHELL_VERSION bump — v27 + new app.js hash; app.css unchanged.
     'insight-studio-v27' => ['app.js' => '98a368888ca3c3e6e85f407a0cff3974', 'app.css' => '08b1a4cbcc549a500d0c761c5aa623db'],
+    // Round 46: app.js only (the drag scale is truly frozen at
+    // pointerdown — drag.max0 captured once, pointermove reuses it) +
+    // SHELL_VERSION bump — v28 + new app.js hash; app.css unchanged.
+    'insight-studio-v28' => ['app.js' => '9415d9196d4a786bda2d1995e1035f84', 'app.css' => '08b1a4cbcc549a500d0c761c5aa623db'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2750,9 +2754,24 @@ check('r45: trend scale matches Chart::area (views 8/7 headroom, per-series data
     && str_contains($appJsSrc, "const base = m > 0 ? m : 1;")
     && str_contains($appJsSrc, "return (kind === 'views' || kind === 'series') ? base * 8 / 7 : base;")
     && str_contains($appJsSrc, "const max = trendMax(vals, trendName);")
-    && str_contains($appJsSrc, "const max0 = trendMax(vals0, drag.kind);")
     && !str_contains($appJsSrc, "Math.max(...vals, 1)")
     && !str_contains($appJsSrc, "Math.max(...vals0, 1)"));
+// Round 46: the drag scale is TRULY frozen at the drag-start max.
+// Round 43's comment claimed it, but the code recomputed max0 on
+// every pointermove from drag.rows — which the handler itself
+// mutates — so dragging the unique-max dot down shrank the scale
+// step by step and the value dropped faster than the finger (live
+// CDP probe: 28,000 max dragged down 30 CSS px read 11,863 where
+// the finger implied 21,719). The fix captures max0 once at
+// pointerdown (drag.max0, via trendMax so the views 8/7 headroom
+// from Round 45 is in the frozen scale) and pointermove reuses it;
+// the per-move recompute is gone. The retention/likes (pct) branch
+// never used a max (duration-based geometry) and is untouched.
+check('r46: drag scale is captured once at pointerdown and reused in pointermove (no per-move recompute)',
+    str_contains($appJsSrc, "drag.max0 = trendMax(rows.map(r => parseFloat(r.b) || 0), kind);")
+    && str_contains($appJsSrc, "const max0 = drag.max0;")
+    && !str_contains($appJsSrc, "const max0 = trendMax(vals0, drag.kind);")
+    && !str_contains($appJsSrc, "const vals0 = drag.rows.map"));
 // --- Round 37: Creation Inspiration is the FIXED list from real TikTok ---
 // The editor Inspiration sections + the "Inspiration & notes" card are
 // gone; view mode shows the same six ranked trending posts on every
