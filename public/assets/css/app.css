@@ -612,6 +612,25 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    likes curves) — and in Editor Mode, where they are the drag
    handles. The rule that hid them in view mode is removed. */
 .chart-point{fill:#fff; stroke:var(--bp-royal); stroke-width:1.5}
+/* Round 36: invisible hit circles around chart dots — a finger cannot
+   grab a 4.5-unit dot (2.6 CSS px on a phone). Transparent and inert
+   everywhere by default (view mode included: they are server-rendered
+   into every chart); only inside the editor are they the grab target
+   (pointer-events:all + cursor:grab). The visible dot is unchanged.
+   The touch-action:none here alone does NOT stop a drag scrolling the
+   page — the compositor ignores touch-action on an SVG <circle> child
+   (live CDP scroll-check: a drag starting on a hit circle still
+   scrolled +15px); the svg-root rule below is what stops the scroll. */
+.chart-point.chart-point-hit{fill:transparent;stroke:none;pointer-events:none}
+.editor-on .chart-point.chart-point-hit{pointer-events:all;touch-action:none;cursor:grab}
+.editor-on .chart-point.chart-point-hit:active{cursor:grabbing}
+/* Round 36: the chart svgs themselves carry touch-action:none in
+   Editor Mode, so a dot drag never scrolls the page (same CDP check:
+   the same drag scrolled 0 with touch-action:none on the svg root).
+   Trade-off: in Editor Mode the page cannot be scrolled by a swipe
+   that starts on a chart — it still scrolls from the tables, cards
+   and gaps around the charts. */
+.editor-on svg[data-chart]{touch-action:none}
 .chart-axis{fill:var(--muted2); font-size:11px}
 .chart-grid{stroke:var(--bp-track); stroke-width:1; stroke-dasharray:4 4}
 /* Round 19 (GAP 13): the solid bottom axis line of the views chart —

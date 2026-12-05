@@ -13,7 +13,8 @@
 // Round 35: v17 (app.js only — per-series inline charts in Editor
 // Mode; the shared chart + pill switcher is gone, redrawChart/drag
 // read the kind + geometry from each chart's own svg).
-const SHELL_VERSION = 'insight-studio-v17';
+// Round 36: v18 (invisible hit circles around chart dots).
+const SHELL_VERSION = 'insight-studio-v18';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -1651,6 +1652,20 @@ document.addEventListener('DOMContentLoaded', () => {
       out.push(pts[n - 1]);
       return out;
     };
+    // Round 36: invisible hit-circle radius for one dot — half the
+    // distance to its nearest neighbour in viewBox units, clamped
+    // 8..30, so a finger can grab a dot (a 4.5-unit dot is 2.6 CSS px
+    // on a phone) while adjacent dots never swallow each other's
+    // centres. A lone dot gets the full 30.
+    const hitRadius = (xs, ys, i) => {
+      if (xs.length < 2) return 30;
+      let d = Infinity;
+      for (let j = 0; j < xs.length; j++) {
+        if (j === i) continue;
+        d = Math.min(d, Math.hypot(xs[i] - xs[j], ys[i] - ys[j]));
+      }
+      return Math.min(30, Math.max(8, d / 2));
+    };
     const redrawChart = (kind) => {
       if (kind === 'views' || kind === 'series' || (typeof kind === 'string' && kind.indexOf('trend_') === 0)) {
         const tableKind = kind === 'views' ? 'series' : kind;
@@ -1716,6 +1731,15 @@ document.addEventListener('DOMContentLoaded', () => {
           c.setAttribute('cy', ys[i].toFixed(1));
           c.setAttribute('r', 4.5);
           svg.appendChild(c);
+          // Round 36: invisible hit circle over the dot (same
+          // data-i) — the grab target a finger can actually hit.
+          const h = document.createElementNS(NS, 'circle');
+          h.setAttribute('class', 'chart-point chart-point-hit');
+          h.setAttribute('data-i', r.dom);
+          h.setAttribute('cx', xs[i].toFixed(1));
+          h.setAttribute('cy', ys[i].toFixed(1));
+          h.setAttribute('r', hitRadius(xs, ys, i).toFixed(1));
+          svg.appendChild(h);
         });
         return;
       }
@@ -1766,6 +1790,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const area = svg.querySelector('.chart-area');
       if (area) area.setAttribute('points', X(rows[0].t).toFixed(1) + ',' + (H - 26) + ' ' + line + ' ' + X(rows[rows.length - 1].t).toFixed(1) + ',' + (H - 26));
       svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
+      // Round 36: dot positions first — the hit-circle radius adapts
+      // to each dot's nearest neighbour (see hitRadius above).
+      const dotXs = rows.map(r => X(r.t));
+      const dotYs = rows.map(r => Y(r.pct));
       rows.forEach((r, i) => {
         const c = document.createElementNS(NS, 'circle');
         c.setAttribute('class', 'chart-point chart-point-drag');
@@ -1784,6 +1812,14 @@ document.addEventListener('DOMContentLoaded', () => {
         // The earliest point is the prominent one real TikTok shows.
         c.setAttribute('r', i === 0 ? 7 : 5);
         svg.appendChild(c);
+        // Round 36: invisible hit circle over the dot (same data-i).
+        const h = document.createElementNS(NS, 'circle');
+        h.setAttribute('class', 'chart-point chart-point-hit');
+        h.setAttribute('data-i', r.dom);
+        h.setAttribute('cx', X(r.t).toFixed(1));
+        h.setAttribute('cy', Y(r.pct).toFixed(1));
+        h.setAttribute('r', hitRadius(dotXs, dotYs, i).toFixed(1));
+        svg.appendChild(h);
       });
       // Derived values (reference editor): the curve is the source of
       // truth — reshaping it recomputes its summary numbers live, so a
@@ -2089,12 +2125,27 @@ document.addEventListener('DOMContentLoaded', () => {
     // the server-rendered ?tile= value through Save; the post-save
     // view still shows that tile's chart.
 
+    // Round 36: resolve a pointer target to the visible dot it grabs —
+    // a tap may land on the dot's invisible hit circle
+    // (chart-point-hit), which carries the same data-i as its visible
+    // dot. The drag (and the double-tap delete below) still operate
+    // on the visible dot itself.
+    const resolveDragDot = (target) => {
+      if (!target || typeof target.closest !== 'function') return null;
+      const hit = target.closest('circle.chart-point-hit');
+      if (hit) {
+        const svg = hit.closest('svg');
+        return svg ? svg.querySelector('circle.chart-point-drag[data-i="' + hit.dataset.i + '"]') : null;
+      }
+      return target.closest('circle.chart-point-drag');
+    };
+
     // --- Drag dots ---    // During a drag we move the dot + line in place (no full redraw, which
     // would destroy the dot under the pointer); on release we redraw fully
     // so the table and the chart are in the same (time) order again.
     let drag = null;
     editor.addEventListener('pointerdown', (ev) => {
-      const dot = ev.target.closest('circle.chart-point-drag');
+      const dot = resolveDragDot(ev.target);
       if (!dot) return;
       const svg = dot.closest('svg');
       if (!svg) return;
@@ -2107,7 +2158,18 @@ document.addEventListener('DOMContentLoaded', () => {
       const idx = parseInt(dot.dataset.i, 10);
       const rows = readRows(kind).map(r => ({ a: r.a, b: r.b }));
       drag = { dot, svg, kind, idx, rows };
-      dot.setPointerCapture(ev.pointerId);
+      // Round 36: the hit circle stays under the finger for the whole
+      // drag — it is moved with its dot below, so the touch never
+      // leaves the touch-action:none element and the page never
+      // scrolls mid-drag (a stationary hit circle let the finger
+      // drift onto the svg background after ~15px and the page
+      // scrolled +15px with the drag).
+      drag.hit = svg.querySelector('circle.chart-point-hit[data-i="' + idx + '"]');
+      // Capture on the element that actually received the event (the
+      // hit circle when the tap landed on it) so the pointer stays
+      // with the drag; the visible dot is what moves.
+      const grabEl = ev.target.closest('circle.chart-point-hit, circle.chart-point-drag');
+      if (grabEl) grabEl.setPointerCapture(ev.pointerId);
     });
     const moveDotLine = (svg, pts, bottomY) => {
       const line = pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ');
@@ -2152,6 +2214,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (pos >= 0) {
           drag.dot.setAttribute('cx', pts[pos].x.toFixed(1));
           drag.dot.setAttribute('cy', pts[pos].y.toFixed(1));
+          if (drag.hit) { drag.hit.setAttribute('cx', pts[pos].x.toFixed(1)); drag.hit.setAttribute('cy', pts[pos].y.toFixed(1)); }
         }
         if (ins[1]) ins[1].value = drag.rows[drag.idx].b;
       } else {
@@ -2175,6 +2238,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (pos >= 0) {
           drag.dot.setAttribute('cx', pts[pos].x.toFixed(1));
           drag.dot.setAttribute('cy', pts[pos].y.toFixed(1));
+          if (drag.hit) { drag.hit.setAttribute('cx', pts[pos].x.toFixed(1)); drag.hit.setAttribute('cy', pts[pos].y.toFixed(1)); }
         }
         if (ins[0]) ins[0].value = String(t);
         if (ins[1]) ins[1].value = String(pct);
@@ -2197,7 +2261,7 @@ document.addEventListener('DOMContentLoaded', () => {
     editor.querySelectorAll('svg[data-chart="pct"]').forEach((svg) => {
       svg.addEventListener('dblclick', (ev) => {
         const kind = svg.dataset.curve === 'retention' ? 'retention' : (svg.dataset.curve === 'likes' ? 'likes_series' : null);
-        const dot = ev.target.closest('circle.chart-point-drag');
+        const dot = resolveDragDot(ev.target);
         const g = groupFor(kind);
         if (!g) return;
         if (dot) {

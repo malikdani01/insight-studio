@@ -1258,7 +1258,7 @@ function buildLikesEditor() {
   loadApp(f.doc);
   const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
   const domPcts = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[1].value);
-  const dotTimes = () => f.svg.querySelectorAll('circle.chart-point').map((c) => c.getAttribute('data-t'));
+  const dotTimes = () => f.svg.querySelectorAll('circle.chart-point-drag').map((c) => c.getAttribute('data-t'));
   // Force the first redraw so the dots exist (input on row 0, unchanged value).
   const t0 = f.rows[0].querySelectorAll('input')[0];
   fireInput(t0);
@@ -1290,7 +1290,7 @@ function buildLikesEditor() {
   t4.dispatchEvent(makeEvent('focusout', { target: t4 }));
   check('rem5-js: blur sorts the table (48 last)',
     domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9,48', 'times=' + domTimes().join(','));
-  const dot48 = f.svg.querySelectorAll('circle.chart-point').find((c) => c.getAttribute('data-t') === '48');
+  const dot48 = f.svg.querySelectorAll('circle.chart-point-drag').find((c) => c.getAttribute('data-t') === '48');
   check('rem5-js: after the blur sort the 48s dot points at its DOM row (data-i=7)',
     dot48 && dot48.getAttribute('data-i') === '7',
     'dot48 data-i=' + (dot48 ? dot48.getAttribute('data-i') : 'missing'));
@@ -1308,7 +1308,7 @@ function buildLikesEditor() {
   const f = buildLikesEditor();
   loadApp(f.doc);
   const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
-  const dotTimes = () => f.svg.querySelectorAll('circle.chart-point').map((c) => c.getAttribute('data-t'));
+  const dotTimes = () => f.svg.querySelectorAll('circle.chart-point-drag').map((c) => c.getAttribute('data-t'));
   const t4 = f.rows[4].querySelectorAll('input')[0];
   t4.value = '48'; fireInput(t4);
   t4.dispatchEvent(makeEvent('focusout', { target: t4 }));
@@ -1696,7 +1696,7 @@ function buildLikesEditor() {
   check('r9-js: blur sorts the table at once (48 last, no duplicate)',
     f.body.querySelectorAll('tr').length === 8 && domTimes().join(',') === '0,6.8,13.7,20.5,34.2,41.1,47.9,48',
     'rows=' + f.body.querySelectorAll('tr').length + ' times=' + domTimes().join(','));
-  const dot48 = f.svg.querySelectorAll('circle.chart-point').find((c) => c.getAttribute('data-t') === '48');
+  const dot48 = f.svg.querySelectorAll('circle.chart-point-drag').find((c) => c.getAttribute('data-t') === '48');
   check('r9-js: after the blur sort the 48s dot points at its new DOM row (data-i=7)',
     dot48 && dot48.getAttribute('data-i') === '7',
     'dot48 data-i=' + (dot48 ? dot48.getAttribute('data-i') : 'missing'));
@@ -2477,6 +2477,76 @@ function buildLikesEditor() {
   check('r17-js: the dragged dot stays in its sorted position after the drag',
     moved && moved.getAttribute('cx') === '8.0',
     'cx=' + (moved && moved.getAttribute('cx')));
+}
+
+// ---- Test 24 (round 36): a finger taps the invisible hit circle,
+// not the 4.5-unit visible dot — the drag must still start on the
+// right row (resolveDragDot maps the hit circle to its visible dot).
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const seriesGroup = new El('table');
+  seriesGroup.setAttribute('class', 'tbl dp-table dp-group');
+  seriesGroup.setAttribute('data-kind', 'series');
+  const sBody = new El('tbody'); seriesGroup.appendChild(sBody);
+  const sRows = [];
+  [['Aug 4', '490000'], ['Aug 5', '350000'], ['Aug 6', '168000']].forEach(([l, v]) => {
+    const tr = new El('tr');
+    tr.appendChild(inputEl('series[label][]', l));
+    tr.appendChild(inputEl('series[value][]', v));
+    sBody.appendChild(tr); sRows.push(tr);
+  });
+  form.appendChild(seriesGroup);
+  const svgViews = new El('svg');
+  svgViews.setAttribute('data-chart', 'views');
+  svgViews.setAttribute('data-trend', 'views');
+  svgViews.viewBox = { baseVal: { width: 640, height: 180 } };
+  const vLine = new El('polyline'); vLine.setAttribute('class', 'chart-line'); svgViews.appendChild(vLine);
+  const vArea = new El('polygon'); vArea.setAttribute('class', 'chart-area'); svgViews.appendChild(vArea);
+  const hits = [];
+  for (let i = 0; i < 3; i++) {
+    const c = new El('circle');
+    c.setAttribute('class', 'chart-point chart-point-drag');
+    c.setAttribute('data-i', String(i));
+    svgViews.appendChild(c);
+    const h = new El('circle');
+    h.setAttribute('class', 'chart-point chart-point-hit');
+    h.setAttribute('data-i', String(i));
+    svgViews.appendChild(h); hits.push(h);
+  }
+  editor.appendChild(svgViews);
+  loadApp(doc);
+  // pointerdown on the HIT circle of row 1 (Aug 5) must drag row 1
+  // only — the visible dot itself is never the event target.
+  hits[1].dispatchEvent(makeEvent('pointerdown', { target: hits[1], clientX: 320, clientY: 60, pointerId: 1 }));
+  hits[1].dispatchEvent(makeEvent('pointermove', { target: hits[1], clientX: 320, clientY: 30, pointerId: 1 }));
+  // Mid-drag (before pointerup): the hit circle must have moved WITH
+  // its dot — if it stayed behind, the finger would drift off the
+  // touch-action:none element onto the svg background and the page
+  // would scroll with the drag (live CDP scroll-check, round 36).
+  const dotsMid = svgViews.querySelectorAll('circle.chart-point-drag');
+  check('r36-js: the hit circle moves with its dot during the drag (no mid-drag page scroll)',
+    hits[1].getAttribute('cx') === dotsMid[1].getAttribute('cx')
+    && hits[1].getAttribute('cy') === dotsMid[1].getAttribute('cy')
+    && hits[1].getAttribute('cx') === '320.0',
+    'hit cx/cy=' + hits[1].getAttribute('cx') + '/' + hits[1].getAttribute('cy')
+    + ' dot cx/cy=' + dotsMid[1].getAttribute('cx') + '/' + dotsMid[1].getAttribute('cy'));
+  hits[1].dispatchEvent(makeEvent('pointerup', { target: hits[1], pointerId: 1 }));
+  const afterDrag = sRows.map((tr) => tr.querySelectorAll('input')[1].value);
+  check('r36-js: pointerdown on a dot hit circle drags its own row (visible dot untouched)',
+    afterDrag[0] === '490000' && afterDrag[1] === '451500' && afterDrag[2] === '168000',
+    'got ' + afterDrag.join(','));
+  // ... and the redraw after the drag re-stamps the hit circles next
+  // to the dots, so the next grab works too.
+  check('r36-js: redraw after a drag re-stamps one hit circle per dot',
+    svgViews.querySelectorAll('circle.chart-point-hit').length === 3
+    && svgViews.querySelectorAll('circle.chart-point-drag').length === 3,
+    'hits=' + svgViews.querySelectorAll('circle.chart-point-hit').length);
 }
 
 // ---- Round 19 JS tests ----

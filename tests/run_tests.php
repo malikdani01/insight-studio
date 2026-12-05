@@ -2340,7 +2340,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v17')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v18')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2410,6 +2410,12 @@ $shellHashes = [
     // kind from the svg's own data-trend and read geometry from the
     // viewBox) — v17 + new app.js hash; app.css unchanged.
     'insight-studio-v17' => ['app.js' => '3d93dddd6de94f003b0bdc11b6f4eef8', 'app.css' => 'd7cdeeaab7949389afacfa96dbf4eef9'],
+    // Round 36: app.js + app.css (invisible hit circles around chart
+    // dots in Editor Mode — each dot gets a transparent grab circle
+    // with an adaptive radius; the visible dot is unchanged; the drag
+    // and double-tap handlers resolve a hit-circle tap to its dot) —
+    // v18 + new hashes for both.
+    'insight-studio-v18' => ['app.js' => 'cd1e9228b5893be9c444fce9ba4c6d9e', 'app.css' => 'c95a6ac978799a0bc325f854402732bd'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2618,6 +2624,52 @@ $renderShow35Tile = function (array $board): string {
 };
 $r35TileEdit = $renderShow35Tile($r35Board);
 check('r35: editor opened with ?tile=total_play still shows the views chart on top (tile input preserved for Save)', strpos($r35TileEdit, 'data-trend="views"') < strpos($r35TileEdit, 'data-trend="total_play"') && str_contains($r35TileEdit, 'id="editor-tile" name="tile" value="total_play"'));
+
+// --- Round 36: invisible hit circles around chart dots (two-way drag) ---
+// A finger cannot grab a 4.5-unit dot (2.6 CSS px on a phone), so each
+// dot gets a transparent grab circle with an adaptive radius (half the
+// nearest-neighbour distance, clamped 8..30 viewBox units); the visible
+// dot is unchanged, and the drag + double-tap handlers resolve a
+// hit-circle tap to its visible dot.
+$hitArea = Chart::area([['label' => 'Aug 4', 'value' => 100], ['label' => 'Aug 5', 'value' => 200], ['label' => 'Aug 6', 'value' => 50]]);
+check('r36: Chart::area stamps one hit circle per dot (same data-i, right after its dot)',
+    substr_count($hitArea, 'chart-point-hit') === 3
+    && substr_count($hitArea, 'chart-point-drag') === 3
+    && preg_match_all('/<circle class="chart-point chart-point-hit" data-i="(\d+)" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"\/>/', $hitArea, $hitM) === 3);
+$hitR = array_map('floatval', $hitM[4] ?? []);
+check('r36: Chart::area hit radii are within 8..30 viewBox units',
+    count($hitR) === 3 && min($hitR) >= 8 && max($hitR) <= 30);
+$hitLikes = Chart::pctCurve([['t' => 0, 'pct' => 82], ['t' => 2, 'pct' => 8], ['t' => 3, 'pct' => 3], ['t' => 6, 'pct' => 0], ['t' => 48, 'pct' => 0]], 47.97, 'likes');
+check('r36: Chart::pctCurve stamps one hit circle per dot',
+    substr_count($hitLikes, 'chart-point-hit') === 5
+    && substr_count($hitLikes, 'chart-point-drag') === 5
+    && preg_match_all('/<circle class="chart-point chart-point-hit" data-i="(\d+)" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"\/>/', $hitLikes, $hitLM) === 5);
+$hitLR = array_map('floatval', $hitLM[4] ?? []);
+check('r36: pct hit radii adapt — clustered dots get 8, the isolated last dot gets 30',
+    count($hitLR) === 5 && $hitLR[1] === 8.0 && $hitLR[2] === 8.0 && $hitLR[4] === 30.0);
+check('r36: visible dots are unchanged (r=4.5 trend, r=7 first / r=5 rest pct)',
+    substr_count($hitArea, 'r="4.5"') === 3
+    && substr_count($hitLikes, 'r="7"') === 1 && substr_count($hitLikes, 'r="5"') === 4);
+check('r36: app.js resolves hit-circle taps to their visible dot (drag + double-tap)',
+    str_contains($appJsSrc, 'resolveDragDot')
+    && str_contains($appJsSrc, "const dot = resolveDragDot(ev.target);")
+    && str_contains($appJsSrc, 'circle.chart-point-hit'));
+check('r36: app.js stamps hit circles when redrawing (both chart kinds)',
+    str_contains($appJsSrc, "h.setAttribute('class', 'chart-point chart-point-hit')")
+    && str_contains($appJsSrc, 'hitRadius('));
+check('r36: the drag moves the hit circle with its dot (page never scrolls mid-drag)',
+    str_contains($appJsSrc, 'drag.hit = svg.querySelector(\'circle.chart-point-hit[data-i="\' + idx + \'"]\')')
+    && substr_count($appJsSrc, "drag.hit.setAttribute('cx'") === 2);
+$cssSrc36 = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+check('r36: app.css keeps hit circles transparent + inert outside the editor, grabbable inside it',
+    str_contains($cssSrc36, '.chart-point.chart-point-hit{fill:transparent;stroke:none;pointer-events:none}')
+    && str_contains($cssSrc36, '.editor-on .chart-point.chart-point-hit{pointer-events:all;touch-action:none;cursor:grab}')
+    && str_contains($cssSrc36, '.editor-on svg[data-chart]{touch-action:none}'));
+check('r36: editor render has one hit circle per dot (all 7 charts)',
+    substr_count($r35Edit, 'chart-point-hit') === substr_count($r35Edit, 'chart-point-drag')
+    && substr_count($r35Edit, 'chart-point-hit') > 0);
+check('r36: view render still has the same visible dots (hit circles inert there)',
+    substr_count($r35View, 'chart-point-drag') === substr_count($r35Edit, 'chart-point-drag'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")

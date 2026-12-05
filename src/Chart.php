@@ -34,9 +34,29 @@ final class Chart {
         $area = $has ? sprintf('%.1f,%.1f ', $xs[0], $h - 20) . $line . sprintf(' %.1f,%.1f', end($xs), $h - 20) : '';
         $dots = '';
         if ($has) {
+            // Round 36: invisible hit circles — a finger cannot grab a
+            // 4.5-unit dot (2.6 CSS px on a phone), so each dot gets a
+            // transparent circle with a much larger radius. The radius
+            // adapts to the nearest neighbour (half the distance,
+            // clamped 8..30 viewBox units) so adjacent dots never
+            // swallow each other's centres; the visible dot is
+            // unchanged (r=4.5).
+            $hitR = [];
+            $n = count($points);
+            for ($i = 0; $i < $n; $i++) {
+                $d = INF;
+                for ($j = 0; $j < $n; $j++) {
+                    if ($j === $i) continue;
+                    $dd = hypot($xs[$i] - $xs[$j], $ys[$i] - $ys[$j]);
+                    if ($dd < $d) $d = $dd;
+                }
+                $hitR[$i] = $n > 1 ? min(30, max(8, $d / 2)) : 30;
+            }
             foreach ($points as $i => $p) {
                 $dots .= sprintf('<circle class="chart-point chart-point-drag" data-i="%d" data-label="%s" data-value="%s" cx="%.1f" cy="%.1f" r="4.5"/>',
                     $i, e((string)$p['label']), e((string)$p['value']), $xs[$i], $ys[$i]);
+                $dots .= sprintf('<circle class="chart-point chart-point-hit" data-i="%d" cx="%.1f" cy="%.1f" r="%.1f"/>',
+                    $i, $xs[$i], $ys[$i], $hitR[$i]);
             }
         }
         $grid = '';
@@ -122,9 +142,28 @@ final class Chart {
             foreach ($points as $i => $p) {
                 if ((float)$p['t'] < (float)$points[$firstIdx]['t']) $firstIdx = $i;
             }
+            // Round 36: invisible hit circles (same adaptive radius
+            // rule as area() — half the nearest-neighbour distance,
+            // clamped 8..30 viewBox units) so a finger can grab a
+            // dot; the visible dot is unchanged (r=7 first, r=5 rest).
+            $px = []; $py = [];
+            foreach ($points as $p) { $px[] = $x((float)$p['t']); $py[] = $y((float)$p['pct']); }
+            $hitR = [];
+            $n = count($points);
+            for ($i = 0; $i < $n; $i++) {
+                $d = INF;
+                for ($j = 0; $j < $n; $j++) {
+                    if ($j === $i) continue;
+                    $dd = hypot($px[$i] - $px[$j], $py[$i] - $py[$j]);
+                    if ($dd < $d) $d = $dd;
+                }
+                $hitR[$i] = $n > 1 ? min(30, max(8, $d / 2)) : 30;
+            }
             foreach ($points as $i => $p) {
                 $dots .= sprintf('<circle class="chart-point chart-point-drag" data-kind="%s" data-i="%d" data-t="%s" data-pct="%s" cx="%.1f" cy="%.1f" r="%d"/>',
                     e($id), $i, e((string)$p['t']), e((string)$p['pct']), $x((float)$p['t']), $y((float)$p['pct']), $i === $firstIdx ? 7 : 5);
+                $dots .= sprintf('<circle class="chart-point chart-point-hit" data-i="%d" cx="%.1f" cy="%.1f" r="%.1f"/>',
+                    $i, $px[$i], $py[$i], $hitR[$i]);
             }
         }
         $grid = '';
