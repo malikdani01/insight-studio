@@ -115,11 +115,14 @@
 // Round 47 (2026-12-05): app.js only ("+ Add point" prefills the new
 // chart row so a dot appears on tap) + app.js SHELL_VERSION bump — v29
 // + new app.js hash; app.css unchanged.
-const CACHE = 'insight-studio-v29';
+// Round 48 (2026-12-05): app.js + app.css (chevron 22px/600/black,
+// chart right margins + 0 baseline labels) + app.js SHELL_VERSION
+// bump — v30 + new app.js + app.css hashes.
+const CACHE = 'insight-studio-v30';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=29',
-  '/assets/js/app.js?v=29',
+  '/assets/css/app.css?v=30',
+  '/assets/js/app.js?v=30',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

@@ -862,7 +862,16 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-loc-head b{font-weight:700}
 .bp-loc-open{display:inline-flex; align-items:center; gap:6px; background:none; border:none;
   color:var(--text); font-size:15px; padding:0; cursor:pointer}
-.bp-chev{color:var(--muted2); font-size:20px; line-height:1}
+/* Round 48 — drill-down chevrons (›) vs real TikTok (2026-12-05).
+   Ours was a small thin light-grey glyph (12–18px, weight 400,
+   var(--muted2)); real's is a big bold BLACK chevron (~12×18 shot px,
+   stroke 4–5px, darkest 0). Every drill-down chevron — Gender Other,
+   Locations rows, Cities Other in the sheet — now uses the SAME
+   22px/600/black as the already-correct "Want more traffic?" chevron
+   (.bp-link-card .bp-chev, untouched). The two 12px overrides below
+   (.bp-loc-card, .bp-sheet-panel) and .bp-legend-chev's grey 18px are
+   removed/aligned so the arrow is the same everywhere. */
+.bp-chev{color:var(--text); font-size:22px; font-weight:600; line-height:1}
 .bp-link-card{display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 -5.5px 8px; border-radius:8px; padding-left:clamp(14px,4.1vw,16.5px); padding-right:clamp(14px,4.1vw,16.5px)}
 .bp-link-card h2{font-size:clamp(16px,4.6vw,19px)}
 /* Section matching 1 — Want more traffic? + View data (pair 6,
@@ -918,7 +927,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-legend-right{display:flex; align-items:center; gap:6px}
 .bp-legend-name,.bp-legend-pct{font-size:clamp(13px,3.5vw,14px); color:var(--text)}
 .bp-gender-card .dot{width:8px; height:8px}
-.bp-legend-chev{font-size:18px; line-height:1; color:var(--muted2)}
+.bp-legend-chev{font-size:22px; line-height:1; font-weight:600; color:var(--text)}
 /* Round 28 — Viewers Age card vs the real TikTok pair (2026-12-04).
    Measured from the 1080px screenshots (CSS px = shot px / 2.62 —
    the phone renders at ~412 CSS px: live pitch 49.9 at 393 == the
@@ -962,7 +971,8 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-loc-card .bp-card-head + .bp-loc{margin-top:18px}
 .bp-loc-card .bp-loc-head{font-size:clamp(13px,3.5vw,14px); line-height:1.2; margin-bottom:7px}
 .bp-loc-card .bp-loc-open{font-size:inherit}
-.bp-loc-card .bp-chev{font-size:12px}
+/* Round 48: the 12px Locations-chevron override is DELETED — the
+   chevron inherits the base 22px/600/black (same as real TikTok). */
 .bp-loc-card .bar-track,.bp-loc-card .bar-fill{border-radius:2px}
 /* Round 30 — Engagement tab vs the real TikTok pair (2026-12-04).
    Both cards take the wide 8px-corner treatment of the matched
@@ -1018,7 +1028,8 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-sheet-panel .bar-head{font-size:clamp(13px,3.5vw,14px)}
 .bp-sheet-panel .bar-row:first-child{margin-top:24px}
 .bp-sheet-panel .bp-loc-open{font-size:inherit}
-.bp-sheet-panel .bp-chev{font-size:12px}
+/* Round 48: the 12px Cities-sheet-chevron override is DELETED — the
+   chevron inherits the base 22px/600/black (same as real TikTok). */
 .bp-link-row{display:flex; align-items:center; justify-content:space-between; gap:14px;
   width:100%; text-decoration:none}
 /* Round 19 (GAP 11): the "View data for other posts" title is its own

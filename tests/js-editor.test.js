@@ -1370,8 +1370,10 @@ function buildLikesEditor() {
   loadApp(f.doc);
   const domTimes = () => f.body.querySelectorAll('tr').map((tr) => tr.querySelectorAll('input')[0].value);
   // Double-tap the curve at t≈10 (between the 6.8s and 13.7s points):
-  // x = 10 + (10/47.97)*620 ≈ 139, y for 50% = 170-72 = 98.
-  f.svg.dispatchEvent(makeEvent('dblclick', { target: f.svg, clientX: 139, clientY: 98 }));
+  // x = 10 + (10/47.97)*550 ≈ 125 (Round 48: the curve's plot width
+  // is 550, not 620 — the right margin for the label column), y for
+  // 50% = 170-72 = 98.
+  f.svg.dispatchEvent(makeEvent('dblclick', { target: f.svg, clientX: 125, clientY: 98 }));
   check('r3-5-js: double-tap-add sorts the new point into place at once',
     f.body.querySelectorAll('tr').length === 9 && domTimes().join(',') === '0,6.8,10,13.7,20.5,27.4,34.2,41.1,47.9',
     'rows=' + f.body.querySelectorAll('tr').length + ' times=' + domTimes().join(','));
@@ -2489,7 +2491,7 @@ function buildLikesEditor() {
   // (y 33.5 at h=180, not 16.0 on the top gridline) and the other
   // points scale down by 7/8 too.
   check('r17-js: views chart plots points in date order, not list order (no spike from an out-of-order row)',
-    vLine.getAttribute('points') === '8.0,33.5 320.0,68.5 632.0,114.0',
+    vLine.getAttribute('points') === '8.0,33.5 281.0,68.5 554.0,114.0',
     'points=' + vLine.getAttribute('points'));
   const dots = svgViews.querySelectorAll('circle.chart-point-drag');
   const firstDot = dots.find((c) => c.getAttribute('cx') === '8.0');
@@ -2572,7 +2574,7 @@ function buildLikesEditor() {
   check('r36-js: the hit circle moves with its dot during the drag (no mid-drag page scroll)',
     hits[1].getAttribute('cx') === dotsMid[1].getAttribute('cx')
     && hits[1].getAttribute('cy') === dotsMid[1].getAttribute('cy')
-    && hits[1].getAttribute('cx') === '320.0',
+    && hits[1].getAttribute('cx') === '281.0',
     'hit cx/cy=' + hits[1].getAttribute('cx') + '/' + hits[1].getAttribute('cy')
     + ' dot cx/cy=' + dotsMid[1].getAttribute('cx') + '/' + dotsMid[1].getAttribute('cy'));
   hits[1].dispatchEvent(makeEvent('pointerup', { target: hits[1], pointerId: 1 }));
@@ -2717,7 +2719,7 @@ function buildLikesEditor() {
   // 59.4 on the second move). Points are in date order: Aug 4
   // (dragged, at the finger) first, then Aug 5, Aug 6.
   check('r46-js: the line vertices of the untouched dots stay put during a max-dot drag',
-    vLine.getAttribute('points') === '8.0,63.0 320.0,68.5 632.0,114.0',
+    vLine.getAttribute('points') === '8.0,63.0 281.0,68.5 554.0,114.0',
     'points=' + vLine.getAttribute('points'));
   maxDot.dispatchEvent(makeEvent('pointerup', { target: maxDot, pointerId: 1 }));
   const settled = sRows.map((tr) => tr.querySelectorAll('input')[1].value);
@@ -2776,7 +2778,7 @@ function buildLikesEditor() {
     rowsAfter.length === 5 && last[0].value === 'Aug 11' && last[1].value === '10200'
     && dotsAfter.length === dotsBefore.length + 1
     && dotsAfter.some((c) => c.getAttribute('data-label') === 'Aug 11' && c.getAttribute('data-value') === '10200'
-      && c.getAttribute('cx') === '632.0'),
+      && c.getAttribute('cx') === '554.0'),
     'rows=' + rowsAfter.length + ' last=' + last[0].value + '/' + last[1].value + ' dots=' + dotsAfter.length);
   // A second tap chains to the next date (Aug 12), still one dot each.
   addBtn.dispatchEvent(makeEvent('click', { target: addBtn }));
@@ -2829,7 +2831,11 @@ function buildR19Editor() {
   const tpLine = new El('polyline'); tpLine.setAttribute('class', 'chart-line'); svgTp.appendChild(tpLine);
   const tpArea = new El('polygon'); tpArea.setAttribute('class', 'chart-area'); svgTp.appendChild(tpArea);
   const tpAxes = [];
-  for (let i = 0; i < 5; i++) { const t = new El('text'); t.setAttribute('class', 'chart-axis'); t.textContent = ''; svgTp.appendChild(t); tpAxes.push(t); }
+  // Round 48: total_play carries a 6th axis text — the 0 baseline
+  // label (class chart-axis chart-zero) between the 3 grid labels and
+  // the 2 x labels, exactly as Chart::area emits it.
+  for (let i = 0; i < 6; i++) { const t = new El('text'); t.setAttribute('class', i === 3 ? 'chart-axis chart-zero' : 'chart-axis'); t.textContent = ''; svgTp.appendChild(t); tpAxes.push(t); }
+  const tpZero = tpAxes[3];
   for (let i = 0; i < 3; i++) {
     const c = new El('circle');
     c.setAttribute('class', 'chart-point chart-point-drag');
@@ -2912,7 +2918,7 @@ function buildR19Editor() {
   form.appendChild(ageTotal);
   const vt = mkAud('viewer_type', [['New viewers', '83'], ['Returning viewers', '17'], ['Non-followers', '100'], ['Followers', '0']]);
   const insp = mkTable('inspiration', [['Post one', 'Lenny'], ['Post two', 'Dean']], 'title', 'author');
-  return { doc, editor, form, svgViews, axes, svgTp, tpAxes, tpLine, series, tp, traffic, search, location, childrenG, chRows, gender, age, ageTotal, vt, insp };
+  return { doc, editor, form, svgViews, axes, svgTp, tpAxes, tpZero, tpLine, series, tp, traffic, search, location, childrenG, chRows, gender, age, ageTotal, vt, insp };
 }
 const r19Labels = (rows) => rows.map((r) => r.querySelectorAll('input')[0].value);
 const r19Vals = (rows) => rows.map((r) => r.querySelectorAll('input')[1].value);
@@ -2930,8 +2936,11 @@ const r19Vals = (rows) => rows.map((r) => r.querySelectorAll('input')[1].value);
     f.tpAxes[0].textContent === '28.68' && f.tpAxes[1].textContent === '19.12' && f.tpAxes[2].textContent === '9.56',
     'axes=' + f.tpAxes.slice(0, 3).map((a) => a.textContent).join(','));
   check('r35-js: the Total play chart plots its own series (28.68 first, 9.56 last)',
-    f.tpLine.getAttribute('points') === '8.0,16.0 320.0,62.7 632.0,109.3',
+    f.tpLine.getAttribute('points') === '8.0,16.0 281.0,62.7 554.0,109.3',
     'points=' + f.tpLine.getAttribute('points'));
+  check('r48-js: the Total play 0 baseline label reads 0.00 and the views chart has no zero label',
+    f.tpZero.textContent === '0.00' && !f.svgViews.querySelector('text.chart-zero'),
+    'tpZero=' + f.tpZero.textContent);
   check('r35-js: editing the Total play table leaves the views chart untouched',
     f.svgViews.querySelector('.chart-line').getAttribute('points') === viewsLineBefore,
     'views points=' + f.svgViews.querySelector('.chart-line').getAttribute('points'));

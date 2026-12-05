@@ -43,7 +43,7 @@
 // Round 47: v29 (app.js only — "+ Add point" prefills the new chart
 // row (next date + last value / next time + last %) so a dot appears
 // on tap; app.css unchanged).
-const SHELL_VERSION = 'insight-studio-v29';
+const SHELL_VERSION = 'insight-studio-v30';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -1705,6 +1705,16 @@ document.addEventListener('DOMContentLoaded', () => {
     // table's rows: the kind comes from the svg's own data-trend
     // (data-trend="views" -> 'series', data-trend="<kind>" ->
     // 'trend_<kind>'), never from a shared active kind.
+    // Round 48: right margins reserved for the y-axis label column —
+    // the plot must end LEFT of the labels (real TikTok: the last dot
+    // sits clear of the bottom label with a visible gap). The area
+    // charts' labels end at W-25, so the plot ends at W-pad-78
+    // (last dot 554/640); the percentage curves' labels end at W-18,
+    // so the plot ends at W-pad-70 (last point 560/640). Chart::area
+    // and pctCurve use the SAME numbers — if these drift from the PHP,
+    // editor drag mismatches view render (R43/R46 lesson).
+    const CHART_RM = 78;
+    const CURVE_RM = 70;
     const trendTableKind = (svg) => {
       if (!svg || svg.dataset.chart !== 'views') return null;
       const t = svg.dataset.trend || 'views';
@@ -1789,7 +1799,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const max = trendMax(vals, trendName);
         const vb = svg.viewBox.baseVal;
         const W = vb.width || 640, H = vb.height || 180, pad = 8;
-        const xs = sorted.map((_, i) => pad + (i / (sorted.length - 1)) * (W - 2 * pad));
+        const xs = sorted.map((_, i) => pad + (i / (sorted.length - 1)) * (W - 2 * pad - CHART_RM));
         const ys = vals.map(v => H - 24 - (v / max) * (H - 40));
         const line = xs.map((x, i) => x.toFixed(1) + ',' + ys[i].toFixed(1)).join(' ');
         const poly = svg.querySelector('.chart-line');
@@ -1804,8 +1814,16 @@ document.addEventListener('DOMContentLoaded', () => {
         // 3) via fmtTrendAxis, not the views-only fmtAxis.
         const axes = svg.querySelectorAll('.chart-axis');
         [1, 2 / 3, 1 / 3].forEach((f, i) => { if (axes[i]) axes[i].textContent = fmtTrendAxis(tableKind, max * f); });
-        if (axes[3]) axes[3].textContent = sorted[0].a;
-        if (axes[4]) axes[4].textContent = sorted[sorted.length - 1].a;
+        // Round 48: the x labels are the LAST TWO .chart-axis texts,
+        // not fixed indices 3/4 — total_play and watched_full now
+        // carry a 4th grid label (the 0 baseline, class chart-zero,
+        // see Chart::area) between the grid labels and the x labels.
+        // The zero label itself is refreshed by class, when present.
+        const nA = axes.length;
+        if (axes[nA - 2]) axes[nA - 2].textContent = sorted[0].a;
+        if (axes[nA - 1]) axes[nA - 1].textContent = sorted[sorted.length - 1].a;
+        const zero = svg.querySelector('text.chart-zero');
+        if (zero) zero.textContent = fmtTrendAxis(tableKind, 0);
         svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
         sorted.forEach((r, i) => {
           const c = document.createElementNS(NS, 'circle');
@@ -1871,7 +1889,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // the svg's own viewBox instead of hardcoding 200.
       const vb = svg.viewBox.baseVal;
       const W = vb.width || 640, H = vb.height || 200, pad = 10;
-      const X = (t) => pad + Math.min(1, Math.max(0, t / duration)) * (W - 2 * pad);
+      const X = (t) => pad + Math.min(1, Math.max(0, t / duration)) * (W - 2 * pad - CURVE_RM);
       const Y = (p) => H - 30 - (Math.min(100, Math.max(0, p)) / 100) * (H - 56);
       const smooth = smoothCurvePts(rows.map(r => [X(r.t), Y(r.pct)]), H);
       const line = smooth.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
@@ -2352,7 +2370,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // index inside the sorted copy.
         const sorted = sortViewsDisplay(drag.rows);
         const pts = sorted.map((r, i) => ({
-          x: 8 + (i / (sorted.length - 1)) * (cW - 16),
+          x: 8 + (i / (sorted.length - 1)) * (cW - 16 - CHART_RM),
           y: (cH - 24) - (parseFloat(r.b) || 0) / max0 * (cH - 40),
         }));
         // Round 43: the dragged dot + its line vertex follow the
@@ -2375,7 +2393,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // Section matching 1: curve height comes from the svg's own
         // viewBox (640x166 now), not the old hardcoded 200.
         const cH = (drag.svg.viewBox.baseVal.height || 200);
-        const t = Math.round(Math.max(0, Math.min(duration, ((x - 10) / 620) * duration)) * 10) / 10;
+        // Round 48: the curve's plot width is cW-20-CURVE_RM (the
+        // right margin for the label column) — the pointer-x to time
+        // conversion must use it, or the dot lags/leads the finger.
+        const cW = (drag.svg.viewBox.baseVal.width || 640);
+        const t = Math.round(Math.max(0, Math.min(duration, ((x - 10) / (cW - 20 - CURVE_RM)) * duration)) * 10) / 10;
         const pct = Math.round(Math.max(0, Math.min(100, (((cH - 30) - y) / (cH - 56)) * 100)) * 10) / 10;
         drag.rows[drag.idx].a = String(t);
         drag.rows[drag.idx].b = String(pct);
@@ -2383,7 +2405,7 @@ document.addEventListener('DOMContentLoaded', () => {
           .map((r, i) => ({ t: parseMmss(r.a), pct: parseFloat(r.b), i }))
           .filter(r => r.t !== null && !isNaN(r.t) && !isNaN(r.pct))
           .sort((a, b) => a.t - b.t);
-        const X = (tt) => 10 + Math.min(1, Math.max(0, tt / duration)) * 620;
+        const X = (tt) => 10 + Math.min(1, Math.max(0, tt / duration)) * (cW - 20 - CURVE_RM);
         const Y = (pp) => (cH - 30) - (Math.min(100, Math.max(0, pp)) / 100) * (cH - 56);
         const pts = sorted.map(r => ({ x: X(r.t), y: Y(r.pct) }));
         moveDotLine(drag.svg, pts, cH - 26);
@@ -2428,7 +2450,10 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
           const { x, y } = svgPoint(svg, ev);
           const duration = parseFloat(svg.dataset.duration) || 0;
-          const t = Math.max(0, Math.min(duration, ((x - 10) / 620) * duration));
+          // Round 48: the curve's plot width is cW-20-CURVE_RM (the
+          // right margin for the label column), not the old 620.
+          const cW = (svg.viewBox.baseVal.width || 640);
+          const t = Math.max(0, Math.min(duration, ((x - 10) / (cW - 20 - CURVE_RM)) * duration));
           // Section matching 1: curve height from the svg's viewBox.
           const cH = (svg.viewBox.baseVal.height || 200);
           const pct = Math.max(0, Math.min(100, (((cH - 30) - y) / (cH - 56)) * 100));

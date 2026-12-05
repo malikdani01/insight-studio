@@ -2004,6 +2004,35 @@ check('r19: Chart::area total-play gridlines read 28.68/19.12/9.56',
 check('r19: Chart::area watched-full gridlines carry % (0.7%/0.5%/0.2%)',
     str_contains(Chart::area([['label' => 'Aug 4', 'value' => 0.7], ['label' => 'Aug 10', 'value' => 0.1]], 640, 180, false, 'watched_full'), '>0.7%<')
     && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 0.7], ['label' => 'Aug 10', 'value' => 0.1]], 640, 180, false, 'watched_full'), '>0.5%<'));
+// Round 48: the per-series plot reserves a right margin for the y-axis
+// label column — the last dot used to sit at 632/640 ON TOP of the
+// bottom label. Now the last dot is at 554/640, the gridlines + bottom
+// axis end at 554, and the labels sit at x=615 (a clear gap, as in
+// real TikTok). The views axis rule (R45, max x 8/7) is unchanged.
+check('r48: Chart::area last dot at 554, gridlines/axis end 554, labels at 615',
+    str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), 'cx="554.0"')
+    && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), 'x2="554"')
+    && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), '<text x="615"')
+    && !str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), 'cx="632.0"'));
+// Round 48: the 0 baseline label exists ONLY for total_play ("0.00")
+// and watched_full ("0%") — real TikTok shows 28.68/19.12/9.56/0.00
+// and 0.7%/0.5%/0.2%/0% but no 0 on views / avg_watch / new_followers.
+check('r48: 0 baseline label on total_play + watched_full only',
+    str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), '>0.00<')
+    && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 0.7], ['label' => 'Aug 10', 'value' => 0.1]], 640, 180, false, 'watched_full'), '>0%<')
+    && !str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 10', 'value' => 10200]], 640, 180, false, 'views'), 'chart-zero')
+    && !str_contains(Chart::area([['label' => 'Aug 4', 'value' => 9], ['label' => 'Aug 10', 'value' => 2]], 640, 180, false, 'avg_watch'), 'chart-zero')
+    && !str_contains(Chart::area([['label' => 'Aug 4', 'value' => 3], ['label' => 'Aug 10', 'value' => 1]], 640, 180, false, 'new_followers'), 'chart-zero'));
+// Round 48: the percentage curve also reserves the label column — its
+// last point used to run to 630/640, through the "100%"/"50%" labels.
+// Now a point at t=duration lands at 560/640 (a clear gap left of the
+// labels); the gridlines (x2=630) and the labels (x=622) stay as they
+// are — gridlines span under the label column, as in real TikTok.
+check('r48: pctCurve last point at 560, gridlines 630, labels 622',
+    str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 47.97, 'pct' => 0]], 47.97, 'retention'), 'cx="560.0"')
+    && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 47.97, 'pct' => 0]], 47.97, 'retention'), 'x2="630"')
+    && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 47.97, 'pct' => 0]], 47.97, 'retention'), '<text x="622"')
+    && !str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 47.97, 'pct' => 0]], 47.97, 'retention'), 'cx="630.0"'));
 check('r19: fmt_age_label spaces the hyphen in view mode only',
     fmt_age_label('18-24') === '18 - 24' && fmt_age_label('55+') === '55+' && fmt_age_label('18 - 24') === '18 - 24');
 $r19Id = BoardService::create($wid, $uid, ['title' => 'R19 trends', 'source_type' => 'manual', 'period_start' => '2026-08-04'],
@@ -2348,7 +2377,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v29')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v30')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2473,6 +2502,10 @@ $shellHashes = [
     // so a dot appears on tap) + SHELL_VERSION bump — v29 + new app.js
     // hash; app.css unchanged.
     'insight-studio-v29' => ['app.js' => '5f59b0be37f342c5a16d6b1f929ea487', 'app.css' => '08b1a4cbcc549a500d0c761c5aa623db'],
+    // Round 48: app.js + app.css (chevron 22px/600/black, chart right
+    // margins + 0 baseline labels) + SHELL_VERSION bump — v30 + new
+    // app.js + app.css hashes.
+    'insight-studio-v30' => ['app.js' => 'a19f7c5feea5bc3a93df4f4121ef4ae2', 'app.css' => '01578d12b5a42eaf678cb6db404761ab'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));

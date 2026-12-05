@@ -33,11 +33,24 @@ final class Chart {
         // dots' heights do.
         if ($fmt === 'views') $max = $max * 8 / 7;
         $pad = 8;
+        // Round 48: a right margin for the y-axis label column — the
+        // plot used to run to W-pad (632/640) while the right-aligned
+        // labels (ending at W-2) extended left into the same x-range,
+        // so the last dot sat ON TOP of the bottom label (9.3K / 9.56 /
+        // 3 / 0.2% / 1). Real TikTok's last dot ends at ~554/640 with
+        // the labels ending at ~615/640, a ~15-unit gap to the bottom
+        // label. The labels move left to W-25 and the plot ends at
+        // W-pad-78; the gridlines + bottom axis end at the plot edge.
+        // app.js redrawChart + the drag handler use the SAME numbers
+        // (CHART_RM) — if they drift, editor drag mismatches view.
+        $rm = 78;
+        $labelX = $w - 25;
+        $plotR = $w - $pad - $rm;
         $y = fn($v) => $h - 24 - ($v / $max) * ($h - 40);
         $xs = []; $ys = [];
         if ($has) {
             foreach ($points as $i => $p) {
-                $xs[] = $pad + ($i / (count($points) - 1)) * ($w - 2 * $pad);
+                $xs[] = $pad + ($i / (count($points) - 1)) * ($plotR - $pad);
                 $ys[] = $y((float)$p['value']);
             }
         }
@@ -73,14 +86,25 @@ final class Chart {
         $grid = '';
         foreach ([1.0, 2 / 3, 1 / 3] as $f) {
             $gy = $y($max * $f);
-            $grid .= sprintf('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" class="chart-grid"/>', $pad, $gy, $w - $pad, $gy);
-            $grid .= sprintf('<text x="%d" y="%.1f" class="chart-axis" text-anchor="end">%s</text>', $w - 2, $gy + 4, $has ? e(fmt_axis_for($fmt, $max * $f)) : '');
+            $grid .= sprintf('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" class="chart-grid"/>', $pad, $gy, $plotR, $gy);
+            $grid .= sprintf('<text x="%d" y="%.1f" class="chart-axis" text-anchor="end">%s</text>', $labelX, $gy + 4, $has ? e(fmt_axis_for($fmt, $max * $f)) : '');
+        }
+        // Round 48: total_play and watched_full carry a 0 baseline
+        // label (real TikTok: 28.68/19.12/9.56/0.00 and
+        // 0.7%/0.5%/0.2%/0%); views / avg_watch / new_followers have
+        // no 0 label in real. The label sits on the baseline (the
+        // solid axis line IS the 0 gridline — no extra dashed line).
+        // Class chart-zero so app.js redrawChart can find it (the
+        // x-labels are the LAST TWO .chart-axis texts, with or without
+        // this 4th label — see the redrawChart note).
+        if ($fmt === 'total_play' || $fmt === 'watched_full') {
+            $grid .= sprintf('<text x="%d" y="%d" class="chart-axis chart-zero" text-anchor="end">%s</text>', $labelX, $h - 20, $has ? e(fmt_axis_for($fmt, 0)) : '');
         }
         // Round 19 (GAP 13): a SOLID bottom axis line under the chart,
         // above the x labels — real TikTok has one; the dashed gridlines
         // alone left the chart floating. Solid (no dasharray), at the
         // area baseline (h-20), present on the empty frame too.
-        $grid .= sprintf('<line x1="%d" y1="%d" x2="%d" y2="%d" class="chart-axis-line"/>', $pad, $h - 20, $w - $pad, $h - 20);
+        $grid .= sprintf('<line x1="%d" y1="%d" x2="%d" y2="%d" class="chart-axis-line"/>', $pad, $h - 20, $plotR, $h - 20);
         $labels = $has
             ? sprintf('<text x="%.1f" y="%d" class="chart-axis">%s</text>', $xs[0], $h - 4, e($points[0]['label']))
                 . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e(end($points)['label']))
@@ -118,6 +142,16 @@ final class Chart {
         // are scale-fixed, so they stay correct on an empty frame.
         $has = count($points) >= 1 && $duration > 0;
         $pad = 10;
+        // Round 48: a right margin for the y-axis label column — the
+        // curve used to run to W-pad (630/640), through and past the
+        // "100%"/"50%" labels (which end at W-18) to the card's right
+        // edge. Real TikTok's curve ends ~6 screenshot px left of the
+        // labels' left edge (last point ~560/640). The labels and the
+        // gridlines stay as they are (gridlines span under the label
+        // column, as in real); only the curve's line/area/dots stop
+        // early. app.js redrawChart + drag + dblclick use the SAME
+        // number (CURVE_RM) — if they drift, editor drag mismatches.
+        $rm = 70;
         // Round 30: the y-axis adapts to the data (real TikTok: a
         // max of 28% draws 30/20/10 gridlines; a max of 82% draws
         // 100/50). The top is the smallest "nice" ceiling with 2-3
@@ -128,7 +162,7 @@ final class Chart {
         elseif ($maxPct <= 30) { $top = 30.0; $lines = [30, 20, 10]; }
         elseif ($maxPct <= 50) { $top = 50.0; $lines = [50, 25]; }
         else { $top = 100.0; $lines = [100, 50]; }
-        $x = fn(float $t) => $pad + min(1, max(0, $t / ($duration > 0 ? $duration : 1))) * ($w - 2 * $pad);
+        $x = fn(float $t) => $pad + min(1, max(0, $t / ($duration > 0 ? $duration : 1))) * ($w - 2 * $pad - $rm);
         $y = fn(float $pct) => $h - 30 - (min($top, max(0, $pct)) / $top) * ($h - 56);
         // Section matching 1 (Retention): the line + area follow a
         // Catmull-Rom spline through the stored points, densely
