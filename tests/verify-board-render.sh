@@ -404,8 +404,8 @@ fails += not check('overview chart right labels 27.8K/18.5K/9.3K', all(x in ov f
 # Round 50: the per-series plot ends at 577/640 (last dot clear of the
 # labels, which end at 638) and total_play / watched_full carry the 0
 # baseline label (0.00 / 0%) while views / avg_watch / new_followers
-# have none.
-fails += not check('r50: last chart dot at 577 and labels at x=638', 'cx="577.0"' in ov and '<text x="638"' in ov and 'cx="632.0"' not in ov and 'cx="554.0"' not in ov)
+# have none. Round 58: the labels move one unit right (638 -> 639).
+fails += not check('r50: last chart dot at 577 and labels at x=639', 'cx="577.0"' in ov and '<text x="639"' in ov and 'cx="632.0"' not in ov and 'cx="554.0"' not in ov)
 fails += not check('r48: 0 baseline label on total_play (0.00) + watched_full (0%) only', 'chart-zero' in ov and '>0.00<' in ov and '>0%<' in ov and ov.count('chart-zero') == 2)
 fails += not check('bug16: eligibility notice never shown on Overview', 'not eligible for recommendation in the For You feed' not in ov and 'bp-notice' not in ov)
 fails += not check('bug2: typed retention summaries win on display', 'On average, viewers watched 9% of your video.' in ov and 'Most viewers stopped watching at 0:01.' in ov)
@@ -1023,7 +1023,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v36' in load('/tmp/app-sw-check.js') and 'insight-studio-v35' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v37' in load('/tmp/app-sw-check.js') and 'insight-studio-v36' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

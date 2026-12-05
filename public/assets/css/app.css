@@ -686,7 +686,23 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-km-card .bp-card-head{gap:3px}
 .bp-km-card .bp-info{transform:translateY(-1px)}
 .bp-km-card .bp-updated{margin-top:2px; font-size:clamp(11.5px,3.1vw,12.5px); font-weight:500}
-.bp-km-card .chart{margin-top:22px}
+/* Round 58 (21:56 phone pair): the views graph looks squeezed — the
+   first dot sits at ~6.7% of the card vs real ~5.7% (a ~1% / ~4 CSS px
+   gap), while the last dot (85.7% vs 85.4%) and the labels (93.6% vs
+   94.0%) already match. The cause is the chart's left inset: the SVG
+   starts 23 CSS px inside the card (22px card padding + 1) vs real
+   ~15px. Pulling the SVG 5px left (margin-left:-5px) AND 5px wider
+   (width:calc(100% + 5px), so the right edge stays put) moves the
+   first dot to ~5.7% while the last dot stays at ~85.4% (the wider
+   SVG's scale rise compensates) and the labels stay at ~94.0%. The
+   margin alone (without the width) would drag the last dot + labels
+   left with it — both are required. The viewBox geometry (pad 8 /
+   rm 55) is deliberately UNCHANGED — shrinking pad would clip the
+   first dot (r=4.5) at the SVG edge, and the drag math lives in
+   viewBox units so it is unaffected by this CSS shift. Scoped to
+   .bp-km-card so the retention/likes curves (own cards, already at
+   ~5.7% first dot) do not move. */
+.bp-km-card .chart{margin-top:22px; margin-left:-5px; width:calc(100% + 5px)}
 /* .chart-axis is shared with the retention/likes curves
    (Chart::pctCurve) — those get their own 20-unit rule below
    (.chart-pct), measured in the pair-4 pass, so this stays scoped to

@@ -125,15 +125,15 @@
 // Round 51 (2026-12-05): app.css only (drill-down chevron weight
 // 600->400 — R48's 600 overshot on stroke vs real TikTok) + app.js
 // SHELL_VERSION bump — v32 + new app.css hash; app.js content unchanged.
-// Round 56 (2026-12-05): app.css only (sticky tab gap — tabs margin-top
-// 15px -> 2px + hero margin-bottom 6px -> 15px so the unscrolled gap is
-// unchanged) + app.js SHELL_VERSION bump — v36 + new app.css hash;
-// app.js content unchanged.
-const CACHE = 'insight-studio-v36';
+// Round 58 (2026-12-05): app.css only (views chart -5px left margin
+// so the first dot lands at ~5.7% of the card like real TikTok)
+// + Chart.php (labels W-2 -> W-1 = 639, fill opacity .35 -> .20) —
+// app.js content unchanged except the SHELL_VERSION bump.
+const CACHE = 'insight-studio-v37';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=36',
-  '/assets/js/app.js?v=36',
+  '/assets/css/app.css?v=37',
+  '/assets/js/app.js?v=37',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

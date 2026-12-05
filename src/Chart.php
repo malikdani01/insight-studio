@@ -45,8 +45,15 @@ final class Chart {
         // (real's first dot is at the same place). app.js redrawChart
         // + the drag handler use the SAME numbers (CHART_RM) — if
         // they drift, editor drag mismatches view.
+        // Round 58: the y-axis labels end at W-1 (639) now — the
+        // 21:56 phone pair showed ours ending at 93.6% of the card
+        // vs real 94.0% (a ~0.4% / ~1.6 CSS px gap); the R50 labelX
+        // (W-2 = 638) left them a hair short. 639 stays inside the
+        // viewBox (no clipping) and lands the labels at ~94.0%.
+        // The plot itself (pad/rm) is unchanged — the first-dot gap
+        // is fixed by the -5px chart margin in app.css, not here.
         $rm = 55;
-        $labelX = $w - 2;
+        $labelX = $w - 1;
         $plotR = $w - $pad - $rm;
         $y = fn($v) => $h - 24 - ($v / $max) * ($h - 40);
         $xs = []; $ys = [];
@@ -118,10 +125,21 @@ final class Chart {
         // a shared id="ag" would be five duplicate ids (every fill
         // would resolve to the first def). pctCurve already ids its
         // gradients per curve (ag-retention, ag-likes).
+        // Round 58: the area fill's top opacity is .20, not .35 —
+        // the 21:56 phone pair proved real TikTok's fill is lighter
+        // than ours at the same depth under the line (peak column
+        // +50px: real R212 vs ours R185; +100px: real R220 vs ours
+        // R199; x=600 +30px: real R226 vs ours R201). Fitting the
+        // gradient model (opacity = top * (1 - f)) to both depths
+        // gives real's top opacity ~0.20 in every sample, while
+        // ours rendered 0.35 exactly as coded. The LINE hex is
+        // unchanged (#0374d8 — the most-saturated line-core pixels
+        // are identical in real and ours, ~(22,118,194), and the
+        // retention line reads exactly (3,116,216) in both).
         $gid = preg_replace('/[^a-z0-9_-]+/i', '-', (string)$fmt);
         return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\" data-trend=\"" . e($fmt) . "\">"
             . "<defs><linearGradient id=\"ag-{$gid}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
-            . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".35\"/>"
+            . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".20\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid
             . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$gid})\"/>"
@@ -229,9 +247,17 @@ final class Chart {
         }
         // No bottom time labels inside the SVG: the scrubber row under the
         // curve shows "00:00 (100%)" / duration, as in the reference.
+        // Round 58: the fill's top opacity is .20, not .35 — the same
+        // fill treatment as Chart::area (proven lighter in real on the
+        // views chart, top opacity ~0.20 in every sample). The R48
+        // retention pair images are cut off at the curve so the
+        // retention fill itself could not be sampled directly, but
+        // the gradient code is shared with area() and TikTok uses one
+        // chart style; the LINE hex is unchanged (#0374d8 — the
+        // retention line core reads exactly (3,116,216) in both).
         return "<svg class=\"chart chart-pct\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\">"
             . "<defs><linearGradient id=\"ag-{$id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
-            . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".35\"/>"
+            . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".20\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$id})\"/>"
             . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"{$accent}\" stroke-width=\"2\"/>"

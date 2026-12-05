@@ -2012,12 +2012,25 @@ check('r19: Chart::area watched-full gridlines carry % (0.7%/0.5%/0.2%)',
 // is at 577/640, the gridlines + bottom axis end at 577, and the
 // labels sit at x=638. The views axis rule (R45, max x 8/7) is
 // unchanged, and the first dot stays at pad=8.
-check('r50: Chart::area last dot at 577, gridlines/axis end 577, labels at 638',
+// Round 58: the labels move one unit right (638 -> 639, W-1) — the
+// 21:56 phone pair showed ours ending at 93.6% of the card vs real
+// 94.0%. The last dot stays at 577; the first-dot gap is fixed by
+// the -5px chart margin in app.css, not by the plot geometry.
+check('r50: Chart::area last dot at 577, gridlines/axis end 577, labels at 639',
     str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), 'cx="577.0"')
     && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), 'x2="577"')
-    && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), '<text x="638"')
+    && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), '<text x="639"')
     && !str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), 'cx="632.0"')
     && !str_contains(Chart::area([['label' => 'Aug 4', 'value' => 28.68], ['label' => 'Aug 10', 'value' => 6.2]], 640, 180, false, 'total_play'), 'cx="554.0"'));
+// Round 58: the area fill's top opacity is .20 (was .35) — the 21:56
+// phone pair proved real TikTok's fill is lighter at the same depth
+// under the line; the line hex stays #0374d8.
+check('r58: area + pctCurve fill top opacity is .20, line stays #0374d8',
+    str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 10', 'value' => 10200]], 640, 180, false, 'views'), 'stop-opacity=".20"')
+    && !str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 10', 'value' => 10200]], 640, 180, false, 'views'), 'stop-opacity=".35"')
+    && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention', 640, 200, false), 'stop-opacity=".20"')
+    && !str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention', 640, 200, false), 'stop-opacity=".35"')
+    && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 10', 'value' => 10200]], 640, 180, false, 'views'), 'stroke="#0374d8"'));
 // Round 48: the 0 baseline label exists ONLY for total_play ("0.00")
 // and watched_full ("0%") — real TikTok shows 28.68/19.12/9.56/0.00
 // and 0.7%/0.5%/0.2%/0% but no 0 on views / avg_watch / new_followers.
@@ -2384,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v36')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v37')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2537,6 +2550,10 @@ $shellHashes = [
     // more of their bbox than Inter at the old weights) + SHELL_VERSION
     // bump — v35 + new app.css hash; app.js content unchanged.
     'insight-studio-v35' => ['app.js' => 'b0c31319557f094fc81b3a57ca4944e0', 'app.css' => 'd46780889d2db9073e602b5a1892afae'],
+    // Round 58: app.css only (views chart -5px left margin) + Chart.php
+    // (labels W-2 -> W-1 = 639, fill opacity .35 -> .20); app.js content
+    // unchanged except the SHELL_VERSION bump.
+    'insight-studio-v37' => ['app.js' => 'e591c971257b0994fe429697b05546db', 'app.css' => '1f6ffb0322e908d692a560ce42769d4e'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
