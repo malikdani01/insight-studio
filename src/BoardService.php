@@ -45,6 +45,12 @@ final class BoardService {
             // views lives in time_series) + Creation Inspiration list.
             if (!empty($extra['trends'])) foreach ($extra['trends'] as $kind => $pts) self::saveMetricSeries($id, $kind, $pts);
             if (!empty($extra['inspiration'])) self::saveInspiration($id, $extra['inspiration']);
+            // Round 61: pick the 3 random "View data for other posts"
+            // thumbnails AT CREATION (6 Inspiration thumbs + the board's
+            // own thumbnail when the caller passes it in
+            // $board['thumbnail_path'] — create() never inserts that key
+            // itself) and store them, fixed per board.
+            self::storeOtherPostsThumbs($id, self::pickOtherPostsThumbs($board['thumbnail_path'] ?? null));
             // Per-field provenance at creation: fetched / csv / manual / demo.
             $prov = source_to_provenance($board['source_type']);
             $keys = [];
@@ -262,7 +268,7 @@ final class BoardService {
      * and shows as Not available. The caller (route) owns uploads,
      * audit and the flash message.
      */
-    public static function createFromForm(int $wsId, int $userId, array $input, bool|string $ai = false, ?callable $http = null, string $sourceType = 'manual'): array {
+    public static function createFromForm(int $wsId, int $userId, array $input, bool|string $ai = false, ?callable $http = null, string $sourceType = 'manual', string $thumbnailPath = ''): array {
         $mode = $ai === true || $ai === 'ai' ? 'ai' : ($ai === 'graphs' ? 'graphs' : 'exact');
         $timed = function (array $rows): array {
             $out = [];
@@ -386,6 +392,11 @@ final class BoardService {
             'description' => trim((string)($input['description'] ?? '')),
             'source_type' => $sourceType,
             'video_url' => trim((string)($input['video_url'] ?? '')),
+            // Round 61: an uploaded thumbnail (passed by the route, which
+            // stores the upload before creating the board) joins the
+            // creation-time "other posts" pick (create() uses this key
+            // for the pick only).
+            'thumbnail_path' => $thumbnailPath,
             'status' => 'published',
             'period_start' => $posted !== '' ? $posted : null,
             'period_end' => $posted !== '' ? $posted : null,
@@ -500,6 +511,76 @@ final class BoardService {
         $st = Database::pdo()->prepare('SELECT title, author, likes FROM inspiration_posts WHERE board_id=? ORDER BY sort_order');
         $st->execute([$boardId]);
         return array_map(fn($r) => ['title' => $r['title'], 'author' => $r['author'] ?? '', 'likes' => $r['likes'] === null ? null : (float)$r['likes']], $st->fetchAll());
+    }
+
+    /**
+     * Round 61 — "View data for other posts": exactly 3 thumbnails,
+     * picked RANDOMLY at board creation from the 6 Inspiration thumbs
+     * + the board's own thumbnail, stored as JSON on the board, FIXED
+     * per board (never re-picked per page load). The user directed
+     * random images here (the section is only for looking original /
+     * real) — this supersedes the "only from actual other posts" rule
+     * for THIS card only. An entry is stored raw: '/assets/img/insp/
+     * thumbN.jpg' for an Inspiration thumb, 'storage/uploads/xxx.jpg'
+     * for the board's own thumbnail. otherPostsThumbs() resolves each
+     * entry to a renderable src (storage entries via thumb_src, so a
+     * deleted upload never renders a broken image).
+     */
+    public static function pickOtherPostsThumbs(?string $ownThumb): array {
+        $pool = array_column(Inspiration::POSTS, 'thumb');
+        $own = trim((string)($ownThumb ?? ''));
+        if ($own !== '' && thumb_src($own) !== '') $pool[] = $own;
+        $pool = array_values(array_unique($pool));
+        shuffle($pool);
+        return array_slice($pool, 0, 3);
+    }
+
+    /** Resolve one stored other-posts entry to a renderable img src ('' when it no longer resolves). */
+    public static function otherPostsThumbSrc(string $entry): string {
+        $entry = trim($entry);
+        if ($entry === '') return '';
+        if (str_starts_with($entry, '/assets/img/insp/')) {
+            $full = APP_ROOT . '/public' . $entry;
+            return (is_file($full) && filesize($full) > 0) ? $entry : '';
+        }
+        return thumb_src($entry);
+    }
+
+    public static function storeOtherPostsThumbs(int $boardId, array $thumbs): void {
+        Database::pdo()->prepare('UPDATE analytics_boards SET other_posts_thumbs=? WHERE id=?')
+            ->execute([json_encode(array_values($thumbs)), $boardId]);
+    }
+
+    /**
+     * The board's 3 "View data for other posts" thumbnails, as
+     * renderable srcs. Reads the stored set; when it is missing or
+     * any entry no longer resolves (e.g. the board's own thumbnail
+     * was deleted), picks a fresh set ONCE, stores it, and returns it
+     * — so old boards are backfilled on first view and a reload always
+     * shows the same 3. Never re-picks a valid stored set.
+     */
+    public static function otherPostsThumbs(int $boardId, ?string $ownThumb): array {
+        $row = Database::pdo()->prepare('SELECT other_posts_thumbs FROM analytics_boards WHERE id=?');
+        $row->execute([$boardId]);
+        $stored = $row->fetchColumn();
+        $thumbs = is_string($stored) && $stored !== '' ? (json_decode($stored, true) ?? null) : null;
+        if (is_array($thumbs) && count($thumbs) === 3) {
+            $srcs = [];
+            foreach ($thumbs as $t) {
+                $src = self::otherPostsThumbSrc((string)$t);
+                if ($src === '') break;
+                $srcs[] = $src;
+            }
+            if (count($srcs) === 3) return $srcs;
+        }
+        $picked = self::pickOtherPostsThumbs($ownThumb);
+        self::storeOtherPostsThumbs($boardId, $picked);
+        $srcs = [];
+        foreach ($picked as $t) {
+            $src = self::otherPostsThumbSrc((string)$t);
+            if ($src !== '') $srcs[] = $src;
+        }
+        return $srcs;
     }
     /**
      * Round 19 auto-sort: rows sorted by value, descending (stable —
@@ -1184,6 +1265,10 @@ final class BoardService {
                 ? 'Fetched from TikTok link. Author: @' . $review['author']
                 : 'Fetched from TikTok link.',
             'source_type' => 'integration', 'video_url' => (string)($review['video_url'] ?? $review['tiktok_url'] ?? ''),
+            // Round 61: the fetched thumbnail rides along so the
+            // creation-time "other posts" pick can include the board's
+            // own thumbnail (create() uses this key for the pick only).
+            'thumbnail_path' => (string)($review['thumbnail_path'] ?? ''),
             'status' => 'published',
             'period_start' => $posted, 'period_end' => $posted,
         ], [

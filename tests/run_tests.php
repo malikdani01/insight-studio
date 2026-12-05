@@ -2397,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v39')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v40')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2564,6 +2564,11 @@ $shellHashes = [
     // all info icons are 16px now); app.js content unchanged except the
     // SHELL_VERSION bump.
     'insight-studio-v39' => ['app.js' => '94563cfd1c539c77bf60d46d25d6d19b', 'app.css' => '6da7f0b5a3d7178087a2a423836c3284'],
+    // Round 61: app.css only ("View data for other posts" card is one
+    // link to /boards with 3 stored random thumbnails, no arrow; anchor
+    // reset + focus ring on the card, per-thumbnail links gone); app.js
+    // content unchanged except the SHELL_VERSION bump.
+    'insight-studio-v40' => ['app.js' => 'f1dfae158a3bc0fdc09bf904f8f76c63', 'app.css' => '4c959f07b0ebd4db1da2643b4c914cdd'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -2688,7 +2693,7 @@ check('r33: legacy stored shares rows are inert (find loads no shares)',
     !array_key_exists('shares', $r33Legacy['engagement'] ?? []));
 $renderShow33 = function (array $board, string $mode): string {
     $tab = 'engagement';
-    $siblings = [];
+    $otherThumbs = ['/assets/img/insp/thumb1.jpg', '/assets/img/insp/thumb2.jpg', '/assets/img/insp/thumb3.jpg'];
     $previewUrl = '';
     $errors = [];
     $oldInput = null;
@@ -2780,7 +2785,7 @@ $r35View = $renderShow33($r35Board, 'view');
 check('r35: view render is unchanged (5 km charts, tiles, no pills)', substr_count($r35View, 'data-chart="views"') === 5 && str_contains($r35View, 'data-km-chart="total_play"') && !str_contains($r35View, 'data-trend-chart'));
 $renderShow35Tile = function (array $board): string {
     $tab = 'overview';
-    $siblings = [];
+    $otherThumbs = ['/assets/img/insp/thumb1.jpg', '/assets/img/insp/thumb2.jpg', '/assets/img/insp/thumb3.jpg'];
     $previewUrl = '';
     $errors = [];
     $oldInput = null;
@@ -3152,6 +3157,44 @@ check('r60: info icon gap + size + vertical alignment panel-wide — the base .b
 check('r60: Gender + Age have NO info icon (confirmed in show.php — nothing to fix there); the other info-icon spots (Key metrics, Retention, Traffic, Search, Total viewers, Viewer types, Locations, Top words, Likes) are all the same base .bp-info element, so the base gap + size + nudge cover all of them; no heading text, weight, or other icon touched',
     str_contains($showSrc, '<span class="bp-info" title="Key metrics">ⓘ</span>')
     && substr_count($showSrc, 'class="bp-info"') === 9);
+// --- Round 61: "View data for other posts" — 3 random thumbnails ---
+// Real TikTok (95683): title left, three 28px square thumbnails right,
+// 6px gaps, vertically centred, NO arrow. Ours (95684) showed only the
+// title + a chevron and no thumbnails — the old sibling list was empty
+// with a single board. The card is now ONE link to /boards with 3
+// random thumbnails picked at creation and stored with the board.
+check('r61: view card is a single link to /boards (title + thumbnails inside one anchor), no arrow, exactly 3 thumbnails from the stored set',
+    str_contains($showSrc, '<a class="bp-card bp-link-card bp-view-card" href="/boards">')
+    && str_contains($showSrc, '<span class="bp-link-text">View data for other posts</span>')
+    && str_contains($showSrc, 'foreach ($otherThumbs as $t)')
+    && !str_contains($showSrc, 'foreach ($siblings as $s)')
+    && !str_contains($showSrc, '$siblings = $siblings'));
+check('r61: view-card anchor reset + focus ring on the card (per-thumbnail links + placeholder gone); thumbnails still 28px squares, 6px gaps',
+    str_contains($cssSrc, 'a.bp-link-card.bp-view-card{text-decoration:none; color:var(--text)}')
+    && str_contains($cssSrc, 'a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); outline-offset:2px}')
+    && !str_contains($cssSrc, '.bp-others a{')
+    && !str_contains($cssSrc, '.bp-other-ph')
+    && str_contains($cssSrc, '.bp-other-thumb{width:clamp(24px,7.2vw,30px); height:clamp(24px,7.2vw,30px); border-radius:5px'));
+// Round 61 behaviour: creation stores 3 random distinct thumbs from
+// the pool; the stored set is fixed (a second read returns the same 3);
+// boards created before Round 61 are backfilled on first view.
+$r61Post = ['title' => 'R61 board', 'uploaded_at' => '2026-11-29T10:00', 'views' => '100', 'likes' => '7', 'video_duration_s' => '25.7', 'avg_watched_pct' => '48%', 'most_stopped_at' => '0:07', 'most_liked_at' => '0:13'];
+$r61Created = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate(BoardService::parseCreateForm($r61Post)), false);
+$r61Stored = json_decode((string)(BoardService::find($wid, $r61Created['id'])['other_posts_thumbs'] ?? ''), true);
+$r61Pool = array_column(Inspiration::POSTS, 'thumb');
+check('r61: board creation stores exactly 3 distinct thumbnails from the pool (6 Inspiration thumbs + own thumbnail)',
+    is_array($r61Stored) && count($r61Stored) === 3 && count(array_unique($r61Stored)) === 3
+    && count(array_diff($r61Stored, $r61Pool)) === 0);
+$r61First = BoardService::otherPostsThumbs($r61Created['id'], '');
+$r61Second = BoardService::otherPostsThumbs($r61Created['id'], '');
+check('r61: the stored set is fixed per board — a reload returns the same 3 (never re-picked per load)',
+    $r61First === $r61Second && count($r61First) === 3);
+$pdo->prepare('UPDATE analytics_boards SET other_posts_thumbs=? WHERE id=?')->execute(['', $r61Created['id']]);
+$r61Backfilled = BoardService::otherPostsThumbs($r61Created['id'], '');
+$r61BackStored = json_decode((string)(BoardService::find($wid, $r61Created['id'])['other_posts_thumbs'] ?? ''), true);
+check('r61: boards created before Round 61 are backfilled on first view (empty stored set picks + stores 3, then stays fixed)',
+    count($r61Backfilled) === 3 && is_array($r61BackStored) && count($r61BackStored) === 3
+    && BoardService::otherPostsThumbs($r61Created['id'], '') === $r61Backfilled);
 check('r44: sliding underline indicator exists in the view-mode tab bar only (a separate .bp-tab-ink span, not the links border-bottom — real TikTok slides it ~200-400ms; the border teleported in one frame, CDP motion samples proved it: t=0 x=106.94 -> t=17ms x=258.42 at 393px)',
     str_contains($showSrc, '<span class="bp-tab-ink" aria-hidden="true"></span>')
     && substr_count($showSrc, 'bp-tab-ink') === 1);

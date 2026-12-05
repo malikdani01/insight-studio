@@ -138,11 +138,16 @@
 // 12px ⓘ overrides for Total viewers / Viewer types / Locations are
 // deleted, all ⓘ are 16px now) + app.js SHELL_VERSION bump — v39 + new
 // app.css hash; app.js content unchanged except the version string.
-const CACHE = 'insight-studio-v39';
+// Round 61 (2026-12-05): app.css only ("View data for other posts"
+   // card is one link to /boards with 3 stored random thumbnails, no
+   // arrow; anchor reset + focus ring on the card, per-thumbnail links
+   // gone) + app.js SHELL_VERSION bump — v40 + new app.css hash; app.js
+   // content unchanged except the version string.
+const CACHE = 'insight-studio-v40';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=39',
-  '/assets/js/app.js?v=39',
+  '/assets/css/app.css?v=40',
+  '/assets/js/app.js?v=40',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

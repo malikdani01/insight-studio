@@ -311,7 +311,7 @@ if ($path === '/boards' && $method === 'POST') {
         $mode = in_array($gen, ['exact', 'ai', 'graphs'], true) ? $gen : 'exact';
         $thumb = store_upload('thumbnail', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 5 * 1024 * 1024);
         $video = store_upload('video', ['video/mp4', 'video/webm', 'video/quicktime'], 50 * 1024 * 1024);
-        $res = BoardService::createFromForm($wid, (int)$user['id'], $norm, $mode, null, $fromReview ? 'integration' : 'manual');
+        $res = BoardService::createFromForm($wid, (int)$user['id'], $norm, $mode, null, $fromReview ? 'integration' : 'manual', (string)($thumb ?? ''));
         $id = $res['id'];
         // Fetched thumbnail carried over from "Review in form": the
         // review downloaded the cover before any board existed; keep it
@@ -599,23 +599,14 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
         flash('err', 'Viewers are read-only — only owner, admin or editor can open Editor Mode.');
         redirect('/boards/' . $m[1]);
     }
-    // Siblings for the "View data for other posts" card (thumbnails).
-    // Exclude the current board, and never show the same thumbnail
-    // twice: two boards of the same video share one cover, so dedup
-    // by thumbnail_path (boards without one dedup by id). Fetch more
-    // rows than needed so dedup still leaves up to 3 unique thumbs.
-    $list = BoardService::list($wid, '', '', 1, 6);
-    $siblings = [];
-    $seenThumbs = [];
-    foreach ($list['rows'] as $r) {
-        if ((int)$r['id'] === (int)$m[1]) continue;
-        $thumbKey = trim((string)($r['thumbnail_path'] ?? '')) !== '' ? 't:' . $r['thumbnail_path'] : 'id:' . $r['id'];
-        if (isset($seenThumbs[$thumbKey])) continue;
-        $seenThumbs[$thumbKey] = true;
-        $siblings[] = $r;
-        if (count($siblings) >= 3) break;
-    }
-    View::render('boards/show', ['board' => $board, 'siblings' => $siblings, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode, 'hideChrome' => true, 'tile' => $tile,
+    // Round 61: "View data for other posts" — the 3 thumbnails are
+    // picked randomly at board creation and stored with the board
+    // (fixed per board); otherPostsThumbs() backfills boards created
+    // before Round 61 on first view (never re-picks a valid stored
+    // set). The old sibling list (other boards' covers) is gone: the
+    // card now always shows 3 random thumbnails, even with one board.
+    $otherThumbs = BoardService::otherPostsThumbs((int)$m[1], $board['thumbnail_path'] ?? '');
+    View::render('boards/show', ['board' => $board, 'otherThumbs' => $otherThumbs, 'active' => 'analytics', 'tab' => $tab, 'mode' => $mode, 'hideChrome' => true, 'tile' => $tile,
         // The preview URL lives ON the board now (zero-bug loop round
         // 5) so the player renders on every fresh load; the session
         // stash is only a fallback for boards made before it existed.

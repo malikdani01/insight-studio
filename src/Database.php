@@ -65,7 +65,11 @@ final class Database {
             // aspect ratio. Nullable — old boards fall back to a
             // render-time ffprobe, then the thumbnail dimensions.
             'video_width' => 'INTEGER',
-            'video_height' => 'INTEGER'];
+            'video_height' => 'INTEGER',
+            // Round 61: "View data for other posts" — 3 random
+            // thumbnails stored as JSON (see schema.sql); old boards
+            // are backfilled on first view, never re-picked per load.
+            'other_posts_thumbs' => "TEXT DEFAULT ''"];
         foreach ($badd as $col => $type) {
             if (!in_array($col, $bcols, true)) {
                 self::pdo()->exec("ALTER TABLE analytics_boards ADD COLUMN {$col} {$type}");

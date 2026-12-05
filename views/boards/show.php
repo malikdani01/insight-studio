@@ -33,7 +33,13 @@
 $m = $board['metrics'] ?? [];
 $aud = $board['audience'] ?? [];
 $src = $board['field_sources'] ?? [];
-$siblings = $siblings ?? [];
+$otherThumbs = $otherThumbs ?? [];
+if (count($otherThumbs) !== 3) {
+    // Round 61: the route always passes the board's 3 stored random
+    // thumbnails; this fallback only covers direct renders (tests)
+    // that do not go through the route — the card never renders empty.
+    $otherThumbs = array_slice(array_column(Inspiration::POSTS, 'thumb'), 0, 3);
+}
 $tab = $tab ?? 'overview';
 $mode = $mode ?? 'view';
 $tile = in_array($tile ?? '', ['views', 'total_play', 'avg_watch', 'watched_full', 'new_followers'], true) ? $tile : 'views';
@@ -674,23 +680,22 @@ $emptyTab = function (string $what) use ($board): string {
 <div class="bp-card bp-link-card bp-want-card">
   <div><h2>Want more traffic?</h2><p class="bp-sub">Use Promote to grow your audience.</p></div><span class="bp-chev" aria-hidden="true">›</span>
 </div>
-<div class="bp-card bp-link-card bp-view-card">
-  <?php /* Round 19 (GAP 11): each sibling thumbnail links to ITS OWN
-       board — the title still links to the archive. (The old markup
-       wrapped everything in one link to /boards, so tapping a
-       thumbnail went to the archive, not the sibling.) */ ?>
-  <a class="bp-link-text" href="/boards">View data for other posts</a>
+<a class="bp-card bp-link-card bp-view-card" href="/boards">
+  <?php /* Round 61: the whole card is ONE link to the archive (one
+       navigation, not three) — NO arrow, exactly 3 thumbnails. Real
+       TikTok (95683): title left, three 28px square thumbnails right,
+       6px gaps, vertically centred, no arrow. The 3 thumbnails are
+       random per board (6 Inspiration thumbs + the board's own
+       thumbnail), picked at creation and stored with the board — the
+       old sibling list (other boards' covers, chevron when alone) is
+       gone. */ ?>
+  <span class="bp-link-text">View data for other posts</span>
   <span class="bp-others">
-    <?php foreach ($siblings as $s): ?>
-      <?php $sThumb = thumb_src($s['thumbnail_path'] ?? ''); ?>
-      <a href="/boards/<?= (int)$s['id'] ?>" aria-label="<?= e(trim((string)($s['title'] ?? '')) !== '' ? 'View data for ' . $s['title'] : 'View data for another post') ?>">
-        <?php if ($sThumb !== ''): ?><img class="bp-other-thumb" src="<?= e($sThumb) ?>" alt="">
-        <?php else: ?><span class="bp-other-thumb bp-other-ph">▶</span><?php endif; ?>
-      </a>
+    <?php foreach ($otherThumbs as $t): ?>
+      <img class="bp-other-thumb" src="<?= e($t) ?>" alt="">
     <?php endforeach; ?>
-    <?php if (!$siblings): ?><span class="bp-chev" aria-hidden="true">›</span><?php endif; ?>
   </span>
-</div>
+</a>
 <?php endif; ?>
 </section>
 
@@ -939,7 +944,8 @@ $emptyTab = function (string $what) use ($board): string {
    reference; the "Open the video ↗" link lived only in that card, so
    it is gone from the board — the video itself still plays from the
    Overview hero player. "View data for other posts" still lives at
-   the bottom of the Overview tab, with the sibling thumbnails).
+   the bottom of the Overview tab, with its 3 random stored thumbnails
+   (Round 61 — the sibling list is gone).
    Stored per-board inspiration_posts rows are inert now (never read);
    an editor Save preserves them (the update route only includes the
    key when the form submits it). Pills switch the three panels

@@ -72,8 +72,10 @@ sqlite3 "$TMP/app.sqlite" "UPDATE location_children SET sort_order=CASE label WH
 # must scale, not overflow, and match the empty state's typography.
 # No real populated screenshot exists — this is fixture-only proof.
 sqlite3 "$TMP/app.sqlite" "INSERT INTO top_words (board_id, word, cnt) VALUES (4, 'love', 120), (4, 'romantic', 95), (4, 'best', 40);"
-# BUG 10 fixture: boards 2 and 5 share the SAME thumbnail as board 4 —
-# the sibling list must show demo.png exactly once (dedup), never twice.
+# BUG 10 fixture: boards 2 and 5 share the SAME thumbnail as board 4.
+# Round 61 removed the sibling list (the View card now shows 3 stored
+# random thumbnails), so the old dedup assertion is gone — the shared
+# thumbnail is still exercised by the archive check below (rem4).
 # (Board 1 is left thumbnail-free: its editor must not render the
 # "Current thumbnail" alt text the old check asserts absent.)
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET thumbnail_path='storage/uploads/demo.png' WHERE id IN (2,5);"
@@ -580,8 +582,11 @@ fails += not check('r19: Creation Inspiration card renders with ranked demo post
 # all six, cropped from the user's own real-TikTok screenshot (this
 # supersedes the round-19 "no thumbnails" rule: there is still no
 # thumbnail upload flow, the images are the fixed reference crops).
+# Round 61: count the list's own img classes — the '/assets/img/insp/
+# thumb' substring now also appears in the View card's 3 random stored
+# thumbnails (same page, Overview section is in the DOM but hidden).
 fails += not check('r37: Inspiration list renders all six cropped thumbnails + six author avatars',
-    'bp-insp-list' in dinsp and dinsp.count('/assets/img/insp/thumb') == 6 and dinsp.count('/assets/img/insp/av') == 6)
+    'bp-insp-list' in dinsp and dinsp.count('class="bp-insp-thumb"') == 6 and dinsp.count('class="bp-insp-avatar"') == 6)
 # Round 19 integration: tab links carry the active tile along, so
 # switching tabs does not reset the chart to views (same preservation
 # as the Save redirect); an unknown ?tile= falls back to views.
@@ -826,9 +831,9 @@ fails += not check('sm1-traf: fill width is the actual percentage, not a minimum
 # 22px/600 chevron centred on the card — and it stays NON-tappable:
 # there is no honest Promote destination (round 19, user-accepted),
 # so no link is faked. The View card is compact (51.6px): 14px/600
-# title, three 28px square thumbnails (the controller already caps
-# siblings at 3 — public/index.php caps + dedups by thumbnail_path),
-# 6px gaps, vertically centred.
+# title, three 28px square thumbnails (Round 61: random per board,
+# picked at creation and stored with the board — the old sibling list
+# is gone), 6px gaps, vertically centred, no arrow.
 fails += not check('sm1-p6: search is a scoped bp-search-card (Traffic untouched)', 'bp-card bp-search-card' in ov and '.bp-card.bp-search-card{margin:0 -5.5px 8px; border-radius:8px' in css)
 fails += not check('sm1-p6: search heading 17px/800 (Round 55)', '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css)
 fails += not check('sm1-p6: long bar labels truncate with ellipsis, % never shrinks', '.bar-head span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}' in css and '.bar-head b{font-weight:700; flex-shrink:0}' in css)
@@ -944,12 +949,13 @@ fails += not check('r16-1: zero rows render "0" after a Save + reload round-trip
     and _zero16('likes_series[pct][]') == 1)
 d2 = load('/tmp/insight-verify/demo2-overview.html')
 fails += not check('fmt_play_time: small total keeps seconds (29h:10m:00s)', '29h:10m:00s' in d2)
-_sec = ov.split('View data for other posts')[1].split('</div>', 1)[0] if 'View data for other posts' in ov else ''
-# Round 26: the string occurred twice per page (the View card link
-# + the Inspiration "View data for other posts →" link). Round 37
-# removed the Inspiration tab link, so it occurs once again — the
-# slice still stops at the View card's own closing </div>.
-fails += not check('bug10: sibling list shows the shared thumbnail exactly once', _sec.count('demo.png') == 1)
+_sec = ov.split('View data for other posts')[1].split('</a>', 1)[0] if 'View data for other posts' in ov else ''
+# Round 61: the sibling list is gone — the View card always shows exactly
+# 3 stored random thumbnails (no arrow), even with a single board. The
+# old bug10 dedup (shared demo.png shown once) is moot: the stored set
+# is picked distinct by construction. The slice stops at the card's own
+# closing </a> now (the card is one link, not a div).
+fails += not check('r61: view card shows exactly 3 thumbnails, no arrow', _sec.count('bp-other-thumb') == 3 and 'bp-chev' not in _sec)
 # REMAINING 4: the archive list card renders the stored thumbnail
 # (boards 2/4/5 carry demo.png in this fixture).
 arc = load('/tmp/insight-verify/archive.html')
@@ -1028,10 +1034,11 @@ fails += not check('r19-polish: preview placeholder has no fixed 240px min-heigh
     'min-height:240px' not in css)
 fails += not check('r19-polish: editor thumbnail bottom corners are near-square (caption not clipped by the rounded edge)',
     'label.bp-thumb{border-radius:12px 12px 4px 4px}' in css)
-fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
-    bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
+fails += not check('r61: view card is one link to /boards, thumbnails are not links (GAP 11 per-thumbnail sibling links superseded)',
+    '<a class="bp-card bp-link-card bp-view-card" href="/boards">' in ov and 'href="/boards"' in ov
+    and not bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v39' in load('/tmp/app-sw-check.js') and 'insight-studio-v38' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v40' in load('/tmp/app-sw-check.js') and 'insight-studio-v39' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
