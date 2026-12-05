@@ -2384,7 +2384,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v35')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v36')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2537,6 +2537,12 @@ $shellHashes = [
     // more of their bbox than Inter at the old weights) + SHELL_VERSION
     // bump — v35 + new app.css hash; app.js content unchanged.
     'insight-studio-v35' => ['app.js' => 'b0c31319557f094fc81b3a57ca4944e0', 'app.css' => 'd46780889d2db9073e602b5a1892afae'],
+    // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
+    // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
+    // gap stays 15px; the phone's sticky offset counts the margin-top)
+    // + SHELL_VERSION bump — v36 + new app.css hash; app.js content
+    // unchanged.
+    'insight-studio-v36' => ['app.js' => '6f9b33914be07a5c7a43607aa4e7f055', 'app.css' => 'f7dfb8394762a66fa5df27d30d86b87d'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -3054,9 +3060,9 @@ check('r40: tab link padding is 9px each side (R44: 8px -> 9px — real TikTok r
     str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;')
     && !str_contains($cssSrc, '.bp-tabs a{padding:8px 8px 10px;')
     && !str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;'));
-check('r40: tab container padding is 1px each side (was 3px — first tab ink started ~28 CSS px in, real TikTok ~22px)',
-    str_contains($cssSrc, 'margin:15px 0 8px; padding:0 1px; overflow-x:auto;')
-    && !str_contains($cssSrc, 'margin:15px 0 8px; padding:0 3px; overflow-x:auto;'));
+check('r40: tab container padding is 1px each side (was 3px — first tab ink started ~28 CSS px in, real TikTok ~22px; R56 changed only the margin-top 15px -> 2px, padding untouched)',
+    str_contains($cssSrc, 'margin:2px 0 8px; padding:0 1px; overflow-x:auto;')
+    && !str_contains($cssSrc, 'margin:2px 0 8px; padding:0 3px; overflow-x:auto;'));
 check('r40: tab weights + font size + underline thickness untouched (400/600, clamp 13.5/3.8vw/15, 3px border — standing rule, no font-weight changes)',
     str_contains($cssSrc, 'font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent;')
     && str_contains($cssSrc, '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}'));
@@ -3066,13 +3072,19 @@ check('r41: posted date is real TikTok dark grey #565656 via scoped --bp-posted 
     && str_contains($cssSrc, '--muted:#6e6e73;'));
 check('r41: posted date font size unchanged (real glyph band 33 screenshot px = ours; the 27px reading was a threshold artefact that cut the descender rows)',
     str_contains($cssSrc, 'font-size:clamp(12px,3.3vw,13px); margin:8px 0 16px}'));
-check('r41: hero margin-top is 12px (was 8px — header-to-thumbnail gap 33.5 CSS px vs real 37.5px, 103 screenshot px / DPR 2.75); thumbnail size untouched (3:4, 20.5vw, 222x295 vs real 220x294)',
-    str_contains($cssSrc, '.bp-hero{text-align:center; margin:12px 0 6px}')
+check('r41: hero margin-top is 12px (was 8px — header-to-thumbnail gap 33.5 CSS px vs real 37.5px, 103 screenshot px / DPR 2.75); thumbnail size untouched (3:4, 20.5vw, 222x295 vs real 220x294); R56 moved only the margin-BOTTOM 6px -> 15px (compensation for the tabs margin-top, collapsed gap still 15px)',
+    str_contains($cssSrc, '.bp-hero{text-align:center; margin:12px 0 15px}')
     && str_contains($cssSrc, '.bp-thumb{width:clamp(64px,20.5vw,92px); aspect-ratio:3/4;'));
-check('r41: tabs margin-top is 15px (was 13px — metrics-to-tabs gap ~29 CSS px vs real 30.5px, 84 screenshot px / DPR 2.75); tab weights/underline/sticky top 67px untouched (R40 stands; padding is 9px per R44)',
-    str_contains($cssSrc, 'margin:15px 0 8px; padding:0 1px; overflow-x:auto;')
+check('r41: tabs margin-top was 15px (was 13px — metrics-to-tabs gap ~29 CSS px vs real 30.5px, 84 screenshot px / DPR 2.75); R56 moved it to 2px and compensated with the hero margin-bottom (collapsed gap still 15px, so the ~29px gap stands); tab weights/underline/sticky top 67px untouched (R40 stands; padding is 9px per R44)',
+    str_contains($cssSrc, 'margin:2px 0 8px; padding:0 1px; overflow-x:auto;')
     && str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;')
     && str_contains($cssSrc, 'position:sticky; top:67px;'));
+check('r56: stuck tab gap closed by the tabs margin-top (15px -> 2px) — the phone stuck the tabs at top + margin-top = 82px (stuck ink gap ~54 CSS px) vs real TikTok 41 shot px (21:46 + 22:13:11 pairs, same 52/41 in both); with margin-top 2px the phone stuck border top is 67+2 = 69px and the stuck ink gap is (69+8) - 35.6 = ~41 CSS px, matching real; hero margin-bottom 6px -> 15px so the unscrolled collapsed gap stays 15px; sticky top stays 67px, header untouched',
+    str_contains($cssSrc, '.bp-hero{text-align:center; margin:12px 0 15px}')
+    && str_contains($cssSrc, 'margin:2px 0 8px; padding:0 1px; overflow-x:auto;')
+    && str_contains($cssSrc, 'position:sticky; top:67px;')
+    && str_contains($cssSrc, 'position:sticky; top:0;')
+    && str_contains($cssSrc, '.bp-head{display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px; margin:0;'));
 check('r42: Key metrics info icon gap is 3px (was 8px — Swati Raj: the i sits too far from the text; ink gap ~11px on the phone vs real ~6px, Inter Bold s RSB 0.62px + info LSB ~1.75px; scoped to .bp-km-card only, other card heads keep gap:8px)',
     str_contains($cssSrc, '.bp-km-card .bp-card-head{gap:3px}')
     && str_contains($cssSrc, '.bp-card-head{display:flex; align-items:center; gap:8px; margin-bottom:6px}'));

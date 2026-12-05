@@ -453,7 +453,13 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .btn-addword{background:var(--bp-accent); color:#fff; border:1px solid transparent;
   border-radius:50%; width:38px; height:38px; padding:0; font-size:22px; line-height:1}
 .ed-note{color:var(--muted)}
-.bp-hero{text-align:center; margin:12px 0 6px}
+.bp-hero{text-align:center; margin:12px 0 15px}
+/* Round 56 (2026-12-05): hero margin-bottom 6px -> 15px — COMPENSATION
+   for the tabs margin-top below (15px -> 2px). The hero bottom margin
+   and the tabs top margin collapse to the larger one, so the unscrolled
+   hero-to-tabs gap stays max(15,2) = 15px, exactly as before (R41's
+   ~29 CSS px metrics-to-tabs gap is untouched). Only the tabs' own
+   margin-top shrinks, which is what the phone's sticky offset counts. */
 /* Round 41 (2026-12-05): hero margin-top 8px -> 12px — the
    header-to-thumbnail gap (title bottom -> thumb top) measured 33.5
    CSS px on the live board vs 37.5px on real TikTok (103 screenshot
@@ -545,7 +551,22 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-count-num{font-weight:500; font-size:clamp(12px,3.6vw,14px); color:var(--bp-count-num); overflow-wrap:anywhere; line-height:1.2}
 .bp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 .bp-tabs{display:flex; gap:0; border-bottom:1px solid var(--border);
-  margin:15px 0 8px; padding:0 1px; overflow-x:auto; scrollbar-width:none;
+  margin:2px 0 8px; padding:0 1px; overflow-x:auto; scrollbar-width:none;
+  /* Round 56 (2026-12-05): margin-top 15px -> 2px — the STUCK tab gap
+     (title ink bottom -> tabs ink top) measured 52 shot px on the user's
+     phone vs 41 on real TikTok (21:46 + 22:13:11 pairs, same 52/41 in
+     both), i.e. ours sits ~11 CSS px too low when stuck. The phone's
+     sticky offset counts the tabs' margin-top on top of `top` (the
+     stuck border top lands at top + margin-top = 67+15 = 82px, so the
+     stuck ink gap is (82+8) - 35.6 = ~54 CSS px; desktop headless
+     Chrome pins the border box at `top` alone, gap ~39 — that is why
+     the phone gap never matched the headless number). Shrinking the
+     margin-top to 2px puts the phone's stuck border top at 67+2 = 69px
+     and the stuck ink gap at (69+8) - 35.6 = ~41 CSS px, matching real.
+     The unscrolled layout is unchanged: the hero bottom margin above
+     (now 15px) collapses with this 2px to the same 15px as before, so
+     the metrics-to-tabs gap stays ~29 CSS px (R41). The sticky `top`
+     stays 67px and the header is untouched. */
   /* Round 41 (2026-12-05): margin-top 13px -> 15px — the
      metrics-to-tabs gap (numbers glyph bottom -> tabs glyph top)
      measured ~29 CSS px on the live board vs 30.5px on real TikTok

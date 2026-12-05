@@ -738,7 +738,7 @@ fails += not check('sm1: no top gap above the header (board-page margin 0, paddi
 # Round 25 (2026-12-04) density: real TikTok's inter-card gap is ~8px
 # (measured 21 screenshot px on the user's phone shots vs our 42px)
 # and the page ends ~8px after the last card (ours trailed 64px).
-fails += not check('r25: inter-card gaps 8px (tabs bottom, card margins, link cards)', 'margin:15px 0 8px' in css and 'margin:0 0 8px}' in css and 'margin:0 -5.5px 8px' in css)
+fails += not check('r25: inter-card gaps 8px (tabs bottom, card margins, link cards)', 'margin:2px 0 8px' in css and 'margin:0 0 8px}' in css and 'margin:0 -5.5px 8px' in css)
 fails += not check('r25: page ends 8px after the last card (no bottom padding)', '.app.no-chrome{padding-bottom:0}' in css)
 # Round 26 (2026-12-04): instant tabs — the user's recordings proved
 # every tab tap was a full page load (header re-rendered, thumbnail
@@ -776,8 +776,8 @@ fails += not check('sm1: comments icon is a rounded bubble with three dot holes 
 fails += not check('sm1: play icon is a large rounded triangle', 'M4.5 2.5 L20.5 12 L4.5 21.5 Z' in ov)
 fails += not check('sm1: tabs gap 0, link padding 8px 9px 10px (r44: was 8px — real row ~10px wider, right gap 33px vs real 19-27px; r40 was 11px — tabs overflowed, Engagement cut), sticky top 67px', 'gap:0; border-bottom:1px solid var(--border)' in css and 'padding:8px 9px 10px' in css and 'position:sticky; top:67px' in css)
 fails += not check('r41: posted date #565656 via scoped --bp-posted (was #6e6e73 via --muted; modal grey 87 vs 111)', '--bp-posted:#565656' in css and '.bp-posted{color:var(--bp-posted)' in css and '--muted:#6e6e73' in css)
-fails += not check('r41: hero margin-top 12px (was 8px — header-to-thumbnail gap 33.5 vs real 37.5 CSS px)', 'margin:12px 0 6px' in css)
-fails += not check('r41: tabs margin-top 15px (was 13px — metrics-to-tabs gap ~29 vs real 30.5 CSS px)', 'margin:15px 0 8px' in css)
+fails += not check('r41: hero margin-top 12px (was 8px — header-to-thumbnail gap 33.5 vs real 37.5 CSS px); r56 moved only margin-bottom 6px -> 15px', 'margin:12px 0 15px' in css)
+fails += not check('r56: tabs margin-top 2px (was 15px — stuck tab gap 52 vs real 41 shot px; phone sticky offset counts the margin-top; hero margin-bottom 15px keeps the unscrolled collapsed gap at 15px)', 'margin:2px 0 8px' in css)
 fails += not check('r42: Key metrics info icon gap 3px (was 8px) + icon translateY(-1px), scoped to .bp-km-card', '.bp-km-card .bp-card-head{gap:3px}' in css and '.bp-km-card .bp-info{transform:translateY(-1px)}' in css and 'gap:8px; margin-bottom:6px' in css)
 fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-size:clamp(13.5px,3.8vw,15px)' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
 fails += not check('typography: card heading 19px/600', 'font-size:clamp(16px,4.6vw,19px); font-weight:600' in css)
@@ -1022,7 +1022,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v35' in load('/tmp/app-sw-check.js') and 'insight-studio-v34' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v36' in load('/tmp/app-sw-check.js') and 'insight-studio-v35' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
