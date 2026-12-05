@@ -27,7 +27,7 @@
 // SHELL_VERSION bump).
 // Round 42: v24 (app.css only — Key metrics ⓘ gap 8px -> 3px, icon
 // translateY(-1px); app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v24';
+const SHELL_VERSION = 'insight-studio-v25';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -1731,7 +1731,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const sorted = sortViewsDisplay(rows);
         const vals = sorted.map(r => parseFloat(r.b));
         // 0-based scale, matching Chart::area (gridlines at max, 2/3, 1/3).
-        const max = Math.max(...vals, 1);
+        const max = trendMax(vals);
         const vb = svg.viewBox.baseVal;
         const W = vb.width || 640, H = vb.height || 180, pad = 8;
         const xs = sorted.map((_, i) => pad + (i / (sorted.length - 1)) * (W - 2 * pad));
@@ -2160,6 +2160,32 @@ document.addEventListener('DOMContentLoaded', () => {
     // the server-rendered ?tile= value through Save; the post-save
     // view still shows that tile's chart.
 
+    // Round 43: the value step a trend-series drag snaps to. The old
+    // handler rounded every series to an integer — watched_full
+    // (0.1–0.7 on a 0–1 scale) could only ever be 0 or 1, so a 2px
+    // drag pinned its dot to the full top or bottom; new followers
+    // (max 3) snapped in 1/3-chart jumps; avg watch (max 9) sat dead
+    // for 8px then jumped a full step. Steps match the values each
+    // series stores: views / avg watch / new followers are integers,
+    // total play is 2-decimal hours, watched full is 1-decimal %.
+    const dragStep = (kind) => {
+      if (kind === 'trend_total_play') return 0.01;
+      if (kind === 'trend_watched_full') return 0.1;
+      return 1;
+    };
+    // Round 43: the trend scale, matching Chart::area exactly — the
+    // data max, floored to 1 ONLY when the max is <= 0. The old JS
+    // floored at 1 always, so watched_full (max 0.7) was rendered by
+    // the server on a 0.7 scale but every JS redraw + drag computed
+    // on a 1.0 scale: the first drag's value ran 1.43x too fast AND
+    // the chart rescaled (0.7 -> 1.0) on release, dropping the whole
+    // line. Only watched_full is affected — every other series has
+    // max >= 1.
+    const trendMax = (vals) => {
+      const m = Math.max(...vals);
+      return m > 0 ? m : 1;
+    };
+
     // Round 36: resolve a pointer target to the visible dot it grabs —
     // a tap may land on the dot's invisible hit circle
     // (chart-point-hit), which carries the same data-i as its visible
@@ -2230,11 +2256,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const vb = drag.svg.viewBox.baseVal;
         const cW = vb.width || 640, cH = vb.height || 180;
         const vals0 = drag.rows.map(r => parseFloat(r.b) || 0);
-        const max0 = Math.max(...vals0, 1);
-        const v = Math.max(0, Math.round((((cH - 24) - y) / (cH - 40)) * max0));
-        drag.rows[drag.idx].b = String(v);
-        const vals = drag.rows.map(r => parseFloat(r.b) || 0);
-        const max = Math.max(...vals, 1);
+        // Round 43: the drag scale is FROZEN at the drag-start max
+        // (max0). Recomputing it from the dragged value rescaled the
+        // whole chart mid-drag whenever the dragged dot was the
+        // unique max — every other dot jumped with it.
+        const max0 = trendMax(vals0);
+        // Round 43: per-kind drag step (see dragStep above) + the
+        // pointer clamped to the chart's drawable band, so the dot
+        // never leaves the frame; the value is computed from the
+        // clamped y so dot and value always agree.
+        const step = dragStep(drag.kind);
+        const yC = Math.max(8, Math.min(cH - 20, y));
+        const raw = (((cH - 24) - yC) / (cH - 40)) * max0;
+        // The value in whole steps (never negative); formatting via
+        // the step count keeps the string exact — 0.7, 1, 28.68 —
+        // never 0.7000000000000001 from q * step float dust.
+        const q = Math.max(0, Math.round(raw / step));
+        const per = step === 0.1 ? 10 : (step === 0.01 ? 100 : 1);
+        drag.rows[drag.idx].b = String(q / per);
         // Same time-sorted display order as redrawChart (round 17):
         // the line must not jump when the drag starts on an
         // out-of-order table. The dragged dot is found by its DOM
@@ -2242,10 +2281,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const sorted = sortViewsDisplay(drag.rows);
         const pts = sorted.map((r, i) => ({
           x: 8 + (i / (sorted.length - 1)) * (cW - 16),
-          y: (cH - 24) - (parseFloat(r.b) || 0) / max * (cH - 40),
+          y: (cH - 24) - (parseFloat(r.b) || 0) / max0 * (cH - 40),
         }));
-        moveDotLine(drag.svg, pts, cH - 20);
+        // Round 43: the dragged dot + its line vertex follow the
+        // FINGER (the clamped pointer y), not the snapped value —
+        // with a 0.1 or 1-unit step the snapped position sits up to
+        // half a step from the finger, which read as a dead zone
+        // then a jump. On release, endDrag → redrawChart settles
+        // the dot onto the snapped value.
         const pos = sorted.findIndex((r) => r.dom === drag.idx);
+        if (pos >= 0) pts[pos].y = yC;
+        moveDotLine(drag.svg, pts, cH - 20);
         if (pos >= 0) {
           drag.dot.setAttribute('cx', pts[pos].x.toFixed(1));
           drag.dot.setAttribute('cy', pts[pos].y.toFixed(1));

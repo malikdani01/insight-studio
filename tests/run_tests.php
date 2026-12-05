@@ -2341,7 +2341,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v24')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v25')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2445,6 +2445,11 @@ $shellHashes = [
     // translateY(-1px), scoped to .bp-km-card) + app.js only the
     // SHELL_VERSION bump — v24 + new hashes for both.
     'insight-studio-v24' => ['app.js' => '2651c301dbdec941457e846b90913031', 'app.css' => 'b14da7d28e6eb142d2c393c00738eef8'],
+    // Round 43: app.js only (editor trend drag: per-kind step — total
+    // play 0.01, watched full 0.1, rest integer — frozen drag-start
+    // max, dragged dot follows the finger) + SHELL_VERSION bump —
+    // v25 + new app.js hash; app.css unchanged.
+    'insight-studio-v25' => ['app.js' => 'caf5b1918f462eeb2b38857feac77974', 'app.css' => 'b14da7d28e6eb142d2c393c00738eef8'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2699,6 +2704,34 @@ check('r36: editor render has one hit circle per dot (all 7 charts)',
     && substr_count($r35Edit, 'chart-point-hit') > 0);
 check('r36: view render still has the same visible dots (hit circles inert there)',
     substr_count($r35View, 'chart-point-drag') === substr_count($r35Edit, 'chart-point-drag'));
+// --- Round 43: editor graph drag — small-range series must not jump ---
+// The user dragged the Watched-full (0.1–0.7 on a 0–1 scale) and New
+// followers (max 3) dots on his phone and the line jumped to the full
+// top/bottom: the old handler rounded EVERY series to an integer, so
+// watched_full could only ever be 0 or 1. The fix: a per-kind drag
+// step (total play 0.01, watched full 0.1, everything else integer),
+// the drag scale frozen at the drag-start max (no mid-drag rescale),
+// and the dragged dot + its line vertex following the finger (the
+// clamped pointer y) instead of the snapped value — on release the
+// redraw settles the dot onto the snapped value.
+check('r43: trend drag snaps to a per-kind step (total play 0.01, watched full 0.1, rest integer)',
+    str_contains($appJsSrc, "const dragStep = (kind) => {")
+    && str_contains($appJsSrc, "if (kind === 'trend_total_play') return 0.01;")
+    && str_contains($appJsSrc, "if (kind === 'trend_watched_full') return 0.1;")
+    && str_contains($appJsSrc, "const q = Math.max(0, Math.round(raw / step));")
+    && str_contains($appJsSrc, "drag.rows[drag.idx].b = String(q / per);")
+    && !str_contains($appJsSrc, "Math.round((((cH - 24) - y) / (cH - 40)) * max0)"));
+check('r43: trend drag freezes the scale at the drag-start max and the dragged dot follows the finger',
+    str_contains($appJsSrc, "const yC = Math.max(8, Math.min(cH - 20, y));")
+    && str_contains($appJsSrc, "y: (cH - 24) - (parseFloat(r.b) || 0) / max0 * (cH - 40),")
+    && str_contains($appJsSrc, "if (pos >= 0) pts[pos].y = yC;"));
+check('r43: trend scale matches Chart::area (data max, floor 1 only when max <= 0) — no rescale on first drag',
+    str_contains($appJsSrc, "const trendMax = (vals) => {")
+    && str_contains($appJsSrc, "return m > 0 ? m : 1;")
+    && str_contains($appJsSrc, "const max = trendMax(vals);")
+    && str_contains($appJsSrc, "const max0 = trendMax(vals0);")
+    && !str_contains($appJsSrc, "Math.max(...vals, 1)")
+    && !str_contains($appJsSrc, "Math.max(...vals0, 1)"));
 // --- Round 37: Creation Inspiration is the FIXED list from real TikTok ---
 // The editor Inspiration sections + the "Inspiration & notes" card are
 // gone; view mode shows the same six ranked trending posts on every

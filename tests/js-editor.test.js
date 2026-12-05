@@ -2549,6 +2549,70 @@ function buildLikesEditor() {
     'hits=' + svgViews.querySelectorAll('circle.chart-point-hit').length);
 }
 
+// ---- Test 25 (round 43): dragging a small-range trend dot must not
+// jump to the axis max/min. Watched-full stores 0.1–0.7 on a 0–1
+// scale; the old handler rounded every series to an integer, so a
+// 2px drag pinned the dot to the full top (value 1) or bottom (0) —
+// the user's phone recording showed exactly that (Aug 7 = 0, Aug 8
+// = 1 after dragging). The fix snaps to a per-kind step (0.1 here)
+// and the dot follows the finger mid-drag.
+{
+  const doc = makeDocument();
+  const editor = new El('div');
+  editor.setAttribute('class', 'board-page editor-on');
+  doc.body.appendChild(editor);
+  const form = new El('form');
+  form.setAttribute('id', 'editor-form');
+  editor.appendChild(form);
+  const wfGroup = new El('table');
+  wfGroup.setAttribute('class', 'tbl dp-table dp-group');
+  wfGroup.setAttribute('data-kind', 'trend_watched_full');
+  const wfBody = new El('tbody'); wfGroup.appendChild(wfBody);
+  const wfRows = [];
+  [['Aug 4', '0.7'], ['Aug 5', '0.6'], ['Aug 6', '0.5']].forEach(([l, v]) => {
+    const tr = new El('tr');
+    tr.appendChild(inputEl('trend_watched_full[label][]', l));
+    tr.appendChild(inputEl('trend_watched_full[value][]', v));
+    wfBody.appendChild(tr); wfRows.push(tr);
+  });
+  form.appendChild(wfGroup);
+  const svgWf = new El('svg');
+  svgWf.setAttribute('data-chart', 'views');
+  svgWf.setAttribute('data-trend', 'watched_full');
+  svgWf.viewBox = { baseVal: { width: 640, height: 336 } };
+  const wfLine = new El('polyline'); wfLine.setAttribute('class', 'chart-line'); svgWf.appendChild(wfLine);
+  const wfArea = new El('polygon'); wfArea.setAttribute('class', 'chart-area'); svgWf.appendChild(wfArea);
+  for (let i = 0; i < 3; i++) {
+    const c = new El('circle');
+    c.setAttribute('class', 'chart-point chart-point-drag');
+    c.setAttribute('data-i', String(i));
+    svgWf.appendChild(c);
+  }
+  editor.appendChild(svgWf);
+  loadApp(doc);
+  // The 0.6 dot (row 1) sits at viewBox y = 312 - (0.6/0.7)*296 =
+  // 58.3 on the series' own 0.7 scale (Chart::area max = data max);
+  // the stub rect is 640x200, so svgPoint y = clientY * 336/200 —
+  // clientY 35 lands on the dot. Drag it UP 15 client px (25.2
+  // viewBox units, raw value 0.658): the fix snaps to 0.7, the old
+  // integer round gave 1 (full top).
+  const wfDots = svgWf.querySelectorAll('circle.chart-point-drag');
+  const wfDot = wfDots.find((c) => c.getAttribute('data-i') === '1');
+  wfDot.dispatchEvent(makeEvent('pointerdown', { target: wfDot, clientX: 320, clientY: 35, pointerId: 1 }));
+  wfDot.dispatchEvent(makeEvent('pointermove', { target: wfDot, clientX: 320, clientY: 20, pointerId: 1 }));
+  // Mid-drag (before pointerup): the dot follows the FINGER (viewBox
+  // y 33.6), not the snapped value — the old code pinned it at 16.0
+  // (the 1.0 position) from a 2px move.
+  check('r43-js: a watched-full dot follows the finger mid-drag (not the snapped value)',
+    wfDot.getAttribute('cy') === '33.6',
+    'cy=' + wfDot.getAttribute('cy'));
+  wfDot.dispatchEvent(makeEvent('pointerup', { target: wfDot, pointerId: 1 }));
+  const wfAfter = wfRows.map((tr) => tr.querySelectorAll('input')[1].value);
+  check('r43-js: a small watched-full drag snaps to 0.1, not to the axis max 1',
+    wfAfter[0] === '0.7' && wfAfter[1] === '0.7' && wfAfter[2] === '0.5',
+    'got ' + wfAfter.join(','));
+}
+
 // ---- Round 19 JS tests ----
 // Fixture: editor with a views chart svg + a per-series Total play
 // chart svg + trend tables (Round 35: no pills — each series has its
@@ -2701,7 +2765,10 @@ const r19Vals = (rows) => rows.map((r) => r.querySelectorAll('input')[1].value);
   dot0.dispatchEvent(makeEvent('pointermove', { target: dot0, clientX: 8, clientY: 30, pointerId: 1 }));
   dot0.dispatchEvent(makeEvent('pointerup', { target: dot0, pointerId: 1 }));
   check('r35-js: dragging a dot on the Total play chart edits the trend row, not the views row',
-    f.tp.trs[0].querySelectorAll('input')[1].value === '26'
+    // Round 43: the drag snaps to the series' own step — total play
+    // is 2-decimal (28.68), so the dragged value is 26.43, not the
+    // old integer-rounded 26 (which destroyed the stored precision).
+    f.tp.trs[0].querySelectorAll('input')[1].value === '26.43'
     && f.series.trs[0].querySelectorAll('input')[1].value === '490000',
     'trend=' + f.tp.trs[0].querySelectorAll('input')[1].value + ' views=' + f.series.trs[0].querySelectorAll('input')[1].value);
 }
