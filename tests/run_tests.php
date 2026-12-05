@@ -2397,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v41')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v42')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2575,6 +2575,11 @@ $shellHashes = [
     // too big (91 vs 83); the -4px moves the whole hero block up
     // together); app.js content unchanged except the SHELL_VERSION bump.
     'insight-studio-v41' => ['app.js' => '72089aad1d80e4c6ac07caaa507e59ec', 'app.css' => '224fc9fe7500d449004c86590f0fdfbe'],
+    // Round 52: app.css only (TikTok Sans font swap for the whole board
+    // + 700-number weights 650; layout.php loads TikTok Sans 400-800
+    // incl. 650; chevrons pinned to Inter); app.js content unchanged
+    // except the SHELL_VERSION bump.
+    'insight-studio-v42' => ['app.js' => '57d7ebd02e91c422e203077aa34e1e79', 'app.css' => '45d2260c843c44ef9b5118adc909696d'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -2625,6 +2630,44 @@ check('pwa: layout asset URLs carry ?v=<cache number> matching the SW CACHE vers
 check('pwa: sw.js SHELL precaches the versioned asset URLs',
     $swNum !== '' && str_contains($swSrc, "/assets/css/app.css?v=" . $swNum)
     && str_contains($swSrc, "/assets/js/app.js?v=" . $swNum));
+// Round 52 — TikTok Sans for the whole analytics board (user 2026-12-05:
+// ALL numbers must match real TikTok's font + boldness; the font is
+// TikTok Sans, variable 300-900, SIL OFL, on Google Fonts since Jul 2025).
+// The board + its bottom sheets render in TikTok Sans with Inter as the
+// fallback; Admin/login/setup keep Inter (scoped rule). Numbers at 700
+// drop one half-step to 650 in TikTok Sans — measured, not guessed:
+// TTS 700 carries the same ink as Inter 700 (1.003x for KM values,
+// 1.02-1.03x for % numbers — no decrease / the wrong direction), while
+// TTS 650 lands at 0.94-0.97x, matching real's ~0.95-0.97x. Headings
+// stay at their calibrated weights (already pinned by the r54/r55
+// checks above). The › chevrons stay in Inter (R51): TikTok Sans
+// draws › smaller (4.7px vs 6.5px wide at 22px).
+$cssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+check('r52: layout.php loads TikTok Sans 400-800 (incl. 650) alongside Inter',
+    str_contains($layoutSrc, 'family=TikTok+Sans:wght@400;500;600;650;700;800')
+    && str_contains($layoutSrc, 'family=Inter:wght@400;500;600;700;800'));
+check('r52: board + bottom sheets render in TikTok Sans with Inter fallback (scoped; Admin/login/setup keep Inter)',
+    str_contains($cssSrc, '.board-page,.bp-sheet-layer{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}'));
+check('r52: Key metrics values 700->650 in TikTok Sans',
+    str_contains($cssSrc, '.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:650;'));
+check('r52: bar % numbers (Traffic/Search/Age/Gender/Location) 700->650',
+    str_contains($cssSrc, '.bar-head b{font-weight:650; flex-shrink:0}'));
+check('r52: duration badge + total-viewers big number + Locations % + city % 700->650',
+    str_contains($cssSrc, 'font-weight:650; font-size:clamp(13px,3.8vw,15px); line-height:1;')
+    && str_contains($cssSrc, '.bp-big{font-size:clamp(26px,8vw,32px); font-weight:650;')
+    && str_contains($cssSrc, '.bp-loc-head b{font-weight:650}')
+    && str_contains($cssSrc, '.city-group-pct{font-weight:650;'));
+check('r52: editor KM value input matches the displayed value weight (650)',
+    str_contains($cssSrc, '.ed-tile{width:100%; font-weight:650;'));
+check('r52: › chevrons pinned to Inter (R51 calibration preserved; TikTok Sans › is smaller)',
+    str_contains($cssSrc, '.bp-chev{color:var(--text); font-size:22px; font-weight:400; line-height:1; font-family:"Inter"')
+    && str_contains($cssSrc, '.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text); font-family:"Inter"')
+    && str_contains($cssSrc, '.bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600; margin-right:2px; position:relative; top:-4px; font-family:"Inter"'));
+check('r52: metrics counts stay 500, headings stay 700/800 (font swap only, no weight change)',
+    str_contains($cssSrc, '.bp-count-num{font-weight:500;')
+    && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}')
+    && str_contains($cssSrc, '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}')
+    && str_contains($cssSrc, '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}'));
 // Round 31 — whole-row sheet targets + upload file names (template).
 $showSrc = file_get_contents(__DIR__ . '/../views/boards/show.php');
 check('sheets: Locations rows carry data-sheet-open on the whole .bp-loc-head row (not just the small % button)',

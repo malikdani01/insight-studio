@@ -385,6 +385,17 @@ html[data-theme="dark"] .board-page{
 /* Error flash on a board page: deep red text on light, pale on dark. */
 html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .board-page a{color:var(--bp-accent)}
+/* Round 52: the analytics board renders in TikTok Sans (the real TikTok
+   Studio font — variable 300-900, SIL OFL, on Google Fonts since Jul 2025;
+   loaded in layout.php). Scoped to the board + its bottom sheets (which
+   app.js appends to document.body, outside .board-page) so the Admin /
+   login / setup pages keep Inter. Inter stays the fallback everywhere, so
+   a failed font load degrades to the old look, never to tofu. The ›
+   chevrons are pinned to Inter below (R51) — TikTok Sans draws › smaller
+   (4.7px vs 6.5px at 22px), so the chevron keeps its calibrated Inter
+   rendering. The ⓘ/▶/✕ glyphs are not in either font (same system
+   fallback either way) and are unaffected. */
+.board-page,.bp-sheet-layer{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .board-page input.in, .board-page select.in, .board-page textarea.in{
   background:var(--card2); border-color:var(--border); color:var(--text)}
 .board-page select.in option{background:var(--card)}
@@ -531,7 +542,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    padding, and the column grid lets them grow instead of clipping. */
 .ed-count{width:100%; min-width:0; text-align:center; font-weight:600; font-size:13px; padding:7px 2px;
   background:var(--card); border:1px solid var(--bp-accent); border-radius:8px; color:var(--text)}
-.ed-tile{width:100%; font-weight:700; font-size:clamp(16px,5vw,20px); padding:6px 8px; margin-top:4px;
+.ed-tile{width:100%; font-weight:650; font-size:clamp(16px,5vw,20px); padding:6px 8px; margin-top:4px; /* Round 52: 700->650, matching the displayed .bp-km-val so the editor input reads at the same weight as the board */
   background:var(--card); border:1px solid var(--bp-accent); border-radius:8px; color:var(--text)}
 .bp-title-in{display:block; width:100%; max-width:340px; margin:12px auto 0; text-align:center;
   background:var(--card); border:1px solid var(--bp-accent); border-radius:10px}
@@ -544,7 +555,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    watermark. No pill background; a soft text shadow keeps it readable
    over the caption area, exactly where real TikTok puts it. */
 .bp-dur{position:absolute; left:50%; bottom:7px; transform:translateX(-50%); color:#fff;
-  font-weight:700; font-size:clamp(13px,3.8vw,15px); line-height:1; padding:0;
+  font-weight:650; font-size:clamp(13px,3.8vw,15px); line-height:1; padding:0; /* Round 52: 700->650, same as the Key metrics values (a number at 700; TTS 700 = 1.001x Inter 700, no decrease) */
   text-shadow:0 1px 4px rgba(0,0,0,.75); white-space:nowrap}
 /* Round 19 (GAP 12): "Posted on" is GREY on real TikTok, not black.
    Round 41: the grey is #565656, not #6e6e73 (see --bp-posted above);
@@ -681,7 +692,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
   min-width:0; overflow:hidden; text-decoration:none}
 .bp-km-cell.first{border-color:var(--bp-accent); background:var(--bp-accent-soft)}
 .bp-km-label{display:block; font-size:clamp(10.5px,3.4vw,13px); font-weight:600; color:var(--text); white-space:nowrap}
-.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:700; color:var(--text); margin-top:2px; overflow-wrap:anywhere}
+.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:650; color:var(--text); margin-top:2px; overflow-wrap:anywhere} /* Round 52: 700->650 in TikTok Sans (TTS 700 carries the same ink as Inter 700, 1.003x — no decrease; TTS 650 is 0.94x, matching real's ~0.97x; stems stay within 1px of real's) */
 .bp-km-val .na{font-size:13px; font-weight:500; font-style:normal; color:var(--muted2); white-space:nowrap}
 .bp-note{background:var(--card2); border-radius:14px; padding:16px 18px; color:var(--text);
   font-size:clamp(13px,3.8vw,15px); line-height:1.5; margin-top:14px}
@@ -841,7 +852,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bar-row{margin:16px 0}
 .bar-head{display:flex; justify-content:space-between; gap:10px; font-size:clamp(13px,3.8vw,15px); line-height:1.2; margin-bottom:6px; color:var(--text)}
 .bar-head span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.bar-head b{font-weight:700; flex-shrink:0}
+.bar-head b{font-weight:650; flex-shrink:0} /* Round 52: 700->650 in TikTok Sans (TTS 700 is BOLDER than Inter 700 for % numbers, 1.02-1.03x — the wrong direction; TTS 650 is 0.97x, on real's ~0.95-0.97x; covers Traffic/Search/Age/Gender/Location % — all use .bar-head b) */
 .bar-track{height:10px; background:var(--bp-bar-track); border-radius:999px; overflow:hidden}
 .bar-fill{height:100%; background:var(--bp-royal); border-radius:999px}
 /* Retention/Likes video preview — measured from the real recording:
@@ -894,7 +905,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 /* Scrub time labels are grey, not bold black — "00:00 (100%)" reads
    grey in the reference, on both the Retention and Likes scrubbers. */
 .bp-scrub-labels span:first-child{font-weight:400; color:var(--muted)}
-.bp-big{font-size:clamp(26px,8vw,32px); font-weight:700; color:var(--text); line-height:1.1; margin-top:8px}
+.bp-big{font-size:clamp(26px,8vw,32px); font-weight:650; color:var(--text); line-height:1.1; margin-top:8px} /* Round 52: 700->650 (total-viewers big number, same as the Key metrics values) */
 .bp-delta{margin-top:8px}
 .bp-delta-ic{display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%;
   background:var(--bp-accent); color:#fff; font-size:13px; font-weight:700; margin-right:4px; vertical-align:-5px}
@@ -929,7 +940,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-loc{margin:14px 0}
 .bp-loc-head{display:flex; justify-content:space-between; align-items:center; gap:10px;
   font-size:clamp(13px,3.8vw,15px); color:var(--text); margin-bottom:8px}
-.bp-loc-head b{font-weight:700}
+.bp-loc-head b{font-weight:650} /* Round 52: 700->650 (Locations % — a number at 700, same as .bar-head b) */
 .bp-loc-open{display:inline-flex; align-items:center; gap:6px; background:none; border:none;
   color:var(--text); font-size:15px; padding:0; cursor:pointer}
 /* Round 48 — drill-down chevrons (›) vs real TikTok (2026-12-05).
@@ -949,7 +960,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    ink 26.9; 600 gives 7.2x10.1, stroke 3.1, ink 30.8. Real's stroke and
    ink are closest to 400, so the drill-down chevrons use weight 400.
    The "Want more traffic?" chevron stays 600 (already correct). */
-.bp-chev{color:var(--text); font-size:22px; font-weight:400; line-height:1}
+.bp-chev{color:var(--text); font-size:22px; font-weight:400; line-height:1; font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 52: pinned to Inter (R51) — TikTok Sans draws › smaller (4.7px vs 6.5px wide at 22px), so the chevron keeps its calibrated Inter 400 rendering */
 .bp-link-card{display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 -5.5px 8px; border-radius:8px; padding-left:clamp(14px,4.1vw,16.5px); padding-right:clamp(14px,4.1vw,16.5px)}
 .bp-link-card h2{font-size:clamp(16px,4.6vw,19px)}
 /* Section matching 1 — Want more traffic? + View data (pair 6,
@@ -961,7 +972,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-link-card.bp-want-card{padding-top:14px; padding-bottom:10px}
 .bp-want-card h2{font-size:clamp(14px,3.8vw,15px); font-weight:700; line-height:1.2}
 .bp-want-card .bp-sub{font-size:clamp(13px,3.6vw,14px); margin-top:5px}
-.bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600; margin-right:2px; position:relative; top:-4px}
+.bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600; margin-right:2px; position:relative; top:-4px; font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 52: pinned to Inter like .bp-chev (the Want-card chevron stays Inter 600, R48) */
 .bp-link-card.bp-view-card{padding-top:11px; padding-bottom:11px; padding-right:15px}
 /* Round 61: the whole View card is ONE link to /boards (title +
    thumbnails inside the anchor), so it needs the anchor reset — no
@@ -1022,7 +1033,7 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
 .bp-legend-right{display:flex; align-items:center; gap:6px}
 .bp-legend-name,.bp-legend-pct{font-size:clamp(13px,3.5vw,14px); color:var(--text)}
 .bp-gender-card .dot{width:8px; height:8px}
-.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text)} /* Round 51: 600->400, same as .bp-chev (real's stroke is thinner) */
+.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text); font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 51: 600->400, same as .bp-chev (real's stroke is thinner). Round 52: pinned to Inter like .bp-chev. */
 /* Round 28 — Viewers Age card vs the real TikTok pair (2026-12-04).
    Measured from the 1080px screenshots (CSS px = shot px / 2.62 —
    the phone renders at ~412 CSS px: live pitch 49.9 at 393 == the
@@ -1177,7 +1188,7 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
 .city-group{border:1px solid var(--border); border-radius:14px; padding:12px; margin-bottom:12px; background:var(--card2)}
 .city-group-head{display:flex; gap:8px; align-items:center; margin-bottom:10px}
 .city-group-head .city-parent{flex:1 1 auto; min-width:0; font-weight:700}
-.city-group-pct{font-weight:700; font-size:14px; color:var(--text); white-space:nowrap}
+.city-group-pct{font-weight:650; font-size:14px; color:var(--text); white-space:nowrap} /* Round 52: 700->650 (city % — a number at 700, same as .bar-head b) */
 .city-row{display:grid; grid-template-columns:minmax(0,1fr) clamp(64px,20vw,80px) 28px; gap:8px; align-items:center; margin-bottom:8px}
 .city-row .in{padding:10px 12px}
 .city-del{width:28px; height:28px; border-radius:50%; border:none; background:#f43f5e;

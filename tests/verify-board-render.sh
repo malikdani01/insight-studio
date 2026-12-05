@@ -790,7 +790,7 @@ fails += not check('r60: info icon panel-wide — base gap 3px + base info trans
 fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-size:clamp(13.5px,3.8vw,15px)' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
 fails += not check('typography: card heading 19px/600', 'font-size:clamp(16px,4.6vw,19px); font-weight:600' in css)
 fails += not check('typography: Updated line 13px', '.bp-updated{font-size:clamp(12px,3.3vw,13px)}' in css)
-fails += not check('typography: Key metrics tile label 13px/600 near-black, value 22px/700', 'font-size:clamp(10.5px,3.4vw,13px); font-weight:600; color:var(--text); white-space:nowrap' in css and 'font-size:clamp(17px,5.5vw,22px); font-weight:700' in css)
+fails += not check('typography: Key metrics tile label 13px/600 near-black, value 22px/650 (r52: 700->650 in TikTok Sans)', 'font-size:clamp(10.5px,3.4vw,13px); font-weight:600; color:var(--text); white-space:nowrap' in css and 'font-size:clamp(17px,5.5vw,22px); font-weight:650' in css)
 fails += not check('typography: tiles white, first tile blue only', '.bp-km-cell{background:var(--card);' in css)
 fails += not check('sm1: Key metrics is a scoped bp-km-card (other cards untouched)', 'bp-card bp-km-card' in ov and '.bp-card.bp-km-card{margin:0 -5.5px 8px' in css)
 fails += not check('sm1: Key metrics heading 17px/700, tight heading/date gap', '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css and '.bp-km-card .bp-updated{margin-top:2px' in css)
@@ -836,7 +836,7 @@ fails += not check('sm1-traf: fill width is the actual percentage, not a minimum
 # is gone), 6px gaps, vertically centred, no arrow.
 fails += not check('sm1-p6: search is a scoped bp-search-card (Traffic untouched)', 'bp-card bp-search-card' in ov and '.bp-card.bp-search-card{margin:0 -5.5px 8px; border-radius:8px' in css)
 fails += not check('sm1-p6: search heading 17px/800 (Round 55)', '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css)
-fails += not check('sm1-p6: long bar labels truncate with ellipsis, % never shrinks', '.bar-head span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}' in css and '.bar-head b{font-weight:700; flex-shrink:0}' in css)
+fails += not check('sm1-p6: long bar labels truncate with ellipsis, % never shrinks (r52: bar % 700->650)', '.bar-head span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}' in css and '.bar-head b{font-weight:650; flex-shrink:0}' in css)
 fails += not check('sm1-p6: Want card is compact with a 15px/700 heading + 14px subtitle', '.bp-link-card.bp-want-card{padding-top:14px; padding-bottom:10px}' in css and '.bp-want-card h2{font-size:clamp(14px,3.8vw,15px); font-weight:700' in css and '.bp-want-card .bp-sub{font-size:clamp(13px,3.6vw,14px); margin-top:5px}' in css)
 fails += not check('sm1-p6: Want chevron is black, 22px/600, centred (not grey 20px)', '.bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600' in css)
 # Round 48: EVERY drill-down chevron is black 22px/600 (Gender Other,
@@ -844,7 +844,7 @@ fails += not check('sm1-p6: Want chevron is black, 22px/600, centred (not grey 2
 # both 12px overrides are gone; the Want card chevron is unchanged.
 # Round 51 (2026-12-05): R48's 600 overshot on stroke vs real TikTok —
 # the drill-down chevrons are now black 22px/400 (Want card stays 600).
-fails += not check('r51: all drill-down chevrons are black 22px/400', '.bp-chev{color:var(--text); font-size:22px; font-weight:400' in css and '.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text)}' in css and '.bp-loc-card .bp-chev' not in css and '.bp-sheet-panel .bp-chev' not in css)
+fails += not check('r51: all drill-down chevrons are black 22px/400 (r52: pinned to Inter)', '.bp-chev{color:var(--text); font-size:22px; font-weight:400' in css and '.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text); font-family:"Inter"' in css and '.bp-loc-card .bp-chev' not in css and '.bp-sheet-panel .bp-chev' not in css)
 fails += not check('sm1-p6: Want card renders as a plain div, not a link (no fake Promote destination)', '<div class="bp-card bp-link-card bp-want-card">' in ov)
 fails += not check('sm1-p6: View card is compact with a 14px/600 title', '.bp-link-card.bp-view-card{padding-top:11px; padding-bottom:11px; padding-right:15px}' in css and '.bp-view-card .bp-link-text{font-size:clamp(13px,3.6vw,14px); font-weight:600}' in css)
 fails += not check('sm1-p6: other-post thumbnails are 28px squares with 6px gaps', '.bp-other-thumb{width:clamp(24px,7.2vw,30px); height:clamp(24px,7.2vw,30px); border-radius:5px' in css and '.bp-others{display:flex; gap:6px' in css)
@@ -1016,7 +1016,7 @@ fails += not check('sm1: pct-curve dots hidden except first in view mode; views 
 # white bold text centred at the BOTTOM of the thumbnail — like real
 # TikTok's "47.97s" — not a small pill at the top-right overlapping
 # the FOX watermark.
-fails += not check('r19-polish: duration badge is large white bold text, bottom-centre (not a top-right pill)', '.bp-dur{position:absolute; left:50%; bottom:7px' in css and 'font-weight:700' in css and 'right:6px; top:6px' not in css)
+fails += not check('r19-polish: duration badge is large white bold text, bottom-centre (not a top-right pill) (r52: 700->650)', '.bp-dur{position:absolute; left:50%; bottom:7px' in css and 'font-weight:650; font-size:clamp(13px,3.8vw,15px); line-height:1;' in css and 'right:6px; top:6px' not in css)
 # Round 19 responsive + polish (GAP 6, 12, 13, 14, 17; loop-test-18 minor ii).
 fails += not check('r19-polish: header + tabs are sticky (real TikTok pins both while scrolling)',
     'position:sticky; top:0' in css and 'position:sticky; top:67px' in css)
@@ -1037,8 +1037,25 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r61: view card is one link to /boards, thumbnails are not links (GAP 11 per-thumbnail sibling links superseded)',
     '<a class="bp-card bp-link-card bp-view-card" href="/boards">' in ov and 'href="/boards"' in ov
     and not bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)))
+# Round 52 — TikTok Sans for the whole board + 700-number weights 650.
+# (User 2026-12-05: ALL numbers must match real TikTok's font + boldness.)
+fails += not check('r52: board + sheets render in TikTok Sans with Inter fallback',
+    '.board-page,.bp-sheet-layer{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' in css)
+fails += not check('r52: KM values / bar % / duration / big number / Locations % / city % at 650',
+    '.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:650;' in css
+    and '.bar-head b{font-weight:650; flex-shrink:0}' in css
+    and '.bp-big{font-size:clamp(26px,8vw,32px); font-weight:650;' in css
+    and '.bp-loc-head b{font-weight:650}' in css and '.city-group-pct{font-weight:650;' in css)
+fails += not check('r52: chevrons pinned to Inter (R51 calibration preserved)',
+    'font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 52: pinned to Inter (R51)' in css
+    and '.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text); font-family:"Inter"' in css)
+fails += not check('r52: metrics counts stay 500, KM heading 700, Traffic/Search headings 800',
+    '.bp-count-num{font-weight:500;' in css
+    and '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css
+    and '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css
+    and '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v41' in load('/tmp/app-sw-check.js') and 'insight-studio-v40' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v42' in load('/tmp/app-sw-check.js') and 'insight-studio-v41' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
