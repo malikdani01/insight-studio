@@ -86,16 +86,22 @@
 // around chart dots in Editor Mode — a finger cannot grab a 4.5-unit
 // dot, so each dot gets a transparent grab circle with an adaptive
 // radius; the visible dot is unchanged) — v18 + new hashes for both.
+// Round 37 (2026-12-05): app.js + app.css (Creation Inspiration is
+// the fixed six-post list from real TikTok — ranked rows with cropped
+// thumbnails/avatars, black active pill, working pill switcher; the
+// editor Inspiration sections + notes card are gone, and an editor
+// Save preserves the stored inspiration rows + description) — v19 +
+// new hashes for both.
 // The asset URLs in layout.php now carry ?v=N matching this version,
 // so a service-worker-cached old shell can never be served again
 // after a deploy: the new URL is a different cache key, and the new
 // worker precaches it. The PHP suite asserts layout ?v=, app.js
 // SHELL_VERSION and this CACHE all agree.
-const CACHE = 'insight-studio-v18';
+const CACHE = 'insight-studio-v19';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=18',
-  '/assets/js/app.js?v=18',
+  '/assets/css/app.css?v=19',
+  '/assets/js/app.js?v=19',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

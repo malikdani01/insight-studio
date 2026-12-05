@@ -30,7 +30,7 @@ ck() { # ck "name" "expected-substring" "url" [extra curl args...]
 ck "login page loads" "Enter the" "http://localhost:8123/login"
 MANIFEST_OK=$(curl -s "http://localhost:8123/manifest.webmanifest" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name')=='Insights Editor' and d.get('short_name')=='Insights' and d.get('display')=='standalone' and d.get('start_url')=='/dashboard' and len(d.get('icons',[]))>=4 else 'bad')" 2>/dev/null)
 if [ "$MANIFEST_OK" = "ok" ]; then echo "PASS manifest is valid JSON"; pass=$((pass+1)); else echo "FAIL manifest is valid JSON"; fail=$((fail+1)); fi
-ck "service worker serves" "insight-studio-v18" "http://localhost:8123/sw.js"
+ck "service worker serves" "insight-studio-v19" "http://localhost:8123/sw.js"
 ICON_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/app-icons/icon-512.png")
 if [ "$ICON_CODE" = "200" ]; then echo "PASS PWA 512 icon serves 200"; pass=$((pass+1)); else echo "FAIL PWA 512 icon serves 200 (got $ICON_CODE)"; fail=$((fail+1)); fi
 FAV_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/favicon.ico")
@@ -158,8 +158,13 @@ ED_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit"
 if echo "$ED_BODY" | grep -q 'value="490000"' && echo "$ED_BODY" | grep -q 'value="350000"' && echo "$ED_BODY" | grep -q 'value="168000"'; then echo "PASS editor round-trip: chart points stay distinct"; pass=$((pass+1)); else echo "FAIL editor round-trip: chart points stay distinct"; fail=$((fail+1)); fi
 if echo "$ED_BODY" | grep -q 'value="60"' && echo "$ED_BODY" | grep -q 'value="20"' && echo "$ED_BODY" | grep -q 'value="15"' && echo "$ED_BODY" | grep -q 'value="5"'; then echo "PASS editor round-trip: traffic rows stay distinct"; pass=$((pass+1)); else echo "FAIL editor round-trip: traffic rows stay distinct"; fail=$((fail+1)); fi
 if echo "$ED_BODY" | grep -q 'id="editor-touched"'; then echo "PASS editor carries the touched tracker"; pass=$((pass+1)); else echo "FAIL editor carries the touched tracker"; fail=$((fail+1)); fi
-# Round 19: trend series + Inspiration survive an editor Save, and the
-# editor carries the trend tables (Draft placeholders until corrected).
+# Round 19: trend series survive an editor Save, and the editor
+# carries the trend tables (Draft placeholders until corrected).
+# Round 37: Creation Inspiration is view-only now — the editor has no
+# inspiration inputs, so a submitted inspiration row is checked in the
+# DB, not the editor HTML. And an editor Save that does NOT submit
+# inspiration fields must NOT wipe the stored rows (the update route
+# only includes the key when the POST carries it).
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
 curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST \
   --data-urlencode "csrf=$CSRF" --data-urlencode "title=Smoke board" \
@@ -168,7 +173,17 @@ curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST \
   --data-urlencode "inspiration[title][]=Smoke inspo post" --data-urlencode "inspiration[author][]=Smoke Author" --data-urlencode "inspiration[likes][]=1234" \
   "http://localhost:8123/boards/1/analysis"
 ED2_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit")
-if echo "$ED2_BODY" | grep -q 'trend_total_play\[value\]\[\]"' && echo "$ED2_BODY" | grep -q 'value="30"' && echo "$ED2_BODY" | grep -q 'Smoke inspo post'; then echo "PASS editor round-trip: trend series + inspiration persist"; pass=$((pass+1)); else echo "FAIL editor round-trip: trend series + inspiration persist"; fail=$((fail+1)); fi
+INSPO_COUNT=$(sqlite3 "$TMP/app.sqlite" "SELECT COUNT(*) FROM inspiration_posts WHERE board_id=1 AND title='Smoke inspo post';")
+if echo "$ED2_BODY" | grep -q 'trend_total_play\[value\]\[\]"' && echo "$ED2_BODY" | grep -q 'value="30"' && [ "$INSPO_COUNT" = "1" ]; then echo "PASS editor round-trip: trend series persist, submitted inspiration row stored"; pass=$((pass+1)); else echo "FAIL editor round-trip: trend series persist, submitted inspiration row stored"; fail=$((fail+1)); fi
+# Round 37 wipe regression: a second editor Save WITHOUT inspiration
+# fields must leave the stored row untouched.
+CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST \
+  --data-urlencode "csrf=$CSRF" --data-urlencode "title=Smoke board" \
+  --data-urlencode "trend_total_play[label][]=Aug 4" --data-urlencode "trend_total_play[value][]=30" \
+  "http://localhost:8123/boards/1/analysis"
+INSPO_COUNT2=$(sqlite3 "$TMP/app.sqlite" "SELECT COUNT(*) FROM inspiration_posts WHERE board_id=1 AND title='Smoke inspo post';")
+if [ "$INSPO_COUNT2" = "1" ]; then echo "PASS editor save without inspiration fields preserves stored inspiration rows"; pass=$((pass+1)); else echo "FAIL editor save without inspiration fields preserves stored inspiration rows (got $INSPO_COUNT2)"; fail=$((fail+1)); fi
 if echo "$ED2_BODY" | grep -q 'data-trend="total_play"' && ! echo "$ED2_BODY" | grep -q 'data-trend-chart'; then echo "PASS editor has a per-series Total play chart, no shared pills"; pass=$((pass+1)); else echo "FAIL editor has a per-series Total play chart, no shared pills"; fail=$((fail+1)); fi
 if echo "$ED2_BODY" | grep -q 'data-age-total'; then echo "PASS editor shows the Age running total"; pass=$((pass+1)); else echo "FAIL editor shows the Age running total"; fail=$((fail+1)); fi
 # Round 19 polish: the active tile survives the editor Save redirect —

@@ -178,6 +178,41 @@ select.in option{background:var(--opt-bg)}
   border:1px solid var(--border); background:transparent; color:var(--text)}
 .seg button.on{background:#e8eaf0; color:#111; border-color:transparent}
 
+/* Round 37 — Creation Inspiration fixed list (real TikTok Inspiration
+   tab). The pill row is ONE horizontally scrolling row (real TikTok
+   cuts the third pill off at the edge); the active pill is black with
+   white text, the others light grey. Rows are indented so the rank
+   badges — which overlap the thumbnail's left edge — stay inside the
+   card. Titles clamp to 2 lines with an ellipsis, as real TikTok
+   does. The thumb wrapper is top-aligned (align-self:flex-start)
+   so the rank badge centres on the THUMB, not on the taller text
+   column. No font-weight is set anywhere here: the standing rule
+   defers all weight changes to the very end, so the title/badge
+   numbers render at the inherited weight for now. */
+.bp-insp-pills{display:flex; gap:8px; margin:10px 0 4px; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch}
+.bp-insp-pills::-webkit-scrollbar{display:none}
+.bp-insp-pills button{flex:0 0 auto; white-space:nowrap; border:1px solid transparent; background:var(--card2); color:var(--text); border-radius:999px; padding:5px 18px; font-size:15px; cursor:pointer}
+.bp-insp-pills button.on{background:#000; color:#fff; border-color:#000}
+html[data-theme="dark"] .bp-insp-pills button.on{background:#fff; color:#000; border-color:#fff}
+.bp-insp-list{margin:14px 0 0 26px}
+.bp-insp-row{display:flex; gap:13px; margin-bottom:12px}
+.bp-insp-row:last-child{margin-bottom:0}
+.bp-insp-thumbwrap{position:relative; flex:0 0 auto; align-self:flex-start}
+.bp-insp-thumb{display:block; width:66px; height:89px; object-fit:cover; border-radius:8px}
+.bp-insp-rank{position:absolute; left:-26px; top:50%; transform:translateY(-50%); width:30px; height:16px; line-height:16px; text-align:center; font-size:12px; border-radius:5px}
+.bp-insp-rank.rank-1{background:#f2c230; color:#231f00}
+.bp-insp-rank.rank-2{background:#d9dee4; color:#222}
+.bp-insp-rank.rank-3{background:#d69a5f; color:#2a1a08}
+.bp-insp-rank.rank-rest{background:var(--card2); border:1px solid var(--border); color:var(--muted)}
+.bp-insp-main{flex:1; min-width:0; display:flex; flex-direction:column}
+.bp-insp-title{font-size:16px; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+.bp-insp-likes{display:flex; align-items:center; gap:5px; color:var(--muted); font-size:14px; margin-top:6px}
+.bp-insp-likes svg{width:16px; height:16px; flex:0 0 auto}
+.bp-insp-author{display:flex; align-items:center; gap:6px; color:var(--muted); font-size:14px; margin-top:6px}
+.bp-insp-avatar{width:18px; height:18px; border-radius:50%; object-fit:cover; flex:0 0 auto}
+.bp-insp-empty{color:var(--muted); font-size:15px; padding:18px 0}
+.bp-insp-empty p{margin:0}
+
 /* Dashboard metric tiles */
 .tiles{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:0 0 16px}
 .tile{background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:18px}

@@ -517,17 +517,17 @@ rbd = load('/tmp/insight-verify/review-board-dismissed.html')
 fails += not check('hint dismiss hides the hint', 'Complete your board' not in rbd)
 fails += not check('review board avg-watch summary card, no Profile views card', 'bp-sumrow' not in rb and 'of viewers watched the full video' not in rb and 'of 47.97s total duration' not in rb and 'Profile views' not in rb)
 rbi = load('/tmp/insight-verify/review-board-insp.html')
-fails += not check('bug11: provenance kept ONLY in Inspiration', 'Source:' in rbi)
-# REMAINING 3: the Period reads human ("Aug 4 → Aug 10"), never raw
-# timestamps ("2026-08-04 05:55:00 → 2026-08-10 05:55:00").
-fails += not check('rem3: Inspiration Period reads human, not raw timestamps', 'Aug 4 → Aug 10' in rbi and '2026-08-04 05:55:00' not in rbi)
-fails += not check('review board keeps fetched author', '@creator1' in rbi)
-# Round 6 (REMAINING 3): the caption lived only on the post-fetch
-# review screen (session data) and in the tab title — the board
-# page never showed it. It is stored data (title) and now renders
-# in the Inspiration notes card on every load.
-fails += not check('r6-3: caption (stored title) renders in the Inspiration notes card on a fresh load', 'In a sea of people' in rbi)
-fails += not check('r6-3: Inspiration notes card still shows the stored description too', 'Fetched from TikTok link. Author: @creator1' in rbi)
+# Round 37: the "Inspiration & notes" card is gone (it is not in the
+# real TikTok reference), so the Inspiration tab carries no provenance
+# line, no Period line and no fetched author any more — the metadata
+# stays stored in the board record only (see the PHP suite's r37
+# preservation checks). The caption still renders on the board, via
+# the board header title.
+fails += not check('bug11: no provenance line anywhere on the board (notes card removed)', 'Source:' not in rbi)
+fails += not check('rem3: no Period line on the Inspiration tab (notes card removed)', 'Period:' not in rbi and '2026-08-04 05:55:00' not in rbi)
+fails += not check('review board fetched author is no longer displayed (notes card removed)', '@creator1' not in rbi)
+fails += not check('r6-3: caption (stored title) still renders on the board on a fresh load (header)', 'In a sea of people' in rbi)
+fails += not check('r6-3: stored description is no longer displayed (notes card removed)', 'Fetched from TikTok link. Author: @creator1' not in rbi)
 fails += not check('sm1: hero thumbnail matches real TikTok (20.5vw, 3:4 — supersedes GAP 14 5:6)', 'width:clamp(64px,20.5vw,92px)' in css and 'aspect-ratio:3/4' in css)
 fails += not check('duration badge fits the small thumbnail', 'font-size:13px' in css)
 fails += not check('key metrics tiles are compact with short NA', 'min-height:clamp(64px,18vw,76px)' in css and 'white-space:nowrap' in css)
@@ -569,12 +569,12 @@ fails += not check('r19: Gender sheet is titled "Others" (not "Other")',
 dinsp = load('/tmp/insight-verify/demo-inspiration.html')
 fails += not check('r19: Creation Inspiration card renders with ranked demo posts',
     'Creation Inspiration' in dinsp and 'First time flipping a pancake' in dinsp and 'Lenny' in dinsp)
-# Round 19 integration (GAP 4): the Inspiration list has NO thumbnails —
-# no <img> may appear inside .bp-insp-list (there is no thumbnail
-# upload flow for inspiration posts yet).
-_insp_list = dinsp.split('bp-insp-list', 1)[1].split('<div class="bp-card">', 1)[0] if 'bp-insp-list' in dinsp else ''
-fails += not check('r19-int: Inspiration list renders without thumbnails (no <img> in the list)',
-    'bp-insp-list' in dinsp and '<img' not in _insp_list)
+# Round 37: the fixed Inspiration list HAS thumbnails + author avatars —
+# all six, cropped from the user's own real-TikTok screenshot (this
+# supersedes the round-19 "no thumbnails" rule: there is still no
+# thumbnail upload flow, the images are the fixed reference crops).
+fails += not check('r37: Inspiration list renders all six cropped thumbnails + six author avatars',
+    'bp-insp-list' in dinsp and dinsp.count('/assets/img/insp/thumb') == 6 and dinsp.count('/assets/img/insp/av') == 6)
 # Round 19 integration: tab links carry the active tile along, so
 # switching tabs does not reset the chart to views (same preservation
 # as the Save redirect); an unknown ?tile= falls back to views.
@@ -843,7 +843,10 @@ fails += not check('editor in-place: title + posted inputs in hero', 'bp-title-i
 fails += not check('editor in-place: count inputs under icons', 'ed-count' in ed2)
 fails += not check('editor in-place: tile inputs inside Key metrics', 'ed-tile' in ed2)
 fails += not check('editor in-place: Save pill with icon + Cancel', 'bp-save' in ed2 and 'bp-cancel' in ed2 and 'Save</button>' in ed2)
-fails += not check('editor in-place: tabs in view order', in_order(ed2, ['Inspiration', 'Overview', 'Viewers', 'Engagement']))
+# Round 37: the editor has no Inspiration tab button (it would point
+# at a section the editor no longer renders), so the editor tab bar
+# is Overview / Viewers / Engagement only, in view order.
+fails += not check('editor in-place: tabs in view order (no Inspiration tab in the editor)', in_order(ed2, ['Overview', 'Viewers', 'Engagement']) and 'Inspiration' not in ed2)
 fails += not check('editor in-place: no bottom explanatory card', 'Save validates the hard rules first' not in ed2)
 fails += not check('editor tints placeholder fields amber', 'ed-temp' in ed2)
 fails += not check('editor shows the Draft pill too', 'bp-draft' in ed2)
@@ -859,7 +862,9 @@ fails += not check('r3-3: empty city drill-down renders zero editor rows (no gho
 fails += not check('r3-3: empty locations render zero editor rows (no ghost row)', 'name="audience[location][label][]"' not in ed5)
 fails += not check('leftover4: empty-section editor renders chart frames to type into', 'data-chart="views"' in ed5 and 'data-curve="retention"' in ed5 and 'data-curve="likes"' in ed5)
 fails += not check('leftover4: empty frames have no dots until points are typed', ed5.count('chart-point') == 0)
-fails += not check('leftover6: minimal board Inspiration period is a single day (no chart)', 'Period: Dec 3 ·' in ed5)
+# Round 37: the "Inspiration & notes" card (which carried the Period
+# line) is gone, so the minimal board editor shows no Period line.
+fails += not check('leftover6: minimal board editor shows no Inspiration Period line (notes card removed)', 'Period:' not in ed5)
 mn5 = load('/tmp/insight-verify/min-overview.html')
 fails += not check('leftover4: empty-section view mode shows no chart svg (Not available instead)', 'data-chart="views"' not in mn5 and 'data-curve="retention"' not in mn5)
 # Fix round (Bug 2/3/4/5/6/8): editor touched tracking + typeable dates,
@@ -920,11 +925,10 @@ fails += not check('r16-1: zero rows render "0" after a Save + reload round-trip
 d2 = load('/tmp/insight-verify/demo2-overview.html')
 fails += not check('fmt_play_time: small total keeps seconds (29h:10m:00s)', '29h:10m:00s' in d2)
 _sec = ov.split('View data for other posts')[1].split('</div>', 1)[0] if 'View data for other posts' in ov else ''
-# Round 26: the string now occurs twice per page (the View card link
-# + the Inspiration "View data for other posts →" link), so the slice
-# stops at the View card's own closing </div> instead of running on
-# into the Viewers/Engagement sections (whose Likes fallback img
-# carries the same demo.png).
+# Round 26: the string occurred twice per page (the View card link
+# + the Inspiration "View data for other posts →" link). Round 37
+# removed the Inspiration tab link, so it occurs once again — the
+# slice still stops at the View card's own closing </div>.
 fails += not check('bug10: sibling list shows the shared thumbnail exactly once', _sec.count('demo.png') == 1)
 # REMAINING 4: the archive list card renders the stored thumbnail
 # (boards 2/4/5 carry demo.png in this fixture).
@@ -1001,7 +1005,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v18' in load('/tmp/app-sw-check.js') and 'insight-studio-v17' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v19' in load('/tmp/app-sw-check.js') and 'insight-studio-v18' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

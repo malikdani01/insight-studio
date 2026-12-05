@@ -24,6 +24,7 @@ require __DIR__ . '/../src/GeminiClient.php';
 require __DIR__ . '/../src/Providers.php';
 require __DIR__ . '/../src/CsvImport.php';
 require __DIR__ . '/../src/Chart.php';
+require __DIR__ . '/../src/Inspiration.php';
 require __DIR__ . '/../src/BoardService.php';
 require __DIR__ . '/../src/View.php';
 
@@ -648,19 +649,17 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
     };
     $input = [
         'title' => trim($_POST['title'] ?? ''),
-        'description' => trim($_POST['description'] ?? ''),
         'posted_date' => trim($_POST['posted_date'] ?? ''),
         'posted_time' => trim($_POST['posted_time'] ?? ''),
         'metrics_updated_on' => trim($_POST['metrics_updated_on'] ?? ''),
         'custom_text' => trim($_POST['custom_text'] ?? ''),
         'metrics' => $_POST['metrics'] ?? [],
         'series' => $zip2($_POST['series'] ?? [], 'label', 'value'),
-        // Round 19 trend series + Creation Inspiration rows.
+        // Round 19 trend series.
         'trend_total_play' => $zip2($_POST['trend_total_play'] ?? [], 'label', 'value'),
         'trend_avg_watch' => $zip2($_POST['trend_avg_watch'] ?? [], 'label', 'value'),
         'trend_watched_full' => $zip2($_POST['trend_watched_full'] ?? [], 'label', 'value'),
         'trend_new_followers' => $zip2($_POST['trend_new_followers'] ?? [], 'label', 'value'),
-        'inspiration' => $zip3($_POST['inspiration'] ?? [], 'title', 'author', 'likes'),
         'retention' => $zip2($_POST['retention'] ?? [], 't', 'pct'),
         'likes_series' => $zip2($_POST['likes_series'] ?? [], 't', 'pct'),
         'search' => $zip2($_POST['search'] ?? [], 'label', 'pct'),
@@ -672,6 +671,14 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
         // corrected (its Draft marker clears).
         'touched' => trim((string)($_POST['touched'] ?? '')),
     ];
+    // Round 37: Creation Inspiration + notes are view-only now — the
+    // editor form no longer submits them. updateAnalysis() only touches
+    // a section when its key exists, so the keys are included ONLY when
+    // the POST actually carries them (the Create form still does).
+    // Including them unconditionally as '' / [] would WIPE the stored
+    // inspiration rows + description on every editor Save.
+    if (isset($_POST['description'])) $input['description'] = trim($_POST['description']);
+    if (isset($_POST['inspiration'])) $input['inspiration'] = $zip3($_POST['inspiration'], 'title', 'author', 'likes');
     $aud = [];
     foreach (['gender', 'age', 'location', 'traffic', 'viewer_type'] as $k) {
         $aud[$k] = $zip2($_POST['audience'][$k] ?? [], 'label', 'pct');

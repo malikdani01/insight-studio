@@ -1534,7 +1534,14 @@ final class BoardService {
 
     /** True when ANY stored field on the board is a temporary placeholder. */
     public static function hasTemporary(array $board): bool {
-        foreach (($board['field_sources'] ?? []) as $s) if ($s === 'temporary') return true;
+        foreach (($board['field_sources'] ?? []) as $k => $s) {
+            // Round 37: stored inspiration rows are inert (the fixed
+            // list renders instead, and the section has no editor
+            // fields) — a 'temporary' inspiration marker could never
+            // be cleared, so it must not keep the Draft pill on.
+            if ($k === 'inspiration') continue;
+            if ($s === 'temporary') return true;
+        }
         return false;
     }
 

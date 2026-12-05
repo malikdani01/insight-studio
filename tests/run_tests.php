@@ -23,6 +23,7 @@ require __DIR__ . '/../src/AccessKeys.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/CsvImport.php';
 require __DIR__ . '/../src/Chart.php';
+require __DIR__ . '/../src/Inspiration.php';
 require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/GeminiClient.php';
@@ -2340,7 +2341,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v18')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v19')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2416,6 +2417,13 @@ $shellHashes = [
     // and double-tap handlers resolve a hit-circle tap to its dot) —
     // v18 + new hashes for both.
     'insight-studio-v18' => ['app.js' => 'cd1e9228b5893be9c444fce9ba4c6d9e', 'app.css' => 'c95a6ac978799a0bc325f854402732bd'],
+    // Round 37: app.js + app.css (Creation Inspiration is the fixed
+    // six-post list from real TikTok — ranked rows with cropped
+    // thumbnails/avatars, black active pill, working pill switcher;
+    // the editor Inspiration sections + notes card are gone, and an
+    // editor Save preserves the stored inspiration rows +
+    // description) — v19 + new hashes for both.
+    'insight-studio-v19' => ['app.js' => '7b841bd724eddb238ef2567bfe7dddfd', 'app.css' => 'a149996a1d1fe45c5f7fd759879eef77'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -2670,6 +2678,131 @@ check('r36: editor render has one hit circle per dot (all 7 charts)',
     && substr_count($r35Edit, 'chart-point-hit') > 0);
 check('r36: view render still has the same visible dots (hit circles inert there)',
     substr_count($r35View, 'chart-point-drag') === substr_count($r35Edit, 'chart-point-drag'));
+// --- Round 37: Creation Inspiration is the FIXED list from real TikTok ---
+// The editor Inspiration sections + the "Inspiration & notes" card are
+// gone; view mode shows the same six ranked trending posts on every
+// board (thumbnails + author avatars cropped from the user's own
+// real-TikTok screenshot). Stored per-board inspiration rows are inert
+// now, and an editor Save that no longer submits them must NOT wipe
+// them (the update route only includes the key when the POST carries
+// it). Pills switch the three panels client-side; Similar / Followers
+// have no data source, so they show honest empty states. (The Create
+// form still accepts inspiration rows + a description — out of scope
+// for this round; rows entered there are stored but never rendered.)
+check('r37: Inspiration::fixedPosts returns the six real posts verbatim',
+    count(Inspiration::fixedPosts()) === 6
+    && Inspiration::fixedPosts()[0]['title'] === 'Ep. 701 - Career Ladder 🪜 His job would get him EXPELLED at sch…'
+    && Inspiration::fixedPosts()[0]['author'] === 'Max Klymenko'
+    && Inspiration::fixedPosts()[0]['likes'] === '1.2M'
+    && Inspiration::fixedPosts()[1]['title'] === 'Did that silver car just drive into a learner sitting at a red light? 🙄 …'
+    && Inspiration::fixedPosts()[1]['likes'] === '159.2K'
+    && Inspiration::fixedPosts()[2]['title'] === 'This is canon'
+    && Inspiration::fixedPosts()[2]['likes'] === '4.2M'
+    && Inspiration::fixedPosts()[3]['likes'] === '197.7K'
+    && Inspiration::fixedPosts()[4]['title'] === 'First time flipping a pancake… rate my flip out of 10:'
+    && Inspiration::fixedPosts()[4]['likes'] === '7.3M'
+    && Inspiration::fixedPosts()[5]['title'] === 'more people need to know | ib: @NATHAN #satire'
+    && Inspiration::fixedPosts()[5]['author'] === 'ian lex'
+    && Inspiration::fixedPosts()[5]['likes'] === '1.3M');
+check('r37: rank badges are gold / silver / bronze / neutral',
+    Inspiration::rankClass(1) === 'rank-1' && Inspiration::rankClass(2) === 'rank-2'
+    && Inspiration::rankClass(3) === 'rank-3' && Inspiration::rankClass(4) === 'rank-rest'
+    && Inspiration::rankClass(6) === 'rank-rest');
+$r37FilesOk = true;
+foreach (Inspiration::fixedPosts() as $p37) {
+    if (!is_file(__DIR__ . '/../public' . $p37['thumb']) || !is_file(__DIR__ . '/../public' . $p37['avatar'])) $r37FilesOk = false;
+}
+check('r37: every fixed post has a cropped thumbnail + author avatar on disk', $r37FilesOk);
+check('r37: hasTemporary ignores a temporary inspiration marker (the section is view-only now, so it could never clear)',
+    !BoardService::hasTemporary(['field_sources' => ['inspiration' => 'temporary']])
+    && BoardService::hasTemporary(['field_sources' => ['inspiration' => 'temporary', 'series.views' => 'temporary']]));
+// A board with stored inspiration rows + notes: an editor Save that
+// submits neither must leave both untouched (the R37 wipe regression).
+$r37Created = BoardService::createFromForm($wid, $uid, BoardService::normalizeForCreate(BoardService::parseCreateForm([
+    'title' => 'R37 inspo board', 'views' => '1400000', 'likes' => '11600', 'comments' => '66',
+    'shares' => '1234', 'saves' => '738', 'avg_watch_time_s' => '4.2', 'video_duration_s' => '47.97',
+    'video_url' => 'https://www.tiktok.com/@vaultclips/video/1234567890',
+    'description' => 'R37 stored notes - must survive editor save.',
+    'inspiration' => ['title' => ['R37 old post A', 'R37 old post B'], 'author' => ['Old Author A', 'Old Author B'], 'likes' => ['1000', '2000']],
+])), 'exact');
+$r37Board = BoardService::find($wid, $r37Created['id']);
+check('r37: stored inspiration rows + description round-trip at create',
+    count($r37Board['inspiration'] ?? []) === 2 && ($r37Board['inspiration'][0]['title'] ?? '') === 'R37 old post A'
+    && ($r37Board['description'] ?? '') === 'R37 stored notes - must survive editor save.');
+$resR37 = BoardService::updateAnalysis($wid, $uid, $r37Board, [
+    'title' => 'R37 inspo board', 'metrics' => ['views' => 1400000, 'video_duration_s' => 47.97],
+    'series' => [], 'retention' => [], 'likes_series' => [], 'search' => [], 'children' => [], 'words' => [],
+    'audience' => [],
+]);
+$r37Board2 = BoardService::find($wid, $r37Created['id']);
+check('r37: editor save WITHOUT inspiration/description keys preserves both',
+    ($resR37['ok'] ?? false) && count($r37Board2['inspiration'] ?? []) === 2
+    && ($r37Board2['inspiration'][0]['title'] ?? '') === 'R37 old post A'
+    && ($r37Board2['description'] ?? '') === 'R37 stored notes - must survive editor save.',
+    json_encode($resR37['errors'] ?? []));
+$r37View = $renderShow33($r37Board2, 'view');
+check('r37: view renders the six fixed posts (titles + thumbs + avatars + badges)',
+    str_contains($r37View, 'Ep. 701 - Career Ladder')
+    && str_contains($r37View, 'Max Klymenko')
+    && str_contains($r37View, '159.2K')
+    && str_contains($r37View, '197.7K')
+    && str_contains($r37View, '/assets/img/insp/thumb1.jpg')
+    && str_contains($r37View, '/assets/img/insp/av1.jpg')
+    && str_contains($r37View, '/assets/img/insp/thumb6.jpg')
+    && str_contains($r37View, '/assets/img/insp/av6.jpg')
+    && substr_count($r37View, 'bp-insp-row') === 6
+    && substr_count($r37View, 'bp-insp-rank rank-1') === 1
+    && substr_count($r37View, 'bp-insp-rank rank-2') === 1
+    && substr_count($r37View, 'bp-insp-rank rank-3') === 1
+    && substr_count($r37View, 'bp-insp-rank rank-rest') === 3);
+check('r37: view has the three pills (Trending active) + honest empty states for Similar / Followers',
+    str_contains($r37View, 'data-insp-pill="trending"')
+    && str_contains($r37View, 'data-insp-pill="similar"')
+    && str_contains($r37View, 'data-insp-pill="followers"')
+    && str_contains($r37View, 'No similar posts to show.')
+    && str_contains($r37View, 'No follower view posts to show.')
+    && str_contains($r37View, 'data-insp-panel="similar" hidden')
+    && str_contains($r37View, 'data-insp-panel="followers" hidden'));
+check('r37: view never renders the stored inspiration rows or the notes card',
+    !str_contains($r37View, 'R37 old post A')
+    && !str_contains($r37View, 'R37 stored notes')
+    && !str_contains($r37View, 'Inspiration &amp; notes')
+    && !str_contains($r37View, 'Open the video'));
+$r37InspStart = strpos($r37View, 'sec-inspiration');
+$r37InspSec = $r37InspStart === false ? '' : substr($r37View, $r37InspStart, (strpos($r37View, '</section>', $r37InspStart) ?: $r37InspStart) - $r37InspStart);
+check('r37: the Inspiration section has no "View data for other posts" link (it still lives in the Overview tab)',
+    $r37InspStart !== false && !str_contains($r37InspSec, 'View data for other posts')
+    && str_contains($r37View, 'View data for other posts'));
+$r37Edit = $renderShow33($r37Board2, 'edit');
+check('r37: editor renders no Inspiration section, tab button, pills or inputs',
+    !str_contains($r37Edit, 'sec-inspiration')
+    && !str_contains($r37Edit, 'data-tab="inspiration"')
+    && !str_contains($r37Edit, 'data-insp-pill')
+    && !str_contains($r37Edit, 'inspiration[title][]')
+    && !str_contains($r37Edit, 'name="description"')
+    && !str_contains($r37Edit, 'Trending posts'));
+check('r37: show.php wraps the Inspiration section in an $edit guard and renders the fixed list',
+    str_contains($showSrc, "<?php if (!\$edit): ?>\n<section id=\"sec-inspiration\"")
+    && str_contains($showSrc, 'Inspiration::fixedPosts()')
+    && !str_contains($showSrc, "inspiration' => \$zip3"));
+$indexSrc37 = file_get_contents(__DIR__ . '/../public/index.php');
+check('r37: editor route only includes inspiration/description when the POST carries them (no wipe)',
+    str_contains($indexSrc37, "if (isset(\$_POST['description']))")
+    && str_contains($indexSrc37, "if (isset(\$_POST['inspiration']))")
+    && !str_contains($indexSrc37, "'inspiration' => \$zip3"));
+check('r37: app.js switches the Inspiration pills (active state + panel visibility)',
+    str_contains($appJsSrc, 'data-insp-pill')
+    && str_contains($appJsSrc, "inspPanels[k].hidden = k !== kind"));
+$r37CssW = 0;
+foreach (explode("\n", $cssSrc) as $l37) { if (str_contains($l37, 'bp-insp') && str_contains($l37, 'font-weight')) $r37CssW++; }
+check('r37: no font-weight in the new Inspiration CSS (standing rule — weights deferred to the very end)', $r37CssW === 0);
+check('r37: app.css styles the pill row + ranked list (black active pill, 2-line title clamp, rank badge colours)',
+    str_contains($cssSrc, '.bp-insp-pills button.on{background:#000; color:#fff; border-color:#000}')
+    && str_contains($cssSrc, '.bp-insp-title{font-size:16px; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2;')
+    && str_contains($cssSrc, '.bp-insp-rank.rank-1{background:#f2c230;')
+    && str_contains($cssSrc, '.bp-insp-thumb{display:block; width:66px; height:89px; object-fit:cover; border-radius:8px}'));
+check('r37: Create form still accepts inspiration rows + description (out of scope — stored, never rendered)',
+    str_contains($newSrc, 'inspiration[title][]') && str_contains($newSrc, 'name="description"'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")

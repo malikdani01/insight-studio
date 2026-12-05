@@ -5,10 +5,10 @@
 // page, #1c1c1e cards, #5aa9ff bars). The theme comes from the
 // data-theme attribute on <html>; the board CSS switches on it.
 // Insight Studio branding only (no TikTok logo, never an official
-// TikTok record — provenance stays visible only in the Inspiration
-// tab's "Inspiration & notes" card, never as a footer on the
-// Overview / Viewers / Engagement tabs, which real TikTok does not
-// have).
+// TikTok record — no provenance line anywhere on the board (real
+// TikTok has none); the source/period metadata stays stored in the
+// board record only. Round 37 removed the Inspiration tab's
+// "Inspiration & notes" card, which used to carry it.
 // Board pages are CHROME-FREE (layout hides the top bar, bottom nav,
 // footer and flashes when hideChrome is set) so the user can
 // screen-record the analytics cleanly; the board's OWN header (back
@@ -310,8 +310,11 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // Static still — the triangle ALWAYS shows on top (user
         // reversal 2026-12-04, see the $preview comment above). A
         // <span>, not a <button>: the look is what matters here, and
-        // there is no video to play. The original link stays reachable
-        // from the Inspiration tab ("Open the video ↗").
+        // there is no video to play. The original TikTok URL stays
+        // stored (board.video_url) but is no longer linked from the
+        // board — Round 37 removed the Inspiration tab's "Open the
+        // video ↗" link with the "Inspiration & notes" card; real
+        // TikTok's Inspiration tab has no such link.
         return '<div class="bp-video"' . $aspect . '><img src="' . e($thumb) . '" alt="Video preview"><span class="bp-play" aria-hidden="true">▶</span></div>';
     }
     return '<div class="bp-video-ph"' . $aspect . '><span class="bp-ph-play">▶</span><span class="bp-ph-dur">' . ($duration !== null ? e(fmt_duration($duration)) : 'No video uploaded') . '</span></div>';
@@ -403,7 +406,11 @@ $hic = [
 
 <?php if ($edit): ?>
   <div class="bp-tabs" role="tablist" aria-label="Analysis sections">
-    <a href="#sec-inspiration">Inspiration</a><a href="#sec-overview">Overview</a><a href="#sec-viewers">Viewers</a><a href="#sec-engagement">Engagement</a>
+    <?php /* Round 37: no Inspiration button in Edit Mode — the
+         Inspiration section is view-only now (the tab would point at
+         a section that is not rendered in the editor). View mode
+         keeps all four tabs. */ ?>
+    <a href="#sec-overview">Overview</a><a href="#sec-viewers">Viewers</a><a href="#sec-engagement">Engagement</a>
   </div>
 <?php else: ?>
   <div class="bp-tabs" role="tablist" aria-label="Analysis tabs">
@@ -885,93 +892,56 @@ $emptyTab = function (string $what) use ($board): string {
    reads them any more (BoardService::find no longer loads them). */ ?>
 </section>
 
+<?php if (!$edit): ?>
 <section id="sec-inspiration"<?= (!$edit && $tab !== 'inspiration') ? ' hidden' : '' ?>>
-<?php /* Round 19 — Creation Inspiration (real TikTok Inspiration tab):
-   heading + subtitle + pill row + "Post videos like these…" note +
-   ranked list (rank badge, title, author, likes). Manual entry only:
-   trending posts are not fetchable from the video. Rows are editable
-   in Editor Mode + the Create form; empty boards show placeholder
-   rows (Draft) until the user enters real posts. Thumbnails are NOT
-   implemented (no upload flow for them yet) — the list renders
-   without them; see the round-19 report. */ ?>
+<?php /* Round 37 — Creation Inspiration is the FIXED list from real
+   TikTok (Inspiration::fixedPosts()): the same six ranked trending
+   posts on every board, with thumbnails + author avatars cropped from
+   the user's own real-TikTok screenshot. The section is view-only —
+   Editor Mode renders nothing here (no editor fields, no tab button),
+   and the "Inspiration & notes" card is gone (it is not in the real
+   reference; the "Open the video ↗" link lived only in that card, so
+   it is gone from the board — the video itself still plays from the
+   Overview hero player. "View data for other posts" still lives at
+   the bottom of the Overview tab, with the sibling thumbnails).
+   Stored per-board inspiration_posts rows are inert now (never read);
+   an editor Save preserves them (the update route only includes the
+   key when the form submits it). Pills switch the three panels
+   client-side; Similar / Followers have no data source, so they show
+   honest empty states, never invented posts. */ ?>
 <div class="bp-card">
-  <div class="bp-card-head"><h2>Creation Inspiration</h2><?= $edit ? $provBadge(['inspiration']) : '' ?></div>
+  <div class="bp-card-head"><h2>Creation Inspiration</h2></div>
   <p class="bp-sub">Discover your next big idea!</p>
-  <div class="seg" role="tablist" aria-label="Inspiration lists">
-    <button type="button" class="on" data-insp-pill="trending">Trending posts</button>
-    <button type="button" data-insp-pill="similar">Similar posts</button>
-    <button type="button" data-insp-pill="followers">Followers view</button>
+  <div class="bp-insp-pills" role="tablist" aria-label="Inspiration lists">
+    <button type="button" class="on" data-insp-pill="trending" aria-selected="true">Trending posts</button>
+    <button type="button" data-insp-pill="similar" aria-selected="false">Similar posts</button>
+    <button type="button" data-insp-pill="followers" aria-selected="false">Followers view</button>
   </div>
   <p class="bp-sub">Post videos like these for possible virality.</p>
-  <?php $insp = $board['inspiration'] ?? []; ?>
-  <?php if (!empty($insp)): ?>
-    <div class="bp-insp-list">
-      <?php foreach ($insp as $i => $post): ?>
-        <div class="bp-insp-row"><span class="bp-insp-rank"><?= $i + 1 ?></span>
-          <span class="bp-insp-main"><span class="bp-insp-title"><?= e($post['title']) ?></span>
-          <?php if (($post['author'] ?? '') !== ''): ?><span class="bp-insp-author"><?= e($post['author']) ?></span><?php endif; ?></span>
-          <?php if (($post['likes'] ?? null) !== null): ?><span class="bp-insp-likes">♥ <?= e(fmt_headline($post['likes'])) ?></span><?php endif; ?>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span> — no trending posts were entered for this board.</p><?php endif; ?>
-  <?php if ($edit): ?>
-    <h3 style="margin-top:14px">Trending posts</h3>
-    <p class="small">Rank is the row order — move rows up/down to re-rank. Enter real trending posts from TikTok Studio; the list shows the same order.</p>
-    <?php
-      $irows = $old ? ($old['inspiration'] ?? []) : $insp;
-    ?>
-    <div class="table-wrap"><table class="tbl dp-table dp-group" data-kind="inspiration" data-names="inspiration[title][],inspiration[author][],inspiration[likes][]"><thead><tr><th>Title</th><th>Author</th><th>Likes</th><th></th></tr></thead><tbody>
-      <?php foreach ($irows as $r): ?><tr>
-        <td><input class="in" name="inspiration[title][]" value="<?= e((string)($r['title'] ?? '')) ?>"></td>
-        <td><input class="in" name="inspiration[author][]" value="<?= e((string)($r['author'] ?? '')) ?>"></td>
-        <td><input class="in<?= BoardService::sectionIsTemporary($src, ['inspiration']) ? ' ed-temp' : '' ?>" name="inspiration[likes][]" type="text" inputmode="decimal" value="<?= e($fmtN($r['likes'] ?? null)) ?>"></td>
-        <td><button type="button" class="row-up" title="Move post up" style="border:none;background:none;cursor:pointer;font-size:14px;padding:0 2px">↑</button><button type="button" class="row-down" title="Move post down" style="border:none;background:none;cursor:pointer;font-size:14px;padding:0 2px">↓</button><button type="button" class="btn-icon dp-del" title="Delete post">✕</button></td>
-      </tr><?php endforeach; ?>
-    </tbody></table></div>
-    <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="inspiration">+ Add post</button>
-  <?php endif; ?>
-</div>
-<div class="bp-card">
-  <div class="bp-card-head"><h2>Inspiration &amp; notes</h2><?= $edit ? $provBadge([]) : '' ?></div>
-  <?php if ($edit): ?>
-    <label class="fl" for="ed-desc">Notes</label>
-    <textarea class="in" id="ed-desc" name="description" rows="4"><?= e((string)$ev('description', $board['description'])) ?></textarea>
-  <?php elseif (($board['title'] ?? '') !== '' || $board['description'] !== ''): ?>
-    <?php /* Zero-bug loop round 6: the video caption (stored title)
-         renders here on EVERY load, from the database. Before this,
-         the caption showed only on the post-fetch review screen
-         (.review-title, fed by $_SESSION['fetch_review']) and in the
-         browser tab title — a fresh load of the board showed nothing
-         but "No notes yet". A plain paragraph, never a heading: the
-         board title is never rendered as a heading. */ ?>
-    <?php if (($board['title'] ?? '') !== ''): ?><p class="bp-sub"><?= e($board['title']) ?></p><?php endif; ?>
-    <?php if ($board['description'] !== ''): ?><p class="bp-sub"><?= e($board['description']) ?></p><?php endif; ?>
-  <?php else: ?>
-    <p><span class="na">No notes yet for this board.</span></p>
-  <?php endif; ?>
-  <?php
-    // Display safety net: a board created before the period-span fix
-    // stores end = start; derive the span from the chart at render time
-    // so Inspiration never shows a same-day range for a multi-day chart.
-    $pEnd = $board['period_end'] ?? null;
-    if (($pEnd === null || $pEnd === ($board['period_start'] ?? null)) && !empty($board['series'])) {
-        $pEnd = BoardService::computePeriodEnd($board['period_start'] ?? null, $board['series']);
-    }
-  ?>
-  <p class="small">Period: <?= e(fmt_period($board['period_start'] ?? null, $pEnd ?? null)) ?> · Source: <?= e(source_label($board['source_type'], $board['source_label'])) ?></p>
-  <?php if ($board['video_url'] !== ''): ?><p><a href="<?= e($board['video_url']) ?>" target="_blank" rel="noopener">Open the video ↗</a></p><?php endif; ?>
-  <p><a href="/boards">View data for other posts →</a></p>
+  <div class="bp-insp-list" data-insp-panel="trending">
+    <?php foreach (Inspiration::fixedPosts() as $i => $post): ?>
+      <div class="bp-insp-row">
+        <span class="bp-insp-thumbwrap"><span class="bp-insp-rank <?= Inspiration::rankClass($i + 1) ?>"><?= $i + 1 ?></span><img class="bp-insp-thumb" src="<?= e($post['thumb']) ?>" alt="" loading="lazy"></span>
+        <span class="bp-insp-main"><span class="bp-insp-title"><?= e($post['title']) ?></span>
+          <span class="bp-insp-likes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg> <?= e($post['likes']) ?></span>
+          <span class="bp-insp-author"><img class="bp-insp-avatar" src="<?= e($post['avatar']) ?>" alt="" loading="lazy"> <?= e($post['author']) ?></span></span>
+      </div>
+    <?php endforeach; ?>
+  </div>
+  <div class="bp-insp-empty" data-insp-panel="similar" hidden><p>No similar posts to show.</p></div>
+  <div class="bp-insp-empty" data-insp-panel="followers" hidden><p>No follower view posts to show.</p></div>
 </div>
 </section>
+<?php endif; ?>
 
 <?php if ($edit): ?>
 </form>
 <?php endif; ?>
 
 <?php /* No source footer on the board: real TikTok has no such line.
-   Provenance stays visible only in the Inspiration tab's
-   "Inspiration & notes" card. */ ?>
+   Round 37 removed the Inspiration tab's "Inspiration & notes" card,
+   which used to carry the provenance line; it now lives only in the
+   stored board record. */ ?>
 
 <?php
 // Bottom sheets (locations drill-down, Others, gender Other). Panels are

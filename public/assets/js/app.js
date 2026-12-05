@@ -14,7 +14,8 @@
 // Mode; the shared chart + pill switcher is gone, redrawChart/drag
 // read the kind + geometry from each chart's own svg).
 // Round 36: v18 (invisible hit circles around chart dots).
-const SHELL_VERSION = 'insight-studio-v18';
+// Round 37: v19 (Creation Inspiration fixed list + pill switcher).
+const SHELL_VERSION = 'insight-studio-v19';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.
@@ -992,6 +993,28 @@ document.addEventListener('DOMContentLoaded', () => {
         showTab(tab, false);
       });
     }
+  }
+
+  // Round 37: Creation Inspiration pills (view mode only). Tapping a
+  // pill switches the active state + the panel below it. Trending
+  // shows the fixed six-post list; Similar / Followers have no data
+  // source, so they show honest empty states. No navigation, no
+  // fetch — the three panels are server-rendered, only `hidden` +
+  // the pill classes toggle. (The old pills had no handler at all:
+  // tapping them did nothing.)
+  const inspPills = Array.from(document.querySelectorAll('[data-insp-pill]'));
+  if (inspPills.length) {
+    const inspPanels = {};
+    ['trending', 'similar', 'followers'].forEach((k) => { inspPanels[k] = document.querySelector('[data-insp-panel="' + k + '"]'); });
+    inspPills.forEach((b) => b.addEventListener('click', () => {
+      const kind = b.dataset.inspPill;
+      inspPills.forEach((x) => {
+        const on = x === b;
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      Object.keys(inspPanels).forEach((k) => { if (inspPanels[k]) inspPanels[k].hidden = k !== kind; });
+    }));
   }
 
   // ---------- Editor Mode (only when .editor-on is present) ----------
