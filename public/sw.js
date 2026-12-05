@@ -125,11 +125,11 @@
 // Round 51 (2026-12-05): app.css only (drill-down chevron weight
 // 600->400 — R48's 600 overshot on stroke vs real TikTok) + app.js
 // SHELL_VERSION bump — v32 + new app.css hash; app.js content unchanged.
-const CACHE = 'insight-studio-v34';
+const CACHE = 'insight-studio-v35';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=34',
-  '/assets/js/app.js?v=34',
+  '/assets/css/app.css?v=35',
+  '/assets/js/app.js?v=35',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

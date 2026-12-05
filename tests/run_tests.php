@@ -2384,7 +2384,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v34')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v35')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2532,6 +2532,11 @@ $shellHashes = [
     // denser than real TikTok) + SHELL_VERSION bump — v34 + new
     // app.css hash; app.js content unchanged.
     'insight-studio-v34' => ['app.js' => 'b02d2a574fc7f179f10d3a607271e53b', 'app.css' => 'f44c10ad5ca1421a2182b4f27dc13979'],
+    // Round 55: app.css only (section headings — Viewers headings
+    // 600->700, Traffic/Search 700->800; real's headings fill ~7-26%
+    // more of their bbox than Inter at the old weights) + SHELL_VERSION
+    // bump — v35 + new app.css hash; app.js content unchanged.
+    'insight-studio-v35' => ['app.js' => 'b0c31319557f094fc81b3a57ca4944e0', 'app.css' => 'd46780889d2db9073e602b5a1892afae'],
 ];
 check('pwa: SW cache version has recorded shell hashes (bump CACHE + record hashes when assets change)',
     isset($shellHashes[$swCache]));
@@ -3021,6 +3026,15 @@ check('r39: title clamp max is 17.3px (not 18px — 18px only engaged on >=409px
     && !str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,18px); font-weight:600;'));
 check('r54: title weight is 600 (R39 pinned 700; R54 lowered one step — title ink density 0.343 vs real 0.312, user: bolder than real)',
     str_contains($cssSrc, '.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:600;'));
+check('r55: section headings one step bolder (user 2026-12-05: real slightly bolder) — Viewers headings 600->700, Traffic/Search 700->800; Key metrics + Retention stay 700 (explicitly excluded)',
+    str_contains($cssSrc, '.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}')
+    && str_contains($cssSrc, '.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}')
+    && str_contains($cssSrc, '.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}')
+    && str_contains($cssSrc, '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}')
+    && str_contains($cssSrc, '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}')
+    && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}')
+    && str_contains($cssSrc, '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}')
+    && str_contains($cssSrc, '.bp-card h2{margin:0; font-size:clamp(16px,4.6vw,19px); font-weight:600;'));
 check('r39: title nudge is 1px (baseline sat ~1.3 CSS px too low vs real)',
     str_contains($cssSrc, 'overflow-wrap:anywhere; position:relative; top:1px}')
     && !str_contains($cssSrc, 'overflow-wrap:anywhere; position:relative; top:2px}'));

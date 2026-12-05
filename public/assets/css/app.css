@@ -702,18 +702,21 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
 .bp-ret-card .bp-scrub-labels{margin-top:9px; padding-left:18px}
 /* Section matching 1 — Traffic sources (pair 5, 2026-12-04). Same wide
    card as Key metrics/Retention (376.5px, 8px corners); content edges
-   at 25.2/367.4 (padding 16.9px sides); 17px/700 heading; 18px bottom
-   pad so the last bar sits 32.4px above the card bottom, like real. */
+   at 25.2/367.4 (padding 16.9px sides); 17px/800 heading (Round 55:
+   700->800 — real's heading fills ~7-9% more of its bbox than Inter
+   700, one Inter step is ~+10% ink); 18px bottom pad so the last bar
+   sits 32.4px above the card bottom, like real. */
 .bp-card.bp-traf-card{margin:0 -5.5px 8px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
-.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
+.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}
 .bp-traf-card .bp-card-head{margin-bottom:19px}
 /* Section matching 1 — Search queries (pair 6, 2026-12-04). The same
    component as Traffic sources (Chart::bars, 5 rows instead of 6), so
    the same wide card, heading and spacing; the bar rules above already
    carry the 50px pitch, 10px bars and TikTok blue. Long queries
-   truncate with an ellipsis like real TikTok (see .bar-head span). */
+   truncate with an ellipsis like real TikTok (see .bar-head span).
+   Round 55: heading 700->800, same as Traffic sources (user 2026-12-05). */
 .bp-card.bp-search-card{margin:0 -5.5px 8px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
-.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
+.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}
 .bp-search-card .bp-card-head{margin-bottom:19px}
 /* Percentage curves (retention/likes/shares): axis labels are 20
    units like the views chart (measured pair 4: ~10px rendered), not
@@ -911,10 +914,14 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    the Overview scoped cards — the plain .bp-card's 14px page padding
    is too narrow. Headings ~16px (ours 18.1), the Total viewers
    number ~22.5px (ours 31.4). NO weight changes anywhere in
-   this round (user revoked the boldness reduction, 2026-12-04). */
+   this round (user revoked the boldness reduction, 2026-12-04).
+   Round 55 (user 2026-12-05): these three headings 600->700 — they
+   inherited the base .bp-card h2 600 while real's fill ~7-26% denser;
+   one Inter step (~+10% ink) closes it. Key metrics / Retention
+   (700) are explicitly NOT touched. */
 .bp-tv-card,.bp-vt-card,.bp-gender-card{margin:0 -5.5px 8px; border-radius:8px;
   padding-left:14px; padding-right:14px}
-.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px)}
+.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}
 .bp-tv-card .bp-info,.bp-vt-card .bp-info{font-size:12px}
 /* Total viewers: 12px top / 10px bottom padding, tight heading →
    number → growth stack (real's card is ~100px tall). */
@@ -955,10 +962,12 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    (ours was ~33px: card padding + the last row's 16px margin).
    Scoped to .bp-age-card — the shared .bar rules (Locations /
    Traffic / Search) are NOT touched. NO weight changes anywhere
-   (user revoked the boldness reduction, 2026-12-04): the % stays 700. */
+   (user revoked the boldness reduction, 2026-12-04): the % stays 700.
+   Round 55 (user 2026-12-05): Age heading 600->700, same as the
+   other Viewers headings (inherited base 600, real denser). */
 .bp-age-card{margin:0 -5.5px 8px; border-radius:8px;
   padding:20px 14px 15px}
-.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px)}
+.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}
 .bp-age-card .bar-head{font-size:clamp(13px,3.5vw,14px)}
 .bp-age-card .bar-row{margin:17px 0}
 .bp-age-card .bar-row:last-child{margin-bottom:0}
@@ -979,10 +988,12 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    rounded). The % button inherits the head size (its explicit 15px
    would make the % bigger than the label) and the chevron drops to
    12px so it never inflates the head line. NO weight changes
-   anywhere (user revoked the boldness reduction, 2026-12-04). */
+   anywhere (user revoked the boldness reduction, 2026-12-04).
+   Round 55 (user 2026-12-05): Locations heading 600->700, same as
+   the other Viewers headings. */
 .bp-loc-card{margin:0 -5.5px 8px; border-radius:8px; padding:20px 16px 16px;
   border:1px solid rgba(0,0,0,.04)}
-.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px)}
+.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}
 .bp-loc-card .bp-info{font-size:12px}
 .bp-loc-card .bp-loc{margin:16px 0}
 .bp-loc-card .bp-loc:last-child{margin-bottom:0}

@@ -43,7 +43,7 @@
 // Round 47: v29 (app.js only — "+ Add point" prefills the new chart
 // row (next date + last value / next time + last %) so a dot appears
 // on tap; app.css unchanged).
-const SHELL_VERSION = 'insight-studio-v34';
+const SHELL_VERSION = 'insight-studio-v35';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Create form: Form / TikTok link toggle.

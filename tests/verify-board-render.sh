@@ -810,7 +810,7 @@ fails += not check('sm1-ret: slider track 4.5px #d4d4d4, thumb 30px, labels unde
 # 223,226,227). The shared .bar-row/.bar-head/.bar-track rules also
 # drive Search queries / Age / Locations (same Chart::bars component).
 fails += not check('sm1-traf: traffic is a scoped bp-traf-card (Key metrics/Retention untouched)', 'bp-card bp-traf-card' in ov and '.bp-card.bp-traf-card{margin:0 -5.5px 8px; border-radius:8px' in css)
-fails += not check('sm1-traf: traffic heading 17px/700', '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css)
+fails += not check('sm1-traf: traffic heading 17px/800 (Round 55)', '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css)
 fails += not check('sm1-traf: bar rows 16px apart, label-to-bar 6px, 1.2 line-height', '.bar-row{margin:16px 0}' in css and 'line-height:1.2; margin-bottom:6px' in css)
 fails += not check('sm1-traf: bar track 10px on the bar-track grey', '.bar-track{height:10px; background:var(--bp-bar-track)' in css and '--bp-bar-track:#dfe2e3' in css)
 fails += not check('sm1-traf: TikTok blue #0374d8 for fills, chart lines and dots', '--bp-royal:#0374d8' in css and 'stroke="#0374d8"' in ov and '.bar-fill{height:100%; background:var(--bp-royal)' in css)
@@ -827,7 +827,7 @@ fails += not check('sm1-traf: fill width is the actual percentage, not a minimum
 # siblings at 3 — public/index.php caps + dedups by thumbnail_path),
 # 6px gaps, vertically centred.
 fails += not check('sm1-p6: search is a scoped bp-search-card (Traffic untouched)', 'bp-card bp-search-card' in ov and '.bp-card.bp-search-card{margin:0 -5.5px 8px; border-radius:8px' in css)
-fails += not check('sm1-p6: search heading 17px/700', '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css)
+fails += not check('sm1-p6: search heading 17px/800 (Round 55)', '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css)
 fails += not check('sm1-p6: long bar labels truncate with ellipsis, % never shrinks', '.bar-head span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}' in css and '.bar-head b{font-weight:700; flex-shrink:0}' in css)
 fails += not check('sm1-p6: Want card is compact with a 15px/700 heading + 14px subtitle', '.bp-link-card.bp-want-card{padding-top:14px; padding-bottom:10px}' in css and '.bp-want-card h2{font-size:clamp(14px,3.8vw,15px); font-weight:700' in css and '.bp-want-card .bp-sub{font-size:clamp(13px,3.6vw,14px); margin-top:5px}' in css)
 fails += not check('sm1-p6: Want chevron is black, 22px/600, centred (not grey 20px)', '.bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600' in css)
@@ -1022,7 +1022,7 @@ fails += not check('r19-polish: editor thumbnail bottom corners are near-square 
 fails += not check('r19-polish: sibling thumbnails link to their own boards (GAP 11)',
     bool(re.search(r'bp-others.*?<a href="/boards/\d+"', ov, re.S)) and 'href="/boards"' in ov)
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v34' in load('/tmp/app-sw-check.js') and 'insight-studio-v33' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v35' in load('/tmp/app-sw-check.js') and 'insight-studio-v34' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
