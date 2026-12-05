@@ -326,11 +326,24 @@ $preview = function () use ($board, $duration, $previewUrl) {
 // centre (Round 38: real TikTok's tail is a curved teardrop at the
 // centre, not a sharp triangle at the far right — measured pixel-wise
 // on WA0002/WA0003; the dots + bubble are unchanged), larger reply arrow.
+// Round 57: the tail is refined further — real's tail (95668) is a
+// shorter, blunter, SYMMETRIC nub (tip dead-centre, ~3.4 CSS px below
+// the bubble), while ours was a taller, pointier teardrop leaning right
+// (asymmetric base 11.6->18.6, ~4.1 CSS px tall). New tail: symmetric
+// base 9->15, tip (12,21). The bubble is also less pill-like: real's
+// is a rounded rectangle (corner radius ~5, longer flat sides), ours
+// was near-stadium (r=7); r 7->5. The share arrow: real's front
+// (arrowhead) is taller/fatter (head 20 shot px vs ours 16, head depth
+// 12 vs 7) and its back tail is smaller (drops 4 shot px below the
+// shaft vs ours 6, and does not stick out left of the shaft). New share
+// path: head vertices move left to x=11.5 and out to y=4/20 (head 16
+// units tall, 9.5 deep), shaft 9->15.2 (a touch thicker), tail tip
+// pulled in to (4,19.2).
 $hic = [
     'views' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.5 2.5 L20.5 12 L4.5 21.5 Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
     'likes' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" transform="translate(1.2 1.2) scale(.9)"/></svg>',
-    'comments' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g transform="translate(12 12) scale(1.17) translate(-12 -12)"><path fill-rule="evenodd" d="M9.5 3 H14.5 A7 7 0 0 1 21.5 10 V11 A7 7 0 0 1 14.5 18 H9.5 A7 7 0 0 1 2.5 11 V10 A7 7 0 0 1 9.5 3 Z M9.4 10.5 A1.4 1.4 0 1 1 6.6 10.5 A1.4 1.4 0 1 1 9.4 10.5 Z M13.4 10.5 A1.4 1.4 0 1 1 10.6 10.5 A1.4 1.4 0 1 1 13.4 10.5 Z M17.4 10.5 A1.4 1.4 0 1 1 14.6 10.5 A1.4 1.4 0 1 1 17.4 10.5 Z"/><path d="M11.6 17 C11.6 19.5 11.8 21 12 22.3 C14 21.8 17 19.5 18.6 17 Z"/></g></svg>',
-    'shares' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z" transform="translate(12 12) scale(1.3) translate(-12 -12)"/></svg>',
+    'comments' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g transform="translate(12 12) scale(1.17) translate(-12 -12)"><path fill-rule="evenodd" d="M7.5 3 H16.5 A5 5 0 0 1 21.5 8 V13 A5 5 0 0 1 16.5 18 H7.5 A5 5 0 0 1 2.5 13 V8 A5 5 0 0 1 7.5 3 Z M9.4 10.5 A1.4 1.4 0 1 1 6.6 10.5 A1.4 1.4 0 1 1 9.4 10.5 Z M13.4 10.5 A1.4 1.4 0 1 1 10.6 10.5 A1.4 1.4 0 1 1 13.4 10.5 Z M17.4 10.5 A1.4 1.4 0 1 1 14.6 10.5 A1.4 1.4 0 1 1 17.4 10.5 Z"/><path d="M9 17 C9 18.9 10.2 20.2 12 21 C13.8 20.2 15 18.9 15 17 Z"/></g></svg>',
+    'shares' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.5 9V4l9.5 8-9.5 8v-4.8c-3.7.2-5.9 1.6-7.5 4 1.2-3 4.6-8.4 7.5-10.2z" transform="translate(12 12) scale(1.3) translate(-12 -12)"/></svg>',
     'saves' => '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg>',
 ];
 ?>

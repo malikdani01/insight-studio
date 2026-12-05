@@ -3014,9 +3014,16 @@ check('r38: separators are a short ::before (top 7px, height 22px, --border), no
     && !str_contains($cssSrc, '.bp-count + .bp-count{border-left:'));
 check('r38: number weight stays 500 (standing rule — no font-weight change in this round)',
     str_contains($cssSrc, '.bp-count-num{font-weight:500;'));
-check('r38: comment icon tail is a smooth curved centre tail, not a sharp far-right triangle (Swati Raj: "comment button bhi check kijiye")',
-    str_contains($showSrc, 'M11.6 17 C11.6 19.5 11.8 21 12 22.3 C14 21.8 17 19.5 18.6 17 Z')
+check('r57: comment icon tail is a shorter, blunter, symmetric centre nub (r38 tail superseded — real 95668 tail ~3.4 CSS px tall, tip dead-centre; ours was a taller pointier teardrop leaning right)', 
+    str_contains($showSrc, 'M9 17 C9 18.9 10.2 20.2 12 21 C13.8 20.2 15 18.9 15 17 Z')
+    && !str_contains($showSrc, 'M11.6 17 C11.6 19.5 11.8 21 12 22.3 C14 21.8 17 19.5 18.6 17 Z')
     && !str_contains($showSrc, 'M15.8 17.3 L20.2 21.8 L21 16.9 Z'));
+check('r57: comment bubble is a rounded rectangle (r=5, longer flat sides) not near-stadium r=7',
+    str_contains($showSrc, 'M7.5 3 H16.5 A5 5 0 0 1 21.5 8 V13 A5 5 0 0 1 16.5 18 H7.5 A5 5 0 0 1 2.5 13 V8 A5 5 0 0 1 7.5 3 Z')
+    && !str_contains($showSrc, 'M9.5 3 H14.5 A7 7 0 0 1 21.5 10'));
+check('r57: share arrow has a taller/fatter front (head vertices x=11.5, y=4/20) and a smaller back tail (tip (4,19.2))',
+    str_contains($showSrc, 'M11.5 9V4l9.5 8-9.5 8v-4.8c-3.7.2-5.9 1.6-7.5 4 1.2-3 4.6-8.4 7.5-10.2z')
+    && !str_contains($showSrc, 'M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z'));
 // Round 39 (2026-12-05): Video Analysis header — measured vs real
 // TikTok (WA0004 ours vs WA0005 real, 1080w crops + full-page pair):
 // title clamp max 18px -> 17.3px (ours rendered 336px wide vs real
