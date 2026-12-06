@@ -196,6 +196,13 @@ check('donut uses royal + light + pale palette, never slate or black', str_conta
     && !str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#5b7ba6')
     && !str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#3a3a3c')
     && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61]], true), '#5aa9ff'));
+check('r72: donut has thin white radial separators between segments (1.2-unit gap, internal boundaries only — user 2026-12-06: real 95751 shows a white cut after Male and after Female; measured ~3.5 shot px at mid-radius)',
+    str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), 'stroke-dasharray="71.5 318.1"')
+    && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), 'stroke-dasharray="117.6 271.9"')
+    && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), 'stroke-dasharray="3.3 386.3"')
+    && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), 'stroke-dashoffset="-72.7"')
+    && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), 'stroke-dashoffset="-191.5"')
+    && str_contains(Chart::donut([['label' => 'Male', 'pct' => 100]]), 'stroke-dasharray="194.8 194.8"'));
 
 // --- Apify placeholder: unconfigured returns not_configured, never invents data ---
 check('Apify unconfigured is reported, not faked', ApifyClient::fetchVideo('https://www.tiktok.com/@x/video/1')['error'] === 'not_configured');
@@ -2397,7 +2404,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v48')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v49')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2610,6 +2617,11 @@ $shellHashes = [
     // SHELL_VERSION bump — v48 + new app.css hash; app.js content
     // unchanged except the version string.
     'insight-studio-v48' => ['app.js' => '43fb5ab85861f72955dcf723a52ef2c2', 'app.css' => '46e4b21527d066070383f117830d391e'],
+    // Round 72: Gender donut separators (Chart::donut + editor donut
+    // 1.2-unit gap at internal boundaries) + Viewer-types bar cut
+    // (.bp-seg-b.bp-seg-cut 1.3px border-left) + app.js editor
+    // class toggle — v49 + new hashes for both files.
+    'insight-studio-v49' => ['app.js' => '354c94fd2e71d5b154842df8188e95d4', 'app.css' => 'd1b6dd44c9114b4f19cc8cd3f13e4c4e'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -2673,6 +2685,9 @@ check('pwa: sw.js SHELL precaches the versioned asset URLs',
 // checks above). The › chevrons stay in Inter (R51): TikTok Sans
 // draws › smaller (4.7px vs 6.5px wide at 22px).
 $cssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+check('r72: Viewer-types bars carry a thin white cut where the first segment ends (user 2026-12-06: real 95753 shows a 3px white cut between the 83% dark and 17% light segments; the cut must follow the boundary for ANY split — 83/17, 50/50 — and appear only when both segments exist)',
+    str_contains($cssSrc, '.bp-seg-b.bp-seg-cut{border-left:1.3px solid var(--card)}')
+    && str_contains($showSrc, "bp-seg-b<?= ((float)\$rows[0]['pct'] > 0 && (float)\$rows[1]['pct'] > 0) ? ' bp-seg-cut' : '' ?>"));
 check('r52: layout.php loads TikTok Sans 400-800 (incl. 650) alongside Inter — Round 63 added 750 (Retention/Key metrics/Engagement 750; Traffic/Search stay 800, no 850); Round 64 added Inter 300 (drill-down chevrons 20px/300)',
     str_contains($layoutSrc, 'family=TikTok+Sans:wght@400;500;600;650;700;750;800')
     && str_contains($layoutSrc, 'family=Inter:wght@300;400;500;600;700;800'));

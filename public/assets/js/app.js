@@ -43,7 +43,7 @@
 // Round 47: v29 (app.js only — "+ Add point" prefills the new chart
 // row (next date + last value / next time + last %) so a dot appears
 // on tap; app.css unchanged).
-const SHELL_VERSION = 'insight-studio-v48';
+const SHELL_VERSION = 'insight-studio-v49';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -1477,6 +1477,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (head[1] && b) head[1].textContent = trimPct(b.pct);
             const barA = seg.querySelector('.bp-seg-a'); if (barA) barA.style.width = a.pct + '%';
             const barB = seg.querySelector('.bp-seg-b'); if (barB) barB.style.width = (b ? b.pct : 0) + '%';
+            // Round 72: the white cut follows the first segment's end
+            // for ANY split — only when both segments exist (both
+            // pcts > 0), so a 100/0 bar stays all dark with no cut.
+            if (barB) barB.classList.toggle('bp-seg-cut', !!(a && b && +a.pct > 0 && +b.pct > 0));
             const labs = seg.querySelectorAll('.bp-seg-labels span');
             if (labs[0]) labs[0].textContent = a.label;
             if (labs[1] && b) labs[1].textContent = b.label;
@@ -1533,13 +1537,20 @@ document.addEventListener('DOMContentLoaded', () => {
             // Round 27: the dash pattern covers the FULL circle (2C)
             // — [len, C-len] repeated and drew ghost segments on the
             // bottom half (same fix as Chart::donut).
-            const C = Math.PI * 62;
+            // Round 72: thin white radial separators between segments
+            // — the same 1.2-unit gap as Chart::donut, at internal
+            // boundaries only (first segment: end only, last: start
+            // only), so the editor preview matches the server render.
+            const C = Math.PI * 62, GAP = 1.2, n = rows.length;
             let off = 0;
             svg.querySelectorAll('circle').forEach((c, i) => {
               const r = rows[i]; if (!r) return;
-              const len = r.pct / 100 * C;
-              c.setAttribute('stroke-dasharray', len.toFixed(1) + ' ' + (2 * C - len).toFixed(1));
-              c.setAttribute('stroke-dashoffset', (-off).toFixed(1));
+              const len = Math.max(0, Math.min(100, r.pct)) / 100 * C;
+              const inStart = i > 0 ? GAP / 2 : 0;
+              const inEnd = i < n - 1 ? GAP / 2 : 0;
+              const vis = Math.max(0, len - inStart - inEnd);
+              c.setAttribute('stroke-dasharray', vis.toFixed(1) + ' ' + (2 * C - vis).toFixed(1));
+              c.setAttribute('stroke-dashoffset', (-(off + inStart)).toFixed(1));
               off += len;
             });
           }

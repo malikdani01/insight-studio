@@ -921,6 +921,17 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    Non-followers 100% bar full royal. */
 .bp-seg-a{background:var(--bp-royal)}
 .bp-seg-b{background:var(--bp-accent-light)}
+/* Round 72: thin white cut where the first segment ends — real
+   TikTok's Viewer types bars have a ~1.3px white gap between the two
+   colours (measured from real 95753: 3 shot px at a 23px-tall bar).
+   The border sits on the second segment, so it follows the first
+   segment's width for ANY split (83/17, 50/50, ...); box-sizing is
+   border-box globally, so the cut eats into the second segment and
+   the bar stays 100% wide. The .bp-seg-cut class is only present
+   when BOTH segments exist (both pcts > 0), so a 100/0 bar stays
+   all dark with no cut. The cut is the card colour, so it follows
+   the theme. */
+.bp-seg-b.bp-seg-cut{border-left:1.3px solid var(--card)}
 .bp-seg-labels{display:flex; justify-content:space-between; font-size:15px; color:var(--muted); margin-top:8px}
 .bp-donut-wrap{text-align:center; margin:8px 0 4px}
 /* Round 6: label + value read joined in the extracted text — the old

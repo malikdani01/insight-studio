@@ -312,10 +312,24 @@ final class Chart {
         // so the arc's bottom edge is flat at the diameter like real
         // TikTok — with height 100 the stroke ends were clipped.
         $offset = 0; $segs = '';
+        // Round 72: thin white radial separators between segments —
+        // real TikTok's Gender donut has a ~1.3 CSS px white cut after
+        // each segment (measured from real 95751: ~3.5 shot px at
+        // mid-radius, ~1.1 viewBox units of arc). Each segment is
+        // shortened by half the gap at each INTERNAL boundary only
+        // (first segment: end only, last segment: start only) so no
+        // gap appears at the diameter ends. The gap is the card
+        // showing through the transparent SVG, so it follows the
+        // theme. Percentages stay exact; the 2% Other segment keeps
+        // 3.3 units of visible arc.
+        $gap = 1.2; $n = count($rows);
         foreach ($rows as $i => $row) {
             $len = max(0, min(100, (float)$row['pct'])) / 100 * $c;
+            $inStart = $i > 0 ? $gap / 2 : 0;
+            $inEnd = $i < $n - 1 ? $gap / 2 : 0;
+            $vis = max(0, $len - $inStart - $inEnd);
             $segs .= sprintf('<circle cx="%d" cy="%d" r="%d" fill="none" stroke="%s" stroke-width="26" stroke-dasharray="%.1f %.1f" stroke-dashoffset="%.1f" transform="rotate(180 %d %d)"/>',
-                $cx, $cy, $r, $colors[$i % count($colors)], $len, 2 * $c - $len, -$offset, $cx, $cy);
+                $cx, $cy, $r, $colors[$i % count($colors)], $vis, 2 * $c - $vis, -($offset + $inStart), $cx, $cy);
             $offset += $len;
         }
         return '<svg class="donut" viewBox="0 0 180 92" role="img" aria-label="Gender split chart">' . $segs . '</svg>';

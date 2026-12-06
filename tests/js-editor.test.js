@@ -1103,6 +1103,19 @@ function buildEditor2() {
     segs[0].querySelector('.bp-seg-a').style.width === '83%'
     && segs[0].querySelector('.bp-seg-b').style.width === '17%',
     'a=' + segs[0].querySelector('.bp-seg-a').style.width);
+  // Round 72: the white cut sits on the second segment wherever the
+  // first segment ends (83/17 here) — and only when both segments
+  // exist. Typing 100/0 for the second pair must NOT add the cut.
+  check('r72-js: 83/17 bar carries the cut class on the second segment',
+    segs[0].querySelector('.bp-seg-b').classList.contains('bp-seg-cut'),
+    'cls=' + segs[0].querySelector('.bp-seg-b').className);
+  vt.vals[2].value = '100'; fireInput(vt.vals[2]);
+  vt.vals[3].value = '0'; fireInput(vt.vals[3]);
+  const segs2 = vt.card.querySelectorAll('.bp-seg');
+  check('r72-js: 100/0 bar has NO cut (first segment fills the whole bar)',
+    segs2.length === 2 && !segs2[1].querySelector('.bp-seg-b').classList.contains('bp-seg-cut')
+    && segs2[0].querySelector('.bp-seg-b').classList.contains('bp-seg-cut'),
+    'cls1=' + segs2[1].querySelector('.bp-seg-b').className);
   // (b) Typing gender pcts builds the donut with correct segments.
   gd.vals[0].value = '37'; fireInput(gd.vals[0]);
   gd.vals[1].value = '61'; fireInput(gd.vals[1]);
@@ -1115,9 +1128,21 @@ function buildEditor2() {
   // Round 27: the dash pattern covers the FULL circle (2C = 389.6),
   // so 37% reads '72.1 317.5' — the old '72.1 122.7' (gap = C-len)
   // repeated the segment on the bottom half as ghost "feet".
+  // Round 72: each segment is shortened by half the 1.2-unit gap at
+  // each internal boundary, so 37% now reads '71.5 318.1' (end inset
+  // only), 61% reads '117.6 271.9' (offset -72.7), and the 2% Other
+  // keeps '3.3 386.3' (offset -191.5) — still visible.
   check('leftover4-js: donut first segment matches 37% of the half-circle',
-    c0 !== null && c0.getAttribute('stroke-dasharray') === '72.1 317.5',
+    c0 !== null && c0.getAttribute('stroke-dasharray') === '71.5 318.1',
     'dash=' + (c0 ? c0.getAttribute('stroke-dasharray') : 'none'));
+  const circles = donut ? donut.querySelectorAll('circle') : [];
+  check('r72-js: donut separators — 61% and 2% segments shortened by the gap',
+    circles.length === 3
+    && circles[1].getAttribute('stroke-dasharray') === '117.6 271.9'
+    && circles[1].getAttribute('stroke-dashoffset') === '-72.7'
+    && circles[2].getAttribute('stroke-dasharray') === '3.3 386.3'
+    && circles[2].getAttribute('stroke-dashoffset') === '-191.5',
+    'dash1=' + (circles[1] ? circles[1].getAttribute('stroke-dasharray') : 'none'));
   // (c) The Other legend button (not a .bp-legend-row) updates too.
   check('leftover4-js: Other gender legend button mirrors its pct',
     legO.name.textContent === 'Other' && legO.pct.textContent === '2%',

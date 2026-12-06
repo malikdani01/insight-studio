@@ -749,7 +749,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if ($hasVt): foreach ([['New viewers', 'Returning viewers'], ['Non-followers', 'Followers']] as [$a, $b]): $rows = $pick($a, $b); if ($rows): ?>
     <div class="bp-seg">
       <div class="bp-seg-head"><span><?= e($trimPct($rows[0]['pct'])) ?></span> <span><?= count($rows) > 1 ? e($trimPct($rows[1]['pct'])) : '' ?></span></div>
-      <div class="bp-seg-bar"><span class="bp-seg-a" style="width:<?= e((string)max(0, min(100, (float)$rows[0]['pct']))) ?>%"></span><?php if (count($rows) > 1): ?><span class="bp-seg-b" style="width:<?= e((string)max(0, min(100, (float)$rows[1]['pct']))) ?>%"></span><?php endif; ?></div>
+      <div class="bp-seg-bar"><span class="bp-seg-a" style="width:<?= e((string)max(0, min(100, (float)$rows[0]['pct']))) ?>%"></span><?php if (count($rows) > 1): ?><span class="bp-seg-b<?= ((float)$rows[0]['pct'] > 0 && (float)$rows[1]['pct'] > 0) ? ' bp-seg-cut' : '' ?>" style="width:<?= e((string)max(0, min(100, (float)$rows[1]['pct']))) ?>%"></span><?php endif; ?></div>
       <div class="bp-seg-labels"><span><?= e($rows[0]['label']) ?></span> <span><?= count($rows) > 1 ? e($rows[1]['label']) : '' ?></span></div>
       <?php // The pcts sit in the head row above their labels, so the
         // page text would read "83% 17% New viewers Returning viewers"
