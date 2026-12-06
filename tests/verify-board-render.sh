@@ -845,7 +845,10 @@ fails += not check('sm1-p6: Want chevron is black, 22px/600, centred (not grey 2
 # both 12px overrides are gone; the Want card chevron is unchanged.
 # Round 51 (2026-12-05): R48's 600 overshot on stroke vs real TikTok —
 # the drill-down chevrons are now black 22px/400 (Want card stays 600).
-fails += not check('r51: all drill-down chevrons are black 22px/400 (r52: pinned to Inter)', '.bp-chev{color:var(--text); font-size:22px; font-weight:400' in css and '.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text); font-family:"Inter"' in css and '.bp-loc-card .bp-chev' not in css and '.bp-sheet-panel .bp-chev' not in css)
+# Round 64 (2026-12-06): 22px/400 was still a little too big + too bold
+# (user phone-checked live v43, 09:32 pair) — the drill-down chevrons are
+# now black 20px/300 (Want card stays 22px/600).
+fails += not check('r64: all drill-down chevrons are black 20px/300 (r52: pinned to Inter)', '.bp-chev{color:var(--text); font-size:20px; font-weight:300' in css and '.bp-legend-chev{font-size:20px; line-height:1; font-weight:300; color:var(--text); font-family:"Inter"' in css and '.bp-loc-card .bp-chev' not in css and '.bp-sheet-panel .bp-chev' not in css)
 fails += not check('sm1-p6: Want card renders as a plain div, not a link (no fake Promote destination)', '<div class="bp-card bp-link-card bp-want-card">' in ov)
 fails += not check('sm1-p6: View card is compact with a 14px/600 title', '.bp-link-card.bp-view-card{padding-top:11px; padding-bottom:11px; padding-right:15px}' in css and '.bp-view-card .bp-link-text{font-size:clamp(13px,3.6vw,14px); font-weight:600}' in css)
 fails += not check('sm1-p6: other-post thumbnails are 28px squares with 6px gaps', '.bp-other-thumb{width:clamp(24px,7.2vw,30px); height:clamp(24px,7.2vw,30px); border-radius:5px' in css and '.bp-others{display:flex; gap:6px' in css)
@@ -1047,9 +1050,9 @@ fails += not check('r52: KM values / bar % / duration / big number / Locations %
     and '.bar-head b{font-weight:650; flex-shrink:0}' in css
     and '.bp-big{font-size:clamp(26px,8vw,32px); font-weight:650;' in css
     and '.bp-loc-head b{font-weight:650}' in css and '.city-group-pct{font-weight:650;' in css)
-fails += not check('r52: chevrons pinned to Inter (R51 calibration preserved)',
-    'font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 52: pinned to Inter (R51)' in css
-    and '.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text); font-family:"Inter"' in css)
+fails += not check('r64: chevrons pinned to Inter (R52 calibration preserved; 22px/400 -> 20px/300)',
+    'font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 64: 22px/400 -> 20px/300' in css
+    and '.bp-legend-chev{font-size:20px; line-height:1; font-weight:300; color:var(--text); font-family:"Inter"' in css)
 fails += not check('r52: metrics counts stay 500, KM heading 750 (Round 63: was 700), Traffic/Search headings 800',
     '.bp-count-num{font-weight:500;' in css
     and '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css
@@ -1068,7 +1071,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v43' in load('/tmp/app-sw-check.js') and 'insight-studio-v42' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v44' in load('/tmp/app-sw-check.js') and 'insight-studio-v43' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

@@ -960,7 +960,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    ink 26.9; 600 gives 7.2x10.1, stroke 3.1, ink 30.8. Real's stroke and
    ink are closest to 400, so the drill-down chevrons use weight 400.
    The "Want more traffic?" chevron stays 600 (already correct). */
-.bp-chev{color:var(--text); font-size:22px; font-weight:400; line-height:1; font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 52: pinned to Inter (R51) — TikTok Sans draws › smaller (4.7px vs 6.5px wide at 22px), so the chevron keeps its calibrated Inter 400 rendering */
+.bp-chev{color:var(--text); font-size:20px; font-weight:300; line-height:1; font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 64: 22px/400 -> 20px/300 — user phone-checked live v43 (09:32 pair): still a little too big + too bold. Static Inter canvas (real Google Fonts files): 20px/300 ink 5.4x9.2, strokeH 1.6 — target real ~8.5 tall, ~1.7 stroke (from the %-normalised screenshot); 22px/300 keeps height 10.1, 20px/400 keeps stroke 2.0. Still pinned to Inter (R52). Inter 300 added to the Google Fonts URL. Want card stays 22px/600. */
 .bp-link-card{display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 -5.5px 8px; border-radius:8px; padding-left:clamp(14px,4.1vw,16.5px); padding-right:clamp(14px,4.1vw,16.5px)}
 .bp-link-card h2{font-size:clamp(16px,4.6vw,19px)}
 /* Section matching 1 — Want more traffic? + View data (pair 6,
@@ -1033,7 +1033,7 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
 .bp-legend-right{display:flex; align-items:center; gap:6px}
 .bp-legend-name,.bp-legend-pct{font-size:clamp(13px,3.5vw,14px); color:var(--text)}
 .bp-gender-card .dot{width:8px; height:8px}
-.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text); font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 51: 600->400, same as .bp-chev (real's stroke is thinner). Round 52: pinned to Inter like .bp-chev. */
+.bp-legend-chev{font-size:20px; line-height:1; font-weight:300; color:var(--text); font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 64: 22px/400 -> 20px/300, same as .bp-chev (Round 51: 600->400; Round 52: pinned to Inter like .bp-chev). */
 /* Round 28 — Viewers Age card vs the real TikTok pair (2026-12-04).
    Measured from the 1080px screenshots (CSS px = shot px / 2.62 —
    the phone renders at ~412 CSS px: live pitch 49.9 at 393 == the

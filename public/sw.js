@@ -143,11 +143,16 @@
    // arrow; anchor reset + focus ring on the card, per-thumbnail links
    // gone) + app.js SHELL_VERSION bump — v40 + new app.css hash; app.js
    // content unchanged except the version string.
-const CACHE = 'insight-studio-v43';
+// Round 64 (2026-12-06): app.css only (drill-down chevrons 22px/400 ->
+   // 20px/300, user phone-checked live v43: still a little too big +
+   // too bold; layout.php Inter URL gains 300) + app.js SHELL_VERSION
+   // bump — v44 + new app.css hash; app.js content unchanged except the
+   // version string.
+const CACHE = 'insight-studio-v44';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=43',
-  '/assets/js/app.js?v=43',
+  '/assets/css/app.css?v=44',
+  '/assets/js/app.js?v=44',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

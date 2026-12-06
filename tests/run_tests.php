@@ -2397,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v43')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v44')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2585,6 +2585,10 @@ $shellHashes = [
     // Search STAY 800; layout.php TikTok Sans URL 850->750); app.js content
     // unchanged except the SHELL_VERSION bump.
     'insight-studio-v43' => ['app.js' => '5855b5af30ccd4d7574c742abd9b60c3', 'app.css' => '0ca002c292b6327d876a1a88f5ba131e'],
+    // Round 64: app.css only (drill-down chevrons 22px/400 -> 20px/300;
+    // layout.php Inter URL gains 300); app.js content unchanged except
+    // the SHELL_VERSION bump.
+    'insight-studio-v44' => ['app.js' => 'dffcfb065269982dedcf22aa835bb3da', 'app.css' => '9d7e72e9ada4eb0ac6beed7fd5aa4938'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -2648,9 +2652,9 @@ check('pwa: sw.js SHELL precaches the versioned asset URLs',
 // checks above). The › chevrons stay in Inter (R51): TikTok Sans
 // draws › smaller (4.7px vs 6.5px wide at 22px).
 $cssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
-check('r52: layout.php loads TikTok Sans 400-800 (incl. 650) alongside Inter — Round 63 added 750 (Retention/Key metrics/Engagement 750; Traffic/Search stay 800, no 850)',
+check('r52: layout.php loads TikTok Sans 400-800 (incl. 650) alongside Inter — Round 63 added 750 (Retention/Key metrics/Engagement 750; Traffic/Search stay 800, no 850); Round 64 added Inter 300 (drill-down chevrons 20px/300)',
     str_contains($layoutSrc, 'family=TikTok+Sans:wght@400;500;600;650;700;750;800')
-    && str_contains($layoutSrc, 'family=Inter:wght@400;500;600;700;800'));
+    && str_contains($layoutSrc, 'family=Inter:wght@300;400;500;600;700;800'));
 check('r52: board + bottom sheets render in TikTok Sans with Inter fallback (scoped; Admin/login/setup keep Inter)',
     str_contains($cssSrc, '.board-page,.bp-sheet-layer{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}'));
 check('r52: Key metrics values 700->650 in TikTok Sans',
@@ -2664,10 +2668,11 @@ check('r52: duration badge + total-viewers big number + Locations % + city % 700
     && str_contains($cssSrc, '.city-group-pct{font-weight:650;'));
 check('r52: editor KM value input matches the displayed value weight (650)',
     str_contains($cssSrc, '.ed-tile{width:100%; font-weight:650;'));
-check('r52: › chevrons pinned to Inter (R51 calibration preserved; TikTok Sans › is smaller)',
-    str_contains($cssSrc, '.bp-chev{color:var(--text); font-size:22px; font-weight:400; line-height:1; font-family:"Inter"')
-    && str_contains($cssSrc, '.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text); font-family:"Inter"')
-    && str_contains($cssSrc, '.bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600; margin-right:2px; position:relative; top:-4px; font-family:"Inter"'));
+check('r64: › chevrons are 20px/300, pinned to Inter (R51 22px/400 was still a little too big + too bold — user phone-checked live v43, 09:32 pair; static Inter canvas: 20px/300 ink 5.4x9.2, strokeH 1.6 vs target real ~8.5 tall, ~1.7 stroke; 22px/300 keeps height 10.1, 20px/400 keeps stroke 2.0; Inter 300 added to the Google Fonts URL)',
+    str_contains($cssSrc, '.bp-chev{color:var(--text); font-size:20px; font-weight:300; line-height:1; font-family:"Inter"')
+    && str_contains($cssSrc, '.bp-legend-chev{font-size:20px; line-height:1; font-weight:300; color:var(--text); font-family:"Inter"')
+    && str_contains($cssSrc, '.bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600; margin-right:2px; position:relative; top:-4px; font-family:"Inter"')
+    && str_contains($layoutSrc, 'family=Inter:wght@300;400;500;600;700;800'));
 check('r52: metrics counts stay 500, headings stay 700/800 (font swap only, no weight change) — Round 63 moved Key metrics 700->750 (user 09:42 PKT, same little bit as Retention), Traffic/Search stay 800',
     str_contains($cssSrc, '.bp-count-num{font-weight:500;')
     && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
