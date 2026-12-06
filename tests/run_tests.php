@@ -2834,7 +2834,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v53')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v54')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -3071,6 +3071,12 @@ $shellHashes = [
     // chart dots hollow rings r=7; tooltip abbreviates at 1K)
     // + app.js SHELL_VERSION bump — v53 + new hashes.
     'insight-studio-v53' => ['app.js' => 'b8599dd8badfd65dea402ea67ebca99e', 'app.css' => 'daea13c59af02b79a60d5a2267503be9'],
+    // Round 75 (2026-12-06): app.css only (tab link padding 9px -> 11px
+    // + Engagement headings .bp-eng-card h2 750 -> 700) + app.js
+    // SHELL_VERSION bump — v54 + new hashes. The merged app.css md5
+    // differs from the R75 tree's (823b3b70…) because R75 was applied
+    // on top of Step 2's app.css (v53).
+    'insight-studio-v54' => ['app.js' => 'd8418d7098c49a32d5241c1ac6f3b639', 'app.css' => 'e0395ba7cb14edd0b2b3371f8fa43899'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -3667,11 +3673,15 @@ check('r55: section headings one step bolder (user 2026-12-05: real slightly bol
     && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-card h2{margin:0; font-size:clamp(16px,4.6vw,19px); font-weight:600;'));
-check('r63: section headings bolder, measured (user phone-checked live v42, 09:32/09:39/09:41/09:42/09:44 pairs) — Viewers 700->800 (phone gap ~5-7%, canvas 800 = 1.069-1.086x); Engagement 600->800 scoped (parent: Top words real 0.343 vs ours 0.280 = 1.225x, canvas 800 = 1.192x/1.161x) — ROUND 71 CORRECTS 800->750 (user phone-checked live v47: TOO BOLD, \'bohat zyada\'; phone ink ours 0.294 vs real 0.285 Top words / 0.431 vs 0.414 Likes; canvas 750 lands within 1.3% of real on both, 700 would undershoot 2-3%); Retention + Key metrics 700->750 SAME step (user: same little bit so both match; phone Ret ~4-5%, KM ~8-9%, canvas 750 = 1.036-1.037x); Traffic/Search STAY 800 (measure-and-decide: essentially equal, ours slightly denser — no 850); base .bp-card h2 stays 600 so Creation Inspiration is untouched; font URL carries 750 (added) and NOT 850',
+check('r75: Engagement headings 750->700 (R71\'s documented next step; user 2026-12-06 ~15:21 PKT phone-checked on a friend\'s A32, 360 CSS px, DPR 3.0: headings STILL slightly too bold — phone stems ours median 7.0 / mean 7.64 vs real 6.0 / 6.50 Top words, 7.0 / 7.39 vs 6.0 / 6.44 Likes; widths +15-17% while same-weight anchors are ±3%, so it is boldness not size; canvas TikTok Sans 750->700 = 0.980x / 0.972x ink, stemMed 16->15 — the MINIMUM decrease per the user; do NOT go below 700 without a fresh user decision; scoped to .bp-eng-card so Creation Inspiration stays 600; font URL unchanged, 700 already loaded)',
+    str_contains($cssSrc, '.bp-eng-card h2{font-weight:700}')
+    && !str_contains($cssSrc, '.bp-eng-card h2{font-weight:750}')
+    && str_contains($cssSrc, '.bp-card h2{margin:0; font-size:clamp(16px,4.6vw,19px); font-weight:600;'));
+check('r63: section headings bolder, measured (user phone-checked live v42, 09:32/09:39/09:41/09:42/09:44 pairs) — Viewers 700->800 (phone gap ~5-7%, canvas 800 = 1.069-1.086x); Engagement 600->800 scoped (parent: Top words real 0.343 vs ours 0.280 = 1.225x, canvas 800 = 1.192x/1.161x) — ROUND 71 CORRECTS 800->750 (user phone-checked live v47: TOO BOLD, \'bohat zyada\'; phone ink ours 0.294 vs real 0.285 Top words / 0.431 vs 0.414 Likes; canvas 750 lands within 1.3% of real on both, 700 would undershoot 2-3%) — ROUND 75 CORRECTS 750->700 (user phone-checked on a friend\'s A32: STILL slightly too bold; phone stems ours median 7.0 vs real 6.0, widths +15-17%; canvas 750->700 = 0.980x/0.972x ink; do NOT go below 700 without a fresh user decision); Retention + Key metrics 700->750 SAME step (user: same little bit so both match; phone Ret ~4-5%, KM ~8-9%, canvas 750 = 1.036-1.037x); Traffic/Search STAY 800 (measure-and-decide: essentially equal, ours slightly denser — no 850); base .bp-card h2 stays 600 so Creation Inspiration is untouched; font URL carries 750 (added) and NOT 850',
     str_contains($cssSrc, '.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
     && str_contains($cssSrc, '.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
     && str_contains($cssSrc, '.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
-    && str_contains($cssSrc, '.bp-eng-card h2{font-weight:750}')
+    && str_contains($cssSrc, '.bp-eng-card h2{font-weight:700}')
     && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}')
@@ -3694,10 +3704,10 @@ check('r54: back arrow stroke-width is 2 (R39 pinned 2.5; R54 lowered one step �
     && str_contains($showSrc, 'stroke-width="2"'));
 check('r39: Save button icon keeps the original small star (header-only change — edit-mode chrome untouched)',
     str_contains($showSrc, 'M19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> Save</button>'));
-check('r40: tab link padding is 9px each side (R44: 8px -> 9px — real TikTok row ~10px wider, right gap 33px vs real 19-27px; was 11px in R40 — the four tabs overflowed: scrollWidth 383 vs clientWidth 366 at 393px, Engagement ink cut 3.06px, 9.57px at 360px)',
-    str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;')
+check('r40: tab link padding is 11px each side (R75: 9px -> 11px — user phone-checked on a friend\'s A32, 360 CSS px, DPR 3.0: our tabs sit too far left, gap after Engagement 43.3 CSS px vs real TikTok 24.7px, inter-label gaps 17.7px vs real 22.0px, first tab starts 22.3px vs real 25.0px; +2px/side widens the row ~16px so gaps land 21.7px, first start 24.3px, right gap ~27.3px, all within ~3px of real at 360/393/412px. R40 had tried 11px and reverted on HEADLESS clipping (scrollWidth 383 vs clientWidth 366 at 393px, Engagement ink cut 3.06px, 9.57px at 360px) — but the headless shell renders tab text ~10% wider than phones (CDP label widths 68/62/51/84 vs phone 61.7/55.7/46.3/77.7 CSS px), so that clipping is a shell artefact; on the phone the text ends ~16px short of the bar edge at 360px and the user explicitly asked for Engagement further right)',
+    str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;')
     && !str_contains($cssSrc, '.bp-tabs a{padding:8px 8px 10px;')
-    && !str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;'));
+    && !str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;'));
 check('r40: tab container padding is 1px each side (was 3px — first tab ink started ~28 CSS px in, real TikTok ~22px; R56 changed only the margin-top 15px -> 2px, padding untouched)',
     str_contains($cssSrc, 'margin:2px 0 8px; padding:0 1px; overflow-x:auto;')
     && !str_contains($cssSrc, 'margin:2px 0 8px; padding:0 3px; overflow-x:auto;'));
@@ -3718,9 +3728,9 @@ check('r62: hero thumbnail top moved up 4px by the hero margin-top (12px -> 8px)
     && str_contains($cssSrc, '.bp-thumb{width:clamp(64px,20.5vw,92px); aspect-ratio:3/4; margin:0 auto;')
     && !str_contains($cssSrc, 'aspect-ratio:13/18')
     && !str_contains($cssSrc, '.bp-hero{text-align:center; margin:12px 0 15px}'));
-check('r41: tabs margin-top was 15px (was 13px — metrics-to-tabs gap ~29 CSS px vs real 30.5px, 84 screenshot px / DPR 2.75); R56 moved it to 2px and compensated with the hero margin-bottom (collapsed gap still 15px, so the ~29px gap stands); tab weights/underline/sticky top 67px untouched (R40 stands; padding is 9px per R44)',
+check('r41: tabs margin-top was 15px (was 13px — metrics-to-tabs gap ~29 CSS px vs real 30.5px, 84 screenshot px / DPR 2.75); R56 moved it to 2px and compensated with the hero margin-bottom (collapsed gap still 15px, so the ~29px gap stands); tab weights/underline/sticky top 67px untouched (R40 stands; padding is 11px per R75)',
     str_contains($cssSrc, 'margin:2px 0 8px; padding:0 1px; overflow-x:auto;')
-    && str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;')
+    && str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;')
     && str_contains($cssSrc, 'position:sticky; top:67px;'));
 check('r56: stuck tab gap closed by the tabs margin-top (15px -> 2px) — the phone stuck the tabs at top + margin-top = 82px (stuck ink gap ~54 CSS px) vs real TikTok 41 shot px (21:46 + 22:13:11 pairs, same 52/41 in both); with margin-top 2px the phone stuck border top is 67+2 = 69px and the stuck ink gap is (69+8) - 35.6 = ~41 CSS px, matching real; hero margin-bottom 6px -> 15px so the unscrolled collapsed gap stays 15px; sticky top stays 67px, header untouched; R62 moved only the hero margin-TOP 12px -> 8px (header->thumb gap), the 15px bottom is untouched',
     str_contains($cssSrc, '.bp-hero{text-align:center; margin:8px 0 15px}')
@@ -3806,11 +3816,11 @@ check('r44: JS places the indicator from the active link offsetLeft/offsetWidth 
     && str_contains($appJsSrc, 'placeInk(currentTab, false)')
     && str_contains($appJsSrc, 'document.fonts.ready.then(() => placeInk(currentTab, false))')
     && str_contains($appJsSrc, "window.addEventListener('resize', () => placeInk(currentTab, false))"));
-check('r44: tab link padding is 9px each side (was 8px — real row 314-316px vs ours 305px at 360px, right gap 19-27px vs ours 33px; the row now overflows the bar by ~6-8px at 360px so the bar scrolls like real 6-8px shift; the overflow is only the last link right padding, Engagement ink stays visible)',
-    str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;'));
+check('r44: tab link padding is 11px each side (R75: was 9px — user phone-checked on a friend\'s A32: gap after Engagement 43.3 CSS px vs real TikTok 24.7px at 360px; the row widens ~16px and the right gap closes to ~27.3px; on the phone the Engagement ink stays fully visible at scrollLeft 0 at 360/393/412px — the headless shell renders tab text ~10% wider than phones so its overflow reading is not the phone truth)',
+    str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;'));
 check('r44: inactive tab text is real TikTok darker grey #818186 via scoped --bp-tab-dim (was #8e8e93 via --muted2; mean ink grey ~134 real vs ~147 ours, same measurement; --muted2 itself untouched — chevrons/field notes/chart axes still use it)',
     str_contains($cssSrc, '--bp-tab-dim:#818186;')
-    && str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px; text-decoration:none; color:var(--bp-tab-dim); font-weight:400;')
+    && str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px; text-decoration:none; color:var(--bp-tab-dim); font-weight:400;')
     && str_contains($cssSrc, '--muted2:#8e8e93;'));
 check('r44: tab weights + font size + underline thickness untouched (400/600, clamp 13.5/3.8vw/15, 3px — standing rule, no font-weight changes; the indicator is 3px like the old border)',
     str_contains($cssSrc, 'font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent;')

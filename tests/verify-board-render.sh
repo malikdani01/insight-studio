@@ -784,7 +784,7 @@ fails += not check('sm1: share arrow is the USER-DESIGNED arrow traced from his 
 fails += not check('r72: Gender donut has thin white radial separators (1.2-unit gap at internal boundaries only — user 2026-12-06: real 95751 shows a white cut after Male and after Female; measured ~3.5 shot px at mid-radius)', 'stroke-dasharray="71.5 318.1"' in ov and 'stroke-dasharray="117.6 271.9"' in ov and 'stroke-dasharray="3.3 386.3"' in ov and 'stroke-dashoffset="-72.7"' in ov and 'stroke-dashoffset="-191.5"' in ov and 'stroke-dasharray="72.1 317.5"' not in ov)
 fails += not check('r72: Viewer-types bars carry the white cut where the first segment ends (user 2026-12-06: real 95753 shows a 3px white cut between the 83% dark and 17% light segments; the cut follows the boundary for ANY split and appears only when both segments exist — 100/0 bar stays all dark)', 'bp-seg-b bp-seg-cut" style="width:17%"' in ov and 'bp-seg-b" style="width:0%"' in ov and '.bp-seg-b.bp-seg-cut{border-left:1.3px solid var(--card)}' in css)
 fails += not check('sm1: play icon is a large rounded triangle', 'M4.5 2.5 L20.5 12 L4.5 21.5 Z' in ov)
-fails += not check('sm1: tabs gap 0, link padding 8px 9px 10px (r44: was 8px — real row ~10px wider, right gap 33px vs real 19-27px; r40 was 11px — tabs overflowed, Engagement cut), sticky top 67px', 'gap:0; border-bottom:1px solid var(--border)' in css and 'padding:8px 9px 10px' in css and 'position:sticky; top:67px' in css)
+fails += not check('sm1: tabs gap 0, link padding 8px 11px 10px (r75: was 9px — user phone-checked on a friend\'s A32: gap after Engagement 43.3 CSS px vs real TikTok 24.7px at 360px; r40 had tried 11px and reverted on headless clipping, but the headless shell renders tab text ~10% wider than phones so the phone is ground truth), sticky top 67px', 'gap:0; border-bottom:1px solid var(--border)' in css and 'padding:8px 11px 10px' in css and 'position:sticky; top:67px' in css)
 fails += not check('r41: posted date #565656 via scoped --bp-posted (was #6e6e73 via --muted; modal grey 87 vs 111)', '--bp-posted:#565656' in css and '.bp-posted{color:var(--bp-posted)' in css and '--muted:#6e6e73' in css)
 fails += not check('r41: hero margin-top 12px (was 8px — header-to-thumbnail gap 33.5 vs real 37.5 CSS px); r56 moved only margin-bottom 6px -> 15px; r62 moved margin-top back to 8px (parent measured both screenshots himself: thumbnail SIZE identical 246x185 vs 245x183 shot px, header->thumb gap 8 shot px too big, 91 vs 83)', 'margin:8px 0 15px' in css and 'margin:12px 0 15px' not in css)
 fails += not check('r56: tabs margin-top 2px (was 15px — stuck tab gap 52 vs real 41 shot px; phone sticky offset counts the margin-top; hero margin-bottom 15px keeps the unscrolled collapsed gap at 15px)', 'margin:2px 0 8px' in css)
@@ -1067,11 +1067,11 @@ fails += not check('r52: metrics counts stay 500, KM heading 750 (Round 63: was 
     and '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css
     and '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css
     and '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css)
-fails += not check('r63: section headings bolder, measured — Viewers 700->800, Engagement 600->800 scoped then ROUND 71 corrects 800->750 (user phone-checked live v47: TOO BOLD; canvas 750 lands within 1.3% of real on both headings), Retention + Key metrics 700->750, Traffic/Search STAY 800; base .bp-card h2 stays 600; font URL carries 750 not 850',
+fails += not check('r63: section headings bolder, measured — Viewers 700->800, Engagement 600->800 scoped then ROUND 71 corrects 800->750 (user phone-checked live v47: TOO BOLD; canvas 750 lands within 1.3% of real on both headings) then ROUND 75 corrects 750->700 (user phone-checked on a friend\'s A32: STILL slightly too bold; phone stems ours median 7.0 vs real 6.0, widths +15-17%; canvas 750->700 = 0.980x/0.972x ink; do NOT go below 700 without a fresh user decision), Retention + Key metrics 700->750, Traffic/Search STAY 800; base .bp-card h2 stays 600; font URL carries 750 not 850',
     '.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}' in css
     and '.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}' in css
     and '.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}' in css
-    and '.bp-eng-card h2{font-weight:750}' in css
+    and '.bp-eng-card h2{font-weight:700}' in css
     and '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css
     and '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css
     and '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css
@@ -1080,7 +1080,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v53' in load('/tmp/app-sw-check.js') and 'insight-studio-v52' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v54' in load('/tmp/app-sw-check.js') and 'insight-studio-v53' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
