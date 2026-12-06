@@ -811,7 +811,7 @@ check('p3: Content tab has NO editing — its panel contains no inputs, textarea
     (function () use ($p3AnView): bool {
         $start = strpos($p3AnView, 'data-pa-panel="content"');
         if ($start === false) return false;
-        $end = strpos($p3AnView, 'data-pa-panel="inspiration"', $start);
+        $end = strpos($p3AnView, 'data-pa-panel="viewers"', $start);
         $panel = $end === false ? substr($p3AnView, $start) : substr($p3AnView, $start, $end - $start);
         return !str_contains($panel, '<input') && !str_contains($panel, '<textarea') && !str_contains($panel, '<select');
     })());
@@ -821,7 +821,7 @@ check('p3: Editor Mode on the Content tab still shows Save and the Content rows 
         if (!str_contains($html, '>Save</button>') || !str_contains($html, '9,036 views in the last 7 days')) return false;
         $start = strpos($html, 'data-pa-panel="content"');
         if ($start === false) return false;
-        $end = strpos($html, 'data-pa-panel="inspiration"', $start);
+        $end = strpos($html, 'data-pa-panel="viewers"', $start);
         $panel = $end === false ? substr($html, $start) : substr($html, $start, $end - $start);
         return !str_contains($panel, '<input') && !str_contains($panel, '<textarea') && !str_contains($panel, 'name="content');
     })());
@@ -842,6 +842,227 @@ check('p3: Content JS exists (renderContent, sort-pill wiring, range switch re-r
     str_contains($anSrc, 'function renderContent()') && str_contains($anSrc, "data-pa-sort")
     && str_contains($anSrc, 'currentSort = btn.getAttribute(')
     && str_contains($anSrc, 'renderContent();'));
+
+// --- Profile Analytics Step 4: Viewers tab ---
+// Seed ledger read from the recording frames at full resolution
+// (f_0203–f_0335). The spec's ledger had transcription errors — the
+// frames win (see src/viewers_seed.php builder docblock).
+$p4Seed = ProfileService::viewersSeed();
+check('p4: Viewers seed has all 4 ranges with tiles, series, gender, age (365d null), locations, most_active, creators, posts',
+    count($p4Seed) === 4 && isset($p4Seed['7d'], $p4Seed['28d'], $p4Seed['60d'], $p4Seed['365d'])
+    && count($p4Seed['7d']['tiles']) === 2 && count($p4Seed['7d']['series']) === 3
+    && count($p4Seed['7d']['gender']) === 3 && count($p4Seed['7d']['age']) === 5
+    && count($p4Seed['7d']['locations']) === 11 && count($p4Seed['7d']['most_active']['hours']) === 19
+    && count($p4Seed['7d']['most_active']['days']) === 7 && count($p4Seed['7d']['creators']) === 4
+    && count($p4Seed['7d']['posts']) === 7 && $p4Seed['365d']['age'] === null);
+check('p4: Viewers 7d ledger matches the frames (8.7K +3.9K +82.9% / 8.2K +4.4K +113.1%; Gender 43/55/2; Age 37.7/36.9/13.5/5.5/6.4; Egypt 12.9 top, Other 33.5 last)',
+    ($p4Seed['7d']['tiles'][0]['raw'] ?? null) === 8700 && ($p4Seed['7d']['tiles'][0]['delta_abs'] ?? '') === '+3.9K'
+    && ($p4Seed['7d']['tiles'][0]['delta_pct'] ?? '') === '+82.9%' && ($p4Seed['7d']['tiles'][1]['raw'] ?? null) === 8200
+    && ($p4Seed['7d']['tiles'][1]['delta_abs'] ?? '') === '+4.4K' && ($p4Seed['7d']['tiles'][1]['delta_pct'] ?? '') === '+113.1%'
+    && array_sum($p4Seed['7d']['series']['total']) === 8700 && array_sum($p4Seed['7d']['series']['new']) === 8200
+    && array_sum($p4Seed['7d']['series']['returning']) === 500
+    && array_column($p4Seed['7d']['gender'], 'pct') == [43, 55, 2]
+    && array_column($p4Seed['7d']['age'], 'pct') === [37.7, 36.9, 13.5, 5.5, 6.4]
+    && ($p4Seed['7d']['locations'][0]['label'] ?? '') === 'Egypt' && abs((float)($p4Seed['7d']['locations'][0]['pct'] ?? 0) - 12.9) < 0.01
+    && ($p4Seed['7d']['locations'][10]['label'] ?? '') === 'Other' && abs((float)($p4Seed['7d']['locations'][10]['pct'] ?? 0) - 33.5) < 0.01
+    && abs(array_sum(array_column($p4Seed['7d']['locations'], 'pct')) - 100) < 0.01
+    && ($p4Seed['7d']['date_label'] ?? '') === 'Nov 28 - Dec 4'
+    && ($p4Seed['7d']['most_active']['sentence'] ?? '') === 'In the last 7 days, your viewers were most active on Friday, between 9am to 10am.'
+    && $p4Seed['7d']['most_active']['hours'][9] === 1280 && $p4Seed['7d']['most_active']['days'][4] === 262);
+check('p4: Viewers corrected ledger (28d Pakistan 18.6 not 18.4, US 17.6; 60d Pakistan 16.1 not 16.9; 365d Türkiye 14.6 not 14.4; Age 35–44 is 11.3 not 11.0)',
+    abs((float)($p4Seed['28d']['locations'][0]['pct'] ?? 0) - 18.6) < 0.01 && ($p4Seed['28d']['locations'][0]['label'] ?? '') === 'Pakistan'
+    && abs((float)($p4Seed['28d']['locations'][1]['pct'] ?? 0) - 17.6) < 0.01
+    && abs((float)($p4Seed['60d']['locations'][1]['pct'] ?? 0) - 16.1) < 0.01
+    && abs((float)($p4Seed['365d']['locations'][1]['pct'] ?? 0) - 14.6) < 0.01
+    && abs((float)($p4Seed['28d']['age'][2]['pct'] ?? 0) - 11.3) < 0.01
+    && abs(array_sum(array_column($p4Seed['28d']['age'], 'pct')) - 100) < 0.01
+    && abs(array_sum(array_column($p4Seed['60d']['age'], 'pct')) - 100) < 0.01
+    && ($p4Seed['365d']['tiles'][0]['delta_abs'] ?? null) === null && ($p4Seed['365d']['tiles'][1]['delta_abs'] ?? null) === null
+    && array_sum($p4Seed['28d']['series']['total']) === 55900 && array_sum($p4Seed['28d']['series']['new']) === 29300
+    && array_sum($p4Seed['60d']['series']['total']) === 326100 && array_sum($p4Seed['60d']['series']['new']) === 252200
+    && array_sum($p4Seed['365d']['series']['total']) === 12300000 && array_sum($p4Seed['365d']['series']['new']) === 9200000);
+check('p4: Viewers cities match the frames (Egypt Cairo 56.6 / Alexandria 10.5 / Other 17.6; Pakistan 28d Khadro 85.6 — NOT Karachi; Romania 365d Iasi 10.0 — NOT Cluj-Napoca)',
+    ($p4Seed['7d']['locations'][0]['cities'][0]['label'] ?? '') === 'Cairo' && abs((float)($p4Seed['7d']['locations'][0]['cities'][0]['pct'] ?? 0) - 56.6) < 0.01
+    && abs((float)($p4Seed['7d']['locations'][0]['cities'][1]['pct'] ?? 0) - 10.5) < 0.01
+    && abs((float)($p4Seed['7d']['locations'][0]['cities'][5]['pct'] ?? 0) - 17.6) < 0.01
+    && ($p4Seed['28d']['locations'][0]['cities'][0]['label'] ?? '') === 'Khadro' && abs((float)($p4Seed['28d']['locations'][0]['cities'][0]['pct'] ?? 0) - 85.6) < 0.01
+    && ($p4Seed['365d']['locations'][0]['cities'][1]['label'] ?? '') === 'Iasi' && abs((float)($p4Seed['365d']['locations'][0]['cities'][1]['pct'] ?? 0) - 10.0) < 0.01
+    && !isset($p4Seed['7d']['locations'][2]['cities']) && !isset($p4Seed['28d']['locations'][1]['cities']));
+check('p4: viewersFor returns the seed (is_temp) when nothing is saved; 28d/365d New Y-axis is derived (never shown in the recording)',
+    (function () use ($p1Fixed): bool {
+        $v7 = ProfileService::viewersFor($p1Fixed, '7d');
+        if (($v7['is_temp'] ?? false) !== true || ($v7['tiles'][0]['raw'] ?? null) !== 8700) return false;
+        if (($v7['y_axis_new'] ?? []) !== ['2.1K', '1.4K', '715']) return false;
+        $v28 = ProfileService::viewersFor($p1Fixed, '28d');
+        if (($v28['y_axis_new'] ?? []) !== ['3.7K', '2.5K', '1.2K']) return false;
+        $v365 = ProfileService::viewersFor($p1Fixed, '365d');
+        if (($v365['y_axis_new'] ?? []) !== ['602.3K', '401.5K', '200.8K']) return false;
+        if ($v365['age'] !== null) return false;
+        // Most active times + Creators + Posts are range-independent
+        // (read from the 7d blob for every range).
+        return ($v28['most_active']['sentence'] ?? '') === ($v7['most_active']['sentence'] ?? '')
+            && count($v365['creators'] ?? []) === 4 && count($v365['posts'] ?? []) === 7;
+    })());
+check('p4: viewersYAxis derives thirds from max x 8/7 (28d New 3250 -> 3.7K/2.5K/1.2K)',
+    ProfileService::viewersYAxis([100, 3250, 50]) === ['3.7K', '2.5K', '1.2K']
+    && ProfileService::viewersAxisLabel(3714) === '3.7K' && ProfileService::viewersAxisLabel(602286) === '602.3K'
+    && ProfileService::viewersAxisLabel(715) === '715');
+// A second profile for the Viewers save tests (kept apart from the
+// P1/P2/P3 profile so the backup tests' expectations are untouched).
+$p4Id = ProfileService::createFromReview($wid, $uid, $p1Review);
+$p4Profile = ProfileService::find($wid, $p4Id);
+$p4Input = ['tiles' => [], 'gender' => [], 'age' => [], 'locations' => [], 'cities' => [], 'series' => [], 'most_active' => []];
+foreach ($p4Seed['7d']['tiles'] as $i => $t) {
+    $p4Input['tiles'][$i] = ['raw' => (string)((int)$t['raw'] + 100), 'delta_abs' => (string)($t['delta_abs'] ?? ''), 'delta_pct' => (string)($t['delta_pct'] ?? '')];
+}
+foreach (['total', 'new', 'returning'] as $k) {
+    $p4Input['series'][$k] = implode(', ', $p4Seed['7d']['series'][$k]);
+}
+foreach ($p4Seed['7d']['gender'] as $i => $g) $p4Input['gender'][$i] = ['label' => $g['label'], 'pct' => (string)$g['pct']];
+foreach ($p4Seed['7d']['age'] as $i => $a) $p4Input['age'][$i] = ['label' => $a['label'], 'pct' => (string)$a['pct']];
+foreach ($p4Seed['7d']['locations'] as $i => $l) {
+    $p4Input['locations'][$i] = ['label' => $l['label'], 'pct' => (string)$l['pct']];
+    if (isset($l['cities'])) foreach ($l['cities'] as $j => $c) $p4Input['cities'][$i][$j] = ['label' => $c['label'], 'pct' => (string)$c['pct']];
+}
+$p4Input['most_active'] = ['sentence' => $p4Seed['7d']['most_active']['sentence'],
+    'hours' => array_map('strval', $p4Seed['7d']['most_active']['hours']),
+    'days' => array_map('strval', $p4Seed['7d']['most_active']['days'])];
+$p4SaveErrs = ProfileService::updateViewers($p4Id, '7d', $p4Input);
+check('p4: updateViewers saves a valid 7d edit with no errors', $p4SaveErrs === []);
+$p4Saved = ProfileService::find($wid, $p4Id);
+check('p4: a saved 7d Viewers is no longer Temporary, but 28d still is (per-range)',
+    (function () use ($p4Saved): bool {
+        if ($p4Saved === null) return false;
+        $v7 = ProfileService::viewersFor($p4Saved, '7d');
+        $v28 = ProfileService::viewersFor($p4Saved, '28d');
+        return ($v7['is_temp'] ?? true) === false && ($v7['tiles'][0]['raw'] ?? null) === 8800
+            && ($v28['is_temp'] ?? false) === true;
+    })());
+check('p4: updateViewers rejects a series with the wrong day count, a Gender total over 100, and Age totalling != 100',
+    (function () use ($p4Id, $p4Input): bool {
+        $bad = $p4Input;
+        $bad['series']['total'] = '1, 2, 3';
+        if (ProfileService::updateViewers($p4Id, '7d', $bad) === []) return false;
+        $bad2 = $p4Input;
+        $bad2['gender'][0]['pct'] = '50';
+        if (ProfileService::updateViewers($p4Id, '7d', $bad2) === []) return false;
+        $bad3 = $p4Input;
+        $bad3['age'][0]['pct'] = '40';
+        return ProfileService::updateViewers($p4Id, '7d', $bad3) !== [];
+    })());
+check('p4: Locations auto-sort desc on save with Other pinned last (Iraq 13% jumps to the top)',
+    (function () use ($p4Id, $p4Input, $wid): bool {
+        $in = $p4Input;
+        $in['locations'][0]['pct'] = '5.0';
+        $in['locations'][4]['pct'] = '13.0';
+        if (ProfileService::updateViewers($p4Id, '7d', $in) !== []) return false;
+        $p = ProfileService::find($wid, $p4Id);
+        if ($p === null) return false;
+        $v = ProfileService::viewersFor($p, '7d');
+        $locs = $v['locations'] ?? [];
+        return ($locs[0]['label'] ?? '') === 'Iraq' && abs((float)($locs[0]['pct'] ?? 0) - 13.0) < 0.01
+            && ($locs[count($locs) - 1]['label'] ?? '') === 'Other';
+    })());
+check('p4: Gender complement — editing Other directly adjusts Female (Other 2 -> 10, Female 55 -> 47)',
+    (function () use ($p4Id, $p4Input, $wid): bool {
+        $in = $p4Input;
+        $in['gender'][2]['pct'] = '10';
+        if (ProfileService::updateViewers($p4Id, '7d', $in) !== []) return false;
+        $p = ProfileService::find($wid, $p4Id);
+        if ($p === null) return false;
+        $v = ProfileService::viewersFor($p, '7d');
+        $g = $v['gender'] ?? [];
+        return abs((float)($g[2]['pct'] ?? 0) - 10) < 0.01 && abs((float)($g[1]['pct'] ?? 0) - 47) < 0.01
+            && abs(array_sum(array_column($g, 'pct')) - 100) < 0.01;
+    })());
+// Viewers tab render (view mode, Viewers tab, 7d).
+$p4AnView = $renderAnalytics($p1Fixed, '7d', 'view', 'viewers');
+check('p4: Viewers tab renders Key metrics (8.7K/8.2K + deltas), the chart SVG, Gender/Age/Locations sub-tabs, and the donut',
+    str_contains($p4AnView, 'data-pa-panel="viewers"') && str_contains($p4AnView, 'Total viewers')
+    && str_contains($p4AnView, '8.7K') && str_contains($p4AnView, '+3.9K') && str_contains($p4AnView, '+82.9%')
+    && str_contains($p4AnView, 'New viewers') && str_contains($p4AnView, '8.2K')
+    && str_contains($p4AnView, 'pa-viewers-chart-svg') && str_contains($p4AnView, 'Viewer insights')
+    && str_contains($p4AnView, 'data-pa-viewers-sub="gender"') && str_contains($p4AnView, 'data-pa-viewers-sub="age"')
+    && str_contains($p4AnView, 'data-pa-viewers-sub="locations"') && str_contains($p4AnView, 'class="donut"')
+    && str_contains($p4AnView, 'Male') && str_contains($p4AnView, '43%')
+    && str_contains($p4AnView, 'Female') && str_contains($p4AnView, '55%'));
+check('p4: Viewers tab renders Locations top-5 + See more, Most active times (sentence + Hours/Days), Creators row, Posts list',
+    str_contains($p4AnView, 'Egypt') && str_contains($p4AnView, '12.9%')
+    && str_contains($p4AnView, 'See more') && str_contains($p4AnView, 'Most active times')
+    && str_contains($p4AnView, 'In the last 7 days, your viewers were most active on Friday, between 9am to 10am.')
+    && str_contains($p4AnView, 'data-pa-viewers-ma="hours"') && str_contains($p4AnView, 'data-pa-viewers-ma="days"')
+    && str_contains($p4AnView, 'Creators your viewers also watched') && str_contains($p4AnView, 'GMA Netwo')
+    && str_contains($p4AnView, '13M followers') && str_contains($p4AnView, 'Kanal D')
+    && str_contains($p4AnView, 'Posts your viewers also viewed') && str_contains($p4AnView, '20M views')
+    && str_contains($p4AnView, 'NetflixFR') && str_contains($p4AnView, '126M views')
+    && str_contains($p4AnView, 'Cairo Intl Film Festival'));
+check('p4: Viewers tab has NO placeholder any more and carries the Temporary note (seed ledger)',
+    !str_contains($p4AnView, 'Viewers tab — coming in Step 4')
+    && str_contains($p4AnView, 'Temporary — these Viewers numbers are placeholders'));
+check('p4: the three Others sheets have THREE DISTINCT exact texts (Gender / Countries top-10 / Cities top-5)',
+    str_contains($anSrc, "Others refer to viewers whose genders weren’t accessible.")
+    && str_contains($anSrc, "Others refer to viewers whose locations weren’t accessible or didn’t rank within the top 10.")
+    && str_contains($anSrc, "Others refer to viewers whose locations weren’t accessible or didn’t rank within the top 5.")
+    && str_contains($anSrc, "function openViewersSheet") && str_contains($anSrc, "function closeViewersSheetTop"));
+check('p4: Viewers Editor Mode shows Save + the tab input + tiles/series/gender/age/locations/cities/most-active inputs',
+    (function () use ($p1Fixed, $renderAnalytics): bool {
+        $html = $renderAnalytics($p1Fixed, '7d', 'edit', 'viewers');
+        if (!str_contains($html, '>Save</button>') || !str_contains($html, 'name="tab"')) return false;
+        return str_contains($html, 'name="tiles[0][raw]"') && str_contains($html, 'name="series[total]"')
+            && str_contains($html, 'name="series[new]"') && str_contains($html, 'name="series[returning]"')
+            && str_contains($html, 'name="gender[0][pct]"') && str_contains($html, 'name="age[0][pct]"')
+            && str_contains($html, 'name="locations[0][pct]"') && str_contains($html, 'name="cities[0][0][pct]"')
+            && str_contains($html, 'name="most_active[sentence]"') && str_contains($html, 'name="most_active[hours][9]"')
+            && str_contains($html, 'name="most_active[days][4]"');
+    })());
+check('p4: Viewers 365d Age is the honest empty state (never guessed) in view and edit mode',
+    (function () use ($p1Fixed, $renderAnalytics): bool {
+        $view = $renderAnalytics($p1Fixed, '365d', 'view', 'viewers');
+        $edit = $renderAnalytics($p1Fixed, '365d', 'edit', 'viewers');
+        return str_contains($view, 'Age breakdown isn’t available for this range yet.')
+            && str_contains($edit, 'Age breakdown isn’t available for this range yet.')
+            && !str_contains($edit, 'name="age[0][pct]"');
+    })());
+check('p4: Viewers CSS exists (legend, donut, gender rows, location rows, See more, sentence, bars, creators, posts, sheet stack, edit grids)',
+    str_contains($cssSrc, '.pa-viewers-legend{') && str_contains($cssSrc, '.pa-viewers-donut{')
+    && str_contains($cssSrc, '.pa-viewers-gender-row{') && str_contains($cssSrc, '.pa-viewers-loc-row{')
+    && str_contains($cssSrc, '.pa-viewers-see-more{') && str_contains($cssSrc, '.pa-viewers-sentence{')
+    && str_contains($cssSrc, '.pa-viewers-creators{') && str_contains($cssSrc, '.pa-viewers-post-row{')
+    && str_contains($cssSrc, '.pa-viewers-sheet-layer{') && str_contains($cssSrc, '.pa-viewers-sheet-card{')
+    && str_contains($cssSrc, '.pa-viewers-edit-grid{'));
+check('p4: Viewers JS exists (renderViewersRange/Chart/Insights/Active, sheet stack, sub-tabs, range sync, age total)',
+    str_contains($anSrc, 'function renderViewersRange') && str_contains($anSrc, 'function renderViewersChart')
+    && str_contains($anSrc, 'function renderViewersInsights') && str_contains($anSrc, 'function renderViewersActive')
+    && str_contains($anSrc, 'function updateTempRow') && str_contains($anSrc, 'data-pa-viewers-range')
+    && str_contains($anSrc, "var VIEWERS = ") && str_contains($anSrc, 'currentViewersMetric'));
+check('p4: analytics POST dispatches by tab (Viewers -> updateViewers, Overview unchanged)',
+    str_contains($idxSrc, "ProfileService::updateViewers(\$id, \$range, \$_POST)")
+    && str_contains($idxSrc, "if (\$tab === 'viewers')")
+    && str_contains($idxSrc, "redirect('/profiles/' . \$id . '/analytics?range=' . \$range . '&tab=viewers')"));
+check('p4: Overview + Content still work after a Viewers save (seed rows, still Temporary)',
+    (function () use ($p4Saved): bool {
+        if ($p4Saved === null) return false;
+        $ov = ProfileService::overviewFor($p4Saved, '7d');
+        $c = ProfileService::contentFor($p4Saved, '7d');
+        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 11900
+            && ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) === 6;
+    })());
+// CDP-caught bugs (2026-12-06): (1) the Content sort-pill handler was
+// unscoped, so clicking a Viewers sub-tab or a Most-active pill set
+// currentSort = null and emptied the Content list; (2) the Hours peak
+// tooltip read "9a" where the recording says "9am"; (3) the Locations
+// sheet's Other row opened the top-5 (cities) Others text instead of
+// the top-10 (countries) text.
+check('p4: Content sort-pill handler is scoped to the Content panel (Viewers sub-tabs/Most-active pills share the .pa-sort-pill class)',
+    str_contains($anSrc, "var contentSortPills = \$\$('[data-pa-panel=\"content\"] .pa-sort-pill')")
+    && str_contains($anSrc, "contentSortPills.forEach(function (b) { b.classList.remove('on'); })"));
+check('p4: Hours peak tooltip reads "9am" (recording), not "9a"',
+    str_contains($anSrc, "hoursLabels[hoursPeak] + 'm'"));
+check('p4: Location rows carry a country/city kind so the Others sheet text is right (Locations Other -> top-10, Cities Other -> top-5)',
+    str_contains($anSrc, "data-pa-viewers-loc-kind=\"country\"")
+    && str_contains($anSrc, "data-pa-viewers-loc-kind=\"' + (kind === 'city' ? 'city' : 'country') + '\"")
+    && str_contains($anSrc, "row.getAttribute('data-pa-viewers-loc-kind') === 'city'")
+    && !str_contains($anSrc, "row.closest('.pa-viewers-sheet-card')"));
 
 // --- Gemini: key resolution, prompt, response validation, fallback ---
 // No real Gemini key exists; tests use fake values only, and the HTTP
@@ -2960,7 +3181,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v55')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v56')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -3208,6 +3429,12 @@ $shellHashes = [
     // ranked rows, 4 sort pills) + app.js SHELL_VERSION bump — v55 +
     // new hashes. The view/seed/service are PHP (no shell change).
     'insight-studio-v55' => ['app.js' => 'a4135ba7c5625d741fad2baafa4fb297', 'app.css' => 'd9b88cf2f45fd4ce20a1c45d6fa580db'],
+    // Profile Step 4 (2026-12-06): app.css only (new .pa-viewers-*
+    // rules for the Viewers tab — legend, donut, gender rows, location
+    // rows, See more, Most active times, Creators, Posts, sheet stack,
+    // Editor Mode grids) + app.js SHELL_VERSION bump — v56 + new
+    // hashes. The view/seed/service are PHP (no shell change).
+    'insight-studio-v56' => ['app.js' => '699d345087aa27f91b53669e46902eba', 'app.css' => 'e7b4f3cf8d076e77cee1a3445f752da1'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -4129,7 +4356,7 @@ check('p3: createFromReview hooks the backup', $p3WriteHasBackup('createFromRevi
 check('p3: update hooks the backup', $p3WriteHasBackup('update'));
 check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
 check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
-check('p3: exactly four profile write hooks (no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 4);
+check('p4: exactly five profile write hooks (Step 4 adds updateViewers; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 5);
 
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);

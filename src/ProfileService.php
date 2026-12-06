@@ -695,4 +695,341 @@ final class ProfileService {
         Backup::requestBackup();
         return [];
     }
+
+    // --- Profile Analytics Step 4: Viewers tab ---
+    // Total + New viewers per range (tiles + per-day Total/New/Returning
+    // series), Gender donut, Age bars, Locations (top 5 inline, full
+    // sheet, cities sheets, Others sheets), Most active times (Hours /
+    // Days bar charts), Creators row + Posts list. Per-range values are
+    // TikTok Studio data the profile fetch does NOT return, so they come
+    // from the recording's ledger (src/viewers_seed.php) and are always
+    // Temporary until corrected in Editor Mode (per range). Most active
+    // times + Creators + Posts are RANGE-INDEPENDENT in the recording
+    // (identical at 7/28/60/365d) — they live on the 7d blob as the
+    // single source of truth and viewersFor() reads them from there for
+    // every range. Editing them never clears a range's Temporary pill
+    // (they carry their own '_shared_edited' flag on the 7d blob).
+    // Rules (video-board rules, applied here): Locations auto-sort desc
+    // by % on COMMIT with Other pinned last; Gender + Age NEVER
+    // auto-sort (fixed order, Other last in Gender); Gender 3-way
+    // auto-complement to 100 (Other is the remainder; editing Other
+    // directly adjusts Female); Age 5 buckets must total 100 (live
+    // total in the editor, Save error if != 100, NO bucket adjusted).
+    public const VIEWERS_HOURS_LABELS = ['12a', '1a', '2a', '3a', '4a', '5a', '6a', '7a', '8a', '9a', '10a', '11a', '12p', '1p', '2p', '3p', '4p', '5p', '6p'];
+    public const VIEWERS_DAYS_LABELS = ['Nov 29', '30', 'Dec 01', '02', '03', '04', '05'];
+
+    private static ?array $viewersSeedCache = null;
+
+    /** The static Viewers seed (src/viewers_seed.php, generated). */
+    public static function viewersSeed(): array {
+        if (self::$viewersSeedCache === null) {
+            self::$viewersSeedCache = require __DIR__ . '/viewers_seed.php';
+        }
+        return self::$viewersSeedCache;
+    }
+
+    public static function viewersColumn(string $range): string {
+        return 'viewers_' . self::overviewRange($range);
+    }
+
+    /** "3.7K" / "602.3K" / "1.2M" — the axis-label format (1 decimal). */
+    public static function viewersAxisLabel(float $v): string {
+        if ($v >= 1000000) return rtrim(rtrim(number_format($v / 1000000, 1), '0'), '.') . 'M';
+        if ($v >= 1000) return rtrim(rtrim(number_format($v / 1000, 1), '0'), '.') . 'K';
+        return (string)(int)round($v);
+    }
+
+    /**
+     * Y-axis thirds for a series never shown in the recording (28d/365d
+     * New): series max x 8/7, then thirds — the same rule the video
+     * board's views axis uses (Round 43). The measured New axes (7d
+     * 2.1K/1.4K/715, 60d 18.9K/12.6K/6.3K) sit at ~1.2x their series
+     * max, so 8/7 (1.14x) lands in the same band.
+     */
+    public static function viewersYAxis(array $series): array {
+        $max = 0;
+        foreach ($series as $v) $max = max($max, (float)$v);
+        if ($max <= 0) $max = 1;
+        $top = $max * 8 / 7;
+        return [self::viewersAxisLabel($top), self::viewersAxisLabel($top * 2 / 3), self::viewersAxisLabel($top / 3)];
+    }
+
+    /**
+     * Viewers data for one range: the stored JSON when the user saved
+     * edits in Editor Mode, otherwise the seed. 'is_temp' is per range
+     * (the range's own '_edited'). Most active times + Creators + Posts
+     * are read from the 7d blob (range-independent, see above). A null
+     * y_axis_new is derived from the New series (28d/365d were never
+     * shown with New selected in the recording).
+     */
+    public static function viewersFor(array $profile, string $range): array {
+        $range = self::overviewRange($range);
+        $seed = self::viewersSeed()[$range];
+        $raw = $profile[self::viewersColumn($range)] ?? '';
+        $d = null;
+        if (is_string($raw) && trim($raw) !== '') {
+            $dec = json_decode($raw, true);
+            if (is_array($dec) && isset($dec['tiles'], $dec['series'], $dec['gender'], $dec['locations'], $dec['most_active'])) {
+                $d = $dec;
+            }
+        }
+        if ($d === null) $d = $seed;
+        $d['age'] = $d['age'] ?? $seed['age'];
+        $d['y_axis_total'] = $d['y_axis_total'] ?? $seed['y_axis_total'];
+        $d['y_axis_new'] = $d['y_axis_new'] ?? $seed['y_axis_new'];
+        // Shared sections always come from the 7d blob.
+        $raw7 = $profile[self::viewersColumn('7d')] ?? '';
+        $shared = $seed;
+        if (is_string($raw7) && trim($raw7) !== '') {
+            $dec7 = json_decode($raw7, true);
+            if (is_array($dec7) && isset($dec7['most_active'])) $shared = $dec7;
+        }
+        if ($range === '7d') $shared = $d;
+        $d['most_active'] = $shared['most_active'];
+        $d['creators'] = $shared['creators'] ?? $seed['creators'];
+        $d['posts'] = $shared['posts'] ?? $seed['posts'];
+        if (empty($d['y_axis_new'])) {
+            $d['y_axis_new'] = self::viewersYAxis($d['series']['new'] ?? []);
+        }
+        $d['is_temp'] = !($d['_edited'] ?? false);
+        return $d;
+    }
+
+    /** Sort location/city rows desc by % with the 'Other' row pinned last. */
+    private static function viewersSortLocations(array $rows): array {
+        $other = null;
+        $rest = [];
+        foreach ($rows as $r) {
+            if (strtolower(trim((string)($r['label'] ?? ''))) === 'other') $other = $r;
+            else $rest[] = $r;
+        }
+        usort($rest, fn($a, $b) => (float)($b['pct'] ?? 0) <=> (float)($a['pct'] ?? 0));
+        if ($other !== null) $rest[] = $other;
+        return $rest;
+    }
+
+    /**
+     * Validate + save one range's Viewers edits (Editor Mode). Input:
+     * tiles[i][raw|delta_abs|delta_pct] (2 tiles), series[total|new|
+     * returning] = comma-separated per-day numbers (exactly `days`
+     * values, each >= 0; empty keeps the current series), gender[i]
+     * [label|pct] (3 rows, auto-complement to 100), age[i][label|pct]
+     * (5 rows, must total 100), locations[i][label|pct] (11 rows,
+     * auto-sorted desc with Other last) + cities[i][j][label|pct] for
+     * locations that have city data, most_active[sentence|hours|days]
+     * (shared — saved to the 7d blob, see viewersFor). Returns errors
+     * (empty = saved).
+     */
+    public static function updateViewers(int $id, string $range, array $input): array {
+        $range = self::overviewRange($range);
+        $seed = self::viewersSeed()[$range];
+        $errs = [];
+        // --- Tiles (2) ---
+        $tilesIn = $input['tiles'] ?? [];
+        $tiles = [];
+        foreach ($seed['tiles'] as $i => $t) {
+            $rawIn = trim((string)($tilesIn[$i]['raw'] ?? ''));
+            if ($rawIn === '' || !is_numeric($rawIn) || (float)$rawIn < 0) {
+                $errs[] = $t['label'] . ' must be a number ≥ 0.';
+                continue;
+            }
+            $dAbs = trim((string)($tilesIn[$i]['delta_abs'] ?? ''));
+            $dPct = trim((string)($tilesIn[$i]['delta_pct'] ?? ''));
+            $dir = null;
+            if ($dAbs !== '') $dir = str_starts_with($dAbs, '-') ? 'down' : 'up';
+            $tiles[] = [
+                'label' => $t['label'],
+                'display' => self::fmtCount((int)$rawIn),
+                'raw' => (int)$rawIn,
+                'delta_abs' => $dAbs === '' ? null : $dAbs,
+                'delta_pct' => $dPct === '' ? null : $dPct,
+                'dir' => $dir,
+            ];
+        }
+        // --- Series (Total / New / Returning, exactly `days` values) ---
+        $seriesIn = $input['series'] ?? [];
+        $series = [];
+        foreach (['total', 'new', 'returning'] as $key) {
+            $text = trim((string)($seriesIn[$key] ?? ''));
+            if ($text === '') {
+                $series[$key] = $seed['series'][$key];
+                continue;
+            }
+            $vals = [];
+            $bad = false;
+            foreach (array_map('trim', explode(',', $text)) as $p) {
+                if ($p === '' || !is_numeric($p) || (float)$p < 0) { $bad = true; break; }
+                $vals[] = (float)$p;
+            }
+            if ($bad || count($vals) !== (int)$seed['days']) {
+                $errs[] = 'The ' . $key . ' viewers series must have exactly ' . $seed['days'] . ' numbers (one per day), each ≥ 0.';
+                continue;
+            }
+            $series[$key] = $vals;
+        }
+        // --- Gender (3 rows, auto-complement to 100) ---
+        $genderIn = $input['gender'] ?? [];
+        $gender = [];
+        foreach ($seed['gender'] as $i => $row) {
+            $label = trim((string)($genderIn[$i]['label'] ?? ''));
+            $pctIn = trim((string)($genderIn[$i]['pct'] ?? ''));
+            if ($label === '') $errs[] = 'Gender row ' . ($i + 1) . ' needs a label.';
+            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
+                $errs[] = 'Gender "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
+                continue;
+            }
+            $gender[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
+        }
+        if (count($gender) === 3) {
+            // Other is the remainder; editing Other directly adjusts Female.
+            $cur = $seed['gender'];
+            $editedOther = abs($gender[2]['pct'] - (float)$cur[2]['pct']) > 0.001
+                && abs($gender[0]['pct'] - (float)$cur[0]['pct']) < 0.001
+                && abs($gender[1]['pct'] - (float)$cur[1]['pct']) < 0.001;
+            if ($editedOther) {
+                $gender[1]['pct'] = round(100 - $gender[0]['pct'] - $gender[2]['pct'], 1);
+                if ($gender[1]['pct'] < 0) {
+                    $errs[] = 'Male + Other must not exceed 100% (Female is the remainder).';
+                }
+            } else {
+                $gender[2]['pct'] = round(100 - $gender[0]['pct'] - $gender[1]['pct'], 1);
+                if ($gender[2]['pct'] < 0) {
+                    $errs[] = 'Male + Female must not exceed 100% (Other is the remainder).';
+                }
+            }
+        }
+        // --- Age (5 rows, must total 100 — NO bucket auto-adjusted) ---
+        $ageIn = $input['age'] ?? [];
+        $age = null;
+        if ($seed['age'] !== null) {
+            $age = [];
+            foreach ($seed['age'] as $i => $row) {
+                $label = trim((string)($ageIn[$i]['label'] ?? ''));
+                $pctIn = trim((string)($ageIn[$i]['pct'] ?? ''));
+                if ($label === '') $errs[] = 'Age row ' . ($i + 1) . ' needs a label.';
+                if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
+                    $errs[] = 'Age "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
+                    continue;
+                }
+                $age[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
+            }
+            if (count($age) === 5) {
+                $sum = array_sum(array_column($age, 'pct'));
+                if (abs($sum - 100) > 0.01) {
+                    $errs[] = 'Age buckets must total 100% (currently ' . rtrim(rtrim(number_format($sum, 1), '0'), '.') . '%).';
+                }
+            }
+        }
+        // --- Locations (11 rows + cities, auto-sorted desc, Other last) ---
+        $locIn = $input['locations'] ?? [];
+        $citiesIn = $input['cities'] ?? [];
+        $locations = [];
+        foreach ($seed['locations'] as $i => $row) {
+            $label = trim((string)($locIn[$i]['label'] ?? ''));
+            $pctIn = trim((string)($locIn[$i]['pct'] ?? ''));
+            if ($label === '') $errs[] = 'Location row ' . ($i + 1) . ' needs a label.';
+            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
+                $errs[] = 'Location "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
+                continue;
+            }
+            $loc = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
+            if (isset($row['cities'])) {
+                $cities = [];
+                foreach ($row['cities'] as $j => $c) {
+                    $cl = trim((string)($citiesIn[$i][$j]['label'] ?? ''));
+                    $cp = trim((string)($citiesIn[$i][$j]['pct'] ?? ''));
+                    if ($cl === '') $errs[] = 'City row ' . ($j + 1) . ' of "' . $loc['label'] . '" needs a label.';
+                    if ($cp === '' || !is_numeric($cp) || (float)$cp < 0 || (float)$cp > 100) {
+                        $errs[] = 'City "' . ($cl !== '' ? $cl : $c['label']) . '" must be a percentage 0–100.';
+                        continue;
+                    }
+                    $cities[] = ['label' => $cl !== '' ? $cl : $c['label'], 'pct' => (float)$cp];
+                }
+                if (count($cities) === count($row['cities'])) {
+                    $loc['cities'] = self::viewersSortLocations($cities);
+                }
+            }
+            $locations[] = $loc;
+        }
+        if (count($locations) === count($seed['locations'])) {
+            $locations = self::viewersSortLocations($locations);
+        }
+        // --- Most active times (shared: sentence + 19 hours + 7 days) ---
+        $maIn = $input['most_active'] ?? [];
+        $sentence = trim((string)($maIn['sentence'] ?? ''));
+        if ($sentence === '') $errs[] = 'The “most active” sentence must not be empty.';
+        $hours = [];
+        $hoursIn = $maIn['hours'] ?? [];
+        foreach ($seed['most_active']['hours'] as $i => $v) {
+            $hIn = trim((string)($hoursIn[$i] ?? ''));
+            if ($hIn === '' || !is_numeric($hIn) || (float)$hIn < 0) {
+                $errs[] = 'Hour "' . self::VIEWERS_HOURS_LABELS[$i] . '" must be a number ≥ 0.';
+                continue;
+            }
+            $hours[] = (float)$hIn;
+        }
+        $days = [];
+        $daysIn = $maIn['days'] ?? [];
+        foreach ($seed['most_active']['days'] as $i => $v) {
+            $dIn = trim((string)($daysIn[$i] ?? ''));
+            if ($dIn === '' || !is_numeric($dIn) || (float)$dIn < 0) {
+                $errs[] = 'Day "' . self::VIEWERS_DAYS_LABELS[$i] . '" must be a number ≥ 0.';
+                continue;
+            }
+            $days[] = (float)$dIn;
+        }
+        if ($errs) return $errs;
+        if (count($tiles) !== 2 || count($gender) !== 3 || count($locations) !== count($seed['locations'])
+            || count($hours) !== 19 || count($days) !== 7
+            || ($seed['age'] !== null && count($age ?? []) !== 5)) {
+            return ['Viewers data is incomplete — please fill every field.'];
+        }
+        $row = Database::pdo()->prepare('SELECT id FROM profiles WHERE id=?');
+        $row->execute([$id]);
+        if (!$row->fetch()) return ['Profile not found.'];
+        // Range blob (tiles/series/gender/age/locations) — per range.
+        $data = $seed;
+        $data['tiles'] = $tiles;
+        $data['series'] = $series;
+        $data['gender'] = $gender;
+        $data['age'] = $age;
+        $data['locations'] = $locations;
+        if (empty($data['y_axis_new'])) {
+            $data['y_axis_new'] = self::viewersYAxis($series['new']);
+        }
+        $data['_edited'] = true;
+        $col = self::viewersColumn($range);
+        Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
+            ->execute([json_encode($data), $id]);
+        // Shared sections (most_active) go to the 7d blob only — they are
+        // range-independent and viewersFor() reads them from there.
+        // Creators/Posts are random temp data with NO editing (user brief).
+        $profRow = Database::pdo()->prepare('SELECT * FROM profiles WHERE id=?');
+        $profRow->execute([$id]);
+        $profile = $profRow->fetch(PDO::FETCH_ASSOC) ?: null;
+        $seven = $profile !== null ? self::viewersFor($profile, '7d') : $seed;
+        $seven['most_active'] = [
+            'sentence' => $sentence,
+            'hours_date' => $seed['most_active']['hours_date'],
+            'hours_y_axis' => $seed['most_active']['hours_y_axis'],
+            'hours' => $hours,
+            'hours_labels' => self::VIEWERS_HOURS_LABELS,
+            'hours_peak' => array_search(max($hours), $hours, true),
+            'days_y_axis' => $seed['most_active']['days_y_axis'],
+            'days' => $days,
+            'days_labels' => self::VIEWERS_DAYS_LABELS,
+            'days_peak' => array_search(max($days), $days, true),
+        ];
+        $seven['_shared_edited'] = true;
+        // Keep the 7d range's own _edited flag as it was (a shared-only
+        // edit must not clear the 7d Temporary pill).
+        if ($range === '7d') $seven['_edited'] = true;
+        unset($seven['is_temp']); // derived on read, never stored
+        Database::pdo()->prepare("UPDATE profiles SET viewers_7d=?, updated_at=datetime('now') WHERE id=?")
+            ->execute([json_encode($seven), $id]);
+        // Step 4: the Viewers numbers changed — back it up (P3 rule:
+        // every profile write triggers a backup).
+        Backup::requestBackup();
+        return [];
+    }
 }

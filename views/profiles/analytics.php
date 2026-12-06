@@ -47,6 +47,18 @@ foreach (ProfileService::CONTENT_SORTS as $s) {
 }
 $contentRangeKey = ($range === 'custom') ? $baseRange : $range;
 $contentRows = $contentRanges[$contentRangeKey]['sorts']['views'] ?? [];
+// Step 4 — Viewers data for every range (seed ledger; Temporary until
+// corrected in Editor Mode). Donut SVGs are server-rendered per range
+// (Chart::donut, same R72 separators as the video board) so range
+// switches swap markup instead of re-implementing the donut math.
+$viewersRanges = [];
+$viewersDonuts = [];
+foreach (ProfileService::OVERVIEW_RANGES as $r) {
+    $viewersRanges[$r] = ProfileService::viewersFor($p, $r);
+    $viewersDonuts[$r] = Chart::donut($viewersRanges[$r]['gender']);
+}
+$viewers = $viewersRanges[$contentRangeKey];
+$viewersRangeKey = $contentRangeKey;
 // One Content row (server-side initial render; the JS renderContent()
 // below builds the identical markup for sort/range switches).
 $contentRow = function (array $row): string {
@@ -81,6 +93,57 @@ $seriesVal = function (string $key) use ($ov, $oldSeries) {
     if ($oldSeries !== null && isset($oldSeries[$key])) return (string)$oldSeries[$key];
     return implode(', ', array_map(fn($v) => (string)(int)$v, $ov['series'][$key] ?? []));
 };
+// Step 4 — Viewers edit-mode values: repost the failed POST when
+// present, else the stored range (same pattern as the Overview).
+$oldV = ($old && isset($old['tiles']) && isset($old['gender'])) ? $old : null;
+$vTileVal = function (int $i, string $field) use ($viewers, $oldV) {
+    if ($oldV !== null && isset($oldV['tiles'][$i][$field])) return (string)$oldV['tiles'][$i][$field];
+    $t = $viewers['tiles'][$i];
+    if ($field === 'raw') return $t['raw'] === null ? '' : (string)$t['raw'];
+    return (string)($t[$field] ?? '');
+};
+$vSeriesVal = function (string $key) use ($viewers, $oldV) {
+    if ($oldV !== null && isset($oldV['series'][$key])) return (string)$oldV['series'][$key];
+    return implode(', ', array_map(fn($v) => (string)(int)$v, $viewers['series'][$key] ?? []));
+};
+$vGenderVal = function (int $i, string $field) use ($viewers, $oldV) {
+    if ($oldV !== null && isset($oldV['gender'][$i][$field])) return (string)$oldV['gender'][$i][$field];
+    return (string)$viewers['gender'][$i][$field];
+};
+$vAgeVal = function (int $i, string $field) use ($viewers, $oldV) {
+    if ($oldV !== null && isset($oldV['age'][$i][$field])) return (string)$oldV['age'][$i][$field];
+    return (string)$viewers['age'][$i][$field];
+};
+$vLocVal = function (int $i, string $field) use ($viewers, $oldV) {
+    if ($oldV !== null && isset($oldV['locations'][$i][$field])) return (string)$oldV['locations'][$i][$field];
+    return (string)$viewers['locations'][$i][$field];
+};
+$vCityVal = function (int $i, int $j, string $field) use ($viewers, $oldV) {
+    if ($oldV !== null && isset($oldV['cities'][$i][$j][$field])) return (string)$oldV['cities'][$i][$j][$field];
+    return (string)$viewers['locations'][$i]['cities'][$j][$field];
+};
+$vMaVal = function (string $field, ?int $i = null) use ($viewers, $oldV) {
+    $ma = $viewers['most_active'];
+    if ($oldV !== null && isset($oldV['most_active'][$field])) {
+        $v = $oldV['most_active'][$field];
+        return $i === null ? (string)$v : (string)($v[$i] ?? '');
+    }
+    if ($field === 'sentence') return (string)$ma['sentence'];
+    return (string)($ma[$field][$i] ?? '');
+};
+// Step 4 — one Locations row (server-side initial render; the JS
+// renderViewersLocations() below builds the identical markup for
+// range switches).
+$viewersLocRow = function (array $loc, bool $inSheet = false): string {
+    $label = $loc['label'];
+    $pct = trim_num((float)$loc['pct']);
+    $chev = '<span class="pa-viewers-chev">›</span>';
+    $head = '<span class="pa-viewers-loc-label">' . e($label) . '</span>'
+        . '<span class="pa-viewers-loc-pct">' . e($pct) . '% ' . $chev . '</span>';
+    return '<div class="pa-viewers-loc-row" data-pa-viewers-loc="' . e($label) . '" data-pa-viewers-loc-kind="country" role="button" tabindex="0" aria-label="Cities in ' . e($label) . '">'
+        . '<div class="pa-viewers-loc-head">' . $head . '</div>'
+        . '<div class="pa-viewers-loc-track"><div class="pa-viewers-loc-bar" style="width:' . e((string)max(0, min(100, (float)$loc['pct']))) . '%"></div></div></div>';
+};
 $dates = ProfileService::overviewDates($ov);
 $fmtDateShort = function (string $d): string {
     $ts = strtotime($d);
@@ -89,7 +152,7 @@ $fmtDateShort = function (string $d): string {
 ?>
 <div class="pa-page">
   <?php if ($edit): ?><form method="post" action="/profiles/<?= (int)$p['id'] ?>/analytics"><?php endif; ?>
-  <?php if ($edit): ?><?= Csrf::field() ?><input type="hidden" name="range" value="<?= e($baseRange) ?>"><?php endif; ?>
+  <?php if ($edit): ?><?= Csrf::field() ?><input type="hidden" name="range" value="<?= e($baseRange) ?>"><input type="hidden" name="tab" id="pa-edit-tab" value="<?= e($tab) ?>"><?php endif; ?>
   <header class="pa-head">
     <?php if ($edit): ?>
       <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>/analytics?range=<?= e($range) ?>&tab=<?= e($tab) ?>" aria-label="Cancel editing" title="Cancel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></a>
@@ -106,8 +169,9 @@ $fmtDateShort = function (string $d): string {
   <?php if ($errors): ?>
     <div class="flash err" style="margin:8px 16px 0"><b>Could not save — please fix these:</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
   <?php endif; ?>
-  <?php if (($ov['is_temp'] ?? true) && !$edit): ?>
-    <div class="pa-temp-row"><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note">Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.</span></div>
+  <?php $tempIsViewers = ($tab === 'viewers'); $tempData = $tempIsViewers ? $viewers : $ov; ?>
+  <?php if (!$edit): ?>
+    <div class="pa-temp-row"<?= ($tempData['is_temp'] ?? true) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tempIsViewers ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' ?></span></div>
   <?php endif; ?>
   <nav class="pa-tabs" role="tablist" aria-label="Analytics sections">
     <?php foreach ($tabs as [$key, $label]): ?>
@@ -238,8 +302,244 @@ $fmtDateShort = function (string $d): string {
     <p class="pa-note">Temporary — these top posts are placeholders from the recording's values ledger (Dec 4, 2026). Per-range values are TikTok Studio data the profile fetch does not return, so rows the recording didn't show are left out rather than guessed.</p>
   </div>
 
+  <?php /* ---- Viewers panel (Step 4, spec §5, frames f_0203–f_0335) ----
+    Key metrics (Total/New tiles + per-day line chart; New selected
+    shows the blue New line + grey Returning line + legend), Viewer
+    insights (Gender donut / Age bars / Locations top-5 + sheets),
+    Most active times (Hours/Days bar charts + sentence), Creators
+    row, Posts list. All values are the recording's ledger (seed) and
+    Temporary until corrected in Editor Mode (per range). */ ?>
+  <div class="pa-panel" data-pa-panel="viewers"<?= $tab === 'viewers' ? '' : ' hidden' ?>>
+    <div class="pa-pills" role="group" aria-label="Date range">
+      <?php foreach ($pills as [$key, $label]): ?>
+        <?php if ($edit): ?>
+          <a class="pa-pill<?= $viewersRangeKey === $key ? ' on' : '' ?>" href="/profiles/<?= (int)$p['id'] ?>/analytics?range=<?= e($key) ?>&tab=viewers&mode=edit"><?= e($label) ?><?= $key === 'custom' ? ' ⌄' : '' ?></a>
+        <?php else: ?>
+          <button type="button" class="pa-pill<?= $viewersRangeKey === $key ? ' on' : '' ?>" data-pa-viewers-range="<?= e($key) ?>"><?= e($label) ?><?= $key === 'custom' ? ' ⌄' : '' ?></button>
+        <?php endif; ?>
+      <?php endforeach; ?>
+    </div>
+
+    <section class="pa-card pa-viewers-km-card">
+      <div class="pa-card-head">
+        <h2>Key metrics</h2>
+        <span class="pa-info" title="Key metrics for the selected date range">i</span>
+      </div>
+      <p class="pa-date-label" data-pa-viewers-date-label><?= e($viewers['date_label']) ?></p>
+      <div class="pa-tiles">
+        <?php foreach ($viewers['tiles'] as $i => $t): ?>
+          <?php $vkey = $i === 0 ? 'total' : 'new'; ?>
+          <div class="pa-tile<?= $i === 0 ? ' on' : '' ?>" data-pa-viewers-tile="<?= e($vkey) ?>"<?= $edit ? '' : ' role="button" tabindex="0" aria-label="Show ' . e($t['label']) . ' chart"' ?>>
+            <?php if ($edit): ?>
+              <label class="pa-tile-label" for="vtile-<?= $i ?>-raw"><?= e($t['label']) ?></label>
+              <input class="pa-in pa-tile-input" id="vtile-<?= $i ?>-raw" type="text" inputmode="decimal" name="tiles[<?= $i ?>][raw]" value="<?= e($vTileVal($i, 'raw')) ?>" aria-label="<?= e($t['label']) ?> value" placeholder="0">
+              <span class="pa-tile-delta-edit">
+                <input class="pa-in pa-delta-input" type="text" name="tiles[<?= $i ?>][delta_abs]" value="<?= e($vTileVal($i, 'delta_abs')) ?>" aria-label="<?= e($t['label']) ?> change" placeholder="+0">
+                <input class="pa-in pa-delta-input" type="text" name="tiles[<?= $i ?>][delta_pct]" value="<?= e($vTileVal($i, 'delta_pct')) ?>" aria-label="<?= e($t['label']) ?> change percent" placeholder="+0%">
+              </span>
+            <?php else: ?>
+              <span class="pa-tile-label"><?= e($t['label']) ?></span>
+              <span class="pa-tile-val" data-pa-viewers-tile-val><?= e($t['display']) ?></span>
+              <?php if ($t['delta_abs'] !== null): ?>
+                <span class="pa-delta <?= ($t['dir'] ?? 'up') === 'down' ? 'down' : 'up' ?>" data-pa-viewers-tile-delta><span class="pa-tri"><?= ($t['dir'] ?? 'up') === 'down' ? '▼' : '▲' ?></span> <?= e($t['delta_abs']) ?><?php if ($t['delta_pct'] !== null): ?> (<?= e($t['delta_pct']) ?>)<?php endif; ?></span>
+              <?php endif; ?>
+            <?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+      </div>
+      <?php if (!$edit): ?>
+        <div class="pa-viewers-legend" id="pa-viewers-legend" hidden><span><i class="pa-viewers-legend-dot" style="background:#0374d8"></i>New viewers</span><span><i class="pa-viewers-legend-dot" style="background:#9ca3af"></i>Returning viewers</span></div>
+        <div class="pa-chart" id="pa-viewers-chart" aria-label="Viewers per-day chart">
+          <svg id="pa-viewers-chart-svg" viewBox="0 0 560 210" role="img" aria-label="Viewers per-day chart"></svg>
+          <div class="pa-tooltip" id="pa-viewers-tooltip" hidden></div>
+        </div>
+      <?php else: ?>
+        <div class="pa-series-edit">
+          <h3>Chart data — one value per day (<?= (int)$viewers['days'] ?> values, comma-separated)</h3>
+          <p class="pa-series-hint">Dates run <?= e($fmtDateShort($viewers['chart_start'])) ?> → <?= e($fmtDateShort($viewers['chart_end'])) ?>. Leave a series empty to keep its current values.</p>
+          <?php foreach ([['total', 'Total viewers'], ['new', 'New viewers'], ['returning', 'Returning viewers']] as [$skey, $slabel]): ?>
+            <label class="pa-series-label" for="vseries-<?= e($skey) ?>"><?= e($slabel) ?> (per day)</label>
+            <textarea class="pa-in pa-series-input" id="vseries-<?= e($skey) ?>" name="series[<?= e($skey) ?>]" rows="2"><?= e($vSeriesVal($skey)) ?></textarea>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+    </section>
+
+    <section class="pa-card pa-viewers-insights-card">
+      <div class="pa-card-head">
+        <h2>Viewer insights</h2>
+        <span class="pa-info" title="Who your viewers are">i</span>
+      </div>
+      <div class="pa-sort-pills" role="group" aria-label="Viewer insights">
+        <?php foreach ([['gender', 'Gender'], ['age', 'Age'], ['locations', 'Locations']] as [$skey, $slabel]): ?>
+          <button type="button" class="pa-sort-pill<?= $skey === 'gender' ? ' on' : '' ?>" data-pa-viewers-sub="<?= e($skey) ?>"><?= e($slabel) ?></button>
+        <?php endforeach; ?>
+      </div>
+      <div class="pa-viewers-subpanel" data-pa-viewers-subpanel="gender">
+        <?php if ($edit): ?>
+          <div class="pa-viewers-edit-block">
+            <h3>Gender split (percentages — Other is the remainder of 100%)</h3>
+            <?php foreach ($viewers['gender'] as $i => $g): ?>
+              <div class="pa-viewers-edit-row">
+                <input class="pa-in pa-viewers-edit-label" type="text" name="gender[<?= $i ?>][label]" value="<?= e($vGenderVal($i, 'label')) ?>" aria-label="Gender row <?= $i + 1 ?> label">
+                <span class="pa-viewers-edit-pct-wrap"><input class="pa-in pa-viewers-edit-pct" type="text" inputmode="decimal" name="gender[<?= $i ?>][pct]" value="<?= e($vGenderVal($i, 'pct')) ?>" aria-label="Gender row <?= $i + 1 ?> percent"> %</span>
+              </div>
+            <?php endforeach; ?>
+            <p class="pa-series-hint">Male + Female + Other always total 100% — Other is filled in automatically; editing Other directly adjusts Female.</p>
+          </div>
+        <?php else: ?>
+          <div class="pa-viewers-donut" id="pa-viewers-donut"><?= $viewersDonuts[$viewersRangeKey] ?></div>
+          <div class="pa-viewers-gender-rows" id="pa-viewers-gender-rows">
+            <?php $gcolors = ['#0374d8', '#8db8f5', '#c3d9f9']; ?>
+            <?php foreach ($viewers['gender'] as $i => $g): ?>
+              <?php $isOther = strtolower(trim($g['label'])) === 'other'; ?>
+              <div class="pa-viewers-gender-row"<?= $isOther ? ' data-pa-viewers-sheet="gender-other" data-pa-viewers-sheet-title="Others" role="button" tabindex="0" aria-label="About Others"' : '' ?>>
+                <span><i class="pa-viewers-gender-dot" style="background:<?= e($gcolors[$i % 3]) ?>"></i><?= e($g['label']) ?></span>
+                <span class="pa-viewers-gender-pct"><?= e(trim_num((float)$g['pct'])) ?>%<?= $isOther ? ' <span class="pa-viewers-chev">›</span>' : '' ?></span>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+      </div>
+      <div class="pa-viewers-subpanel" data-pa-viewers-subpanel="age" hidden>
+        <?php if ($edit): ?>
+          <?php if ($viewers['age'] !== null): ?>
+            <div class="pa-viewers-edit-block">
+              <h3>Age buckets (must total 100%)</h3>
+              <?php foreach ($viewers['age'] as $i => $a): ?>
+                <div class="pa-viewers-edit-row">
+                  <input class="pa-in pa-viewers-edit-label" type="text" name="age[<?= $i ?>][label]" value="<?= e($vAgeVal($i, 'label')) ?>" aria-label="Age row <?= $i + 1 ?> label">
+                  <span class="pa-viewers-edit-pct-wrap"><input class="pa-in pa-viewers-edit-pct pa-viewers-age-pct" type="text" inputmode="decimal" name="age[<?= $i ?>][pct]" value="<?= e($vAgeVal($i, 'pct')) ?>" aria-label="Age row <?= $i + 1 ?> percent"> %</span>
+                </div>
+              <?php endforeach; ?>
+              <p class="pa-viewers-age-total" id="pa-viewers-age-total">Total: 100%</p>
+            </div>
+          <?php else: ?>
+            <p class="pa-empty">Age breakdown isn't available for this range yet.</p>
+          <?php endif; ?>
+        <?php else: ?>
+          <div id="pa-viewers-age-bars">
+            <?php if ($viewers['age'] !== null): ?>
+              <?= Chart::bars($viewers['age']) ?>
+            <?php else: ?>
+              <p class="pa-empty">Age breakdown isn't available for this range yet.</p>
+            <?php endif; ?>
+          </div>
+        <?php endif; ?>
+      </div>
+      <div class="pa-viewers-subpanel" data-pa-viewers-subpanel="locations" hidden>
+        <?php if ($edit): ?>
+          <div class="pa-viewers-edit-block">
+            <h3>Locations (sorted biggest first on save — Other always last)</h3>
+            <?php foreach ($viewers['locations'] as $i => $loc): ?>
+              <div class="pa-viewers-edit-row">
+                <input class="pa-in pa-viewers-edit-label" type="text" name="locations[<?= $i ?>][label]" value="<?= e($vLocVal($i, 'label')) ?>" aria-label="Location row <?= $i + 1 ?> label">
+                <span class="pa-viewers-edit-pct-wrap"><input class="pa-in pa-viewers-edit-pct" type="text" inputmode="decimal" name="locations[<?= $i ?>][pct]" value="<?= e($vLocVal($i, 'pct')) ?>" aria-label="Location row <?= $i + 1 ?> percent"> %</span>
+              </div>
+              <?php if (isset($loc['cities'])): ?>
+                <div class="pa-viewers-edit-cities">
+                  <p class="pa-viewers-edit-cities-head">Cities in <?= e($loc['label']) ?></p>
+                  <?php foreach ($loc['cities'] as $j => $c): ?>
+                    <div class="pa-viewers-edit-row pa-viewers-edit-city-row">
+                      <input class="pa-in pa-viewers-edit-label" type="text" name="cities[<?= $i ?>][<?= $j ?>][label]" value="<?= e($vCityVal($i, $j, 'label')) ?>" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> name">
+                      <span class="pa-viewers-edit-pct-wrap"><input class="pa-in pa-viewers-edit-pct" type="text" inputmode="decimal" name="cities[<?= $i ?>][<?= $j ?>][pct]" value="<?= e($vCityVal($i, $j, 'pct')) ?>" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> percent"> %</span>
+                    </div>
+                  <?php endforeach; ?>
+                </div>
+              <?php endif; ?>
+            <?php endforeach; ?>
+          </div>
+        <?php else: ?>
+          <div id="pa-viewers-loc-rows">
+            <?php foreach (array_slice($viewers['locations'], 0, 5) as $loc): ?><?= $viewersLocRow($loc) ?><?php endforeach; ?>
+          </div>
+          <button type="button" class="pa-viewers-see-more" id="pa-viewers-see-more">See more</button>
+        <?php endif; ?>
+      </div>
+    </section>
+
+    <section class="pa-card pa-viewers-active-card">
+      <div class="pa-card-head">
+        <h2>Most active times</h2>
+        <span class="pa-info" title="When your viewers are most active">i</span>
+      </div>
+      <div class="pa-sort-pills" role="group" aria-label="Most active times">
+        <button type="button" class="pa-sort-pill on" data-pa-viewers-ma="hours">Hours</button>
+        <button type="button" class="pa-sort-pill" data-pa-viewers-ma="days">Days</button>
+      </div>
+      <?php if ($edit): ?>
+        <div class="pa-viewers-edit-block">
+          <label class="pa-series-label" for="vma-sentence">“Most active” sentence</label>
+          <input class="pa-in pa-viewers-sentence-in" id="vma-sentence" type="text" name="most_active[sentence]" value="<?= e($vMaVal('sentence')) ?>" aria-label="Most active sentence">
+          <p class="pa-series-hint">The dark peak bar and its tooltip follow the numbers below automatically; the sentence above is the wording shown (real TikTok's says Friday even though the Days peak is Thursday Dec 3).</p>
+          <h3>Viewers per hour (12am – 6pm)</h3>
+          <div class="pa-viewers-edit-grid">
+            <?php foreach (ProfileService::VIEWERS_HOURS_LABELS as $i => $hl): ?>
+              <label class="pa-viewers-edit-hour"><span><?= e($hl) ?></span><input class="pa-in" type="text" inputmode="decimal" name="most_active[hours][<?= $i ?>]" value="<?= e($vMaVal('hours', $i)) ?>" aria-label="Viewers at <?= e($hl) ?>"></label>
+            <?php endforeach; ?>
+          </div>
+          <h3>Viewers per day</h3>
+          <div class="pa-viewers-edit-grid">
+            <?php foreach (ProfileService::VIEWERS_DAYS_LABELS as $i => $dl): ?>
+              <label class="pa-viewers-edit-hour"><span><?= e($dl) ?></span><input class="pa-in" type="text" inputmode="decimal" name="most_active[days][<?= $i ?>]" value="<?= e($vMaVal('days', $i)) ?>" aria-label="Viewers on <?= e($dl) ?>"></label>
+            <?php endforeach; ?>
+          </div>
+        </div>
+      <?php else: ?>
+        <p class="pa-viewers-sentence" id="pa-viewers-sentence"><?= e($viewers['most_active']['sentence']) ?></p>
+        <p class="pa-viewers-nav"><span aria-hidden="true">‹</span> <span id="pa-viewers-nav-date"><?= e($viewers['most_active']['hours_date']) ?></span> <span aria-hidden="true">›</span></p>
+        <div class="pa-viewers-bars" id="pa-viewers-hours-wrap">
+          <svg id="pa-viewers-hours-svg" viewBox="0 0 560 210" role="img" aria-label="Viewers by hour"></svg>
+          <div class="pa-tooltip pa-viewers-bar-tooltip" id="pa-viewers-hours-tooltip" hidden></div>
+        </div>
+        <div class="pa-viewers-bars" id="pa-viewers-days-wrap" hidden>
+          <svg id="pa-viewers-days-svg" viewBox="0 0 560 210" role="img" aria-label="Viewers by day"></svg>
+          <div class="pa-tooltip pa-viewers-bar-tooltip" id="pa-viewers-days-tooltip" hidden></div>
+        </div>
+      <?php endif; ?>
+    </section>
+
+    <section class="pa-card pa-viewers-creators-card">
+      <div class="pa-card-head">
+        <h2>Creators your viewers also watched</h2>
+        <span class="pa-info" title="Creators your viewers also watched">i</span>
+      </div>
+      <div class="pa-viewers-creators" id="pa-viewers-creators">
+        <?php $pool = ProfileService::tempCoverPool(); if ($pool === []) $pool = ['assets/img/insp/thumb1.jpg']; ?>
+        <?php foreach ($viewers['creators'] as $ci => $cr): ?>
+          <div class="pa-viewers-creator">
+            <span class="pa-viewers-creator-avatar"><img src="/<?= e($pool[$ci % count($pool)]) ?>" alt="" loading="lazy"></span>
+            <span class="pa-viewers-creator-name"><?= e($cr['name']) ?></span>
+            <span class="pa-viewers-creator-followers"><?= e($cr['followers']) ?> followers</span>
+          </div>
+        <?php endforeach; ?>
+      </div>
+    </section>
+
+    <section class="pa-card pa-viewers-posts-card">
+      <div class="pa-card-head">
+        <h2>Posts your viewers also viewed</h2>
+        <span class="pa-info" title="Posts your viewers also viewed">i</span>
+      </div>
+      <div class="pa-viewers-posts" id="pa-viewers-posts">
+        <?php foreach ($viewers['posts'] as $pi => $post): ?>
+          <div class="pa-viewers-post-row">
+            <span class="pa-viewers-post-rank"><?= $pi + 1 ?></span>
+            <span class="pa-viewers-post-thumb"><img src="/<?= e($pool[($pi + 2) % count($pool)]) ?>" alt="" loading="lazy"></span>
+            <span class="pa-viewers-post-text">
+              <?php if ($post['title'] !== ''): ?><span class="pa-viewers-post-title"><?= e($post['title']) ?></span><?php endif; ?>
+              <span class="pa-viewers-post-views"><?= e($post['views']) ?> views</span>
+              <?php if ($post['creator'] !== ''): ?><span class="pa-viewers-post-creator"><span class="pa-viewers-post-creator-avatar"><img src="/<?= e($pool[($pi + 4) % count($pool)]) ?>" alt="" loading="lazy"></span><?= e($post['creator']) ?></span><?php endif; ?>
+            </span>
+          </div>
+        <?php endforeach; ?>
+      </div>
+    </section>
+    <p class="pa-note" id="pa-viewers-note"<?= ($viewers['is_temp'] ?? true) ? '' : ' style="display:none"' ?>>Temporary — these Viewers numbers are placeholders from the recording's values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once a range is saved.</p>
+  </div>
+
   <?php /* ---- Later-step tabs: honest placeholders, never faked ---- */ ?>
-  <?php foreach ([['inspiration', 'Inspiration', 'Step 6'], ['viewers', 'Viewers', 'Step 4'], ['followers', 'Followers', 'Step 5']] as [$key, $label, $step]): ?>
+  <?php foreach ([['inspiration', 'Inspiration', 'Step 6'], ['followers', 'Followers', 'Step 5']] as [$key, $label, $step]): ?>
     <div class="pa-panel" data-pa-panel="<?= e($key) ?>"<?= $tab === $key ? '' : ' hidden' ?>>
       <p class="pa-coming"><?= e($label) ?> tab — coming in <?= e($step) ?>. Nothing is shown here yet rather than a guessed version.</p>
     </div>
@@ -268,6 +568,12 @@ $fmtDateShort = function (string $d): string {
       <button type="submit" class="pa-update-btn" id="pa-custom-update" disabled>Update</button>
     </form>
   </div>
+  <?php /* ---- Viewers sheets (Step 4) — a STACK like real TikTok: the
+    Locations sheet layers under the Cities sheet, which layers under
+    the Others sheet; each layer has its own backdrop and ✕, and
+    closing the top layer reveals the one below, intact. Panels are
+    built by the JS below from VIEWERS (per range), never guessed. */ ?>
+  <div class="pa-viewers-sheets" id="pa-viewers-sheets" hidden></div>
 </div>
 
 <script>
@@ -278,6 +584,13 @@ $fmtDateShort = function (string $d): string {
   var TILE_LABELS = <?= json_encode(array_column($ov['tiles'], 'label')) ?>;
   // Step 3 — Content lists per range and sort (seed ledger; always Temporary).
   var CONTENT = <?= json_encode($contentRanges, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  // Step 4 — Viewers data per range (seed ledger; Temporary until a
+  // range is saved in Editor Mode) + server-rendered Gender donuts.
+  var VIEWERS = <?= json_encode($viewersRanges, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var VIEWERS_DONUT = <?= json_encode($viewersDonuts, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var currentViewersMetric = 'total';
+  var currentViewersSub = 'gender';
+  var currentViewersMa = 'hours';
   var currentSort = 'views';
   var currentRange = <?= json_encode($range === 'custom' ? $baseRange : $range) ?>;
   var currentMetric = 'post_views';
@@ -323,6 +636,7 @@ $fmtDateShort = function (string $d): string {
   /* ---- Tab bar (5 tabs, sliding underline) ---- */
   var tabsNav = $('.pa-tabs');
   var underline = $('.pa-tab-underline');
+  var currentTab = <?= json_encode($tab) ?>;
   function moveUnderline(btn) {
     if (!btn || !underline) return;
     underline.style.width = btn.offsetWidth + 'px';
@@ -335,8 +649,16 @@ $fmtDateShort = function (string $d): string {
       btn.setAttribute('aria-selected', 'true');
       moveUnderline(btn);
       var key = btn.getAttribute('data-pa-tab');
+      currentTab = key;
+      // Step 4: the edit form saves the tab it was opened on — keep
+      // the hidden input in step when the user switches tabs in
+      // Editor Mode, or a Viewers save would land on the Overview.
+      var tabInput = $('#pa-edit-tab');
+      if (tabInput) tabInput.value = key;
       $$('.pa-panel').forEach(function (p) { p.hidden = p.getAttribute('data-pa-panel') !== key; });
       if (key === 'content') renderContent();
+      if (key === 'viewers') renderViewersRange(currentRange);
+      updateTempRow();
     });
   });
   window.addEventListener('resize', function () { moveUnderline($('.pa-tab.on')); });
@@ -369,9 +691,14 @@ $fmtDateShort = function (string $d): string {
     }
     contentList.innerHTML = html;
   }
-  $$('.pa-sort-pill').forEach(function (btn) {
+  // Scoped to the Content panel ONLY: the Viewers sub-tabs and the
+  // Most-active pills reuse the .pa-sort-pill class for styling, and
+  // the unscoped handler used to treat every one of them as a Content
+  // sort — setting currentSort = null and emptying the Content list.
+  var contentSortPills = $$('[data-pa-panel="content"] .pa-sort-pill');
+  contentSortPills.forEach(function (btn) {
     btn.addEventListener('click', function () {
-      $$('.pa-sort-pill').forEach(function (b) { b.classList.remove('on'); });
+      contentSortPills.forEach(function (b) { b.classList.remove('on'); });
       btn.classList.add('on');
       currentSort = btn.getAttribute('data-pa-sort');
       renderContent();
@@ -424,13 +751,11 @@ $fmtDateShort = function (string $d): string {
       var bar = $('.pa-traffic-bar', row);
       if (bar) bar.style.width = Math.max(0, Math.min(100, Number(r.pct))) + '%';
     });
-    // Temporary pill follows the range's provenance
-    var tempRow = $('.pa-temp-row');
-    var tempNote = $('.pa-note');
-    if (tempRow) tempRow.style.display = d.is_temp ? '' : 'none';
-    if (tempNote) tempNote.style.display = d.is_temp ? '' : 'none';
+    // Temporary pill follows the range's provenance (tab-aware).
+    updateTempRow();
     renderChart();
     renderContent();
+    renderViewersRange(key);
   }
   function tileDisplay(key, raw) {
     if (raw === null || raw === undefined || raw === '') return '—';
@@ -576,6 +901,530 @@ $fmtDateShort = function (string $d): string {
   if (chartBox) {
     chartBox.addEventListener('mouseleave', function () { if (tooltip) tooltip.hidden = true; });
   }
+
+  /* ---- Viewers tab (Step 4, spec §5) ---- */
+  // Key metrics: Total (single blue line) or New (blue New line +
+  // grey Returning line + legend). Viewer insights: Gender donut
+  // (server-rendered SVG swapped per range), Age bars, Locations
+  // top-5 + stacked bottom sheets. Most active times: Hours/Days
+  // bar charts with the dark peak bar + persistent tooltip. All
+  // geometry mirrors the Overview chart (viewBox 560x210, L=8, R=492,
+  // T=10, B=168) so the two tabs render identically.
+  var viewersSvg = $('#pa-viewers-chart-svg');
+  var viewersTooltip = $('#pa-viewers-tooltip');
+  var viewersLegend = $('#pa-viewers-legend');
+  function updateTempRow() {
+    var tempRow = $('.pa-temp-row');
+    if (!tempRow) return;
+    var note = $('#pa-temp-note');
+    var vNote = $('#pa-viewers-note');
+    var ovNote = $('.pa-panel[data-pa-panel="overview"] .pa-note');
+    var show = false, text = '';
+    if (currentTab === 'viewers') {
+      var vd = VIEWERS[currentRange];
+      show = !!(vd && vd.is_temp);
+      text = 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.';
+      if (vNote) vNote.style.display = show ? '' : 'none';
+    } else if (currentTab === 'overview') {
+      var od = DATA[currentRange];
+      show = !!(od && od.is_temp);
+      text = 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.';
+      if (ovNote) ovNote.style.display = show ? '' : 'none';
+    } else if (currentTab === 'content') {
+      show = true;
+      text = 'Top posts are placeholders from the recording’s values ledger (Dec 4, 2026).';
+    } else {
+      show = false;
+    }
+    tempRow.style.display = show ? '' : 'none';
+    if (note) note.textContent = text;
+  }
+  function viewersTileHtml(t) {
+    var html = '<span class="pa-tri">' + (t.dir === 'down' ? '▼' : '▲') + '</span> ' + escapeHtml(t.delta_abs);
+    if (t.delta_pct !== null && t.delta_pct !== undefined) html += ' (' + escapeHtml(t.delta_pct) + ')';
+    return html;
+  }
+  function renderViewersRange(key) {
+    var d = VIEWERS[key];
+    if (!d) return;
+    currentRange = key;
+    // Pills (both sets stay in sync — the range is page-wide).
+    $$('.pa-pill[data-pa-viewers-range]').forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-pa-viewers-range') === key); });
+    $$('.pa-pill[data-pa-range]').forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-pa-range') === key); });
+    var dl = $('[data-pa-viewers-date-label]');
+    if (dl) dl.textContent = d.date_label;
+    // Tiles
+    $$('[data-pa-viewers-tile]').forEach(function (tile, i) {
+      var t = d.tiles[i];
+      if (!t) return;
+      var val = $('[data-pa-viewers-tile-val]', tile);
+      if (val) val.textContent = t.display;
+      var delta = $('[data-pa-viewers-tile-delta]', tile);
+      if (t.delta_abs === null || t.delta_abs === undefined) {
+        if (delta) delta.remove();
+      } else if (delta) {
+        delta.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
+        delta.innerHTML = viewersTileHtml(t);
+      } else {
+        var span = document.createElement('span');
+        span.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
+        span.setAttribute('data-pa-viewers-tile-delta', '');
+        span.innerHTML = viewersTileHtml(t);
+        tile.appendChild(span);
+      }
+    });
+    updateTempRow();
+    renderViewersChart();
+    renderViewersInsights();
+    renderViewersActive();
+  }
+  function renderViewersChart() {
+    if (!viewersSvg) return;
+    var d = VIEWERS[currentRange];
+    if (!d) return;
+    var isNew = currentViewersMetric === 'new';
+    var series = d.series[isNew ? 'new' : 'total'] || [];
+    var axis = isNew ? (d.y_axis_new || []) : (d.y_axis_total || []);
+    var n = series.length;
+    var max = parseAxis(axis[0]) || 1;
+    var W = 560, H = 210, L = 8, R = 492, T = 10, B = 168;
+    var X = function (i) { return n <= 1 ? L : L + (R - L) * i / (n - 1); };
+    var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
+    while (viewersSvg.firstChild) viewersSvg.removeChild(viewersSvg.firstChild);
+    if (viewersLegend) viewersLegend.hidden = !isNew;
+    var defs = document.createElementNS(NS, 'defs');
+    var grad = document.createElementNS(NS, 'linearGradient');
+    grad.setAttribute('id', 'pa-viewers-fill-grad');
+    grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
+    grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
+    var s1 = document.createElementNS(NS, 'stop');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.20');
+    var s2 = document.createElementNS(NS, 'stop');
+    s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
+    grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); viewersSvg.appendChild(defs);
+    // gridlines + Y labels (right)
+    [0, 1, 2].forEach(function (gi) {
+      var yv = parseAxis(axis[gi]);
+      if (!yv && yv !== 0) return;
+      var y = Y(yv);
+      var line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', L); line.setAttribute('x2', R);
+      line.setAttribute('y1', y); line.setAttribute('y2', y);
+      line.setAttribute('class', 'pa-gridline');
+      viewersSvg.appendChild(line);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', 552); tx.setAttribute('y', y + 4);
+      tx.setAttribute('class', 'pa-axis-label');
+      tx.setAttribute('text-anchor', 'end');
+      tx.textContent = axis[gi];
+      viewersSvg.appendChild(tx);
+    });
+    // X labels
+    [['start', L, 'start'], ['end', R, 'end']].forEach(function (pair) {
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', pair[1]);
+      tx.setAttribute('y', 196);
+      tx.setAttribute('class', 'pa-axis-label pa-x-label');
+      tx.setAttribute('text-anchor', pair[2]);
+      tx.textContent = pair[0] === 'start' ? d.x_start : d.x_end;
+      viewersSvg.appendChild(tx);
+    });
+    var pts = series.map(function (v, i) { return [X(i), Y(v)]; });
+    if (pts.length) {
+      var areaD = 'M' + pts[0][0] + ',' + B + ' L' + pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' L') + ' L' + pts[pts.length - 1][0] + ',' + B + ' Z';
+      var area = document.createElementNS(NS, 'path');
+      area.setAttribute('d', areaD);
+      area.setAttribute('fill', 'url(#pa-viewers-fill-grad)');
+      viewersSvg.appendChild(area);
+      var line = document.createElementNS(NS, 'polyline');
+      line.setAttribute('points', pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' '));
+      line.setAttribute('class', 'pa-line');
+      viewersSvg.appendChild(line);
+      if (n <= 28) {
+        pts.forEach(function (p, i) {
+          var c = document.createElementNS(NS, 'circle');
+          c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]);
+          c.setAttribute('r', 7);
+          c.setAttribute('class', 'pa-dot');
+          c.setAttribute('data-i', i);
+          viewersSvg.appendChild(c);
+        });
+      }
+    }
+    // Returning line (grey, no fill) — only when New is selected.
+    if (isNew) {
+      var ret = d.series.returning || [];
+      var rpts = ret.map(function (v, i) { return [X(i), Y(v)]; });
+      if (rpts.length) {
+        var rline = document.createElementNS(NS, 'polyline');
+        rline.setAttribute('points', rpts.map(function (p) { return p[0] + ',' + p[1]; }).join(' '));
+        rline.setAttribute('class', 'pa-viewers-ret-line');
+        viewersSvg.appendChild(rline);
+        if (n <= 28) {
+          rpts.forEach(function (p, i) {
+            var c = document.createElementNS(NS, 'circle');
+            c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]);
+            c.setAttribute('r', 4);
+            c.setAttribute('class', 'pa-viewers-ret-dot');
+            c.setAttribute('data-i', i);
+            viewersSvg.appendChild(c);
+          });
+        }
+      }
+    }
+    viewersSvg.addEventListener('click', onViewersChartTap);
+    viewersSvg.addEventListener('mousemove', onViewersChartTap);
+    function onViewersChartTap(e) {
+      var rect = viewersSvg.getBoundingClientRect();
+      var px = (e.clientX - rect.left) / rect.width * W;
+      var best = 0, bestDx = 1e9;
+      for (var i = 0; i < n; i++) {
+        var dx = Math.abs(X(i) - px);
+        if (dx < bestDx) { bestDx = dx; best = i; }
+      }
+      showViewersTooltip(best);
+    }
+    function showViewersTooltip(i) {
+      if (!viewersTooltip) return;
+      var dates = seriesDates(d);
+      var v = series[i];
+      viewersTooltip.innerHTML = '<b>' + escapeHtml(fmtShortDate(dates[i] || '')) + '</b><br>' + escapeHtml(fmtTooltip(isNew ? 'new_viewers' : 'post_views', v));
+      viewersTooltip.hidden = false;
+      var px = X(i) / W * 100;
+      viewersTooltip.style.left = Math.max(2, Math.min(88, px - 8)) + '%';
+      viewersTooltip.style.top = '2px';
+    }
+    if (viewersTooltip) viewersTooltip.hidden = true;
+  }
+  if (viewersSvg) {
+    var viewersChartBox = $('#pa-viewers-chart');
+    if (viewersChartBox) viewersChartBox.addEventListener('mouseleave', function () { if (viewersTooltip) viewersTooltip.hidden = true; });
+  }
+  // Tile selection (Total / New) — mirrors the Overview tile taps.
+  $$('[data-pa-viewers-tile]').forEach(function (tile) {
+    function select() {
+      $$('[data-pa-viewers-tile]').forEach(function (t) { t.classList.remove('on'); });
+      tile.classList.add('on');
+      currentViewersMetric = tile.getAttribute('data-pa-viewers-tile');
+      renderViewersChart();
+    }
+    tile.addEventListener('click', select);
+    tile.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } });
+  });
+
+  /* ---- Viewer insights: Gender / Age / Locations ---- */
+  var GCOLORS = ['#0374d8', '#8db8f5', '#c3d9f9'];
+  function viewersBarRowsHtml(rows) {
+    var html = '';
+    rows.forEach(function (r) {
+      var pct = Math.max(0, Math.min(100, Number(r.pct)));
+      html += '<div class="bar-row"><div class="bar-head"><span>' + escapeHtml(r.label) + '</span> <b>' + trimNum(Number(r.pct)) + '%</b></div>'
+        + '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></div>';
+    });
+    return html;
+  }
+  function viewersLocRowHtml(loc, withChev, kind) {
+    var pct = Math.max(0, Math.min(100, Number(loc.pct)));
+    var chev = withChev ? ' <span class="pa-viewers-chev">›</span>' : '';
+    return '<div class="pa-viewers-loc-row" data-pa-viewers-loc="' + escapeHtml(loc.label) + '" data-pa-viewers-loc-kind="' + (kind === 'city' ? 'city' : 'country') + '" role="button" tabindex="0" aria-label="Cities in ' + escapeHtml(loc.label) + '">'
+      + '<div class="pa-viewers-loc-head"><span class="pa-viewers-loc-label">' + escapeHtml(loc.label) + '</span>'
+      + '<span class="pa-viewers-loc-pct">' + trimNum(Number(loc.pct)) + '%' + chev + '</span></div>'
+      + '<div class="pa-viewers-loc-track"><div class="pa-viewers-loc-bar" style="width:' + pct + '%"></div></div></div>';
+  }
+  function renderViewersInsights() {
+    var d = VIEWERS[currentRange];
+    if (!d) return;
+    // Gender donut + legend rows
+    var donut = $('#pa-viewers-donut');
+    if (donut && VIEWERS_DONUT[currentRange]) donut.innerHTML = VIEWERS_DONUT[currentRange];
+    var grows = $('#pa-viewers-gender-rows');
+    if (grows) {
+      var html = '';
+      d.gender.forEach(function (g, i) {
+        var isOther = String(g.label).trim().toLowerCase() === 'other';
+        html += '<div class="pa-viewers-gender-row"' + (isOther ? ' data-pa-viewers-sheet="gender-other" data-pa-viewers-sheet-title="Others" role="button" tabindex="0" aria-label="About Others"' : '') + '>'
+          + '<span><i class="pa-viewers-gender-dot" style="background:' + GCOLORS[i % 3] + '"></i>' + escapeHtml(g.label) + '</span>'
+          + '<span class="pa-viewers-gender-pct">' + trimNum(Number(g.pct)) + '%' + (isOther ? ' <span class="pa-viewers-chev">›</span>' : '') + '</span></div>';
+      });
+      grows.innerHTML = html;
+    }
+    // Age bars (or the honest empty state at 365d — never shown).
+    var ageBars = $('#pa-viewers-age-bars');
+    if (ageBars) {
+      ageBars.innerHTML = d.age
+        ? viewersBarRowsHtml(d.age)
+        : '<p class="pa-empty">Age breakdown isn’t available for this range yet.</p>';
+    }
+    // Locations top-5 inline rows.
+    var locRows = $('#pa-viewers-loc-rows');
+    if (locRows) {
+      var rows = (d.locations || []).slice(0, 5);
+      locRows.innerHTML = rows.map(function (l) { return viewersLocRowHtml(l, true); }).join('');
+    }
+  }
+  $$('[data-pa-viewers-sub]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      $$('[data-pa-viewers-sub]').forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      currentViewersSub = btn.getAttribute('data-pa-viewers-sub');
+      $$('[data-pa-viewers-subpanel]').forEach(function (p) { p.hidden = p.getAttribute('data-pa-viewers-subpanel') !== currentViewersSub; });
+    });
+  });
+
+  /* ---- Most active times: Hours / Days bar charts ---- */
+  // Hours: 19 bars (12a–6p); the axis runs to 8p with empty space
+  // after 6p — a real-TikTok quirk (frames f_0251/f_0302), reproduced
+  // as shown. Days: 7 bars (Nov 29–Dec 05). The peak bar is dark
+  // blue with a persistent white tooltip; the rest are light blue.
+  var HOURS_LIGHT = '#cde4f6', HOURS_DARK = '#0374d8';
+  function renderBarChart(svg, tooltip, values, labels, yAxis, peakIdx, tipLabel) {
+    if (!svg) return;
+    var max = parseAxis(yAxis[0]) || 1;
+    var W = 560, H = 210, L = 8, R = 492, T = 10, B = 168;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var n = values.length;
+    var slot = (R - L) / (labels.length === 19 ? 21 : n);
+    var barW = labels.length === 19 ? 12 : 30;
+    var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
+    // gridlines + Y labels (right)
+    yAxis.forEach(function (lab) {
+      var yv = parseAxis(lab);
+      if (isNaN(yv)) return;
+      var y = Y(yv);
+      var line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', L); line.setAttribute('x2', R);
+      line.setAttribute('y1', y); line.setAttribute('y2', y);
+      line.setAttribute('class', 'pa-gridline');
+      svg.appendChild(line);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', 552); tx.setAttribute('y', y + 4);
+      tx.setAttribute('class', 'pa-axis-label');
+      tx.setAttribute('text-anchor', 'end');
+      tx.textContent = lab;
+      svg.appendChild(tx);
+    });
+    // bars
+    var peakX = 0, peakTop = 0, peakV = 0;
+    values.forEach(function (v, i) {
+      if (!v || v <= 0) return;
+      var cx = L + (i + 0.5) * slot;
+      var top = Y(v);
+      var rect = document.createElementNS(NS, 'rect');
+      rect.setAttribute('x', cx - barW / 2);
+      rect.setAttribute('y', top);
+      rect.setAttribute('width', barW);
+      rect.setAttribute('height', Math.max(0, B - top));
+      rect.setAttribute('rx', 2);
+      rect.setAttribute('fill', i === peakIdx ? HOURS_DARK : HOURS_LIGHT);
+      svg.appendChild(rect);
+      if (i === peakIdx) { peakX = cx; peakTop = top; peakV = v; }
+    });
+    // X labels (Hours: 12a/4a/8a/12p/4p/8p only; Days: all 7)
+    var labelIdx = labels.length === 19 ? [0, 4, 8, 12, 16, 20] : [0, 1, 2, 3, 4, 5, 6];
+    labelIdx.forEach(function (li) {
+      var tx = document.createElementNS(NS, 'text');
+      var cx = L + (li + 0.5) * slot;
+      tx.setAttribute('x', Math.min(R, Math.max(L, cx)));
+      tx.setAttribute('y', 196);
+      tx.setAttribute('class', 'pa-axis-label pa-x-label');
+      tx.setAttribute('text-anchor', 'middle');
+      tx.textContent = li < labels.length ? labels[li] : '8p';
+      svg.appendChild(tx);
+    });
+    // Persistent peak tooltip (white box above the dark bar).
+    if (tooltip && peakV > 0) {
+      tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b><br>' + escapeHtml(fmtTooltip('post_views', peakV));
+      tooltip.hidden = false;
+      tooltip.style.left = Math.max(6, Math.min(88, peakX / W * 100)) + '%';
+      tooltip.style.top = Math.max(0, (peakTop / H * 100) - 22) + '%';
+    } else if (tooltip) {
+      tooltip.hidden = true;
+    }
+  }
+  function renderViewersActive() {
+    var d = VIEWERS[currentRange];
+    if (!d || !d.most_active) return;
+    var ma = d.most_active;
+    var sentence = $('#pa-viewers-sentence');
+    if (sentence) sentence.textContent = ma.sentence;
+    var navDate = $('#pa-viewers-nav-date');
+    if (navDate) navDate.textContent = ma.hours_date;
+    var hoursPeak = 0;
+    ma.hours.forEach(function (v, i) { if (v > ma.hours[hoursPeak]) hoursPeak = i; });
+    var daysPeak = 0;
+    ma.days.forEach(function (v, i) { if (v > ma.days[daysPeak]) daysPeak = i; });
+    var hoursLabels = ma.hours_labels || ['12a', '1a', '2a', '3a', '4a', '5a', '6a', '7a', '8a', '9a', '10a', '11a', '12p', '1p', '2p', '3p', '4p', '5p', '6p'];
+    var daysLabels = ma.days_labels || ['Nov 29', '30', 'Dec 01', '02', '03', '04', '05'];
+    renderBarChart($('#pa-viewers-hours-svg'), $('#pa-viewers-hours-tooltip'), ma.hours, hoursLabels, ma.hours_y_axis, hoursPeak, hoursLabels[hoursPeak] + 'm'); // "9am", not "9a" (recording tooltip)
+    // Days tooltip label: "Dec 03" — the day labels are bare numbers
+    // after the first ("Nov 29", "30", "Dec 01", "02", "03", ...), so
+    // the peak's month comes from the nearest earlier month+day label.
+    var daysTip = daysLabels[daysPeak];
+    if (!/\s/.test(daysTip)) {
+      var month = 'Dec';
+      for (var k = daysPeak; k >= 0; k--) {
+        var parts = String(daysLabels[k]).split(' ');
+        if (parts.length > 1) { month = parts[0]; break; }
+      }
+      daysTip = month + ' ' + daysTip;
+    }
+    renderBarChart($('#pa-viewers-days-svg'), $('#pa-viewers-days-tooltip'), ma.days, daysLabels, ma.days_y_axis, daysPeak, daysTip);
+  }
+  $$('[data-pa-viewers-ma]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      $$('[data-pa-viewers-ma]').forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      currentViewersMa = btn.getAttribute('data-pa-viewers-ma');
+      var hw = $('#pa-viewers-hours-wrap'), dw = $('#pa-viewers-days-wrap');
+      if (hw) hw.hidden = currentViewersMa !== 'hours';
+      if (dw) dw.hidden = currentViewersMa !== 'days';
+    });
+  });
+
+  /* ---- Viewers bottom sheets (a STACK, like the video board) ---- */
+  // Each open() builds its own layer (own backdrop + card); the
+  // layer below stays open, dimmed, behind it. ✕ / backdrop /
+  // Escape / back-arrow all close only the top layer.
+  var viewersSheets = $('#pa-viewers-sheets');
+  var viewersStack = [];
+  function closeViewersSheetTop() {
+    var top = viewersStack.pop();
+    if (!top) return;
+    top.layer.remove();
+    if (!viewersStack.length && viewersSheets) viewersSheets.hidden = true;
+  }
+  function viewersSheetBody(kind, arg) {
+    var d = VIEWERS[currentRange];
+    if (!d) return '';
+    if (kind === 'gender-other') {
+      return '<p class="pa-viewers-sheet-text">Others refer to viewers whose genders weren’t accessible.</p>';
+    }
+    if (kind === 'others-countries') {
+      return '<p class="pa-viewers-sheet-text">Others refer to viewers whose locations weren’t accessible or didn’t rank within the top 10.</p>';
+    }
+    if (kind === 'others-cities') {
+      return '<p class="pa-viewers-sheet-text">Others refer to viewers whose locations weren’t accessible or didn’t rank within the top 5.</p>';
+    }
+    if (kind === 'locations') {
+      return (d.locations || []).map(function (l) { return viewersLocRowHtml(l, true, 'country'); }).join('');
+    }
+    if (kind === 'cities') {
+      var loc = null;
+      (d.locations || []).forEach(function (l) { if (l.label === arg) loc = l; });
+      if (!loc) return '<p class="pa-empty">No city data for this country yet.</p>';
+      if (!loc.cities || !loc.cities.length) return '<p class="pa-empty">No city data for ' + escapeHtml(loc.label) + ' yet.</p>';
+      return loc.cities.map(function (c) {
+        var isOther = String(c.label).trim().toLowerCase() === 'other';
+        return viewersLocRowHtml(c, isOther, 'city');
+      }).join('');
+    }
+    return '';
+  }
+  function openViewersSheet(kind, title, arg, withBack) {
+    if (!viewersSheets) return;
+    var layer = document.createElement('div');
+    layer.className = 'pa-viewers-sheet-layer';
+    var backdrop = document.createElement('div');
+    backdrop.className = 'pa-viewers-sheet-backdrop';
+    backdrop.addEventListener('click', closeViewersSheetTop);
+    backdrop.addEventListener('wheel', function (e) { e.preventDefault(); }, { passive: false });
+    backdrop.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+    var card = document.createElement('div');
+    card.className = 'pa-viewers-sheet-card';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    var head = document.createElement('div');
+    head.className = 'pa-viewers-sheet-head';
+    if (withBack) {
+      var back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'pa-viewers-sheet-back';
+      back.setAttribute('aria-label', 'Back');
+      back.textContent = '‹';
+      back.addEventListener('click', closeViewersSheetTop);
+      head.appendChild(back);
+    }
+    var h2 = document.createElement('h2');
+    h2.textContent = title || '';
+    head.appendChild(h2);
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'pa-viewers-sheet-x';
+    x.setAttribute('aria-label', 'Close');
+    x.textContent = '✕';
+    x.addEventListener('click', closeViewersSheetTop);
+    head.appendChild(x);
+    var body = document.createElement('div');
+    body.className = 'pa-viewers-sheet-body';
+    body.innerHTML = viewersSheetBody(kind, arg);
+    card.append(head, body);
+    layer.append(backdrop, card);
+    viewersSheets.appendChild(layer);
+    viewersSheets.hidden = false;
+    viewersStack.push({ layer: layer });
+  }
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && viewersStack.length) closeViewersSheetTop();
+  });
+  // Delegated taps: location rows (inline + in sheets) and the
+  // Gender Other row open their sheets. The Other rows open the
+  // Others sheets; a country row opens its Cities sheet.
+  document.addEventListener('click', function (ev) {
+    var row = ev.target.closest('[data-pa-viewers-loc]');
+    if (row) {
+      var label = row.getAttribute('data-pa-viewers-loc');
+      if (String(label).trim().toLowerCase() === 'other') {
+        // The Other row of a CITIES sheet -> top-5 text; the Other row
+        // of the LOCATIONS sheet (or the inline list) -> top-10 text.
+        // (The old check — "inside any sheet card" — sent the
+        // Locations sheet's Other row to the top-5 text by mistake.)
+        var inCities = row.getAttribute('data-pa-viewers-loc-kind') === 'city';
+        openViewersSheet(inCities ? 'others-cities' : 'others-countries', 'Others', null, false);
+      } else {
+        openViewersSheet('cities', label, label, true);
+      }
+      return;
+    }
+    var grow = ev.target.closest('[data-pa-viewers-sheet="gender-other"]');
+    if (grow) { openViewersSheet('gender-other', 'Others', null, false); return; }
+    var seeMore = ev.target.closest('#pa-viewers-see-more');
+    if (seeMore) { openViewersSheet('locations', 'Locations', null, false); }
+  });
+  // Keyboard access for the sheet rows.
+  document.addEventListener('keydown', function (ev) {
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.getAttribute) {
+      if (ev.target.hasAttribute('data-pa-viewers-loc') || ev.target.hasAttribute('data-pa-viewers-sheet')) {
+        ev.preventDefault();
+        ev.target.click();
+      }
+    }
+  });
+  // Viewers date pills (view mode) — same page-wide range as Overview.
+  $$('.pa-pill[data-pa-viewers-range]').forEach(function (p) {
+    p.addEventListener('click', function () {
+      var key = p.getAttribute('data-pa-viewers-range');
+      if (key === 'custom') { openSheet(); return; }
+      renderRange(key);
+    });
+  });
+  // Age running total (Editor Mode): buckets must total 100%.
+  var ageTotal = $('#pa-viewers-age-total');
+  if (ageTotal) {
+    var ageInputs = $$('.pa-viewers-age-pct');
+    var syncAgeTotal = function () {
+      var sum = 0;
+      ageInputs.forEach(function (inp) { sum += parseFloat(inp.value) || 0; });
+      ageTotal.textContent = 'Total: ' + trimNum(Math.round(sum * 10) / 10) + '%' + (Math.abs(sum - 100) > 0.01 ? ' — must total 100%' : '');
+    };
+    ageInputs.forEach(function (inp) { inp.addEventListener('input', syncAgeTotal); });
+    syncAgeTotal();
+  }
+  // Initial render (server already rendered the current range; the
+  // JS charts need one pass, and the Locations rows are re-built so
+  // range switches and the initial paint match exactly).
+  renderViewersChart();
+  renderViewersInsights();
+  renderViewersActive();
 
   /* ---- Custom date-range sheet ---- */
   var sheet = $('#pa-custom-sheet');

@@ -1524,6 +1524,106 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-cal-hint{font-size:13px;color:#8e8e93;text-align:center;margin:10px 0}
 .pa-update-btn{width:100%;height:48px;border:0;border-radius:8px;background:#fe2c55;color:#fff;font-family:inherit;font-size:16px;font-weight:700;cursor:pointer}
 .pa-update-btn:disabled{background:#fdb4c8;cursor:default}
+/* Step 4 — Viewers tab (spec §5, frames f_0203–f_0335).
+   Key metrics: 2 tiles (same .pa-tile as Overview); legend under
+   the tiles when New is selected (blue square + grey square, 13px).
+   Chart: same geometry as the Overview chart; the Returning line is
+   grey #9ca3af with 4px hollow dots. Gender donut: the generic
+   .donut (150–180px) — the recording's profile donut measures
+   ~186 CSS px wide at 412; the .pa-viewers-donut cap is 186px (45vw
+   gives 185.4 at 412; the shared Chart::donut viewBox is 180x92, so
+   the height lands at 94.8 vs real ~92). Gender rows:
+   15px, colour dot 10px, % 15px/700, chevron on Other. Age bars:
+   the generic .bar-row/.bar-head/.bar-track/.bar-fill. Locations
+   rows: label 15px/500 left, % 15px/700 + chevron right, bar
+   10px track #ededed, fill #0374d8. "See more": grey #f0f0f0
+   button, 16px/600, 12px padding, full width. Most active times:
+   sentence 15px/400; navigator centred 15px (arrows grey);
+   Hours bars light #cde4f6 (measured f_0251), peak dark #0374d8;
+   Days bars same. Creators: 64px circular avatars, name 13px/600,
+   followers 12px grey, horizontal scroll. Posts: same row geometry
+   as the Content tab (rank 26px, thumb 71x93, title 15px/700,
+   views 14px, creator 14px grey + 18px avatar). Sheets: a STACK
+   (own layer per sheet, own backdrop) like the video board. */
+.pa-viewers-legend{display:flex;gap:16px;margin-top:12px;font-size:13px;font-weight:600;color:#111}
+.pa-viewers-legend span{display:inline-flex;align-items:center;gap:6px}
+.pa-viewers-legend-dot{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
+.pa-viewers-ret-line{fill:none;stroke:#9ca3af;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.pa-viewers-ret-dot{fill:#fff;stroke:#9ca3af;stroke-width:2}
+.pa-viewers-donut{text-align:center;margin-top:16px}
+.pa-viewers-donut .donut{width:clamp(150px,45vw,186px)} /* cap 186: real donut is ~186 CSS px wide at 412 (f_0213); at 412 this renders 185.4 wide (45vw) — the shared Chart::donut viewBox is 180x92, so the height lands at 94.8 vs real ~92 (+2.8px, the price of the fixed viewBox; width is the dominant dimension) */
+.pa-viewers-gender-rows{margin-top:16px;display:flex;flex-direction:column;gap:14px}
+.pa-viewers-gender-row{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:#111}
+.pa-viewers-gender-row span{display:inline-flex;align-items:center;gap:8px}
+.pa-viewers-gender-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.pa-viewers-gender-pct{font-weight:700}
+.pa-viewers-chev{font-family:"Inter",system-ui,sans-serif;font-size:14px;font-weight:400;color:#8e8e93;line-height:1}
+.pa-viewers-loc-row{margin:16px 0;cursor:pointer}
+.pa-viewers-loc-row:first-child{margin-top:14px}
+.pa-viewers-loc-row:last-child{margin-bottom:0}
+.pa-viewers-loc-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.pa-viewers-loc-label{font-size:15px;font-weight:500;color:#111;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pa-viewers-loc-pct{font-size:15px;font-weight:700;color:#111;flex:none;display:inline-flex;align-items:center;gap:4px}
+.pa-viewers-loc-track{height:10px;background:#ededed;border-radius:999px;overflow:hidden;margin-top:6px}
+.pa-viewers-loc-bar{height:100%;background:#0374d8;border-radius:999px}
+.pa-viewers-see-more{width:100%;margin-top:16px;border:0;border-radius:8px;background:#f0f0f0;color:#111;font-family:inherit;font-size:16px;font-weight:600;padding:12px;cursor:pointer}
+.pa-viewers-sentence{font-size:15px;line-height:1.5;color:#111;margin:14px 0 0}
+.pa-viewers-nav{text-align:center;font-size:15px;color:#111;margin:12px 0 0}
+.pa-viewers-nav span[aria-hidden="true"]{color:#8e8e93;padding:0 12px}
+.pa-viewers-bars{position:relative;margin-top:8px}
+.pa-viewers-bars svg{width:100%;height:auto;display:block}
+.pa-viewers-bar-tooltip{white-space:nowrap}
+.pa-viewers-creators{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin-top:16px;padding-bottom:4px}
+.pa-viewers-creators::-webkit-scrollbar{display:none}
+.pa-viewers-creator{flex:none;width:96px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+.pa-viewers-creator-avatar{width:64px;height:64px;border-radius:50%;overflow:hidden;background:#f0f0f0;flex:none}
+.pa-viewers-creator-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.pa-viewers-creator-name{font-size:13px;font-weight:600;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px}
+.pa-viewers-creator-followers{font-size:12px;color:#8e8e93;white-space:nowrap}
+.pa-viewers-posts{margin-top:16px;display:flex;flex-direction:column;gap:16px}
+.pa-viewers-post-row{display:flex;align-items:flex-start}
+.pa-viewers-post-rank{flex:none;width:26px;align-self:flex-start;margin-top:37px;text-align:left;font-size:15px;font-weight:400;color:#8e8e93}
+.pa-viewers-post-thumb{flex:none;width:71px;height:93px;border-radius:5px;overflow:hidden;background:#f0f0f0}
+.pa-viewers-post-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.pa-viewers-post-text{flex:1;min-width:0;margin-left:10px;min-height:93px;box-sizing:border-box;display:flex;flex-direction:column}
+.pa-viewers-post-title{font-size:15px;font-weight:700;line-height:20px;color:#111;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:20px}
+.pa-viewers-post-views{font-size:14px;font-weight:400;color:#111;margin-top:4px}
+.pa-viewers-post-creator{font-size:14px;font-weight:400;color:#8e8e93;margin-top:auto;min-height:20px;display:flex;align-items:center;gap:6px}
+.pa-viewers-post-creator-avatar{width:18px;height:18px;border-radius:50%;overflow:hidden;background:#f0f0f0;flex:none}
+.pa-viewers-post-creator-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+/* Viewers sheets — a STACK (one layer per open sheet, own backdrop),
+   mirroring the video board's .bp-sheet-layer pattern, scoped to
+   .pa-viewers-*. The card scrolls internally; the page behind never
+   moves (no body overflow lock — that breaks sticky headers). */
+.pa-viewers-sheets{position:fixed;inset:0;z-index:70;pointer-events:none}
+.pa-viewers-sheet-layer{position:absolute;inset:0;pointer-events:auto}
+.pa-viewers-sheet-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+.pa-viewers-sheet-card{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:16px 16px 0 0;padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px));max-width:560px;margin:0 auto;max-height:85vh;display:flex;flex-direction:column}
+.pa-viewers-sheet-head{position:relative;display:flex;align-items:center;justify-content:center;height:40px;flex:none}
+.pa-viewers-sheet-head h2{font-size:18px;font-weight:700;margin:0}
+.pa-viewers-sheet-x{position:absolute;right:0;top:50%;transform:translateY(-50%);background:none;border:0;font-size:18px;color:#111;cursor:pointer;padding:4px}
+.pa-viewers-sheet-back{position:absolute;left:0;top:50%;transform:translateY(-50%);background:none;border:0;font-size:26px;color:#111;cursor:pointer;padding:4px;line-height:1}
+.pa-viewers-sheet-body{overflow-y:auto;overscroll-behavior:contain;padding:4px 0 8px}
+.pa-viewers-sheet-body .pa-viewers-loc-row:first-child{margin-top:8px}
+.pa-viewers-sheet-text{font-size:16px;line-height:1.5;color:#111;margin:16px 4px}
+.pa-viewers-empty{font-size:14px;color:#8e8e93;line-height:1.5;margin:16px 4px}
+/* Viewers Editor Mode — same inputs as Overview (.pa-in), plus the
+   Age running total and the compact hour/day grids. */
+.pa-viewers-edit-block{margin-top:14px}
+.pa-viewers-edit-block h3{font-size:14px;font-weight:700;margin:16px 0 8px}
+.pa-viewers-edit-block h3:first-child{margin-top:0}
+.pa-viewers-edit-row{display:flex;gap:8px;align-items:center;margin:8px 0}
+.pa-viewers-edit-label{flex:1;min-width:0}
+.pa-viewers-edit-pct-wrap{margin-left:auto;display:inline-flex;align-items:center;gap:2px;font-size:14px;font-weight:700;flex:none}
+.pa-viewers-edit-pct{width:64px;font-size:14px;font-weight:700;text-align:right}
+.pa-viewers-edit-cities{margin:4px 0 12px 12px;padding-left:12px;border-left:2px solid #efefef}
+.pa-viewers-edit-cities-head{font-size:13px;font-weight:600;color:#737373;margin:8px 0 4px}
+.pa-viewers-edit-city-row{margin:6px 0}
+.pa-viewers-age-total{font-size:13px;font-weight:700;margin:10px 0 0}
+.pa-viewers-sentence-in{width:100%;box-sizing:border-box;font-size:14px}
+.pa-viewers-edit-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pa-viewers-edit-hour{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#737373}
+.pa-viewers-edit-hour input{width:100%;box-sizing:border-box;font-size:13px}
 /* Dark theme — mirrors the board's dark palette (recording is light-only). */
 html[data-theme="dark"] .pa-page{background:#000}
 html[data-theme="dark"] .pa-tabs{background:#000}
@@ -1543,3 +1643,8 @@ html[data-theme="dark"] .pa-sheet{background:#1c1c1e}
 html[data-theme="dark"] .pa-cal-day{color:#fff}
 html[data-theme="dark"] .pa-cal-day.disabled{color:#555}
 html[data-theme="dark"] .pa-cal-day.in-range{background:rgba(254,44,85,.2)}
+html[data-theme="dark"] .pa-viewers-legend,html[data-theme="dark"] .pa-viewers-gender-row,html[data-theme="dark"] .pa-viewers-loc-label,html[data-theme="dark"] .pa-viewers-loc-pct,html[data-theme="dark"] .pa-viewers-see-more,html[data-theme="dark"] .pa-viewers-sentence,html[data-theme="dark"] .pa-viewers-nav,html[data-theme="dark"] .pa-viewers-creator-name,html[data-theme="dark"] .pa-viewers-post-title,html[data-theme="dark"] .pa-viewers-post-views{color:#fff}
+html[data-theme="dark"] .pa-viewers-loc-track{background:rgba(255,255,255,.12)}
+html[data-theme="dark"] .pa-viewers-see-more{background:#2c2c2e}
+html[data-theme="dark"] .pa-viewers-sheet-card{background:#1c1c1e}
+html[data-theme="dark"] .pa-viewers-sheet-head h2,html[data-theme="dark"] .pa-viewers-sheet-x,html[data-theme="dark"] .pa-viewers-sheet-back,html[data-theme="dark"] .pa-viewers-sheet-text{color:#fff}

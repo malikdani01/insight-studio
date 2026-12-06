@@ -85,6 +85,14 @@ final class Database {
                 self::pdo()->exec("ALTER TABLE profiles ADD COLUMN {$col} {$type}");
             }
         }
+        // Profile Step 4 — Viewers JSON per range (idempotent).
+        $vadd = ['viewers_7d' => 'TEXT', 'viewers_28d' => 'TEXT',
+            'viewers_60d' => 'TEXT', 'viewers_365d' => 'TEXT'];
+        foreach ($vadd as $col => $type) {
+            if (!in_array($col, $pcols, true)) {
+                self::pdo()->exec("ALTER TABLE profiles ADD COLUMN {$col} {$type}");
+            }
+        }
     }
 
     public static function reset(): void {
