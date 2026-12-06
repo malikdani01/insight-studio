@@ -2397,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v47')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v48')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2604,6 +2604,12 @@ $shellHashes = [
     // + app.js SHELL_VERSION bump — v47 + new app.css hash; app.js
     // content unchanged except the version string.
     'insight-studio-v47' => ['app.js' => 'c909f8180ef1913a0a21a0dc7ae42b9f', 'app.css' => '6c503cacf8c4c11ba3a90bd0878c5775'],
+    // Round 71: app.css only (Engagement headings .bp-eng-card h2
+    // 800->750 — user phone-checked live v47: TOO BOLD, "bohat zyada";
+    // canvas 750 lands within 1.3% of real on both headings) + app.js
+    // SHELL_VERSION bump — v48 + new app.css hash; app.js content
+    // unchanged except the version string.
+    'insight-studio-v48' => ['app.js' => '43fb5ab85861f72955dcf723a52ef2c2', 'app.css' => '46e4b21527d066070383f117830d391e'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -3182,11 +3188,11 @@ check('r55: section headings one step bolder (user 2026-12-05: real slightly bol
     && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-card h2{margin:0; font-size:clamp(16px,4.6vw,19px); font-weight:600;'));
-check('r63: section headings bolder, measured (user phone-checked live v42, 09:32/09:39/09:41/09:42/09:44 pairs) — Viewers 700->800 (phone gap ~5-7%, canvas 800 = 1.069-1.086x); Engagement 600->800 scoped (parent: Top words real 0.343 vs ours 0.280 = 1.225x, canvas 800 = 1.192x/1.161x); Retention + Key metrics 700->750 SAME step (user: same little bit so both match; phone Ret ~4-5%, KM ~8-9%, canvas 750 = 1.036-1.037x); Traffic/Search STAY 800 (measure-and-decide: essentially equal, ours slightly denser — no 850); base .bp-card h2 stays 600 so Creation Inspiration is untouched; font URL carries 750 (added) and NOT 850',
+check('r63: section headings bolder, measured (user phone-checked live v42, 09:32/09:39/09:41/09:42/09:44 pairs) — Viewers 700->800 (phone gap ~5-7%, canvas 800 = 1.069-1.086x); Engagement 600->800 scoped (parent: Top words real 0.343 vs ours 0.280 = 1.225x, canvas 800 = 1.192x/1.161x) — ROUND 71 CORRECTS 800->750 (user phone-checked live v47: TOO BOLD, \'bohat zyada\'; phone ink ours 0.294 vs real 0.285 Top words / 0.431 vs 0.414 Likes; canvas 750 lands within 1.3% of real on both, 700 would undershoot 2-3%); Retention + Key metrics 700->750 SAME step (user: same little bit so both match; phone Ret ~4-5%, KM ~8-9%, canvas 750 = 1.036-1.037x); Traffic/Search STAY 800 (measure-and-decide: essentially equal, ours slightly denser — no 850); base .bp-card h2 stays 600 so Creation Inspiration is untouched; font URL carries 750 (added) and NOT 850',
     str_contains($cssSrc, '.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
     && str_contains($cssSrc, '.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
     && str_contains($cssSrc, '.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
-    && str_contains($cssSrc, '.bp-eng-card h2{font-weight:800}')
+    && str_contains($cssSrc, '.bp-eng-card h2{font-weight:750}')
     && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}')

@@ -1064,11 +1064,11 @@ fails += not check('r52: metrics counts stay 500, KM heading 750 (Round 63: was 
     and '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css
     and '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css
     and '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css)
-fails += not check('r63: section headings bolder, measured — Viewers 700->800, Engagement 600->800 scoped, Retention + Key metrics 700->750, Traffic/Search STAY 800; base .bp-card h2 stays 600; font URL carries 750 not 850',
+fails += not check('r63: section headings bolder, measured — Viewers 700->800, Engagement 600->800 scoped then ROUND 71 corrects 800->750 (user phone-checked live v47: TOO BOLD; canvas 750 lands within 1.3% of real on both headings), Retention + Key metrics 700->750, Traffic/Search STAY 800; base .bp-card h2 stays 600; font URL carries 750 not 850',
     '.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}' in css
     and '.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}' in css
     and '.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}' in css
-    and '.bp-eng-card h2{font-weight:800}' in css
+    and '.bp-eng-card h2{font-weight:750}' in css
     and '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css
     and '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css
     and '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css
@@ -1077,7 +1077,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v47' in load('/tmp/app-sw-check.js') and 'insight-studio-v46' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v48' in load('/tmp/app-sw-check.js') and 'insight-studio-v47' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
