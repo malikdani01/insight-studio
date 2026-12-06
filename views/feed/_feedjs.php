@@ -24,6 +24,36 @@
   var csrf = document.getElementById('tk-csrf');
   var items = Array.prototype.slice.call(list.querySelectorAll('.tk-item'));
   if (items.length === 0) return;
+
+  // navfix (2026-12-07): anchor the feed to the VISIBLE viewport.
+  // Chrome Android's dynamic toolbar makes 100dvh unreliable — on the
+  // user's phone the 100dvh column resolved taller than the visible
+  // viewport, so the (then static) nav sat below the fold and the feed
+  // filled the whole screen, while the fixed nav on Inbox/profile
+  // showed. The nav is now position:fixed (CSS); this sizes the
+  // column + list from visualViewport.height — the toolbar-aware
+  // ground truth — minus the nav's measured height, so each item is
+  // exactly visible-height − nav and the caption, progress bar and
+  // Follow/Not-interested row never hide behind the nav. Re-runs on
+  // every viewport change (toolbar show/hide, rotation). No-JS
+  // fallback is the 100dvh column (nav still fixed + visible).
+  var feedEl = document.querySelector('.tk-feed');
+  var navEl = document.querySelector('.tk-bottomnav');
+  function syncFeedHeight() {
+    var vv = window.visualViewport;
+    var h = vv ? vv.height : window.innerHeight;
+    var navH = navEl ? Math.round(navEl.getBoundingClientRect().height) : 49;
+    if (navH <= 0) navH = 49;
+    if (feedEl) feedEl.style.height = h + 'px';
+    // flex:none: the list is flex:1 in the column, and flex-grow would
+    // stretch it back to the full column height, ignoring this height.
+    list.style.flex = 'none';
+    list.style.height = Math.max(0, h - navH) + 'px';
+  }
+  syncFeedHeight();
+  window.addEventListener('resize', syncFeedHeight);
+  window.addEventListener('orientationchange', syncFeedHeight);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', syncFeedHeight);
   var active = null, loopTimer = null, looping = false;
 
   function fmtCount(v) {

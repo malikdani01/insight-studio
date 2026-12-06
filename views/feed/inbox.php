@@ -69,7 +69,7 @@ $renderAvatar = function (array $r): string {
       <?php endforeach; ?>
     <?php endif; ?>
   </div>
-  <?php $navActive = 'inbox'; $navDark = false; include APP_ROOT . '/views/feed/_nav.php'; ?>
+  <?php $navActive = 'inbox'; $navDark = false; $profileId = $profileId ?? null; /* navfix: Profile link target — /profiles/{id} when set, fetch form when no profile exists yet */ include APP_ROOT . '/views/feed/_nav.php'; ?>
 </div>
 <script>
 /* Step 9 Inbox — back from a chat restores the exact list scroll

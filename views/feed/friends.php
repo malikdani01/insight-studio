@@ -31,7 +31,7 @@ $feedKind = 'friends';
       <?php endforeach; ?>
     <?php endif; ?>
   </div>
-  <?php $navActive = 'friends'; $navDark = true; $navStatic = true; include APP_ROOT . '/views/feed/_nav.php'; ?>
+  <?php $navActive = 'friends'; $navDark = true; $profileId = $profileId ?? null; /* navfix: Profile link target — /profiles/{id} when set, fetch form when no profile exists yet */ include APP_ROOT . '/views/feed/_nav.php'; ?>
   <input type="hidden" id="tk-csrf" value="<?= e(Csrf::token()) ?>">
 </div>
 <?php include APP_ROOT . '/views/feed/_feedjs.php'; ?>

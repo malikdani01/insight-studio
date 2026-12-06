@@ -4278,7 +4278,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v65')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v66')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4583,6 +4583,11 @@ $shellHashes = [
     // except the SHELL_VERSION bump) — v65 + new hashes. The
     // InboxService lazy-seed is PHP (no shell change).
     'insight-studio-v65' => ['app.js' => '70c9caed51c7e876c4010b68baea16b4', 'app.css' => '75651f40c82c03cf71b422e683c65c26'],
+    // navfix (2026-12-07): app.css only (bottom nav always fixed —
+    // .tk-bottomnav-static removed; app.js content unchanged except
+    // the SHELL_VERSION bump) — v66 + new hashes. The viewport sync
+    // is inline JS in views/feed/_feedjs.php (no shell change).
+    'insight-studio-v66' => ['app.js' => '589f53c84ec01439654924d27d9c49ba', 'app.css' => 'a12f27d88cb88df0e45d33b4fe295e67'],
     // Profile Step 7 (2026-12-06): app.css only (new .pa-content-edit-*
     // rules for the Content tab's Editor Mode — one block per sort,
     // rank + title + value + posted date rows) + app.js SHELL_VERSION
@@ -5952,6 +5957,48 @@ check('s9fix: the profile page slides in from the right (≤0.5s) and tiles fade
         if ($end === false) return false;
         return !str_contains(substr($tail, 0, $end + strlen($endMark)), '.bp-');
     })());
+
+// --- navfix: bottom-nav bugs (user-reported live, 2026-12-07) ---
+// Bug A: the feed nav was a static flex child of the 100dvh column —
+// on Chrome Android the column resolved taller than the visible
+// viewport, so the nav sat below the fold and the feed filled the
+// whole screen (user's screenshots ~01:40 PKT; fixed nav on
+// Inbox/profile showed on the same phone). The nav is now fixed on
+// every page, and _feedjs sizes the column + list from
+// visualViewport.height (toolbar-aware) minus the measured nav
+// height, so the caption/progress/Follow row never hide behind it.
+// Bug B: the shared nav's Profile link was /boards/new?tab=profile
+// (the fetch form) from Home/Friends/Inbox, because $profileId was
+// set only in show.php — the three feed routes now pass it.
+check('navfix: feed nav is fixed on Home/Friends (no $navStatic, no .tk-bottomnav-static rule)',
+    !str_contains(file_get_contents(__DIR__ . '/../views/feed/home.php'), 'navStatic')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/feed/friends.php'), 'navStatic')
+    && !str_contains($s9Css, '.tk-bottomnav-static')
+    && str_contains($s9Css, '.tk-bottomnav{position:fixed;'));
+check('navfix: _feedjs sizes the feed from the visual viewport (syncFeedHeight + visualViewport + flex:none)',
+    (function (): bool {
+        $js = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
+        return str_contains($js, 'function syncFeedHeight()')
+            && str_contains($js, 'window.visualViewport')
+            && str_contains($js, "list.style.flex = 'none'")
+            && str_contains($js, "list.style.height = Math.max(0, h - navH) + 'px'")
+            && str_contains($js, "visualViewport.addEventListener('resize', syncFeedHeight)");
+    })());
+check('navfix: Profile nav goes to /profiles/{id} when profileId is set, fetch form only when no profile exists',
+    (function (): bool {
+        $renderNav = function (?int $pid): string {
+            $navActive = 'home'; $navDark = true; $profileId = $pid; $unreadBadge = '99+';
+            ob_start();
+            include APP_ROOT . '/views/feed/_nav.php';
+            return (string)ob_get_clean();
+        };
+        $with = $renderNav(1);
+        $without = $renderNav(null);
+        return str_contains($with, 'href="/profiles/1"') && !str_contains($with, '/boards/new?tab=profile')
+            && str_contains($without, 'href="/boards/new?tab=profile"');
+    })());
+check('navfix: the /home, /friends and /inbox routes pass profileId (own profile id) to the views',
+    substr_count(file_get_contents(__DIR__ . '/../public/index.php'), "'profileId' =>") === 3);
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

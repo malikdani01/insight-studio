@@ -1904,9 +1904,10 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    (the 1080×2460 recording). All classes are tk- prefixed; no board
    rules are added here; no board file is touched. The feed is black edge-to-edge; the Inbox
    and chat are white. The bottom nav is the shared .tk-bottomnav
-   (fixed by default; .tk-bottomnav-static makes it a flex child of the
-   100dvh feed column). The disc is STATIC (no spin) — the p9corr
-   player decision, from recording 2's static cover. */
+   (always fixed — navfix 2026-12-07: the feed pages used to render
+   it as a static flex child of the 100dvh feed column, which put it
+   below the fold on Chrome Android). The disc is STATIC (no spin) —
+   the p9corr player decision, from recording 2's static cover. */
 .tk-feed{margin:0 -20px;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#000;color:#fff;font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;position:relative}
 .tk-feed-list{flex:1;min-height:0;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;position:relative}
 .tk-feed-list::-webkit-scrollbar{display:none}
@@ -1976,12 +1977,17 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 /* Shared bottom nav (Step 9 + profile page). Mirrors .pf-bottomnav's
    geometry (49px, max-width 560px / 720px ≥768px) so the nav is
    identical on every page; .tk-bottomnav-dark is the black feed
-   variant; .tk-bottomnav-static makes it a flex child of the feed
-   column instead of fixed. */
+   variant. navfix (2026-12-07): the nav is ALWAYS position:fixed —
+   the feed pages used to render it as a static flex child of the
+   100dvh column, and on Chrome Android the column resolved taller
+   than the visible viewport, so the nav sat below the fold and the
+   feed filled the whole screen (user's screenshots 2026-12-07
+   ~01:40 PKT; fixed nav on Inbox/profile showed on the same phone).
+   The feed list height is synced to the visual viewport by
+   _feedjs.php so nothing hides behind the nav. */
 .tk-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px;padding-bottom:env(safe-area-inset-bottom,0px);background:#fff;border-top:1px solid #efefef;display:flex;z-index:40;color:#111}
 @media (min-width:768px){.tk-bottomnav{max-width:720px}}
 .tk-bottomnav-dark{background:#000;border-top:0;color:#fff}
-.tk-bottomnav-static{position:static;transform:none;max-width:none;flex:none}
 .tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:inherit;text-decoration:none}
 .tk-nav-item svg{width:28px;height:28px;display:block}
 .tk-nav-item:nth-child(1) svg{width:30px;height:30px}

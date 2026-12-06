@@ -880,6 +880,10 @@ if ($path === '/home' && $method === 'GET') {
         'themeColor' => '#000000',
         'items' => FeedService::feedItems($wid, $tab === 'following' ? 'friends' : 'home'),
         'ownAvatar' => $own !== null ? (string)($own['avatar_url'] ?? '') : '',
+        // navfix: the shared nav's Profile link is /profiles/{id} only
+        // when profileId is set — without it the user was sent to the
+        // profile-fetch form (/boards/new?tab=profile) from Home.
+        'profileId' => $own !== null ? (int)$own['id'] : null,
         'unreadBadge' => InboxService::unreadTotal($wid)], 'Home');
     exit;
 }
@@ -890,6 +894,9 @@ if ($path === '/friends' && $method === 'GET') {
         'themeColor' => '#000000',
         'items' => FeedService::feedItems($wid, 'friends'),
         'ownAvatar' => $own !== null ? (string)($own['avatar_url'] ?? '') : '',
+        // navfix: Profile link target (see /home — without this the
+        // nav sent the user to the profile-fetch form).
+        'profileId' => $own !== null ? (int)$own['id'] : null,
         'unreadBadge' => InboxService::unreadTotal($wid)], 'Friends');
     exit;
 }
@@ -920,6 +927,9 @@ if ($path === '/inbox' && $method === 'GET') {
     View::render('feed/inbox', ['hideChrome' => true,
         'rows' => InboxService::list($wid),
         'ownAvatar' => $own !== null ? (string)($own['avatar_url'] ?? '') : '',
+        // navfix: Profile link target (see /home — without this the
+        // nav sent the user to the profile-fetch form).
+        'profileId' => $own !== null ? (int)$own['id'] : null,
         'unreadBadge' => InboxService::unreadTotal($wid)], 'Inbox');
     exit;
 }
