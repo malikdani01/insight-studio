@@ -48,6 +48,13 @@ if (!function_exists('pf_cover_src')) {
     function pf_cover_src(array $v): string {
         $path = (string)($v['cover_path'] ?? '');
         if ($path !== '') {
+            // Step 8-thumb: the grid serves the 240px variant (~10-25 KB)
+            // instead of the full cover (up to 1.1 MB live) — on a slow
+            // link the full covers starved and Chrome left broken tiles.
+            // Falls back to the full cover when the variant is missing
+            // (pre-backfill file), then to the remote URL.
+            $small = ThumbnailStore::smallVariantSrc($path);
+            if ($small !== '') return $small;
             $s = thumb_src($path);
             if ($s !== '') return $s;
             if (str_starts_with($path, 'assets/')) return '/' . $path;
@@ -161,5 +168,31 @@ $tempCls = function (string $field) use ($tempFields): string {
   function onScroll() { page.classList.toggle('pf-scrolled', window.scrollY > 120); }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+})();
+/* Profile Step 8-thumb — grid thumbnails on slow links: the user's
+   phone runs ~16-20 KB/s and Chrome sometimes gives up on a tile,
+   leaving a broken-image icon. Retry the same src once after a short
+   delay (cache-buster forces a fresh request — the /storage/ route
+   strips the query string, so the file still resolves); if it still
+   fails, hide the <img> so the tile shows its dark background + the
+   play triangle + view count instead of a broken icon. Error events
+   do not bubble, so the listener runs in the capture phase; it only
+   ever fires for images inside .pf-grid. */
+(function () {
+  var grid = document.querySelector('.pf-grid');
+  if (!grid) return;
+  grid.addEventListener('error', function (ev) {
+    var img = ev.target;
+    if (!img || img.tagName !== 'IMG') return;
+    if (!img.dataset.pfThumbRetry) {
+      img.dataset.pfThumbRetry = '1';
+      var src = img.getAttribute('src') || '';
+      setTimeout(function () {
+        img.setAttribute('src', src + (src.indexOf('?') === -1 ? '?r=1' : '&r=1'));
+      }, 800);
+      return;
+    }
+    img.style.display = 'none';
+  }, true);
 })();
 </script>

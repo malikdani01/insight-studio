@@ -531,6 +531,11 @@ final class ProfileService {
     public static function contentCoverSrc(array $video): string {
         $path = (string)($video['cover_path'] ?? '');
         if ($path !== '') {
+            // Step 8-thumb: Content thumbnails use the 240px variant
+            // too (same cover files as the grid) — falls back to the
+            // full cover when the variant is missing.
+            $small = ThumbnailStore::smallVariantSrc($path);
+            if ($small !== '') return $small;
             $s = thumb_src($path);
             if ($s !== '') return $s;
             if (str_starts_with($path, 'assets/')) return '/' . $path;

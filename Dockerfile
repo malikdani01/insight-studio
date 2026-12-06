@@ -3,9 +3,15 @@
 # Free — see docs/deployment.md). Migrations run on every boot.
 FROM php:8.3-apache
 
+# GD (Step 8-thumb, 2026-12-06): ThumbnailStore::storeBytes downscales
+# covers to 800px and writes 240px grid variants with GD — but the
+# image never carried the extension, so on live the GD-gated code
+# silently skipped and full-size covers (up to 1.1 MB) were stored and
+# served. GD with JPEG/WebP support is required from this deploy on.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libsqlite3-dev curl ca-certificates python3 ffmpeg git \
-    && docker-php-ext-install pdo_sqlite \
+    && apt-get install -y --no-install-recommends libsqlite3-dev libjpeg-dev libpng-dev libwebp-dev curl ca-certificates python3 ffmpeg git \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install pdo_sqlite gd \
     && a2enmod rewrite \
     && rm -rf /var/lib/apt/lists/*
 

@@ -149,6 +149,27 @@ final class Database {
                 }
             }
         }
+        // Profile Step 8-thumb — small grid thumbnails (240px JPEG q70):
+        // the profile grid used to serve 25 full-size covers (live:
+        // 4.19 MB total, worst a 1080x1454 PNG at 1.13 MB) and on a
+        // ~16-20 KB/s link Chrome gave up on some tiles, leaving
+        // broken-image icons. New covers get a small variant at store
+        // time (ThumbnailStore::storeBytes); this backfill creates the
+        // variant for every pre-existing cover (jpg/jpeg/png/webp;
+        // videos and GIFs skipped; only when the variant is missing).
+        // Idempotent and safe on boot: GD-gated, per-file try/catch,
+        // never throws, never touches the full files. No
+        // Backup::requestBackup() here: this is not a profile write —
+        // migrate() re-applies on every container boot after restore,
+        // and the next write-triggered backup snapshots the variants.
+        $updir = APP_ROOT . '/storage/uploads';
+        if (is_dir($updir) && function_exists('imagecreatefromstring') && class_exists('ThumbnailStore')) {
+            foreach (glob($updir . '/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [] as $file) {
+                $base = basename((string)$file);
+                if (str_ends_with(strtolower($base), '_s.jpg')) continue;
+                try { ThumbnailStore::makeSmallVariant('storage/uploads/' . $base); } catch (Throwable) { /* next file */ }
+            }
+        }
     }
 
     public static function reset(): void {

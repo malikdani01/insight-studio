@@ -3659,6 +3659,123 @@ if ($ffmpegBin !== '') {
 if (is_string($storedThumb)) @unlink(APP_ROOT . '/' . $storedThumb);
 if (is_string($frameThumb)) @unlink(APP_ROOT . '/' . $frameThumb);
 
+// --- Profile Step 8-thumb: small grid thumbnails (240px JPEG q70) ---
+// The profile grid served 25 full-size covers (live: 4.19 MB total,
+// worst a 1080x1454 PNG at 1.13 MB); on the user's ~16-20 KB/s link
+// Chrome gave up on some tiles and left broken-image icons. Covers
+// now get a 240px JPEG variant at store time, the grid + Content tab
+// serve the variant, the full cover stays untouched, and a boot
+// backfill creates variants for pre-existing covers. The grid also
+// retries a failed tile once, then hides it (dark tile + play
+// triangle + views, never a broken-image icon).
+$p8Photo = (function (): string {
+    // Photo-like 1080x1350 frame (smooth gradients + soft shapes).
+    $im = imagecreatetruecolor(1080, 1350);
+    for ($y = 0; $y < 1350; $y++) {
+        $c = imagecolorallocate($im, (int)(120 + 80 * sin($y / 90)), (int)(90 + 60 * sin($y / 130)), (int)(140 - 50 * $y / 1350));
+        imageline($im, 0, $y, 1080, $y, $c);
+    }
+    for ($i = 0; $i < 12; $i++) {
+        $c = imagecolorallocate($im, rand(40, 220), rand(40, 200), rand(40, 200));
+        imagefilledellipse($im, rand(0, 1080), rand(0, 1350), rand(80, 300), rand(80, 300), $c);
+    }
+    ob_start(); imagejpeg($im, null, 88); $b = (string)ob_get_clean(); imagedestroy($im);
+    return $b;
+})();
+$p8Full = ThumbnailStore::storeBytes($p8Photo, 0);
+$p8Variant = is_string($p8Full) ? ThumbnailStore::smallVariantPath($p8Full) : '';
+check('p8thumb: storeBytes writes a 240px JPEG variant next to the full cover',
+    is_string($p8Full) && $p8Variant !== '' && is_file(APP_ROOT . '/' . $p8Variant)
+    && ($dim = @getimagesize(APP_ROOT . '/' . $p8Variant)) !== false && (int)$dim[0] === 240
+    && ($dim['mime'] ?? '') === 'image/jpeg');
+check('p8thumb: small variant is tiny (photo-like frame, target <= 25 KB)',
+    is_string($p8Full) && $p8Variant !== '' && is_file(APP_ROOT . '/' . $p8Variant)
+    && filesize(APP_ROOT . '/' . $p8Variant) <= 25 * 1024);
+check('p8thumb: full cover stays intact and still serves (hero use unchanged)',
+    is_string($p8Full) && is_file(APP_ROOT . '/' . $p8Full)
+    && thumb_src($p8Full) === '/' . $p8Full
+    && ($fd = @getimagesize(APP_ROOT . '/' . $p8Full)) !== false && (int)$fd[0] === 800);
+check('p8thumb: smallVariantPath derives <base>_s.jpg; already-small + non-storage map safely',
+    ThumbnailStore::smallVariantPath('storage/uploads/thumb_0_abcdef123456.png') === 'storage/uploads/thumb_0_abcdef123456_s.jpg'
+    && ThumbnailStore::smallVariantPath('storage/uploads/thumb_0_abcdef123456_s.jpg') === 'storage/uploads/thumb_0_abcdef123456_s.jpg'
+    && ThumbnailStore::smallVariantPath('https://cdn.example.com/x.jpg') === ''
+    && ThumbnailStore::smallVariantPath('storage/uploads/video_0_abc.mp4') === '');
+check('p8thumb: smallVariantSrc is empty when the variant is not on disk yet',
+    ThumbnailStore::smallVariantSrc('storage/uploads/thumb_0_doesnotexist123.jpg') === '');
+check('p8thumb: makeSmallVariant skips GIFs (animation lives in the full file)',
+    (function (): bool {
+        $im = imagecreatetruecolor(120, 120);
+        ob_start(); imagegif($im); $g = (string)ob_get_clean(); imagedestroy($im);
+        if (strlen($g) < 1024) $g .= str_repeat("\0", 1024);
+        $rel = 'storage/uploads/thumb_0_' . bin2hex(random_bytes(6)) . '.gif';
+        file_put_contents(APP_ROOT . '/' . $rel, $g);
+        $ok = ThumbnailStore::makeSmallVariant($rel) === null
+            && !is_file(APP_ROOT . '/' . ThumbnailStore::smallVariantPath($rel));
+        @unlink(APP_ROOT . '/' . $rel);
+        return $ok;
+    })());
+check('p8thumb: pf_cover_src + contentCoverSrc prefer the small variant',
+    is_string($p8Full)
+    && pf_cover_src(['cover_path' => $p8Full, 'cover_url' => '']) === '/' . $p8Variant
+    && ProfileService::contentCoverSrc(['cover_path' => $p8Full, 'cover_url' => '']) === '/' . $p8Variant);
+check('p8thumb: pf_cover_src falls back to the full cover when the variant is missing',
+    (function (): bool {
+        $rel = 'storage/uploads/thumb_0_' . bin2hex(random_bytes(6)) . '.jpg';
+        $im = imagecreatetruecolor(100, 100);
+        ob_start(); imagejpeg($im, null, 80); $b = (string)ob_get_clean(); imagedestroy($im);
+        file_put_contents(APP_ROOT . '/' . $rel, $b);
+        $ok = pf_cover_src(['cover_path' => $rel, 'cover_url' => '']) === '/' . $rel
+            && ProfileService::contentCoverSrc(['cover_path' => $rel, 'cover_url' => '']) === '/' . $rel;
+        @unlink(APP_ROOT . '/' . $rel);
+        return $ok;
+    })());
+// Backfill: a pre-existing full cover (no variant) gets one from
+// migrate(); a second migrate() leaves it untouched (idempotent);
+// videos + GIFs are skipped.
+$p8OldRel = 'storage/uploads/thumb_0_' . bin2hex(random_bytes(6)) . '.png';
+$im = imagecreatetruecolor(400, 500);
+imagefill($im, 0, 0, imagecolorallocate($im, 60, 120, 200));
+ob_start(); imagepng($im); $pngB = (string)ob_get_clean(); imagedestroy($im);
+file_put_contents(APP_ROOT . '/' . $p8OldRel, $pngB);
+$p8OldVariant = ThumbnailStore::smallVariantPath($p8OldRel);
+$p8VidRel = 'storage/uploads/video_0_' . bin2hex(random_bytes(6)) . '.mp4';
+file_put_contents(APP_ROOT . '/' . $p8VidRel, str_repeat("\0", 2048));
+Database::migrate();
+$p8Backfilled = is_file(APP_ROOT . '/' . $p8OldVariant)
+    && ($bd = @getimagesize(APP_ROOT . '/' . $p8OldVariant)) !== false && (int)$bd[0] === 240;
+$p8Mtime1 = $p8Backfilled ? filemtime(APP_ROOT . '/' . $p8OldVariant) : 0;
+sleep(1);
+Database::migrate();
+check('p8thumb: migrate() backfills the small variant for a pre-existing cover, idempotently, and skips videos',
+    $p8Backfilled && filemtime(APP_ROOT . '/' . $p8OldVariant) === $p8Mtime1
+    && !is_file(APP_ROOT . '/' . ThumbnailStore::smallVariantPath($p8VidRel)));
+// Grid render: the profile page serves small variants with lazy
+// loading + the retry handler (never a bare broken <img>).
+$p8GridProfile = $p1Fixed;
+$p8GridProfile['videos'] = [
+    ['cover_path' => $p8Full, 'cover_url' => '', 'views' => 14400, 'pinned' => true],
+    ['cover_path' => $p8OldRel, 'cover_url' => '', 'views' => 12900],
+    ['cover_path' => '', 'cover_url' => 'https://cdn.example.com/remote.jpg', 'views' => 5141],
+];
+$p8GridView = $renderProfile($p8GridProfile, 'view');
+check('p8thumb: grid serves small variants (not full covers) with loading=lazy',
+    str_contains($p8GridView, '/' . $p8Variant) && str_contains($p8GridView, '/' . $p8OldVariant)
+    && !str_contains($p8GridView, 'src="/storage/uploads/' . basename($p8Full) . '"')
+    && str_contains($p8GridView, 'loading="lazy"'));
+check('p8thumb: grid has the retry-once-then-hide handler (no broken-image icon)',
+    str_contains($p8GridView, 'pfThumbRetry') && str_contains($p8GridView, "img.style.display = 'none'"));
+check('p8thumb: remote-URL fallback tiles still render (cover_url kept when no stored cover)',
+    str_contains($p8GridView, 'https://cdn.example.com/remote.jpg'));
+// The live image needs GD for the variants (and for the 800px cap
+// storeBytes already intended) — the Dockerfile must install it.
+$dockerSrc = file_get_contents(__DIR__ . '/../Dockerfile');
+check('p8thumb: Dockerfile installs GD with JPEG/WebP (variants work on live)',
+    str_contains($dockerSrc, 'libjpeg-dev') && str_contains($dockerSrc, 'libwebp-dev')
+    && str_contains($dockerSrc, 'docker-php-ext-configure gd --with-jpeg --with-webp')
+    && str_contains($dockerSrc, 'docker-php-ext-install pdo_sqlite gd'));
+if (is_string($p8Full)) { @unlink(APP_ROOT . '/' . $p8Full); @unlink(APP_ROOT . '/' . $p8Variant); }
+@unlink(APP_ROOT . '/' . $p8OldRel); @unlink(APP_ROOT . '/' . $p8OldVariant); @unlink(APP_ROOT . '/' . $p8VidRel);
+
 // --- PWA installability (2026-12-04: live install proven broken) ---
 // ROOT CAUSE: the manifest icons lived under /icons/, which Apache's
 // built-in /icons/ Alias (Debian default -> /usr/share/apache2/icons/)

@@ -24,6 +24,89 @@ final class ThumbnailStore {
     private const VIDEO_RE = '#^storage/uploads/[A-Za-z0-9._-]+\.(mp4|webm|mov)$#i';
 
     /**
+     * Small grid variant: 240px wide, always JPEG quality 70.
+     * The profile grid displays covers at ~120px wide, but the stored
+     * covers are up to 800px (JPEG q80) or full-size PNGs (live: the
+     * worst grid tile was a 1080x1454 PNG at 1.13 MB; the 25-tile grid
+     * totalled 4.19 MB). On the user's ~16-20 KB/s phone link that is
+     * 4+ minutes of thumbnails and Chrome gives up on some tiles,
+     * leaving broken-image icons. The grid + Content tab therefore
+     * serve the small variant (~10-25 KB each, grid total ~600 KB);
+     * the FULL cover stays untouched on disk and keeps serving the
+     * board hero + any full-size use.
+     */
+    public const SMALL_WIDTH = 240;
+    public const SMALL_QUALITY = 70;
+
+    /**
+     * Derive the small-variant relative path for a stored cover
+     * (storage/uploads/<base>.<ext> -> storage/uploads/<base>_s.jpg),
+     * or '' when the input is not a stored cover. A path that is
+     * already a small variant maps to itself.
+     */
+    public static function smallVariantPath(string $relPath): string {
+        if (!preg_match('#^storage/uploads/([A-Za-z0-9._-]+)\.(jpg|jpeg|png|webp|gif)$#i', $relPath, $m)) return '';
+        $base = $m[1];
+        if (str_ends_with(strtolower($base), '_s')) return 'storage/uploads/' . $base . '.jpg';
+        return 'storage/uploads/' . $base . '_s.jpg';
+    }
+
+    /**
+     * Public URL for a cover's small variant, or '' when the variant
+     * file is not on disk (yet) or is not a valid image. Callers fall
+     * back to the full cover, never to a broken <img>.
+     */
+    public static function smallVariantSrc(string $relPath): string {
+        $variant = self::smallVariantPath($relPath);
+        if ($variant === '') return '';
+        $full = APP_ROOT . '/' . $variant;
+        if (!is_file($full) || filesize($full) === 0) return '';
+        if (@getimagesize($full) === false) return '';
+        return '/' . $variant;
+    }
+
+    /**
+     * Create the small variant for a stored cover (or return the one
+     * already on disk — never re-encodes an existing valid variant,
+     * so the boot backfill is idempotent). Reads the FULL file,
+     * downscales to 240px wide (keeps aspect), flattens transparency
+     * onto black (grid tiles are dark, #111), encodes JPEG quality
+     * 70. GIFs are skipped (animation lives in the full file; grid
+     * tiles are static anyway). Never throws; returns the variant
+     * relative path, or null when GD is missing, the source is
+     * unreadable, or the encode fails — the caller keeps serving the
+     * full cover in that case.
+     */
+    public static function makeSmallVariant(string $relPath): ?string {
+        if (!preg_match('#^storage/uploads/[A-Za-z0-9._-]+\.(jpg|jpeg|png|webp)$#i', $relPath)) return null;
+        if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) return null;
+        $variant = self::smallVariantPath($relPath);
+        if ($variant === '') return null;
+        $variantFull = APP_ROOT . '/' . $variant;
+        if (is_file($variantFull) && filesize($variantFull) > 0 && @getimagesize($variantFull) !== false) return $variant;
+        $full = APP_ROOT . '/' . $relPath;
+        if (!is_file($full) || filesize($full) === 0) return null;
+        try {
+            $img = @imagecreatefromstring((string)file_get_contents($full));
+            if ($img === false) return null;
+            $w = imagesx($img); $h = imagesy($img);
+            if ($w <= 0 || $h <= 0) { imagedestroy($img); return null; }
+            $nw = min($w, self::SMALL_WIDTH);
+            $nh = max(1, (int)round($h * $nw / $w));
+            $dst = imagecreatetruecolor($nw, $nh);
+            imagefill($dst, 0, 0, imagecolorallocate($dst, 0, 0, 0));
+            imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+            imagedestroy($img);
+            $ok = imagejpeg($dst, APP_ROOT . '/' . $variant, self::SMALL_QUALITY);
+            imagedestroy($dst);
+            if (!$ok) return null;
+            return $variant;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
      * Download a remote image into storage/uploads/ as thumb_<id>_<hex>.<ext>.
      * Returns the relative path, or null on any failure.
      */
@@ -137,7 +220,13 @@ final class ThumbnailStore {
         $name = 'thumb_' . $boardId . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
         $dest = APP_ROOT . '/storage/uploads/' . $name;
         if (file_put_contents($dest, $raw) === false) return null;
-        return 'storage/uploads/' . $name;
+        $rel = 'storage/uploads/' . $name;
+        // Step 8-thumb: also write the 240px grid variant next to the
+        // full cover (best-effort — a failed variant never fails the
+        // store; the grid falls back to the full cover). The hero keeps
+        // using the full file; the grid + Content tab use the variant.
+        try { self::makeSmallVariant($rel); } catch (Throwable) { /* full cover still stored */ }
+        return $rel;
     }
 
     private static function defaultRunner(string $cmd): array {
