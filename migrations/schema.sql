@@ -285,3 +285,53 @@ CREATE TABLE IF NOT EXISTS profiles (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_profiles_ws ON profiles(workspace_id, created_at);
+
+-- Step 9 (Home / Friends / Inbox) — daily feed selections, per-profile
+-- feed settings, and the demo Inbox roster. All three are created by
+-- migrate() on every boot (CREATE TABLE IF NOT EXISTS), so fresh and
+-- existing databases both get them. The feeds are built ONLY from the
+-- system's own fetched profile videos (never invented creators); the
+-- Inbox roster is demo content that re-randomizes on every profile
+-- fetch and is NEVER presented as real fetched DMs (real TikTok DMs
+-- cannot be fetched by any API).
+CREATE TABLE IF NOT EXISTS feed_days (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('home','friends')),
+  salt TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (workspace_id, day, kind)
+);
+CREATE TABLE IF NOT EXISTS feed_profiles (
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  include_home INTEGER NOT NULL DEFAULT 1,
+  include_friends INTEGER NOT NULL DEFAULT 1,
+  friends_status TEXT NOT NULL DEFAULT 'followed' CHECK (friends_status IN ('followed','suggested')),
+  PRIMARY KEY (workspace_id, profile_id)
+);
+CREATE TABLE IF NOT EXISTS inbox_chats (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  sort INTEGER NOT NULL DEFAULT 0,
+  name TEXT NOT NULL DEFAULT '',
+  avatar_kind TEXT NOT NULL DEFAULT 'generic',
+  avatar_url TEXT DEFAULT '',
+  avatar_text TEXT DEFAULT '',
+  preview TEXT DEFAULT '',
+  time TEXT DEFAULT '',
+  unread INTEGER NOT NULL DEFAULT 0,
+  right_kind TEXT NOT NULL DEFAULT 'none',
+  row_kind TEXT NOT NULL DEFAULT 'chat',
+  pinned INTEGER NOT NULL DEFAULT 0,
+  muted INTEGER NOT NULL DEFAULT 0,
+  online INTEGER NOT NULL DEFAULT 0,
+  live_ring INTEGER NOT NULL DEFAULT 0,
+  messages TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_feed_days_ws ON feed_days(workspace_id, day, kind);
+CREATE INDEX IF NOT EXISTS idx_inbox_ws ON inbox_chats(workspace_id, sort);

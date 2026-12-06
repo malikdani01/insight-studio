@@ -28,6 +28,8 @@ require __DIR__ . '/../src/Chart.php';
 require __DIR__ . '/../src/Inspiration.php';
 require __DIR__ . '/../src/BoardService.php';
 require __DIR__ . '/../src/ProfileService.php';
+require __DIR__ . '/../src/FeedService.php';
+require __DIR__ . '/../src/InboxService.php';
 require __DIR__ . '/../src/View.php';
 
 // The URI is parsed before the session starts: thumbnail requests
@@ -689,6 +691,7 @@ if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     View::render('profiles/show', ['active' => 'analytics', 'profile' => $p,
         'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
         'editErrors' => $editErrs, 'editOld' => $editOld, 'hideChrome' => true,
+        'unreadBadge' => InboxService::unreadTotal($wid),
         'boardUrls' => $boardUrls], 'Profile — ' . ($p['display_name'] ?: '@' . $p['username']));
     exit;
 }
@@ -857,6 +860,88 @@ if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method ===
     }
     $_SESSION['profile_custom'][$id] = ['start' => $start, 'end' => $end];
     redirect('/profiles/' . $id . '/analytics?range=custom');
+}
+
+// ---------- Step 9 — Home / Friends / Inbox ----------
+// Full-screen vertical feeds (Home For You + Friends) from the
+// system's OWN fetched videos, shuffled fresh every day
+// (FeedService), and the Inbox list + chat view. The bottom nav on
+// every Step 9 page links the three sections together; the profile
+// page's nav does the same (see views/feed/_nav.php). Honesty
+// boundary: the feeds are the system's own fetched videos, NOT a
+// live TikTok feed, and the Inbox roster is demo content that
+// re-randomizes on every profile fetch — real TikTok DMs can never
+// be fetched by any API. Nothing here touches board code.
+if ($path === '/home' && $method === 'GET') {
+    $tab = (string)($_GET['tab'] ?? 'foryou');
+    if (!in_array($tab, ['foryou', 'following', 'local', 'community'], true)) $tab = 'foryou';
+    $own = FeedService::ownProfile($wid);
+    View::render('feed/home', ['hideChrome' => true, 'tab' => $tab,
+        'themeColor' => '#000000',
+        'items' => FeedService::feedItems($wid, $tab === 'following' ? 'friends' : 'home'),
+        'ownAvatar' => $own !== null ? (string)($own['avatar_url'] ?? '') : '',
+        'unreadBadge' => InboxService::unreadTotal($wid)], 'Home');
+    exit;
+}
+
+if ($path === '/friends' && $method === 'GET') {
+    $own = FeedService::ownProfile($wid);
+    View::render('feed/friends', ['hideChrome' => true,
+        'themeColor' => '#000000',
+        'items' => FeedService::feedItems($wid, 'friends'),
+        'ownAvatar' => $own !== null ? (string)($own['avatar_url'] ?? '') : '',
+        'unreadBadge' => InboxService::unreadTotal($wid)], 'Friends');
+    exit;
+}
+
+// Friends: follow a creator in place (no reload — the JS hides the
+// Follow row and the rail + badge; tomorrow's feed picks it up as
+// followed). Not interested: hide the creator from tomorrow's
+// Friends feed and scroll on. Both persist via feed_profiles.
+if ($path === '/friends/follow' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $pid = (int)($_POST['profile_id'] ?? 0);
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => FeedService::markFollowed($wid, $pid)]);
+    exit;
+}
+if ($path === '/friends/not-interested' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $pid = (int)($_POST['profile_id'] ?? 0);
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => FeedService::markNotInterested($wid, $pid)]);
+    exit;
+}
+
+if ($path === '/inbox' && $method === 'GET') {
+    $own = FeedService::ownProfile($wid);
+    View::render('feed/inbox', ['hideChrome' => true,
+        'rows' => InboxService::list($wid),
+        'ownAvatar' => $own !== null ? (string)($own['avatar_url'] ?? '') : '',
+        'unreadBadge' => InboxService::unreadTotal($wid)], 'Inbox');
+    exit;
+}
+
+// Opening a chat marks it read (server-side, guaranteed — the
+// badge clears; the list shows a camera icon afterwards).
+if (preg_match('#^/inbox/(\d+)$#', $path, $m) && $method === 'GET') {
+    $chat = InboxService::find($wid, (int)$m[1]);
+    if (!$chat) not_found();
+    InboxService::markRead($wid, (int)$m[1]);
+    View::render('feed/chat', ['hideChrome' => true, 'chat' => $chat,
+        'messages' => InboxService::decodeMessages($chat)], 'Inbox — ' . ($chat['name'] ?? ''));
+    exit;
+}
+
+if (preg_match('#^/inbox/(\d+)/send$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $id = (int)$m[1];
+    $text = trim((string)($_POST['message'] ?? ''));
+    if ($text !== '') InboxService::appendMessage($wid, $id, $text);
+    redirect('/inbox/' . $id);
 }
 
 if ($path === '/boards/demo' && $method === 'POST') {
@@ -1167,6 +1252,40 @@ if ($path === '/admin/backup/restore' && $method === 'POST') {
     Audit::log($wid, (int)$user['id'], 'backup.restore', 'backup', null, $res['message']);
     flash($res['ok'] ? 'ok' : 'err', $res['message']);
     redirect('/admin/backup');
+}
+
+// ---------- Admin Panel: Home / Friends feed (owner/admin only) — Step 9 ----------
+// Which fetched profiles feed Home and Friends, whether each counts
+// as followed or suggested in Friends, today's picked counts, and
+// buttons to re-shuffle today's pick (new random salt + rebuild).
+if ($path === '/admin/feed' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    $profiles = FeedService::allProfiles($wid);
+    View::render('admin/feed', ['profiles' => $profiles, 'settings' => FeedService::profileSettings($wid),
+        'home' => FeedService::dayInfo($wid, 'home'), 'friends' => FeedService::dayInfo($wid, 'friends'),
+        'active' => 'settings'], 'Feed settings');
+    exit;
+}
+if ($path === '/admin/feed' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    $action = (string)($_POST['action'] ?? 'save');
+    if ($action === 'regen_home') {
+        FeedService::regenerateDay($wid, 'home');
+        flash('ok', "Today's Home feed was re-shuffled.");
+    } elseif ($action === 'regen_friends') {
+        FeedService::regenerateDay($wid, 'friends');
+        flash('ok', "Today's Friends feed was re-shuffled.");
+    } else {
+        foreach (FeedService::allProfiles($wid) as $p) {
+            $pid = (int)$p['id'];
+            FeedService::saveProfileSettings($wid, $pid,
+                isset($_POST['home_' . $pid]), isset($_POST['friends_' . $pid]),
+                (string)($_POST['status_' . $pid] ?? 'suggested'));
+        }
+        flash('ok', 'Feed settings saved. New settings apply from tomorrow\u2019s daily pick.');
+    }
+    redirect('/admin/feed');
 }
 
 // ---------- Admin Panel: all boards (owner/admin only) — Step 3, Phase B ----------

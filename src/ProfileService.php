@@ -401,6 +401,20 @@ final class ProfileService {
             !empty($fields['verified']) ? 1 : 0,
             'integration', 'Apify fetch — TikTok Profile Link',
         ]);
+        // Capture the id NOW: lastInsertId() is per-connection and
+        // returns the rowid of the most recent INSERT on it — the
+        // Step 9 Inbox hook below inserts ~17 inbox_chats rows, so
+        // reading it after that hook would return an inbox id, not
+        // this profile's id.
+        $id = (int)$pdo->lastInsertId();
+        // Step 9: a profile fetch re-randomizes the Inbox roster (the
+        // demo chats' people change on every fetch, per the user's
+        // brief). Never throws — a roster failure must not break the
+        // profile creation that just succeeded. Runs BEFORE the backup
+        // hook: with BACKUP_SYNC=1 (tests) the backup snapshots inline,
+        // and the snapshot must already contain the roster rows, or
+        // the next backup run would see changes and not be a no-op.
+        try { InboxService::regenerateOnFetch($wsId); } catch (Throwable) {}
         // Step 3: a profile was created — back it up (fire-and-forget;
         // no-op when backup is not configured). Without this, a profile
         // created live is lost on the next deploy/restart: the boot
@@ -409,7 +423,7 @@ final class ProfileService {
         // 1 was gone after deploy #5 because no profile write ever
         // triggered a backup).
         Backup::requestBackup();
-        return (int)$pdo->lastInsertId();
+        return $id;
     }
 
     /**

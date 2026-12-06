@@ -267,3 +267,49 @@ CREATE TABLE IF NOT EXISTS profiles (
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
   FOREIGN KEY (user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Step 9 (Home / Friends / Inbox) — same three tables, MySQL flavour.
+CREATE TABLE IF NOT EXISTS feed_days (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT NOT NULL,
+  day VARCHAR(10) NOT NULL,
+  kind ENUM('home','friends') NOT NULL,
+  salt VARCHAR(16) NOT NULL DEFAULT '',
+  payload MEDIUMTEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_feed_day (workspace_id, day, kind),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS feed_profiles (
+  workspace_id BIGINT NOT NULL,
+  profile_id BIGINT NOT NULL,
+  include_home TINYINT(1) NOT NULL DEFAULT 1,
+  include_friends TINYINT(1) NOT NULL DEFAULT 1,
+  friends_status ENUM('followed','suggested') NOT NULL DEFAULT 'followed',
+  PRIMARY KEY (workspace_id, profile_id),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS inbox_chats (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT NOT NULL,
+  sort INT NOT NULL DEFAULT 0,
+  name VARCHAR(160) NOT NULL DEFAULT '',
+  avatar_kind VARCHAR(24) NOT NULL DEFAULT 'generic',
+  avatar_url VARCHAR(512) NOT NULL DEFAULT '',
+  avatar_text VARCHAR(8) NOT NULL DEFAULT '',
+  preview VARCHAR(240) NOT NULL DEFAULT '',
+  time VARCHAR(24) NOT NULL DEFAULT '',
+  unread INT NOT NULL DEFAULT 0,
+  right_kind VARCHAR(12) NOT NULL DEFAULT 'none',
+  row_kind VARCHAR(12) NOT NULL DEFAULT 'chat',
+  pinned TINYINT(1) NOT NULL DEFAULT 0,
+  muted TINYINT(1) NOT NULL DEFAULT 0,
+  online TINYINT(1) NOT NULL DEFAULT 0,
+  live_ring TINYINT(1) NOT NULL DEFAULT 0,
+  messages MEDIUMTEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_inbox_ws (workspace_id, sort),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

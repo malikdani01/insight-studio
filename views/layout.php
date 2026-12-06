@@ -8,15 +8,17 @@
 <title><?= e(($title ? $title . ' | ' : '') . 'Insight Studio') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/app.css?v=63">
+<link rel="stylesheet" href="/assets/css/app.css?v=64">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="48x48" href="/app-icons/favicon.png">
 <?php /* Section matching 1: on chrome-free board pages the status-bar
    band must match the board page background (#f5f5f5 light / #000
    dark) — with #ffffff it painted a white strip above the header
-   that real TikTok does not have. Other pages keep #ffffff/#0a0a0a. */ ?>
-<meta name="theme-color" content="<?= !empty($hideChrome) ? (($theme ?? 'light') === 'dark' ? '#000000' : '#f5f5f5') : (($theme ?? 'light') === 'dark' ? '#0a0a0a' : '#ffffff') ?>">
+   that real TikTok does not have. Other pages keep #ffffff/#0a0a0a.
+   Step 9: feed pages force black (#000000) via $themeColor — the
+   feed is black even when the user's theme is light. */ ?>
+<meta name="theme-color" content="<?= !empty($themeColor) ? e((string)$themeColor) : (!empty($hideChrome) ? (($theme ?? 'light') === 'dark' ? '#000000' : '#f5f5f5') : (($theme ?? 'light') === 'dark' ? '#0a0a0a' : '#ffffff')) ?>">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Insights">
@@ -62,6 +64,6 @@
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
   <?php endif; ?>
 </div>
-<script src="/assets/js/app.js?v=63"></script>
+<script src="/assets/js/app.js?v=64"></script>
 </body>
 </html>

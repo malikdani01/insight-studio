@@ -195,13 +195,13 @@ $tempCls = function (string $field) use ($tempFields): string {
     <?php endforeach; ?>
   </div>
 
-  <nav class="pf-bottomnav" aria-label="TikTok navigation">
-    <span class="pf-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5L12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M12 14v4"/></svg><span>Home</span></span>
-    <span class="pf-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19.5c.5-3 2.8-4.8 5.5-4.8s5 1.8 5.5 4.8"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.5 14.6c2.3.2 4.2 1.7 4.7 4.1"/></svg><span>Friends</span></span>
-    <span class="pf-nav-item pf-nav-create" aria-hidden="true"><span class="pf-create"><span class="pf-create-edge pf-create-cyan"></span><span class="pf-create-edge pf-create-pink"></span><span class="pf-create-main">+</span></span></span>
-    <span class="pf-nav-item"><span class="pf-nav-ic-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H9l-4.5 3.5v-3.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5z"/></svg><span class="pf-nav-badge">99+</span></span><span>Inbox</span></span>
-    <span class="pf-nav-item on"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><span>Profile</span></span>
-  </nav>
+  <?php /* Step 9 — the profile page's bottom nav is now the shared
+     partial, so Home/Friends/Inbox link to the working sections and
+     the + button swaps to the black-square variant on this light
+     page (spec §0/§5). The badge is the real unread total, never
+     hardcoded. */
+  $navActive = 'profile'; $navDark = false; $profileId = (int)($p['id'] ?? 0);
+  include APP_ROOT . '/views/feed/_nav.php'; ?>
   <?php /* p9corr tap-to-play — TWO-ZONE player, built from the
      tap-to-play recording spec (~/workspace/profile-analytics/analysis/
      tap-to-play-spec.md §2.2, measured device px ÷ 2.62):

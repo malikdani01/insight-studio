@@ -1,0 +1,275 @@
+<?php
+declare(strict_types=1);
+// Step 9 (Inbox) — demo roster + chat threads.
+//
+// HONESTY BOUNDARY (binding): real TikTok DMs can NEVER be fetched by
+// any API — they are private. The Inbox roster below is DEMO content
+// built per the user's explicit instruction (15–20 chats whose people
+// randomly change on every profile fetch) and must NEVER be presented
+// as real fetched DMs. The fixed rows (Activity, System notifications,
+// Message requests, the pinned GAMING groups, Clipping World and the
+// other named chats) are the user's OWN inbox from his recording
+// (tap-to-play-recording.mp4) — his own data, like the R37 Inspiration
+// list — and the profile-based rows are derived from the system's own
+// fetched profiles. The Clipping World thread is the thread documented
+// in the Step 9 spec §4 (also from his recording). Everything else is
+// a minimal demo thread built from the row's own preview text.
+// The roster re-randomizes on every profile fetch (called from
+// ProfileService::createFromReview): the demo personas are re-sampled
+// and re-shuffled, unread counts re-rolled, and the profile-based rows
+// re-derived from the freshly fetched profiles.
+final class InboxService {
+    /** Demo personas sampled into the roster (names from the user's own inbox recording). */
+    private const DEMO_PERSONAS = [
+        ['name' => 'Alexander', 'preview' => 'Keep chatting to unlock a St…', 'time' => 'Nov 19', 'kind' => 'initials', 'text' => 'A'],
+        ['name' => 'Movies World', 'preview' => 'Keep chatting to unlock a St…', 'time' => 'Nov 19', 'kind' => 'initials', 'text' => 'M'],
+        ['name' => 'TINY TALK USA', 'preview' => 'Keep chatting to unlock a Str…', 'time' => 'Nov 7', 'kind' => 'initials', 'text' => 'T'],
+        ['name' => '👑 Queen alya', 'preview' => 'Say hi to 👑 Queen alya', 'time' => '', 'kind' => 'initials', 'text' => 'Q'],
+        ['name' => 'user57704655144', 'preview' => 'sent a sticker', 'time' => 'Nov 3', 'kind' => 'generic', 'text' => ''],
+        ['name' => 'TTV_TopG123', 'preview' => 'shared a video', 'time' => 'Oct 7', 'kind' => 'initials', 'text' => 'T', 'live_ring' => 1],
+        ['name' => 'user85494983058', 'preview' => 'Sent', 'time' => '', 'kind' => 'generic', 'text' => ''],
+        ['name' => 'Групата на тошко 🔥 5', 'preview' => 'TTV_TopG123 shared a LIVE', 'time' => '1h', 'kind' => 'initials', 'text' => 'Г', 'muted' => 1],
+    ];
+
+    /** All rows, pinned first, then by sort order. */
+    public static function list(int $wsId): array {
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM inbox_chats WHERE workspace_id=? ORDER BY pinned DESC, sort ASC, id ASC');
+        $st->execute([$wsId]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$r) {
+            $r['messages'] = self::decodeMessages($r);
+        }
+        unset($r);
+        return $rows;
+    }
+
+    public static function find(int $wsId, int $id): ?array {
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM inbox_chats WHERE id=? AND workspace_id=?');
+        $st->execute([$id, $wsId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return null;
+        $row['messages'] = self::decodeMessages($row);
+        return $row;
+    }
+
+    public static function decodeMessages(array $row): array {
+        $raw = $row['messages'] ?? '';
+        if (is_array($raw)) return $raw;
+        if (!is_string($raw) || trim($raw) === '') return [];
+        $d = json_decode($raw, true);
+        return is_array($d) ? $d : [];
+    }
+
+    /** Bottom-nav Inbox badge: "99+" when any row is 99+, else the sum (capped at 99+). */
+    public static function unreadTotal(int $wsId): string {
+        $st = Database::pdo()->prepare(
+            'SELECT COALESCE(SUM(unread),0) AS total, MAX(unread) AS mx FROM inbox_chats WHERE workspace_id=?');
+        $st->execute([$wsId]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        $total = (int)($r['total'] ?? 0);
+        $mx = (int)($r['mx'] ?? 0);
+        if ($mx >= 99 || $total >= 99) return '99+';
+        if ($total <= 0) return '';
+        return (string)$total;
+    }
+
+    public static function unreadLabel(int $unread): string {
+        if ($unread <= 0) return '';
+        if ($unread >= 99) return '99+';
+        return (string)$unread;
+    }
+
+    /** Opening a chat clears its unread badge (pill rows become the camera icon, spec §3.3). */
+    public static function markRead(int $wsId, int $id): bool {
+        $row = self::find($wsId, $id);
+        if ($row === null) return false;
+        if ((int)$row['unread'] === 0 && $row['right_kind'] !== 'pill') return true;
+        $right = $row['right_kind'] === 'pill' ? 'camera' : $row['right_kind'];
+        Database::pdo()->prepare(
+            "UPDATE inbox_chats SET unread=0, right_kind=?, updated_at=datetime('now') WHERE id=? AND workspace_id=?")
+            ->execute([$right, $id, $wsId]);
+        return true;
+    }
+
+    /** Append an outgoing text message to a chat (the input bar send). */
+    public static function appendMessage(int $wsId, int $id, string $text): bool {
+        $row = self::find($wsId, $id);
+        if ($row === null) return false;
+        $text = trim($text);
+        if ($text === '' || mb_strlen($text) > 500) return false;
+        $msgs = $row['messages'];
+        $msgs[] = ['kind' => 'out', 'text' => $text];
+        // The sent message becomes the row preview ("Sent" keeps the
+        // recording's wording for a bare send; a text preview shows it).
+        Database::pdo()->prepare(
+            "UPDATE inbox_chats SET messages=?, preview=?, time='now', updated_at=datetime('now') WHERE id=? AND workspace_id=?")
+            ->execute([json_encode($msgs), mb_substr($text, 0, 60), $id, $wsId]);
+        return true;
+    }
+
+    /**
+     * Rebuild the roster (called on every profile fetch, from
+     * ProfileService::createFromReview). Fixed system/pinned rows stay;
+     * profile-based rows re-derive from the fetched profiles; demo
+     * personas are re-sampled + re-shuffled and unread counts re-rolled.
+     * Rows the user has already read stay read when their identity
+     * (name) survives the rebuild.
+     */
+    public static function regenerateOnFetch(int $wsId): void {
+        $pdo = Database::pdo();
+        $read = [];
+        foreach (self::list($wsId) as $r) {
+            if ((int)$r['unread'] === 0) $read[(string)$r['name']] = true;
+        }
+        $profiles = FeedService::allProfiles($wsId);
+        $own = FeedService::ownProfile($wsId);
+        $cover = '';
+        $firstVideo = null;
+        if ($own !== null && !empty($own['videos']) && is_array($own['videos'])) {
+            $first = $own['videos'][0];
+            if (is_array($first)) {
+                $firstVideo = FeedService::itemFromVideo($own, $first, 0, false);
+                $cover = $firstVideo['cover'];
+            }
+        }
+        if ($cover === '') {
+            $pool = ProfileService::tempCoverPool();
+            $cover = $pool !== [] ? (string)$pool[0] : '';
+        }
+        $rows = [];
+        $sort = 0;
+        $add = function (array $r) use (&$rows, &$sort, $read): void {
+            $r['sort'] = ++$sort;
+            if (isset($read[(string)$r['name']])) {
+                $r['unread'] = 0;
+                if ($r['right_kind'] === 'pill') $r['right_kind'] = 'camera';
+            }
+            $rows[] = $r;
+        };
+        // Pinned groups first (spec §3.2 rows 3–5).
+        $add(['name' => 'GAMING INCENTIVE PROGRAM', 'avatar_kind' => 'generic', 'avatar_url' => '', 'avatar_text' => '',
+            'preview' => 'KaeptnBaba sent a sticker', 'time' => '4d', 'unread' => 15, 'right_kind' => 'pill',
+            'row_kind' => 'group', 'pinned' => 1, 'muted' => 0, 'online' => 1, 'live_ring' => 0, 'messages' => self::groupThread('KaeptnBaba sent a sticker', '4d')]);
+        $add(['name' => 'GAMING INCENTIVE PROGRAM', 'avatar_kind' => 'gaming', 'avatar_url' => '', 'avatar_text' => '',
+            'preview' => 'User: shared a video', 'time' => 'Aug 5', 'unread' => 0, 'right_kind' => 'camera',
+            'row_kind' => 'group', 'pinned' => 1, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => self::groupThread('User: shared a video', 'Aug 5')]);
+        $add(['name' => 'GAMING INCENTIVE PROGRAM', 'avatar_kind' => 'gaming', 'avatar_url' => '', 'avatar_text' => '',
+            'preview' => 'You shared photos', 'time' => 'Jun 19', 'unread' => 0, 'right_kind' => 'none',
+            'row_kind' => 'group', 'pinned' => 1, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => self::groupThread('You shared photos', 'Jun 19')]);
+        // Follow notification (unread = grey row, spec §3.3).
+        $add(['name' => 'moeezjutt360 and 15 others', 'avatar_kind' => 'stacked', 'avatar_url' => '', 'avatar_text' => '',
+            'preview' => 'started following you', 'time' => '', 'unread' => 16, 'right_kind' => 'pill',
+            'row_kind' => 'follow', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => []]);
+        // Activity hub + system + requests (fixed).
+        $add(['name' => 'Activity & new followers', 'avatar_kind' => 'activity', 'avatar_url' => '', 'avatar_text' => '',
+            'preview' => 'PABLO mentioned you in a video.', 'time' => '', 'unread' => 999, 'right_kind' => 'pill',
+            'row_kind' => 'activity', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => []]);
+        $add(['name' => 'System notifications', 'avatar_kind' => 'system', 'avatar_url' => '', 'avatar_text' => '',
+            'preview' => 'LIVE: Post your next video to …', 'time' => '5d', 'unread' => 0, 'right_kind' => 'dot',
+            'row_kind' => 'system', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => []]);
+        $add(['name' => 'Message requests', 'avatar_kind' => 'requests', 'avatar_url' => '', 'avatar_text' => '',
+            'preview' => 'You have 3 requests', 'time' => '', 'unread' => 0, 'right_kind' => 'chevron',
+            'row_kind' => 'requests', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => []]);
+        // 1:1 chats from the fetched profiles (preview = their latest video).
+        foreach ($profiles as $p) {
+            $name = (string)($p['display_name'] !== '' ? $p['display_name'] : '@' . $p['username']);
+            $latest = '';
+            $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+            if ($videos !== [] && is_array($videos[0])) {
+                $latest = ProfileService::fmtTileDate(isset($videos[0]['posted_at']) ? (string)$videos[0]['posted_at'] : null);
+            }
+            $avatar = thumb_src((string)($p['avatar_path'] ?? ''));
+            if ($avatar === '' && ($p['avatar_url'] ?? '') !== '') $avatar = (string)$p['avatar_url'];
+            $add(['name' => $name, 'avatar_kind' => 'photo', 'avatar_url' => $avatar, 'avatar_text' => '',
+                'preview' => 'shared a video', 'time' => $latest, 'unread' => 0, 'right_kind' => 'camera',
+                'row_kind' => 'chat', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0,
+                'messages' => self::simpleThread('shared a video', $latest)]);
+        }
+        // Clipping World — always present: its thread is the spec §4 chat.
+        $add(['name' => 'Clipping World', 'avatar_kind' => 'initials', 'avatar_url' => '', 'avatar_text' => 'M',
+            'preview' => 'Keep chatting to unlock a St…', 'time' => 'Nov 19', 'unread' => 5, 'right_kind' => 'pill',
+            'row_kind' => 'chat', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0,
+            'messages' => self::clippingWorldThread($cover, $firstVideo)]);
+        // Demo personas: re-sampled + re-shuffled on every fetch.
+        $pool = self::DEMO_PERSONAS;
+        shuffle($pool);
+        $target = 17; // 15–20 chats; 17 keeps the list inside the target band.
+        $need = max(0, $target - count($rows));
+        $taken = array_slice($pool, 0, $need);
+        foreach ($taken as $d) {
+            $unread = random_int(0, 3) === 0 ? random_int(1, 5) : 0;
+            $add(['name' => $d['name'], 'avatar_kind' => $d['kind'], 'avatar_url' => '', 'avatar_text' => $d['text'],
+                'preview' => $d['preview'], 'time' => $d['time'], 'unread' => $unread,
+                'right_kind' => $unread > 0 ? 'pill' : 'camera',
+                'row_kind' => !empty($d['muted']) ? 'group' : 'chat', 'pinned' => 0,
+                'muted' => !empty($d['muted']) ? 1 : 0, 'online' => 0,
+                'live_ring' => !empty($d['live_ring']) ? 1 : 0,
+                'messages' => self::simpleThread($d['preview'], $d['time'])]);
+        }
+        $pdo->prepare('DELETE FROM inbox_chats WHERE workspace_id=?')->execute([$wsId]);
+        $st = $pdo->prepare(
+            'INSERT INTO inbox_chats (workspace_id, sort, name, avatar_kind, avatar_url, avatar_text,
+             preview, time, unread, right_kind, row_kind, pinned, muted, online, live_ring, messages)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        foreach ($rows as $r) {
+            $st->execute([$wsId, $r['sort'], $r['name'], $r['avatar_kind'], $r['avatar_url'], $r['avatar_text'],
+                $r['preview'], $r['time'], (int)$r['unread'], $r['right_kind'], $r['row_kind'],
+                (int)$r['pinned'], (int)$r['muted'], (int)$r['online'], (int)$r['live_ring'],
+                json_encode($r['messages'])]);
+        }
+    }
+
+    /** Minimal demo thread: a date separator + the preview as the last incoming message + the "Say hi" nudge. */
+    public static function simpleThread(string $preview, string $time): array {
+        $date = $time !== '' ? $time : 'Nov 19';
+        $msgs = [['kind' => 'date', 'text' => $date . ', 10:39 AM']];
+        if ($preview === 'sent a sticker') {
+            $msgs[] = ['kind' => 'sticker', 'text' => 'sent a sticker'];
+        } elseif ($preview === 'Sent') {
+            $msgs[] = ['kind' => 'out', 'text' => 'Sent'];
+        } elseif ($preview !== '') {
+            $msgs[] = ['kind' => 'text', 'text' => $preview];
+        }
+        $msgs[] = ['kind' => 'system', 'text' => 'Keep interacting with each other to unlock a Streak 🔥', 'link' => 'Streak'];
+        $msgs[] = ['kind' => 'nudge', 'text' => "It's been a while. Say hi!"];
+        return $msgs;
+    }
+
+    /** Group thread: date + the preview as an incoming message + the streak system line. */
+    public static function groupThread(string $preview, string $time): array {
+        $date = $time !== '' ? $time : 'Nov 19';
+        return [
+            ['kind' => 'date', 'text' => $date . ', 10:39 AM'],
+            ['kind' => 'text', 'text' => $preview],
+            ['kind' => 'system', 'text' => 'Keep interacting with each other to unlock a Streak 🔥', 'link' => 'Streak'],
+        ];
+    }
+
+    /**
+     * The Clipping World thread, exactly as documented in the Step 9
+     * spec §4 (the user's own recording): date separators, unavailable
+     * shared posts, a shared video card, system lines, the "Say hi"
+     * nudge and the "Hi~" ghost sticker suggestion. 'link' on a system
+     * line is the substring rendered in blue. The shared video card
+     * carries the own profile's first video (cover + playable URLs)
+     * so the ▶ opens it inline.
+     */
+    public static function clippingWorldThread(string $cover, ?array $firstVideo = null): array {
+        return [
+            ['kind' => 'date', 'text' => 'Dec 28, 2025, 10:56 AM'],
+            ['kind' => 'unavailable_post', 'author' => '@OluwaSeun 🐞'],
+            ['kind' => 'unavailable_post', 'author' => '@OluwaSeun 🐞', 'avatar' => true],
+            ['kind' => 'shared_video', 'cover' => $cover, 'caption' => '❤️ Saba Shami ❤️',
+                'play_urls' => is_array($firstVideo['play_urls'] ?? null) ? $firstVideo['play_urls'] : [],
+                'local_path' => (string)($firstVideo['local_path'] ?? '')],
+            ['kind' => 'system', 'text' => 'Keep interacting with each other to unlock a Streak 🔥', 'link' => 'Streak'],
+            ['kind' => 'system', 'text' => "Show your friends when you're active and see when they are too. Set activity status as visible to friends", 'link' => 'Set activity status as visible to friends'],
+            ['kind' => 'system', 'text' => 'Set a wallpaper to personalise your chats', 'link' => 'Set a wallpaper to personalise your chats'],
+            ['kind' => 'date', 'text' => 'Nov 19, 10:39 AM'],
+            ['kind' => 'nudge', 'text' => "It's been a while. Say hi!"],
+            ['kind' => 'sticker_suggestion', 'text' => 'Hi~'],
+        ];
+    }
+}

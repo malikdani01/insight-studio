@@ -33,6 +33,8 @@ require __DIR__ . '/../src/VideoDims.php';
 require __DIR__ . '/../src/ThumbnailStore.php';
 require __DIR__ . '/../src/BoardService.php';
 require __DIR__ . '/../src/ProfileService.php';
+require __DIR__ . '/../src/FeedService.php';
+require __DIR__ . '/../src/InboxService.php';
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION = [];
 
@@ -551,9 +553,13 @@ check('p1: profile routes exist and the video fetch route still uses the video p
     && str_contains($idxSrc, "preg_match('#^/profiles/(\\d+)$#'") && str_contains($idxSrc, "'/profiles/' . \$id . '/studio'")
     && str_contains($idxSrc, "(new TikTokApifyProvider())->fetchPost(\$url)"));
 // Profile page render (view + edit) with the corrected vaultclips9 row.
-$renderProfile = function (array $profile, string $mode): string {
+// Step 9: the bottom nav is the shared feed/_nav.php partial now, and
+// the Inbox badge is the real unread total (the route passes it) —
+// the render passes it the same way so the badge is covered here too.
+$renderProfile = function (array $profile, string $mode) use ($wid): string {
     $editErrors = [];
     $editOld = null;
+    $unreadBadge = InboxService::unreadTotal($wid);
     ob_start();
     include __DIR__ . '/../views/profiles/show.php';
     return (string)ob_get_clean();
@@ -563,7 +569,7 @@ check('p1: profile page renders the recorded values + grid + bottom nav',
     str_contains($p1View, 'Vault Clips') && str_contains($p1View, '@vaultclips9')
     && str_contains($p1View, 'alpha-2DRT') && str_contains($p1View, '5,229')
     && str_contains($p1View, '83.7K') && str_contains($p1View, 'Pinned')
-    && str_contains($p1View, 'TikTok Studio') && str_contains($p1View, 'pf-bottomnav')
+    && str_contains($p1View, 'TikTok Studio') && str_contains($p1View, 'tk-bottomnav')
     && str_contains($p1View, '99+') && str_contains($p1View, 'Inbox') && str_contains($p1View, 'Profile'));
 check('p1: profile badge renders from stored data (4), never hardcoded 9+',
     str_contains($p1View, '<span class="pf-badge">4</span>')
@@ -4272,7 +4278,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v63')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v64')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4566,6 +4572,12 @@ $shellHashes = [
     // SHELL_VERSION bump) — v63 + new hashes. Player JS/like endpoint
     // are PHP.
     'insight-studio-v63' => ['app.js' => 'c53996b11476904f39d1e19637ebafa1', 'app.css' => 'cc5ca302df237e6a668ef72bad969c1b'],
+    // Step 9 (2026-12-07): app.css only (new .tk-* block — feed,
+    // rail, caption, progress, bottom nav, Inbox list/rows/pills,
+    // chat + input bar; app.js content unchanged except the
+    // SHELL_VERSION bump) — v64 + new hashes. Feed/Inbox views,
+    // services and routes are PHP.
+    'insight-studio-v64' => ['app.js' => '118dd5d25665846a874c17d83ad926ce', 'app.css' => '3b1ed0fa3fa890415db42d3fa82b6cc9'],
     // Profile Step 7 (2026-12-06): app.css only (new .pa-content-edit-*
     // rules for the Content tab's Editor Mode — one block per sort,
     // rank + title + value + posted date rows) + app.js SHELL_VERSION
@@ -5655,6 +5667,225 @@ check('s3: deleting a board removes it from the overview + totals',
     count($rows2) === count($rows) - 1 && !isset(array_column($rows2, null, 'title')['Backup second board'])
     && (int)$tot2['views'] === $sumViews - 100);
 shell_exec('rm -rf ' . escapeshellarg($bkTmp));
+
+// --- Step 9: Home / Friends / Inbox (2026-12-07) ---
+// Daily shuffled feeds from the system's own fetched videos + the
+// demo Inbox roster that re-randomizes on every profile fetch.
+// Fixtures: vaultclips9 (own, 3 videos incl. one photo post + one
+// with music/region) and fadi_pindi (2 videos).
+// NOTE: re-fetch the PDO — the P3 wipe simulation above unlinked the
+// DB file and Database::reset() opened a fresh connection, so the
+// $pdo captured at the top of this suite is stale (SQLite refuses
+// writes on the unlinked inode: "attempt to write a readonly
+// database").
+// NOTE: the fixtures live in their OWN workspace ($s9Wid) — the
+// suite workspace already holds the restored P1/P3 profiles (two
+// more vaultclips9 rows with 18 + 2 videos), which would pollute
+// the feed pools and the roster counts.
+$pdo = Database::pdo();
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Step9','s9')")->execute();
+$s9Wid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$s9Wid, $uid, 'owner']);
+$s9Cols = '(workspace_id, user_id, username, display_name, bio, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, source_type, source_label)';
+$s9Qs = '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+$s9OwnVideos = [
+    ['title' => 'In a sea of people, my eyes will always search for you', 'views' => 14400, 'likes' => 116, 'comments' => 66, 'saves' => 739, 'shares' => 1238, 'duration_s' => 59, 'posted_at' => '2026-11-18 14:55:00', 'region' => 'US', 'music' => 'original sound - Vault Clips', 'cover_url' => 'https://example.com/cover1.jpg', 'play_urls' => ['https://example.com/v1.mp4']],
+    ['title' => 'Photo set from the game night', 'views' => 5100, 'likes' => 42, 'comments' => 3, 'saves' => 12, 'shares' => 5, 'duration_s' => null, 'posted_at' => '2026-11-17 09:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/photo1.jpg', 'play_urls' => [], 'is_photo' => true, 'photo_count' => 2, 'photo_index' => 1],
+    ['title' => 'Every single time', 'views' => 14300, 'likes' => 98, 'comments' => 12, 'saves' => 40, 'shares' => 21, 'duration_s' => 47, 'posted_at' => '2026-11-16 20:00:00', 'region' => 'US', 'music' => '', 'cover_url' => 'https://example.com/cover3.jpg', 'play_urls' => []],
+];
+$s9OtherVideos = [
+    ['title' => 'Fadi clip one', 'views' => 800, 'likes' => 9, 'comments' => 1, 'saves' => 2, 'shares' => 0, 'duration_s' => 30, 'posted_at' => '2026-11-15 12:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/fadi1.jpg', 'play_urls' => []],
+    ['title' => 'Fadi clip two', 'views' => 1200, 'likes' => 15, 'comments' => 2, 'saves' => 3, 'shares' => 1, 'duration_s' => 22, 'posted_at' => '2026-11-14 12:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/fadi2.jpg', 'play_urls' => []],
+];
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$s9Wid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 3, '4', json_encode($s9OwnVideos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$s9OwnId = (int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$s9Wid, $uid, 'fadi_pindi', 'Fadi Pindi', 'Daily videos', 2, 14100, 437600, 2, '9+', json_encode($s9OtherVideos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$s9OtherId = (int)$pdo->lastInsertId();
+check('s9: new feed/inbox tables exist (migrate runs schema.sql on every boot)',
+    Database::tableExists('feed_days') && Database::tableExists('feed_profiles') && Database::tableExists('inbox_chats'));
+check('s9: postedAgo renders "12h ago" / "5d ago" / "Nov 5" (M j only past 30 days)',
+    FeedService::postedAgo('2026-12-07 00:00:00', strtotime('2026-12-07 12:00:00')) === '12h ago'
+    && FeedService::postedAgo('2026-12-02 12:00:00', strtotime('2026-12-07 12:00:00')) === '5d ago'
+    && FeedService::postedAgo('2026-11-05 12:00:00', strtotime('2026-12-07 12:00:00')) === 'Nov 5'
+    && FeedService::postedAgo(null) === '' && FeedService::postedAgo('not-a-date') === '');
+$s9Home = FeedService::feedItems($s9Wid, 'home');
+$s9Friends = FeedService::feedItems($s9Wid, 'friends');
+check('s9: Home pool is the own profile only; Friends pool is every included profile',
+    count($s9Home) === 3 && count(array_unique(array_column($s9Home, 'profile_id'))) === 1
+    && (int)$s9Home[0]['profile_id'] === $s9OwnId
+    && count($s9Friends) === 5 && count(array_unique(array_column($s9Friends, 'profile_id'))) === 2);
+check('s9: the same day+kind pick is stable (deterministic seeded shuffle)',
+    FeedService::feedItems($s9Wid, 'home') === $s9Home && FeedService::feedItems($s9Wid, 'friends') === $s9Friends);
+check('s9: regenerateDay changes the salt and re-picks (Admin re-shuffle)',
+    (function () use ($s9Wid): bool {
+        $before = FeedService::dayInfo($s9Wid, 'home');
+        FeedService::regenerateDay($s9Wid, 'home');
+        $after = FeedService::dayInfo($s9Wid, 'home');
+        return ($before['salt'] ?? '') !== ($after['salt'] ?? '') && (int)$after['count'] === 3;
+    })());
+check('s9: feed item carries the rail/caption fields (views, likes, region, music, cover, play URLs)',
+    (function () use ($s9Home): bool {
+        $withMusic = null;
+        foreach ($s9Home as $it) if (($it['music'] ?? '') !== '') $withMusic = $it;
+        return $withMusic !== null && (string)$withMusic['region'] === 'US'
+            && (string)$withMusic['cover'] === 'https://example.com/cover1.jpg'
+            && $withMusic['play_urls'] === ['https://example.com/v1.mp4']
+            && (string)$withMusic['posted_ago'] !== '' && (string)$withMusic['posted_date'] === '11-18';
+    })());
+check('s9: photo posts render in the same feed (is_photo + count + index)',
+    (function () use ($s9Home): bool {
+        foreach ($s9Home as $it) {
+            if (!empty($it['is_photo'])) return (int)$it['photo_count'] === 2 && (int)$it['photo_index'] === 1;
+        }
+        return false;
+    })());
+check('s9: admin settings save/load round-trips (include flags + friends status)',
+    (function () use ($s9Wid, $s9OtherId): bool {
+        FeedService::saveProfileSettings($s9Wid, $s9OtherId, true, false, 'followed');
+        $s = FeedService::profileSettings($s9Wid)[$s9OtherId] ?? null;
+        return $s !== null && $s['include_home'] === true && $s['include_friends'] === false && $s['friends_status'] === 'followed';
+    })());
+check('s9: markFollowed flips a creator to followed; markNotInterested hides them from Friends',
+    (function () use ($s9Wid, $s9OtherId): bool {
+        FeedService::saveProfileSettings($s9Wid, $s9OtherId, true, true, 'suggested');
+        $ok1 = FeedService::markFollowed($s9Wid, $s9OtherId);
+        $s1 = FeedService::profileSettings($s9Wid)[$s9OtherId] ?? [];
+        $ok2 = FeedService::markNotInterested($s9Wid, $s9OtherId);
+        $s2 = FeedService::profileSettings($s9Wid)[$s9OtherId] ?? [];
+        return $ok1 && ($s1['friends_status'] ?? '') === 'followed'
+            && $ok2 && ($s2['include_friends'] ?? true) === false
+            && FeedService::markFollowed($s9Wid, 999999) === false;
+    })());
+check('s9: Inbox roster is 15–20 rows with the fixed system rows present',
+    (function () use ($s9Wid): bool {
+        InboxService::regenerateOnFetch($s9Wid);
+        $rows = InboxService::list($s9Wid);
+        $names = array_column($rows, 'name');
+        return count($rows) >= 15 && count($rows) <= 20
+            && in_array('Activity & new followers', $names, true)
+            && in_array('System notifications', $names, true)
+            && in_array('Message requests', $names, true)
+            && in_array('moeezjutt360 and 15 others', $names, true)
+            && in_array('Clipping World', $names, true)
+            && substr_count(implode('|', $names), 'GAMING INCENTIVE PROGRAM') === 3;
+    })());
+check('s9: Clipping World is always present with the spec §4 thread (date, unavailable posts, shared video, 3 system lines, nudge, Hi~)',
+    (function () use ($s9Wid): bool {
+        $rows = InboxService::list($s9Wid);
+        $cw = null;
+        foreach ($rows as $r) if (($r['name'] ?? '') === 'Clipping World') $cw = $r;
+        if ($cw === null) return false;
+        $msgs = InboxService::decodeMessages($cw);
+        $kinds = array_column($msgs, 'kind');
+        $hasShared = false; $sys = 0;
+        foreach ($msgs as $m) {
+            if (($m['kind'] ?? '') === 'shared_video' && ($m['caption'] ?? '') === '❤️ Saba Shami ❤️') $hasShared = true;
+            if (($m['kind'] ?? '') === 'system') $sys++;
+        }
+        return ($msgs[0]['text'] ?? '') === 'Dec 28, 2025, 10:56 AM' && $hasShared && $sys === 3
+            && in_array('nudge', $kinds, true) && in_array('sticker_suggestion', $kinds, true)
+            && in_array('Hi~', array_column($msgs, 'text'), true);
+    })());
+check('s9: unreadTotal caps at "99+" (Activity hub holds 999); unreadLabel caps single rows too',
+    InboxService::unreadTotal($s9Wid) === '99+'
+    && InboxService::unreadLabel(999) === '99+' && InboxService::unreadLabel(5) === '5' && InboxService::unreadLabel(0) === '');
+check('s9: markRead clears the badge and flips the pill to a camera icon',
+    (function () use ($s9Wid): bool {
+        $rows = InboxService::list($s9Wid);
+        $cw = null;
+        foreach ($rows as $r) if (($r['name'] ?? '') === 'Clipping World') $cw = $r;
+        if ($cw === null || (int)$cw['unread'] !== 5) return false;
+        InboxService::markRead($s9Wid, (int)$cw['id']);
+        $after = InboxService::find($s9Wid, (int)$cw['id']);
+        return $after !== null && (int)$after['unread'] === 0 && (string)$after['right_kind'] === 'camera';
+    })());
+check('s9: appendMessage stores an outgoing message and refreshes the preview + time',
+    (function () use ($s9Wid): bool {
+        $rows = InboxService::list($s9Wid);
+        $cw = null;
+        foreach ($rows as $r) if (($r['name'] ?? '') === 'Clipping World') $cw = $r;
+        if ($cw === null) return false;
+        $ok = InboxService::appendMessage($s9Wid, (int)$cw['id'], 'Hello from the test');
+        $after = InboxService::find($s9Wid, (int)$cw['id']);
+        $msgs = InboxService::decodeMessages($after);
+        $last = end($msgs);
+        return $ok && (string)$after['preview'] === 'Hello from the test' && (string)$after['time'] === 'now'
+            && ($last['kind'] ?? '') === 'out' && ($last['text'] ?? '') === 'Hello from the test'
+            && InboxService::appendMessage($s9Wid, (int)$cw['id'], str_repeat('x', 600)) === false;
+    })());
+check('s9: a rebuild keeps already-read rows read (matched by name)',
+    (function () use ($s9Wid): bool {
+        InboxService::regenerateOnFetch($s9Wid);
+        $rows = InboxService::list($s9Wid);
+        foreach ($rows as $r) if (($r['name'] ?? '') === 'Clipping World') return (int)$r['unread'] === 0;
+        return false;
+    })());
+// View renders (fake data, no server — the p1 $renderProfile pattern).
+$renderFeed = function (string $view, array $vars): string {
+    extract($vars, EXTR_SKIP);
+    ob_start();
+    include __DIR__ . '/../views/feed/' . $view . '.php';
+    return (string)ob_get_clean();
+};
+$s9HomeView = $renderFeed('home', ['tab' => 'foryou', 'items' => FeedService::feedItems($s9Wid, 'home'), 'ownAvatar' => '', 'unreadBadge' => InboxService::unreadTotal($s9Wid)]);
+check('s9: Home view renders the top bar, rail, caption, progress bar + dark bottom nav (Home active)',
+    str_contains($s9HomeView, 'tk-feed') && str_contains($s9HomeView, 'tk-top-tabs')
+    && str_contains($s9HomeView, 'For You') && str_contains($s9HomeView, 'tk-rail')
+    && str_contains($s9HomeView, 'tk-caption') && str_contains($s9HomeView, 'tk-progress')
+    && str_contains($s9HomeView, 'tk-bottomnav-dark') && str_contains($s9HomeView, 'tk-nav-item on')
+    && str_contains($s9HomeView, '99+') && str_contains($s9HomeView, 'Vault Clips'));
+$s9FollowingView = $renderFeed('home', ['tab' => 'following', 'items' => FeedService::feedItems($s9Wid, 'friends'), 'ownAvatar' => '', 'unreadBadge' => '']);
+check('s9: Following tab adds only the "Story ▾" pill (same feed pool as Friends)',
+    str_contains($s9FollowingView, 'Story ▾') && !str_contains($s9HomeView, 'Story ▾'));
+$s9FriendsView = $renderFeed('friends', ['items' => FeedService::feedItems($s9Wid, 'friends'), 'ownAvatar' => '', 'unreadBadge' => '']);
+check('s9: Friends view renders the Friends header (no tab bar) + Follow/Not-interested rows for suggested creators',
+    str_contains($s9FriendsView, '<h1>Friends</h1>') && !str_contains($s9FriendsView, 'tk-top-tabs')
+    && str_contains($s9FriendsView, 'tk-friends-own') && str_contains($s9FriendsView, 'Not interested')
+    && str_contains($s9FriendsView, '>Follow</button>') && str_contains($s9FriendsView, 'tk-rail-plus'));
+check('s9: followed creators show no + badge and no Follow row (own videos in Friends)',
+    substr_count($s9FriendsView, '<span class="tk-rail-plus">') === 2
+    && substr_count($s9FriendsView, '<div class="tk-follow-row">') === 2);
+$s9InboxView = $renderFeed('inbox', ['rows' => InboxService::list($s9Wid), 'ownAvatar' => '', 'unreadBadge' => InboxService::unreadTotal($s9Wid)]);
+check('s9: Inbox view renders the header, Create row, rows with pills/cameras/dots/chevrons + light bottom nav (Inbox active)',
+    str_contains($s9InboxView, 'tk-inbox-head') && str_contains($s9InboxView, '>Inbox <')
+    && str_contains($s9InboxView, 'tk-create-row') && str_contains($s9InboxView, 'Create')
+    && str_contains($s9InboxView, 'tk-unread-pill') && str_contains($s9InboxView, '99+')
+    && str_contains($s9InboxView, 'tk-row-camera') && str_contains($s9InboxView, 'tk-unread-dot')
+    && str_contains($s9InboxView, 'tk-row-chevron') && str_contains($s9InboxView, 'tk-bottomnav')
+    && !str_contains($s9InboxView, 'tk-bottomnav-dark'));
+$s9CwRow = null;
+foreach (InboxService::list($s9Wid) as $r) if (($r['name'] ?? '') === 'Clipping World') $s9CwRow = $r;
+$s9ChatView = $renderFeed('chat', ['chat' => $s9CwRow ?? ['id' => 0, 'name' => 'Clipping World', 'avatar_kind' => 'initials', 'avatar_text' => 'M'], 'messages' => InboxService::clippingWorldThread('https://example.com/cover1.jpg')]);
+check('s9: chat view renders the header, shared-video card, system lines, nudge + Hi~ sticker, input bar — and NO bottom nav',
+    str_contains($s9ChatView, 'tk-chat-head') && str_contains($s9ChatView, 'Clipping World')
+    && str_contains($s9ChatView, 'tk-msg-shared') && str_contains($s9ChatView, 'tk-msg-system')
+    && str_contains($s9ChatView, 'tk-msg-nudge') && str_contains($s9ChatView, 'Hi~')
+    && str_contains($s9ChatView, 'tk-chat-input') && str_contains($s9ChatView, 'Message…')
+    && !str_contains($s9ChatView, 'tk-bottomnav'));
+check('s9: no "On your mind" / "Whisper" bubble and no comment/share/likes sheet markup in the feed views',
+    !str_contains($s9HomeView, 'On your mind') && !str_contains($s9HomeView, 'Whisper')
+    && !str_contains($s9InboxView, 'On your mind') && !str_contains($s9HomeView, 'bp-sheet')
+    && !str_contains($s9FriendsView, 'bp-sheet') && !str_contains($s9ChatView, 'bp-sheet'));
+check('s9: routes exist (Home/Friends/Inbox/chat/send/follow/not-interested + Admin feed)',
+    str_contains($idxSrc, "'/home'") && str_contains($idxSrc, "'/friends'")
+    && str_contains($idxSrc, "'/inbox'") && str_contains($idxSrc, "'/friends/follow'")
+    && str_contains($idxSrc, "'/friends/not-interested'") && str_contains($idxSrc, "'/admin/feed'")
+    && str_contains($idxSrc, "InboxService::unreadTotal"));
+check('s9: profile page nav links to the working sections (shared partial, real unread badge)',
+    str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), "views/feed/_nav.php")
+    && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), '<span class="pf-nav-badge">99+</span>'));
+$s9Css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+$s9CssBlock = strstr($s9Css, '/* Step 9');
+check('s9: CSS measurements match the spec (nav 49px, rail avatar 48px, inbox avatar 58px, shared card 172×244, disc 42px, create-dark 42×42)',
+    str_contains($s9Css, '.tk-bottomnav{') && str_contains($s9Css, 'height:49px')
+    && str_contains($s9Css, '.tk-rail-avatar{') && str_contains($s9Css, 'width:48px;height:48px')
+    && str_contains($s9Css, '.tk-av{') && str_contains($s9Css, 'width:58px;height:58px')
+    && str_contains($s9Css, '.tk-msg-shared{width:172px')
+    && str_contains($s9Css, '.tk-shared-media{') && str_contains($s9Css, 'width:172px;height:244px')
+    && str_contains($s9Css, '.tk-disc{width:42px;height:42px')
+    && str_contains($s9Css, '.tk-create-dark{') && str_contains($s9Css, 'width:42px;height:42px'));
+check('s9: the Step 9 CSS block adds 0 .bp- rules (board files untouched)',
+    $s9CssBlock !== false && !str_contains($s9CssBlock, '.bp-'));
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

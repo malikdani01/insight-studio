@@ -1,0 +1,46 @@
+<?php
+// Step 9 — Home / For You feed (spec §1). Full-screen 9:16 vertical
+// feed, edge-to-edge, black background. Top bar: Local | Community |
+// Following | For You (active bold + white underline), search
+// top-right. The Following tab shows the same feed from followed
+// accounts + the "Story ▾" pill (spec §1.5). Local/Community switch
+// the active tab (their own content is not in the recording — the feed
+// pool stays the For You pool; see the proof). Reels are the system's
+// own fetched videos, shuffled daily (FeedService) — not a live feed.
+// Swipe up/down = next video, autoplay; tap = pause + white triangle.
+// Rail heart/bookmark toggle (persisted via the profile endpoints);
+// comment/share stay display-only (their sheets are a separate round).
+// The top-left LIVE/TV icon is NOT rendered: it appears only when a
+// LIVE is available (spec §1.1) and there is no LIVE data here.
+$tab = $tab ?? 'foryou';
+$items = $items ?? [];
+$ownAvatar = $ownAvatar ?? '';
+?>
+<div class="tk-feed" data-tk-feed>
+  <header class="tk-feed-top">
+    <nav class="tk-top-tabs" aria-label="Feed tabs">
+      <a href="/home?tab=local" class="<?= $tab === 'local' ? 'on' : '' ?>">Local</a>
+      <a href="/home?tab=community" class="<?= $tab === 'community' ? 'on' : '' ?>">Community</a>
+      <a href="/home?tab=following" class="<?= $tab === 'following' ? 'on' : '' ?>">Following</a>
+      <a href="/home?tab=foryou" class="<?= $tab === 'foryou' ? 'on' : '' ?>">For You</a>
+    </nav>
+    <button type="button" class="tk-top-search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
+  </header>
+  <?php if ($tab === 'following'): ?><span class="tk-story-pill">Story ▾</span><?php endif; ?>
+  <div class="tk-feed-list" id="tk-feed-list">
+    <?php if ($items === []): ?>
+      <div class="tk-feed-empty">
+        <p><b>No videos in your feed yet.</b></p>
+        <p>Fetch a TikTok profile and its videos will appear here, shuffled fresh every day.</p>
+        <p><a href="/boards/new?tab=profile">Fetch a profile →</a></p>
+      </div>
+    <?php else: ?>
+      <?php foreach ($items as $item): ?>
+        <?php include APP_ROOT . '/views/feed/_item.php'; ?>
+      <?php endforeach; ?>
+    <?php endif; ?>
+  </div>
+  <?php $navActive = 'home'; $navDark = true; $navStatic = true; include APP_ROOT . '/views/feed/_nav.php'; ?>
+  <input type="hidden" id="tk-csrf" value="<?= e(Csrf::token()) ?>">
+</div>
+<?php include APP_ROOT . '/views/feed/_feedjs.php'; ?>

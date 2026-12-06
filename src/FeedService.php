@@ -1,0 +1,284 @@
+<?php
+declare(strict_types=1);
+// Step 9 (Home / Friends) — daily feed builder.
+//
+// The feeds are built ONLY from the system's own fetched profile videos
+// (the profiles table, videos JSON) — never invented creators, never a
+// live TikTok feed. Each day, 25 reels are picked per feed by a seeded
+// shuffle (seed = day + kind + salt), so the same day shows the same
+// reels and Home and Friends get DIFFERENT reels; the Admin Panel can
+// re-shuffle (new salt) and can include/exclude profiles per feed.
+//   Home pool: the user's own profile (vaultclips9) — his own videos,
+//     shuffled. Falls back to all profiles when there is no own profile.
+//   Friends pool: every included fetched profile (vaultclips9, Farhan,
+//     Syed, Fadi live) — the followed accounts' videos, shuffled.
+//     A profile marked "suggested" in the Admin Panel renders the red +
+//     badge + the "Not interested" / "Follow" row (spec §2.2); a profile
+//     marked "followed" renders no + badge and no Follow row.
+// The selection for a day is stored in feed_days (one row per
+// workspace/day/kind) and reused all day; it is never re-picked per
+// load. Videos carry the same fields the profile player uses
+// (play_urls, local_path, video_url, cover, counts, music, region) so
+// the feed player reuses the on-demand download route.
+final class FeedService {
+    public const DAILY_COUNT = 25;
+
+    /** All profiles in this workspace, videos decoded, oldest first. */
+    public static function allProfiles(int $wsId): array {
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM profiles WHERE workspace_id=? ORDER BY id ASC');
+        $st->execute([$wsId]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$r) {
+            $r['videos'] = ProfileService::decodeVideos($r);
+        }
+        unset($r);
+        return $rows;
+    }
+
+    /** The user's own profile: vaultclips9 first, else the first profile. */
+    public static function ownProfile(int $wsId): ?array {
+        $all = self::allProfiles($wsId);
+        if ($all === []) return null;
+        foreach ($all as $p) {
+            if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) return $p;
+        }
+        return $all[0];
+    }
+
+    /** Per-profile feed settings: [profile_id => [include_home, include_friends, friends_status]]. */
+    public static function profileSettings(int $wsId): array {
+        $st = Database::pdo()->prepare(
+            'SELECT profile_id, include_home, include_friends, friends_status FROM feed_profiles WHERE workspace_id=?');
+        $st->execute([$wsId]);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out[(int)$r['profile_id']] = [
+                'include_home' => (int)$r['include_home'] === 1,
+                'include_friends' => (int)$r['include_friends'] === 1,
+                'friends_status' => in_array($r['friends_status'], ['followed', 'suggested'], true)
+                    ? $r['friends_status'] : 'followed',
+            ];
+        }
+        return $out;
+    }
+
+    public static function saveProfileSettings(int $wsId, int $profileId, bool $home, bool $friends, string $status): void {
+        $status = $status === 'suggested' ? 'suggested' : 'followed';
+        Database::pdo()->prepare(
+            'INSERT INTO feed_profiles (workspace_id, profile_id, include_home, include_friends, friends_status)
+             VALUES (?,?,?,?,?)
+             ON CONFLICT(workspace_id, profile_id) DO UPDATE SET
+             include_home=excluded.include_home, include_friends=excluded.include_friends,
+             friends_status=excluded.friends_status')
+            ->execute([$wsId, $profileId, $home ? 1 : 0, $friends ? 1 : 0, $status]);
+    }
+
+    /** Friends feed: the Follow button marks the creator followed
+        (in place — the JS hides the Follow row and the rail + badge;
+        tomorrow's pick treats the creator as followed). */
+    public static function markFollowed(int $wsId, int $profileId): bool {
+        foreach (self::allProfiles($wsId) as $p) {
+            if ((int)$p['id'] === $profileId) {
+                $row = self::profileSettings($wsId)[$profileId] ?? ['include_home' => true, 'include_friends' => true, 'friends_status' => 'suggested'];
+                self::saveProfileSettings($wsId, $profileId, (bool)$row['include_home'], (bool)$row['include_friends'], 'followed');
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Friends feed: "Not interested" hides the creator's videos from
+        tomorrow's Friends feed (today's stored pick is unchanged). */
+    public static function markNotInterested(int $wsId, int $profileId): bool {
+        foreach (self::allProfiles($wsId) as $p) {
+            if ((int)$p['id'] === $profileId) {
+                $row = self::profileSettings($wsId)[$profileId] ?? ['include_home' => true, 'include_friends' => true, 'friends_status' => 'suggested'];
+                self::saveProfileSettings($wsId, $profileId, (bool)$row['include_home'], false, (string)$row['friends_status']);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** "12h ago" / "5d ago" for the feed username line (posted_at "Y-m-d H:i:s"). */
+    public static function postedAgo(?string $postedAt, ?int $now = null): string {
+        if ($postedAt === null || $postedAt === '') return '';
+        $ts = strtotime($postedAt);
+        if ($ts === false) return '';
+        $now ??= time();
+        $diff = $now - $ts;
+        if ($diff < 0) $diff = 0;
+        if ($diff < 3600) {
+            $m = max(1, (int)($diff / 60));
+            return $m . 'm ago';
+        }
+        if ($diff < 86400) return (int)($diff / 3600) . 'h ago';
+        if ($diff < 30 * 86400) return (int)($diff / 86400) . 'd ago';
+        return date('M j', $ts);
+    }
+
+    /** One feed item from a stored video row + its author profile. */
+    public static function itemFromVideo(array $profile, array $video, int $index, bool $isFollowed): array {
+        $v = is_array($video) ? $video : [];
+        $cover = '';
+        // Same resolution as pf_cover_src() in views/profiles/show.php
+        // (small 240px variant first, then the full cover, then the
+        // remote URL) — the view function is not loaded in this context.
+        $path = (string)($v['cover_path'] ?? '');
+        if ($path !== '') {
+            $small = ThumbnailStore::smallVariantSrc($path);
+            if ($small !== '') $cover = $small;
+            else {
+                $s = thumb_src($path);
+                if ($s !== '') $cover = $s;
+                elseif (str_starts_with($path, 'assets/')) $cover = '/' . $path;
+            }
+        }
+        if ($cover === '') $cover = (string)($v['cover_url'] ?? '');
+        $avatar = thumb_src((string)($profile['avatar_path'] ?? ''));
+        if ($avatar === '' && ($profile['avatar_url'] ?? '') !== '') $avatar = (string)$profile['avatar_url'];
+        $playUrls = [];
+        if (!empty($v['play_urls']) && is_array($v['play_urls'])) {
+            $playUrls = array_values(array_filter(array_map('strval', $v['play_urls'])));
+        }
+        return [
+            'profile_id' => (int)$profile['id'],
+            'video_index' => $index,
+            'author_name' => (string)($profile['display_name'] !== '' ? $profile['display_name'] : '@' . $profile['username']),
+            'author_username' => (string)$profile['username'],
+            'author_avatar' => $avatar,
+            'author_verified' => !empty($profile['verified']),
+            'title' => (string)($v['title'] ?? ''),
+            'cover' => $cover,
+            'views' => ProfileService::fmtCount($v['views'] ?? null),
+            'views_raw' => (int)($v['views'] ?? 0),
+            'likes' => ProfileService::fmtCount($v['likes'] ?? null),
+            'likes_raw' => (int)($v['likes'] ?? 0),
+            'liked' => !empty($v['liked']),
+            'comments' => ProfileService::fmtCount($v['comments'] ?? null),
+            'saves' => ProfileService::fmtCount($v['saves'] ?? null),
+            'saves_raw' => (int)($v['saves'] ?? 0),
+            'saved' => !empty($v['saved']),
+            'shares' => ProfileService::fmtCount($v['shares'] ?? null),
+            'duration' => ProfileService::fmtTileDuration($v['duration_s'] ?? null),
+            'duration_s' => $v['duration_s'] ?? null,
+            'posted_ago' => self::postedAgo(isset($v['posted_at']) ? (string)$v['posted_at'] : null),
+            'posted_date' => ProfileService::fmtPlayerDate(isset($v['posted_at']) ? (string)$v['posted_at'] : null),
+            'region' => (string)($v['region'] ?? ''),
+            'music' => (string)($v['music'] ?? ''),
+            'music_cover' => (string)($v['music_cover'] ?? ''),
+            'play_urls' => $playUrls,
+            'local_path' => (string)($v['local_path'] ?? ''),
+            'video_url' => (string)($v['video_url'] ?? ''),
+            'is_followed' => $isFollowed,
+            // Photo posts (spec §1.3) render in the same feed; the fetch
+            // returns videos only, so real items are never photos — the
+            // branch exists for the renderer + the test seed only.
+            'is_photo' => !empty($v['is_photo']),
+            'photo_count' => (int)($v['photo_count'] ?? 0),
+            'photo_index' => (int)($v['photo_index'] ?? 1),
+            'filter_label' => (string)($v['filter_label'] ?? ''),
+            'ai_generated' => !empty($v['ai_generated']),
+        ];
+    }
+
+    /**
+     * The day's items for a feed kind ('home' | 'friends'). Reads the
+     * stored feed_days row when today is already picked; otherwise
+     * builds the pick (seeded shuffle) and stores it. Returns the
+     * item list (up to DAILY_COUNT).
+     */
+    public static function feedItems(int $wsId, string $kind, ?string $day = null): array {
+        $kind = $kind === 'friends' ? 'friends' : 'home';
+        $day ??= date('Y-m-d');
+        $pdo = Database::pdo();
+        $st = $pdo->prepare(
+            'SELECT payload FROM feed_days WHERE workspace_id=? AND day=? AND kind=?');
+        $st->execute([$wsId, $day, $kind]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row && ($row['payload'] ?? '') !== '') {
+            $items = json_decode((string)$row['payload'], true);
+            if (is_array($items)) return $items;
+        }
+        $items = self::buildDay($wsId, $kind, $day, '');
+        $pdo->prepare(
+            'INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)
+             ON CONFLICT(workspace_id, day, kind) DO UPDATE SET payload=excluded.payload')
+            ->execute([$wsId, $day, $kind, '', json_encode($items)]);
+        return $items;
+    }
+
+    /** Re-pick today's feed with a fresh salt (Admin "Regenerate"). */
+    public static function regenerateDay(int $wsId, string $kind, ?string $day = null): array {
+        $kind = $kind === 'friends' ? 'friends' : 'home';
+        $day ??= date('Y-m-d');
+        $salt = bin2hex(random_bytes(4));
+        $items = self::buildDay($wsId, $kind, $day, $salt);
+        Database::pdo()->prepare(
+            'INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)
+             ON CONFLICT(workspace_id, day, kind) DO UPDATE SET salt=excluded.salt, payload=excluded.payload')
+            ->execute([$wsId, $day, $kind, $salt, json_encode($items)]);
+        return $items;
+    }
+
+    /** Today's stored pick, if any (for the Admin page preview counts). */
+    public static function dayInfo(int $wsId, string $kind, ?string $day = null): array {
+        $kind = $kind === 'friends' ? 'friends' : 'home';
+        $day ??= date('Y-m-d');
+        $st = Database::pdo()->prepare(
+            'SELECT salt, payload, created_at FROM feed_days WHERE workspace_id=? AND day=? AND kind=?');
+        $st->execute([$wsId, $day, $kind]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return ['count' => 0, 'salt' => '', 'created_at' => ''];
+        $items = json_decode((string)($row['payload'] ?? ''), true);
+        return [
+            'count' => is_array($items) ? count($items) : 0,
+            'salt' => (string)($row['salt'] ?? ''),
+            'created_at' => (string)($row['created_at'] ?? ''),
+        ];
+    }
+
+    /**
+     * Build one day's pick. Pool: Home = own profile's videos (or all
+     * profiles when there is no own profile); Friends = every included
+     * profile's videos. Seeded shuffle (mt_srand on crc32 of
+     * day|kind|salt) so the pick is stable for the day and differs
+     * between the two feeds.
+     */
+    public static function buildDay(int $wsId, string $kind, string $day, string $salt): array {
+        $kind = $kind === 'friends' ? 'friends' : 'home';
+        $settings = self::profileSettings($wsId);
+        $profiles = self::allProfiles($wsId);
+        $pool = [];
+        $own = self::ownProfile($wsId);
+        foreach ($profiles as $p) {
+            $pid = (int)$p['id'];
+            // No saved row yet = suggested (matches the Admin page
+            // default and the Follow/Not-interested helpers): the
+            // creator shows the red + badge + the Follow row until
+            // the user follows them (or the Admin marks them followed).
+            $s = $settings[$pid] ?? ['include_home' => true, 'include_friends' => true, 'friends_status' => 'suggested'];
+            if ($kind === 'home') {
+                // Home is the user's own videos; other profiles only
+                // when there is no own profile at all.
+                if ($own !== null && $pid !== (int)$own['id']) continue;
+                if (!$s['include_home']) continue;
+                $followed = false; // For You: creators are unfollowed (rail + badge).
+            } else {
+                if (!$s['include_friends']) continue;
+                $followed = $s['friends_status'] === 'followed'
+                    || ($own !== null && $pid === (int)$own['id']); // own videos: no + badge.
+            }
+            $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+            foreach ($videos as $i => $v) {
+                if (!is_array($v)) continue;
+                $pool[] = self::itemFromVideo($p, $v, (int)$i, $followed);
+            }
+        }
+        mt_srand(crc32($day . '|' . $kind . '|' . $salt));
+        shuffle($pool);
+        mt_srand(); // restore non-deterministic seeding for the rest of the request
+        return array_slice($pool, 0, self::DAILY_COUNT);
+    }
+}
