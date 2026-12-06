@@ -43,7 +43,7 @@
 // Round 47: v29 (app.js only — "+ Add point" prefills the new chart
 // row (next date + last value / next time + last %) so a dot appears
 // on tap; app.css unchanged).
-const SHELL_VERSION = 'insight-studio-v51';
+const SHELL_VERSION = 'insight-studio-v52';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

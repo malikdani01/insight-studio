@@ -232,3 +232,40 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
   used_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- Profile Step 1 (2026-12-06): whole-profile analytics (separate from
+-- single-video boards). One row per fetched TikTok profile: identity,
+-- counts, avatar path, videos JSON (each: title, cover_path, cover_url,
+-- views, posted_at, duration_s, video_url, pinned), Studio-card numbers
+-- (Post views / Net followers / Likes + delta text, "7d") — all nullable:
+-- a fetch never invents them; missing values are filled with random
+-- TEMPORARY data (is_temp=1, temp_fields lists which) until the user
+-- corrects them in Edit Mode. badge_count is the red badge next to the
+-- display name (live TikTok data, not fetchable — null until entered).
+CREATE TABLE IF NOT EXISTS profiles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  username TEXT NOT NULL,
+  display_name TEXT DEFAULT '',
+  bio TEXT DEFAULT '',
+  avatar_path TEXT DEFAULT '',
+  following INTEGER,
+  followers INTEGER,
+  likes INTEGER,
+  video_count INTEGER,
+  badge_count TEXT,
+  videos TEXT DEFAULT '',
+  is_temp INTEGER NOT NULL DEFAULT 0,
+  temp_fields TEXT DEFAULT '',
+  studio_post_views INTEGER,
+  studio_post_views_delta TEXT DEFAULT '',
+  studio_net_followers INTEGER,
+  studio_net_followers_delta TEXT DEFAULT '',
+  studio_likes INTEGER,
+  studio_likes_delta TEXT DEFAULT '',
+  source_type TEXT NOT NULL DEFAULT 'integration' CHECK (source_type IN ('manual','integration')),
+  source_label TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_profiles_ws ON profiles(workspace_id, created_at);

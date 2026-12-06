@@ -72,12 +72,14 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
 <h1 class="display">Auto-generate <span class="grad">TikTok analytics</span></h1>
 <p class="lede">Enter the full record from your own TikTok Studio — every section below. Charts are generated only from data you actually enter. Anything missing shows as “Not available from this data source” — nothing is invented.</p>
 
+<?php $profileTab = ($profileTab ?? false) || ($profileReview ?? null) !== null; ?>
 <div class="seg" role="tablist">
-  <button type="button" class="<?= $review ? '' : 'on' ?>" data-mode="form">Form</button>
-  <button type="button" class="<?= $review ? 'on' : '' ?>" data-mode="link">TikTok link</button>
+  <button type="button" class="<?= ($review || $profileTab) ? '' : 'on' ?>" data-mode="form">Form</button>
+  <button type="button" class="<?= ($review && !$profileTab) ? 'on' : '' ?>" data-mode="link">TikTok Video Link</button>
+  <button type="button" class="<?= $profileTab ? 'on' : '' ?>" data-profile-tab>TikTok Profile Link</button>
 </div>
 
-<div id="pane-form" <?= $review ? 'hidden' : '' ?>>
+<div id="pane-form" <?= ($review || $profileTab) ? 'hidden' : '' ?>>
   <form method="post" action="/boards" enctype="multipart/form-data"<?= $review ? ' data-review="1"' : '' ?>>
     <?= Csrf::field() ?>
     <input type="hidden" name="mode" value="form">
@@ -342,7 +344,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     <button class="btn btn-block btn-ghost" type="submit" name="generate" value="graphs"<?= $review ? ' disabled' : '' ?>>✦ &nbsp;Generate Graphs — build only the graphs/curves</button>
     <p class="small" style="text-align:center">Generate analytics saves exactly what you entered — blank stays Not available. Generate AI additionally fills <b>only</b> empty curves (retention, likes timing, views over time) and the derived total play time, using Gemini when a key is set (<?= GeminiClient::configured() ? 'Gemini is configured' : 'no Gemini key set — local starter formulas are used instead' ?>) and the local starter formulas otherwise. Generate Graphs builds <b>only</b> the graphs/curves from what you entered — nothing else is filled. All three never fill traffic, gender, age, locations, search queries or top words, and never invent a views trend from nothing (views over time is only interpolated between points you entered). Every starter point stays editable in Editor Mode — check it against your real record and correct it there.</p>
     <?php if ($review): ?>
-    <p class="small" style="text-align:center">Saved as: <b>Apify fetch — TikTok link</b>. Public fields came from the fetch; the rest is your own record.</p>
+    <p class="small" style="text-align:center">Saved as: <b>Apify fetch — TikTok Video Link</b>. Public fields came from the fetch; the rest is your own record.</p>
     <?php else: ?>
     <p class="small" style="text-align:center">Saved as: <b>Manual entry — your own record, not verified by TikTok</b>.</p>
     <?php endif; ?>
@@ -360,9 +362,9 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
   </div>
 </div>
 
-<div id="pane-link" <?= $review ? '' : 'hidden' ?>>
+<div id="pane-link" <?= ($review && !$profileTab) ? '' : 'hidden' ?>>
   <?php if ($review): ?>
-  <?php $reviewDesc = ($review['author'] ?? '') !== '' ? 'Fetched from TikTok link. Author: @' . $review['author'] : 'Fetched from TikTok link.'; ?>
+  <?php $reviewDesc = ($review['author'] ?? '') !== '' ? 'Fetched from TikTok Video Link. Author: @' . $review['author'] : 'Fetched from TikTok Video Link.'; ?>
   <div class="card" id="fetch-review"
        data-title="<?= e($review['title']) ?>"
        data-video-url="<?= e($review['video_url']) ?>"
@@ -479,14 +481,14 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
   <form method="post" action="/boards/fetch">
     <?= Csrf::field() ?>
     <div class="card">
-      <label class="fl" for="tiktok_url">TikTok video link</label>
+      <label class="fl" for="tiktok_url">TikTok Video Link</label>
       <input class="in" id="tiktok_url" name="tiktok_url" type="url" required placeholder="https://www.tiktok.com/@creator/video/…">
       <div style="height:14px"></div>
       <button class="btn" type="submit" <?= ApifyClient::configured() ? '' : 'disabled' ?>>Fetch video</button>
       <p class="small" id="fetch-status" hidden>Fetching video… This can take 10–30 seconds… Running both Apify actors and downloading the playable video.</p>
       <p style="margin-top:14px">Each fetch runs both Apify actors and uses your Apify balance. Download links expire after a few hours.</p>
       <?php if (!ApifyClient::configured()): ?>
-        <div class="flash err">TikTok link fetch is not configured: set the key in <a href="/admin/apify">Admin Panel → Apify settings</a>, or as <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> environment variables. A link fetch only provides public fields (title, thumbnail, duration, posted date, author, views, likes, comments, shares, saves) — detailed data (retention, traffic, demographics) is not available from a link and will show as Not available.</div>
+        <div class="flash err">TikTok Video Link fetch is not configured: set the key in <a href="/admin/apify">Admin Panel → Apify settings</a>, or as <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> environment variables. A link fetch only provides public fields (title, thumbnail, duration, posted date, author, views, likes, comments, shares, saves) — detailed data (retention, traffic, demographics) is not available from a link and will show as Not available.</div>
       <?php else: ?>
         <div class="flash ok">Apify is configured. A fetch provides public fields only; detailed data will show as Not available unless you import your own TikTok Studio export (CSV).</div>
       <?php endif; ?>
@@ -494,3 +496,89 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     </div>
   </form>
 </div>
+
+<?php /* Profile Step 1 — "TikTok Profile Link" pane (additive). Its tab
+   button carries data-profile-tab (NOT data-mode) so the shared app.js
+   tab switcher never sees it; the profile-only script below owns the
+   three-way switch. The video panes above are untouched. */ ?>
+<div id="pane-profile" <?= $profileTab ? '' : 'hidden' ?>>
+  <?php if ($profileReview ?? null): ?>
+  <div class="card" id="profile-review">
+    <div class="flash ok">Profile details imported. Review them, then Generate opens the profile page.</div>
+    <?php $prAvatar = thumb_src($profileReview['avatar_path'] ?? ''); if ($prAvatar === '') $prAvatar = (string)($profileReview['avatar_url'] ?? ''); ?>
+    <div style="display:flex;gap:14px;align-items:center">
+      <?php if ($prAvatar !== ''): ?><img src="<?= e($prAvatar) ?>" alt="Profile avatar" style="width:72px;height:72px;border-radius:50%;object-fit:cover;flex:none"><?php endif; ?>
+      <div>
+        <?php if (($profileReview['display_name'] ?? '') !== ''): ?><p class="review-title" style="margin:0"><?= e($profileReview['display_name']) ?></p><?php endif; ?>
+        <?php if (($profileReview['username'] ?? '') !== ''): ?><p class="small" style="margin:2px 0 0">@<?= e($profileReview['username']) ?></p><?php endif; ?>
+        <?php if (($profileReview['bio'] ?? '') !== ''): ?><p class="small" style="margin:2px 0 0"><?= e($profileReview['bio']) ?></p><?php endif; ?>
+      </div>
+    </div>
+    <div class="kv" style="margin-top:12px">
+      <div><span class="k">Following</span><span class="v"><?= ($profileReview['following'] ?? null) === null ? '—' : e(number_format((int)$profileReview['following'])) ?></span></div>
+      <div><span class="k">Followers</span><span class="v"><?= ($profileReview['followers'] ?? null) === null ? '—' : e(number_format((int)$profileReview['followers'])) ?></span></div>
+      <div><span class="k">Likes</span><span class="v"><?= ($profileReview['likes'] ?? null) === null ? '—' : e(number_format((int)$profileReview['likes'])) ?></span></div>
+      <div><span class="k">Videos fetched</span><span class="v"><?= e((string)count($profileReview['videos'] ?? [])) ?></span></div>
+    </div>
+    <p class="small review-disclaimer">The values above are the fetched public profile — not estimates. Anything the fetch could not provide is filled with temporary placeholder data (marked Temporary) to correct in Edit Mode from your real TikTok profile. Studio numbers (Post views / Net followers / Likes) are never fetched — enter them from your own TikTok Studio record in Studio Editor Mode.</p>
+    <form method="post" action="/profiles/generate">
+      <?= Csrf::field() ?>
+      <button class="btn btn-block btn-primary" type="submit">✦ &nbsp;Generate profile</button>
+      <p class="small" style="text-align:center">Generate opens the profile page.</p>
+    </form>
+  </div>
+  <?php endif; ?>
+  <form method="post" action="/profiles/fetch" id="profile-fetch-form">
+    <?= Csrf::field() ?>
+    <div class="card">
+      <label class="fl" for="profile_username">TikTok username</label>
+      <input class="in" id="profile_username" name="profile_username" type="text" autocomplete="off" placeholder="vaultclips9">
+      <label class="fl" for="profile_url">Profile link</label>
+      <input class="in" id="profile_url" name="profile_url" type="url" placeholder="https://www.tiktok.com/@vaultclips9">
+      <p class="small">Enter either one — username or profile link. The fetch reads the public profile (avatar, name, bio, counts, video grid) via Apify.</p>
+      <div style="height:14px"></div>
+      <button class="btn" type="submit" id="profile-fetch-btn" <?= ApifyClient::configured() ? '' : 'disabled' ?>>Fetch Profile</button>
+      <p class="small" id="profile-fetch-status" hidden>Fetching profile… This can take 1–2 minutes — a profile timeline is slower than a single video. Please wait, do not close this page.</p>
+      <?php if (!ApifyClient::configured()): ?>
+        <div class="flash err">Profile fetch is not configured: set the key in <a href="/admin/apify">Admin Panel → Apify settings</a>, or as <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> environment variables.</div>
+      <?php else: ?>
+        <div class="flash ok">Apify is configured. A fetch provides public profile fields only; Studio numbers are never fetched.</div>
+      <?php endif; ?>
+      <p class="small">After Generate, open the profile page and use Edit Mode (pencil, top left, or the three-lines menu) to correct any wrong value from your real TikTok profile.</p>
+    </div>
+  </form>
+</div>
+<script>
+/* Profile Step 1 — profile-only tab switching + fetch progress. This
+   script touches ONLY the profile tab/pane/form; the shared app.js
+   [data-mode] switcher owns Form / TikTok Video Link and never sees
+   the profile button (no data-mode on it). */
+(function () {
+  var segProfile = document.querySelector('[data-profile-tab]');
+  var paneProfile = document.getElementById('pane-profile');
+  var paneForm = document.getElementById('pane-form');
+  var paneLink = document.getElementById('pane-link');
+  var segBtns = document.querySelectorAll('[data-mode]');
+  if (!segProfile || !paneProfile) return;
+  segProfile.addEventListener('click', function () {
+    paneProfile.hidden = false;
+    if (paneForm) paneForm.hidden = true;
+    if (paneLink) paneLink.hidden = true;
+    segProfile.classList.add('on');
+    segBtns.forEach(function (b) { b.classList.remove('on'); });
+  });
+  segBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      paneProfile.hidden = true;
+      segProfile.classList.remove('on');
+    });
+  });
+  var form = document.getElementById('profile-fetch-form');
+  if (form) form.addEventListener('submit', function () {
+    var btn = document.getElementById('profile-fetch-btn');
+    var st = document.getElementById('profile-fetch-status');
+    if (btn) btn.disabled = true;
+    if (st) st.hidden = false;
+  });
+})();
+</script>

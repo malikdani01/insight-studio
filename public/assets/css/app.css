@@ -1257,3 +1257,116 @@ details.card summary{cursor:pointer; font-weight:700; font-size:16px; list-style
 details.card summary::-webkit-details-marker{display:none}
 details.card summary::after{content:" ›"; color:var(--muted)}
 details.card[open] summary::after{content:" ⌄"}
+
+/* ---------- Profile Analytics — Step 1 (profiles/show + studio) ----------
+   All values measured from the recording frames (f_0002, f_0010, f_0462),
+   never guessed: name 26px/800, badge 27x17px #FE2C55, avatar 84px,
+   counts 16px/700 + 12px labels, bio 14px, Studio pill 30px, tab icons
+   22px, grid tiles 3 cols aspect 3:4 gap 0, bottom nav 56px fixed,
+   Studio card title 18px/700, values 20px/800, deltas 12px/600,
+   up-delta blue #0374D8 (same as the board's measured analytics blue). */
+.pf-page{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#fff;color:#111;margin:0 -20px;padding-bottom:72px}
+.pf-top{position:sticky;top:0;z-index:30;background:#fff;height:44px;padding:0 16px;display:flex;align-items:center}
+.pf-ic-btn{display:inline-flex;align-items:center;justify-content:center;color:#111;background:none;border:0;padding:0;cursor:pointer;text-decoration:none}
+.pf-ic-btn svg{width:20px;height:20px;display:block}
+.pf-top-right{margin-left:auto;display:flex;gap:22px;align-items:center}
+.pf-sticky-name{position:absolute;left:50%;transform:translateX(-50%);font-size:26px;font-weight:800;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw;display:none;align-items:center;gap:6px}
+.pf-scrolled .pf-sticky-name{display:inline-flex}
+.pf-badge{background:#fe2c55;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:2px 6px;border-radius:999px;flex:none}
+.pf-save-btn{background:#fe2c55;color:#fff;border:0;border-radius:6px;font-size:14px;font-weight:700;padding:6px 12px;cursor:pointer;font-family:inherit}
+.pf-hero{padding:14px 16px 0}
+.pf-hero-top{display:flex;gap:16px;align-items:flex-start}
+.pf-identity{flex:1;min-width:0}
+.pf-name{font-size:26px;font-weight:800;line-height:1.15;margin:0}
+.pf-name .pf-badge{vertical-align:2px;margin-left:6px}
+.pf-user{font-size:14px;color:#737373;margin:4px 0 0}
+.pf-counts{display:flex;gap:30px;margin-top:18px}
+.pf-count-num{display:block;font-size:16px;font-weight:700;line-height:1.2}
+.pf-count-label{display:block;font-size:12px;color:#8e8e93;margin-top:1px}
+.pf-avatar-wrap{position:relative;flex:none;width:84px;height:84px;margin-top:30px}
+.pf-avatar{width:84px;height:84px;border-radius:50%;object-fit:cover;display:block;background:#ededed}
+.pf-avatar-fallback{display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:700;color:#666;background:#e8e8e8}
+.pf-plus{position:absolute;right:-2px;bottom:-2px;width:28px;height:28px;border-radius:50%;background:#27d0d5;color:#fff;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;line-height:1}
+.pf-bio{font-size:14px;margin:16px 0 0}
+.pf-actions{display:flex;align-items:center;gap:8px;margin-top:12px}
+.pf-studio{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 14px;border:1px solid #e5e5e5;border-radius:999px;background:#fff;color:#111;font-size:13px;font-weight:600;text-decoration:none}
+.pf-studio svg{width:16px;height:16px;display:block}
+.pf-temp-pill{background:#fef3c7;color:#92400e;border:1px solid #fde68a;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px}
+.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:center;height:48px;margin-top:10px}
+.pf-tab{color:#6b6b6b;display:flex;align-items:center;justify-content:center}
+.pf-tab svg{width:22px;height:22px;display:block}
+.pf-tab.on{color:#111}
+.pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+.pf-tile{position:relative;aspect-ratio:3/4;background:#111;overflow:hidden}
+.pf-tile img{width:100%;height:100%;object-fit:cover;display:block}
+.pf-tile-empty{display:block;width:100%;height:100%;background:#222}
+.pf-tile-meta{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;gap:4px;padding:18px 6px 6px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.pf-tile-views{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-tile-dur{flex:none}
+.pf-pinned{position:absolute;top:6px;left:6px;z-index:2;background:#fe2c55;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:2px}
+.pf-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:56px;padding-bottom:env(safe-area-inset-bottom,0px);background:#fff;border-top:1px solid #efefef;display:flex;z-index:40}
+@media (min-width:768px){.pf-bottomnav{max-width:720px}}
+.pf-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:500;color:#111}
+.pf-nav-item svg{width:22px;height:22px;display:block}
+.pf-nav-item.on{font-weight:700}
+.pf-nav-ic-wrap{position:relative;display:flex}
+.pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:999px;line-height:1.4}
+.pf-nav-create{justify-content:center}
+.pf-create{position:relative;width:44px;height:26px;display:block}
+.pf-create-edge{position:absolute;top:0;width:36px;height:26px;border-radius:8px}
+.pf-create-cyan{left:0;background:#25f4ee}
+.pf-create-pink{right:0;background:#fe2c55}
+.pf-create-main{position:absolute;left:4px;right:4px;top:0;height:26px;background:#111;border-radius:8px;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;line-height:1}
+/* Profile Edit Mode inputs (in place, same positions as the texts). */
+.pf-in{font-family:inherit;border:1px solid #e5e5e5;border-radius:6px;padding:4px 8px;font-size:14px;background:#fff;color:#111}
+.pf-in.pf-temp{border-color:#f59e0b;background:#fffbeb}
+.pf-name-edit-row{display:flex;align-items:center;gap:6px}
+.pf-name-in{flex:1;min-width:0;font-size:26px;font-weight:800}
+.pf-badge-input{width:52px;flex:none;font-size:11px;font-weight:700;text-align:center}
+.pf-user-in{display:flex;align-items:center;gap:2px;margin-top:4px}
+.pf-user-in>span{font-size:14px;color:#737373}
+.pf-user-in .pf-in{flex:1;min-width:0}
+.pf-count-num .pf-in{width:64px;font-size:16px;font-weight:700;padding:2px 6px}
+.pf-edit .pf-counts{gap:12px}
+.pf-edit .pf-count{flex:1;min-width:0}
+.pf-edit .pf-count-num .pf-in{width:100%;box-sizing:border-box}
+.pf-bio-in{width:100%;margin-top:16px}
+.pf-avatar-upload{display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:#0374d8;cursor:pointer}
+/* TikTok Studio page (Analytics card only). Page bg #f5f5f5 measured. */
+.pf-studio-page{background:#f5f5f5;padding-bottom:24px;min-height:100vh}
+.pf-studio-head{position:sticky;top:0;z-index:30;background:#fff;height:52px;padding:0 16px;display:flex;align-items:center}
+.pf-studio-title{position:absolute;left:50%;transform:translateX(-50%);font-size:17px;font-weight:700;margin:0;white-space:nowrap}
+.pf-studio-head .pf-ic-btn svg{width:21px;height:21px}
+.pf-studio-head .pf-top-right,.pf-studio-head .pf-save-btn{margin-left:auto}
+.pf-studio-tabs{display:flex;background:#fff;border-bottom:1px solid #efefef}
+.pf-studio-tab{flex:1;text-align:center;padding:12px 0 10px;font-size:15px;font-weight:500;color:#8e8e93}
+.pf-studio-tab.on{color:#111;font-weight:600;border-bottom:2px solid #111;margin-bottom:-1px}
+.pf-analytics-card{background:#fff;border-radius:12px;margin:12px;padding:16px}
+.pf-card-head{display:flex;justify-content:space-between;align-items:center}
+.pf-card-head h2{font-size:18px;font-weight:700;margin:0}
+.pf-card-chevron{font-family:"Inter",system-ui,sans-serif;font-size:22px;color:#8e8e93;line-height:1}
+.pf-card-cols{display:flex;margin-top:20px}
+.pf-col{flex:1;min-width:0}
+.pf-col-label{display:block;font-size:13px;font-weight:500}
+.pf-col-val{display:block;font-size:20px;font-weight:800;margin-top:4px}
+.pf-col-delta{display:block;font-size:12px;font-weight:600;margin-top:4px}
+.pf-col-delta.up{color:#0374d8}
+.pf-col-delta.down{color:#8e8e93}
+.pf-col-delta .pf-7d{color:#8e8e93;font-weight:500}
+.pf-col-input{width:90%;font-size:20px;font-weight:800}
+.pf-delta-input{width:64px;font-size:12px}
+.pf-studio-note{font-size:12px;color:#8e8e93;margin:12px 16px 0;line-height:1.5}
+/* Dark theme — mirrors the board's dark palette (recording is light-only). */
+html[data-theme="dark"] .pf-page{background:#000;color:#fff}
+html[data-theme="dark"] .pf-top,html[data-theme="dark"] .pf-tabs,html[data-theme="dark"] .pf-bottomnav{background:#000;border-top-color:rgba(255,255,255,.12)}
+html[data-theme="dark"] .pf-ic-btn,html[data-theme="dark"] .pf-tab.on,html[data-theme="dark"] .pf-nav-item{color:#fff}
+html[data-theme="dark"] .pf-tab{color:#8e8e93}
+html[data-theme="dark"] .pf-user,html[data-theme="dark"] .pf-count-label{color:#a1a1a6}
+html[data-theme="dark"] .pf-studio{background:#1c1c1e;border-color:rgba(255,255,255,.12);color:#fff}
+html[data-theme="dark"] .pf-in{background:#1c1c1e;border-color:rgba(255,255,255,.12);color:#fff}
+html[data-theme="dark"] .pf-studio-page{background:#000}
+html[data-theme="dark"] .pf-studio-head,html[data-theme="dark"] .pf-studio-tabs{background:#000}
+html[data-theme="dark"] .pf-analytics-card{background:#1c1c1e}
+html[data-theme="dark"] .pf-studio-tab{color:#8e8e93}
+html[data-theme="dark"] .pf-studio-tab.on{color:#fff;border-bottom-color:#fff}
+html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}

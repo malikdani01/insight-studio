@@ -1,0 +1,332 @@
+<?php
+declare(strict_types=1);
+// Profile Step 1 — whole-profile analytics (separate from single-video
+// boards). One profile row = one TikTok account: identity, counts,
+// avatar, videos JSON (the profile grid), Studio-card numbers (Post
+// views / Net followers / Likes + delta text, "7d").
+// HONESTY RULES (same as the video boards): a fetch never invents a
+// field — anything the fetch did not return stays null until the user
+// enters it in Edit Mode from their own TikTok Studio record. Missing
+// fields are filled at Generate time with RANDOM temporary data
+// (is_temp=1, temp_fields lists which fields), shown with a Temporary
+// pill — never presented as real. The red badge next to the display
+// name is owner-only TikTok data and is NEVER fetched; it is null
+// until the user enters it (the recording showed "9+", a later
+// screenshot showed "4" — it is dynamic live data, never hardcoded).
+final class ProfileService {
+    /** Temp-data pools — clearly generic, never the user's real values. */
+    private const TEMP_NAMES = ['Creator Studio', 'Daily Clips', 'Viral Moments', 'Clip House', 'Trend Vault', 'Shorts Daily'];
+    private const TEMP_BIOS = ['Daily videos', 'Follow for more', 'New videos every day', 'Clips & moments', 'Watch. Like. Follow.'];
+    private const TEMP_TITLES = [
+        'POV: the moment everything changed…', 'This one hits different',
+        'Wait for the ending…', 'Nobody expected this',
+        'A moment worth remembering', 'The energy in this one',
+        'When the beat drops…', 'Pure vibes only',
+        'This deserves more views', 'One more time…',
+    ];
+
+    /** Local cover pool for temporary videos (already in the app). */
+    public static function tempCoverPool(): array {
+        $pool = [];
+        foreach (glob(APP_ROOT . '/public/assets/img/insp/thumb*.jpg') ?: [] as $f) {
+            $pool[] = 'assets/img/insp/' . basename($f);
+        }
+        return $pool;
+    }
+
+    /** Decode the stored videos JSON (always an array, never null). */
+    public static function decodeVideos(array $profile): array {
+        $raw = $profile['videos'] ?? '';
+        if (is_array($raw)) return $raw;
+        if (!is_string($raw) || trim($raw) === '') return [];
+        $d = json_decode($raw, true);
+        return is_array($d) ? $d : [];
+    }
+
+    /** Decode the stored temp-fields JSON (list of field names). */
+    public static function decodeTempFields(array $profile): array {
+        $raw = $profile['temp_fields'] ?? '';
+        if (is_array($raw)) return $raw;
+        if (!is_string($raw) || trim($raw) === '') return [];
+        $d = json_decode($raw, true);
+        return is_array($d) ? $d : [];
+    }
+
+    public static function isTemp(array $profile): bool {
+        return ((int)($profile['is_temp'] ?? 0)) === 1;
+    }
+
+    public static function fieldIsTemp(array $profile, string $field): bool {
+        return in_array($field, self::decodeTempFields($profile), true);
+    }
+
+    /** Find a profile in this workspace (with videos decoded). */
+    public static function find(int $wsId, int $id): ?array {
+        $st = Database::pdo()->prepare('SELECT * FROM profiles WHERE id=? AND workspace_id=?');
+        $st->execute([$id, $wsId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return null;
+        $row['videos'] = self::decodeVideos($row);
+        return $row;
+    }
+
+    /**
+     * TikTok-style count: 15 → "15", 5,229 → "5,229", 83,700 → "83.7K",
+     * 1,400,000 → "1.4M" (the profile counts row in the recording).
+     * Null/'' renders "—" (never 0 — 0 would be an invented value).
+     */
+    public static function fmtCount($v): string {
+        if ($v === null || $v === '') return '—';
+        $v = (float)$v;
+        if ($v >= 1000000) return trim_num($v / 1000000) . 'M';
+        if ($v >= 10000) return trim_num($v / 1000) . 'K';
+        return number_format((int)$v);
+    }
+
+    /** "Dec 4" style short date for a grid tile (posted_at "Y-m-d H:i:s"). */
+    public static function fmtTileDate(?string $postedAt): string {
+        if ($postedAt === null || $postedAt === '') return '';
+        $ts = strtotime($postedAt);
+        if ($ts === false) return '';
+        return date('j M', $ts);
+    }
+
+    /** "0:48" style duration for a grid tile (seconds, may be fractional). */
+    public static function fmtTileDuration($seconds): string {
+        if ($seconds === null || $seconds === '') return '';
+        $s = (int)round((float)$seconds);
+        return (int)($s / 60) . ':' . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Random temporary videos (used when a fetch returns no videos, or
+     * fewer than the grid needs). Covers come from the app's local
+     * Inspiration thumbs; titles/views/dates/durations are random.
+     * Every video carries 'temp' => true so the page never presents
+     * one as a real fetched video.
+     */
+    public static function tempVideos(int $n): array {
+        $pool = self::tempCoverPool();
+        if ($pool === []) $pool = ['assets/img/insp/thumb1.jpg'];
+        $out = [];
+        for ($i = 0; $i < $n; $i++) {
+            $daysAgo = random_int(1, 180);
+            $out[] = [
+                'title' => self::TEMP_TITLES[array_rand(self::TEMP_TITLES)],
+                'cover_url' => '',
+                'cover_path' => $pool[array_rand($pool)],
+                'views' => random_int(800, 900000),
+                'posted_at' => date('Y-m-d H:i:s', time() - $daysAgo * 86400 - random_int(0, 80000)),
+                'duration_s' => random_int(10, 60) + 0.5,
+                'video_url' => '',
+                // Temporary videos are NEVER pinned: only a real fetch
+                // can say a video is pinned (the recording's first two
+                // tiles are pinned because the fetch said so).
+                'pinned' => false,
+                'temp' => true,
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Fill every missing profile field with a random temporary value.
+     * Returns [fields, tempFields]: fields is the full row data to
+     * store, tempFields lists which fields are temporary. Fetched
+     * values are NEVER overwritten — only null/'' fields are filled.
+     * A profile with ANY temp field gets is_temp=1.
+     */
+    public static function tempFill(array $partial): array {
+        $f = $partial;
+        $temp = [];
+        $fill = function (string $key, $value) use (&$f, &$temp): void {
+            if (($f[$key] ?? null) === null || $f[$key] === '') {
+                $f[$key] = $value;
+                $temp[] = $key;
+            }
+        };
+        $fill('display_name', self::TEMP_NAMES[array_rand(self::TEMP_NAMES)]);
+        $fill('username', 'creator_' . random_int(10000, 99999));
+        $fill('bio', self::TEMP_BIOS[array_rand(self::TEMP_BIOS)]);
+        $fill('following', random_int(10, 500));
+        $fill('followers', random_int(100, 50000));
+        $fill('likes', random_int(1000, 500000));
+        // Badge: random small count or "9+" style overflow — the real
+        // badge is dynamic live data (9+ in the recording, 4 later);
+        // the temp value is random, never the user's real number.
+        $fill('badge_count', random_int(0, 1) === 1 ? random_int(1, 9) : '9+');
+        $videos = $f['videos'] ?? [];
+        if (!is_array($videos)) $videos = [];
+        if ($videos === []) {
+            $f['videos'] = self::tempVideos(18);
+            $temp[] = 'videos';
+        } else {
+            // Fetched videos stay; top the grid up to 18 with temp
+            // videos only when the fetch returned fewer (the grid
+            // shows ~7 rows; a short fetch must not render half-empty).
+            if (count($videos) < 18) {
+                $f['videos'] = array_merge($videos, self::tempVideos(18 - count($videos)));
+                $temp[] = 'videos';
+            }
+        }
+        if (($f['video_count'] ?? null) === null || $f['video_count'] === '') {
+            $f['video_count'] = count($f['videos']);
+            $temp[] = 'video_count';
+        }
+        // Studio-card numbers are NEVER fetched — they are always temp
+        // until the user enters the real ones in Studio Editor Mode.
+        $fill('studio_post_views', random_int(1000, 50000));
+        $fill('studio_post_views_delta', '+' . random_int(20, 120) . '%');
+        $fill('studio_net_followers', random_int(-20, 50));
+        $fill('studio_net_followers_delta', random_int(0, 10) . '%');
+        $fill('studio_likes', random_int(10, 500));
+        $fill('studio_likes_delta', '-' . random_int(10, 60) . '%');
+        return [$f, array_values(array_unique($temp))];
+    }
+
+    /** Session-review shape from a fetch (same pattern as the video fetch review). */
+    public static function reviewFromFetch(array $d, string $username, string $avatarPath, array $videos): array {
+        return [
+            'username' => (string)($d['username'] ?? $username),
+            'display_name' => (string)($d['display_name'] ?? ''),
+            'bio' => (string)($d['bio'] ?? ''),
+            'avatar_url' => (string)($d['avatar_url'] ?? ''),
+            'avatar_path' => $avatarPath,
+            'following' => $d['following'] ?? null,
+            'followers' => $d['followers'] ?? null,
+            'likes' => $d['likes'] ?? null,
+            'video_count' => $d['video_count'] ?? null,
+            'videos' => $videos,
+            'fetched_at' => date('Y-m-d H:i:s'),
+        ];
+    }
+
+    /**
+     * Create the profile from a reviewed fetch. Missing fields are
+     * filled with random temporary data (tempFill) — fetched values
+     * are never overwritten. Returns the new profile id.
+     */
+    public static function createFromReview(int $wsId, int $userId, array $review): int {
+        [$fields, $tempFields] = self::tempFill([
+            'username' => (string)($review['username'] ?? ''),
+            'display_name' => (string)($review['display_name'] ?? ''),
+            'bio' => (string)($review['bio'] ?? ''),
+            'avatar_path' => (string)($review['avatar_path'] ?? ''),
+            'following' => $review['following'] ?? null,
+            'followers' => $review['followers'] ?? null,
+            'likes' => $review['likes'] ?? null,
+            'video_count' => $review['video_count'] ?? null,
+            'videos' => $review['videos'] ?? [],
+        ]);
+        $pdo = Database::pdo();
+        $st = $pdo->prepare('INSERT INTO profiles (workspace_id, user_id, username, display_name, bio, avatar_path, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, source_type, source_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $st->execute([
+            $wsId, $userId,
+            (string)$fields['username'], (string)$fields['display_name'], (string)$fields['bio'],
+            (string)($fields['avatar_path'] ?? ''),
+            $fields['following'], $fields['followers'], $fields['likes'], $fields['video_count'],
+            $fields['badge_count'] ?? null,
+            json_encode($fields['videos'] ?? []),
+            $tempFields === [] ? 0 : 1, json_encode($tempFields),
+            $fields['studio_post_views'] ?? null, (string)($fields['studio_post_views_delta'] ?? ''),
+            $fields['studio_net_followers'] ?? null, (string)($fields['studio_net_followers_delta'] ?? ''),
+            $fields['studio_likes'] ?? null, (string)($fields['studio_likes_delta'] ?? ''),
+            'integration', 'Apify fetch — TikTok Profile Link',
+        ]);
+        return (int)$pdo->lastInsertId();
+    }
+
+    /**
+     * Save whole-profile edits (pencil / hamburger Edit Mode). Only the
+     * listed fields are writable; every saved value clears that field's
+     * temp flag (its provenance flips to user-entered). is_temp clears
+     * entirely once no temp field remains. Badge count accepts an int
+     * or the "9+" overflow form (stored as text then, hence the cast).
+     * Returns validation errors (empty = saved).
+     */
+    public static function update(int $id, array $input): array {
+        $errs = [];
+        $username = trim((string)($input['username'] ?? ''));
+        if ($username === '') $errs[] = 'Username is required.';
+        elseif (!preg_match('/^[A-Za-z0-9._]{1,24}$/', ltrim($username, '@'))) $errs[] = 'Username may only contain letters, numbers, dots and underscores (max 24).';
+        $displayName = trim((string)($input['display_name'] ?? ''));
+        if ($displayName === '') $errs[] = 'Display name is required.';
+        foreach (['following' => 'Following', 'followers' => 'Followers', 'likes' => 'Likes'] as $k => $label) {
+            $v = trim((string)($input[$k] ?? ''));
+            if ($v !== '' && (!is_numeric($v) || (float)$v < 0)) $errs[] = $label . ' must be a number ≥ 0.';
+        }
+        $badgeRaw = trim((string)($input['badge_count'] ?? ''));
+        $badge = null;
+        if ($badgeRaw !== '') {
+            if ($badgeRaw === '9+') $badge = '9+';
+            elseif (is_numeric($badgeRaw) && (int)$badgeRaw >= 0) $badge = (int)$badgeRaw;
+            else $errs[] = 'Badge must be a number ≥ 0, or "9+".';
+        }
+        if ($errs) return $errs;
+        $row = Database::pdo()->prepare('SELECT * FROM profiles WHERE id=?');
+        $row->execute([$id]);
+        $profile = $row->fetch(PDO::FETCH_ASSOC);
+        if (!$profile) return ['Profile not found.'];
+        $temp = self::decodeTempFields($profile);
+        $set = [];
+        $vals = [];
+        $put = function (string $col, $val) use (&$set, &$vals, &$temp): void {
+            $set[] = $col . '=?';
+            $vals[] = $val;
+            $temp = array_values(array_diff($temp, [$col]));
+        };
+        $put('username', ltrim($username, '@'));
+        $put('display_name', $displayName);
+        $put('bio', trim((string)($input['bio'] ?? '')));
+        if (isset($input['avatar_path']) && (string)$input['avatar_path'] !== '') {
+            $put('avatar_path', (string)$input['avatar_path']);
+            $temp = array_values(array_diff($temp, ['avatar_path']));
+        }
+        foreach (['following', 'followers', 'likes'] as $k) {
+            $v = trim((string)($input[$k] ?? ''));
+            $put($k, $v === '' ? null : (int)$v);
+        }
+        $put('badge_count', $badge);
+        $temp = array_values(array_diff($temp, ['badge_count']));
+        $vals[] = $temp === [] ? 0 : 1;
+        $set[] = 'is_temp=?';
+        $vals[] = json_encode($temp);
+        $set[] = 'temp_fields=?';
+        $set[] = "updated_at=datetime('now')";
+        $vals[] = $id;
+        Database::pdo()->prepare('UPDATE profiles SET ' . implode(', ', $set) . ' WHERE id=?')->execute($vals);
+        return [];
+    }
+
+    /**
+     * Save Studio-card edits (gear Edit Mode on the Studio page): the
+     * three top numbers + their delta texts. All three numbers are
+     * required (they are the page's whole content); deltas are free
+     * text ("+109%", "-47%", "0%") — validated only as non-empty when
+     * a number is given. Saving clears the Studio temp flags.
+     */
+    public static function updateStudio(int $id, array $input): array {
+        $errs = [];
+        $nums = [];
+        foreach (['studio_post_views' => 'Post views', 'studio_net_followers' => 'Net followers', 'studio_likes' => 'Likes'] as $k => $label) {
+            $v = trim((string)($input[$k] ?? ''));
+            if ($v === '' || !is_numeric($v)) $errs[] = $label . ' is required — enter it from your own TikTok Studio record.';
+            else $nums[$k] = (int)$v;
+        }
+        if ($errs) return $errs;
+        $row = Database::pdo()->prepare('SELECT * FROM profiles WHERE id=?');
+        $row->execute([$id]);
+        $profile = $row->fetch(PDO::FETCH_ASSOC);
+        if (!$profile) return ['Profile not found.'];
+        $temp = self::decodeTempFields($profile);
+        $temp = array_values(array_diff($temp, ['studio_post_views', 'studio_post_views_delta', 'studio_net_followers', 'studio_net_followers_delta', 'studio_likes', 'studio_likes_delta']));
+        Database::pdo()->prepare("UPDATE profiles SET studio_post_views=?, studio_post_views_delta=?, studio_net_followers=?, studio_net_followers_delta=?, studio_likes=?, studio_likes_delta=?, is_temp=?, temp_fields=?, updated_at=datetime('now') WHERE id=?")
+            ->execute([
+                $nums['studio_post_views'], trim((string)($input['studio_post_views_delta'] ?? '')),
+                $nums['studio_net_followers'], trim((string)($input['studio_net_followers_delta'] ?? '')),
+                $nums['studio_likes'], trim((string)($input['studio_likes_delta'] ?? '')),
+                $temp === [] ? 0 : 1, json_encode($temp), $id,
+            ]);
+        return [];
+    }
+}

@@ -31,6 +31,7 @@ require __DIR__ . '/../src/Providers.php';
 require __DIR__ . '/../src/VideoDims.php';
 require __DIR__ . '/../src/ThumbnailStore.php';
 require __DIR__ . '/../src/BoardService.php';
+require __DIR__ . '/../src/ProfileService.php';
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION = [];
 
@@ -302,6 +303,238 @@ check('previewFieldReport lists present/absent preview fields without values',
 $itemE9 = ['videoMeta' => ['coverUrl' => '', 'cover' => 'https://cdn.example.com/c9.jpg']];
 check('mapItem skips an empty coverUrl and uses the next cover field',
     ApifyClient::mapItem($itemE9, 'https://vm.tiktok.com/e9')['thumbnail_url'] === 'https://cdn.example.com/c9.jpg');
+
+// --- Profile Step 1 (2026-12-06): whole-profile fetch + page + edit ---
+// Test profile is the user's OWN account ONLY (user 2026-12-06 ~13:47:
+// test ONLY vaultclips9 in this step; multi-profile comes later).
+// Expected values come from the user's own recording (spec §1): Vault
+// Clips / @vaultclips9 / bio "alpha-2DRT" / 15 Following / 5,229
+// Followers / 83.7K Likes / grid opening with the two Pinned videos
+// ("IN MY HAND…" 74.9K · 4 Aug, "YOU ARE WATER, I CAN'T HOLD YOU,"
+// 1.4M · 4 Aug, both 0:48). No live Apify call is ever made in tests —
+// the actor's documented input/output is exercised via the injected
+// transport + fixtures built from those recorded values.
+check('p1: profileUsername handles the user\'s exact link with _r/_t params',
+    ApifyClient::profileUsername('https://www.tiktok.com/@vaultclips9?_r=1&_t=ZP-9Bzqwvadoze') === 'vaultclips9');
+check('p1: profileUsername handles canonical link, bare and @-prefixed names',
+    ApifyClient::profileUsername('https://www.tiktok.com/@vaultclips9') === 'vaultclips9'
+    && ApifyClient::profileUsername('vaultclips9') === 'vaultclips9'
+    && ApifyClient::profileUsername('@vaultclips9') === 'vaultclips9');
+check('p1: profileUsername rejects empty input',
+    ApifyClient::profileUsername('') === '' && ApifyClient::profileUsername('https://www.tiktok.com/') === '');
+$p1Author = ['name' => 'vaultclips9', 'nickName' => 'Vault Clips', 'signature' => 'alpha-2DRT',
+    'fans' => 5229, 'following' => 15, 'heart' => 83700, 'avatar' => 'https://cdn.example.com/avatar.jpg'];
+$p1Rows = [
+    ['text' => 'IN MY HAND…', 'authorMeta' => $p1Author,
+        'videoMeta' => ['duration' => 48, 'coverUrl' => 'https://cdn.example.com/c1.jpg'],
+        'createTime' => strtotime('2026-08-04 14:55:00'), 'playCount' => 74900, 'diggCount' => 1100, 'pinned' => true],
+    ['text' => "YOU ARE WATER, I CAN'T HOLD YOU,", 'authorMeta' => $p1Author,
+        'videoMeta' => ['duration' => 48, 'coverUrl' => 'https://cdn.example.com/c2.jpg'],
+        'createTime' => strtotime('2026-08-04 14:55:00'), 'playCount' => 1400000, 'diggCount' => 11600, 'pinned' => true],
+    ['text' => 'EVERY SINGLE TIM…', 'authorMeta' => $p1Author,
+        'videoMeta' => ['duration' => 59, 'coverUrl' => 'https://cdn.example.com/c3.jpg'],
+        'createTime' => strtotime('2026-11-18 12:00:00'), 'playCount' => 14400, 'diggCount' => 300],
+];
+$p1Mapped = ApifyClient::mapProfileItems($p1Rows, 'vaultclips9');
+check('p1: mapProfileItems returns the recorded vaultclips9 identity + counts',
+    ($p1Mapped['username'] ?? '') === 'vaultclips9'
+    && ($p1Mapped['display_name'] ?? '') === 'Vault Clips'
+    && ($p1Mapped['bio'] ?? '') === 'alpha-2DRT'
+    && ($p1Mapped['following'] ?? null) === 15
+    && ($p1Mapped['followers'] ?? null) === 5229
+    && ($p1Mapped['likes'] ?? null) === 83700);
+check('p1: mapProfileItems never fetches the red badge (owner-only, stays null)',
+    array_key_exists('badge_count', $p1Mapped) && $p1Mapped['badge_count'] === null);
+check('p1: mapProfileItems maps the grid in run order, pinned first two, real views/dates',
+    count($p1Mapped['videos'] ?? []) === 3
+    && ($p1Mapped['videos'][0]['views'] ?? null) === 74900
+    && ($p1Mapped['videos'][0]['pinned'] ?? false) === true
+    && ($p1Mapped['videos'][1]['views'] ?? null) === 1400000
+    && ($p1Mapped['videos'][1]['pinned'] ?? false) === true
+    && ($p1Mapped['videos'][2]['pinned'] ?? true) === false
+    && ($p1Mapped['videos'][0]['duration_s'] ?? null) === 48.0
+    && str_starts_with((string)($p1Mapped['videos'][0]['posted_at'] ?? ''), '2026-08-04'));
+check('p1: mapProfileItems accepts a dataType=profile row',
+    ApifyClient::mapProfileItems([['dataType' => 'profile', 'uniqueId' => 'vaultclips9', 'nickname' => 'Vault Clips',
+        'signature' => 'alpha-2DRT', 'followerCount' => 5229, 'followingCount' => 15, 'heartCount' => 83700,
+        'videos' => [$p1Rows[0]]]], 'vaultclips9')['display_name'] === 'Vault Clips');
+check('p1: mapProfileItems leaves missing fields missing (never invents)',
+    (function () {
+        $partial = ApifyClient::mapProfileItems([['text' => 'x', 'authorMeta' => ['name' => 'vaultclips9'],
+            'videoMeta' => ['duration' => 30], 'createTime' => strtotime('2026-10-01 10:00:00'), 'playCount' => 100]], 'vaultclips9');
+        return ($partial['display_name'] ?? 'X') === '' && ($partial['bio'] ?? 'X') === ''
+            && $partial['followers'] === null && $partial['likes'] === null
+            && count($partial['videos'] ?? []) === 1;
+    })());
+check('p1: mapProfileItems on empty input keeps the requested username, everything else empty',
+    ApifyClient::mapProfileItems([], 'vaultclips9') === ['username' => 'vaultclips9', 'display_name' => '', 'bio' => '',
+        'avatar_url' => '', 'following' => null, 'followers' => null, 'likes' => null, 'video_count' => null,
+        'badge_count' => null, 'videos' => []]);
+// fetchProfile end-to-end via the injected transport: the run input must
+// be the actor's documented `profiles` shape (verified live against the
+// public actor page: exampleRunInput {"profiles":["nasa"],
+// "maxVideosPerProfile":10}).
+Settings::set('apify_api_key', 'test-key-p1');
+$p1InputSeen = null;
+$p1Transport = function (string $method, string $path, ?array $body) use (&$p1InputSeen, $p1Rows): array {
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path)) {
+        $p1InputSeen = $body;
+        return ['ok' => true, 'data' => ['data' => ['id' => 'run-p1', 'defaultDatasetId' => 'ds-p1']]];
+    }
+    if ($method === 'GET' && str_contains($path, '/v2/actor-runs/run-p1')) {
+        return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    }
+    if ($method === 'GET' && str_contains($path, '/v2/datasets/ds-p1/items')) {
+        return ['ok' => true, 'data' => $p1Rows];
+    }
+    return ['ok' => false, 'error' => 'p1_unexpected_call'];
+};
+$p1Fetch = null;
+ApifyClient::setApiTransport($p1Transport);
+$p1Fetch = ApifyClient::fetchProfile('https://www.tiktok.com/@vaultclips9?_r=1&_t=ZP-9Bzqwvadoze');
+ApifyClient::setApiTransport(null);
+check('p1: fetchProfile sends the documented profiles input for vaultclips9',
+    $p1InputSeen === ['profiles' => ['vaultclips9'], 'maxVideosPerProfile' => 25]);
+check('p1: fetchProfile returns the mapped vaultclips9 data end to end',
+    ($p1Fetch['ok'] ?? false) && ($p1Fetch['data']['display_name'] ?? '') === 'Vault Clips'
+    && ($p1Fetch['data']['followers'] ?? null) === 5229
+    && count($p1Fetch['data']['videos'] ?? []) === 3);
+check('p1: fetchProfile with a bad input is invalid_profile (never a crash)',
+    (function () {
+        ApifyClient::setApiTransport(function () { return ['ok' => false, 'error' => 'never_called']; });
+        $r = ApifyClient::fetchProfile('not a username at all !!!');
+        ApifyClient::setApiTransport(null);
+        return ($r['ok'] ?? true) === false && ($r['error'] ?? '') === 'invalid_profile';
+    })());
+Settings::delete('apify_api_key');
+check('p1: fetchProfile unconfigured is reported, not faked',
+    ApifyClient::fetchProfile('vaultclips9')['error'] === 'not_configured');
+// ProfileService formatting (the profile counts row + grid tiles).
+check('p1: fmtCount renders 15 / 5,229 / 83.7K / 1.4M like the recording',
+    ProfileService::fmtCount(15) === '15' && ProfileService::fmtCount(5229) === '5,229'
+    && ProfileService::fmtCount(83700) === '83.7K' && ProfileService::fmtCount(1400000) === '1.4M'
+    && ProfileService::fmtCount(null) === '—');
+check('p1: fmtTileDate/fmtTileDuration render "4 Aug" + "0:48"',
+    ProfileService::fmtTileDate('2026-08-04 14:55:00') === '4 Aug'
+    && ProfileService::fmtTileDuration(48) === '0:48' && ProfileService::fmtTileDuration(60) === '1:00');
+// tempFill never overwrites fetched values; missing fields get random
+// temp data and are flagged; the grid is topped up to 18.
+$p1Filled = ProfileService::tempFill(['username' => 'vaultclips9', 'display_name' => 'Vault Clips',
+    'bio' => 'alpha-2DRT', 'following' => 15, 'followers' => 5229, 'likes' => 83700,
+    'avatar_path' => '', 'videos' => array_slice($p1Mapped['videos'], 0, 3)]);
+check('p1: tempFill keeps every fetched vaultclips9 value and flags only the missing ones',
+    $p1Filled[0]['display_name'] === 'Vault Clips' && $p1Filled[0]['followers'] === 5229
+    && !in_array('display_name', $p1Filled[1], true) && !in_array('followers', $p1Filled[1], true)
+    && in_array('studio_post_views', $p1Filled[1], true) && in_array('videos', $p1Filled[1], true)
+    && count($p1Filled[0]['videos']) === 18 && ($p1Filled[0]['videos'][0]['pinned'] ?? false) === true);
+// createFromReview + find round-trip, then the Edit Mode correction
+// path: the fetch came back WRONG (wrong name + wrong followers) and
+// the user corrects it in Edit Mode — the correction must stick and
+// clear those fields' temp flags. Badge "4" is the value from the
+// user's later screenshot (dynamic live data, never hardcoded).
+$p1Review = ProfileService::reviewFromFetch($p1Mapped, 'vaultclips9', '', $p1Mapped['videos']);
+$p1Review['display_name'] = 'Wrong Name';
+$p1Review['followers'] = 999;
+$p1Id = ProfileService::createFromReview($wid, $uid, $p1Review);
+$p1Found = ProfileService::find($wid, $p1Id);
+check('p1: createFromReview stores the fetched profile (wrong values included — nothing silently fixed)',
+    $p1Found !== null && $p1Found['display_name'] === 'Wrong Name' && (int)$p1Found['followers'] === 999
+    && (int)$p1Found['following'] === 15 && count($p1Found['videos'] ?? []) === 18);
+check('p1: a fresh profile is temp (Studio numbers are never fetched)',
+    $p1Found !== null && ProfileService::isTemp($p1Found)
+    && in_array('studio_post_views', ProfileService::decodeTempFields($p1Found), true));
+$p1EditErrs = ProfileService::update($p1Id, ['username' => 'vaultclips9', 'display_name' => 'Vault Clips',
+    'bio' => 'alpha-2DRT', 'following' => '15', 'followers' => '5229', 'likes' => '83700', 'badge_count' => '4']);
+$p1Fixed = ProfileService::find($wid, $p1Id);
+check('p1: Edit Mode correction sticks (name + followers + badge 4)',
+    $p1EditErrs === [] && $p1Fixed !== null && $p1Fixed['display_name'] === 'Vault Clips'
+    && (int)$p1Fixed['followers'] === 5229 && (string)$p1Fixed['badge_count'] === '4');
+check('p1: corrected fields leave the temp list (badge + name + followers no longer temporary)',
+    $p1Fixed !== null && !in_array('display_name', ProfileService::decodeTempFields($p1Fixed), true)
+    && !in_array('followers', ProfileService::decodeTempFields($p1Fixed), true)
+    && !in_array('badge_count', ProfileService::decodeTempFields($p1Fixed), true));
+check('p1: Edit Mode validation rejects an empty username and a bad badge',
+    ProfileService::update($p1Id, ['username' => '', 'display_name' => 'Vault Clips']) !== []
+    && ProfileService::update($p1Id, ['username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'badge_count' => 'abc']) !== []);
+$p1StudioErrs = ProfileService::updateStudio($p1Id, ['studio_post_views' => '12000', 'studio_post_views_delta' => '+109%',
+    'studio_net_followers' => '-4', 'studio_net_followers_delta' => '0%',
+    'studio_likes' => '51', 'studio_likes_delta' => '-47%']);
+$p1Studio = ProfileService::find($wid, $p1Id);
+check('p1: Studio edit saves Post views / Net followers / Likes + deltas',
+    $p1StudioErrs === [] && $p1Studio !== null && (int)$p1Studio['studio_post_views'] === 12000
+    && (int)$p1Studio['studio_net_followers'] === -4 && (int)$p1Studio['studio_likes'] === 51
+    && (string)$p1Studio['studio_post_views_delta'] === '+109%'
+    && !in_array('studio_post_views', ProfileService::decodeTempFields($p1Studio), true));
+check('p1: Studio edit requires all three numbers',
+    ProfileService::updateStudio($p1Id, ['studio_post_views' => '', 'studio_net_followers' => '-4', 'studio_likes' => '51']) !== []);
+// Create form: three tabs, video tab renamed, profile tab present;
+// the Form + Video Link panes and the video fetch route are untouched.
+$newSrc = file_get_contents(__DIR__ . '/../views/boards/new.php');
+check('p1: create form has three tabs — Form / TikTok Video Link / TikTok Profile Link',
+    str_contains($newSrc, '>Form</button>') && str_contains($newSrc, '>TikTok Video Link</button>')
+    && str_contains($newSrc, '>TikTok Profile Link</button>') && str_contains($newSrc, 'data-profile-tab'));
+check('p1: create form no longer labels the video tab "TikTok link"',
+    !str_contains($newSrc, '>TikTok link</button>') && !str_contains($newSrc, 'Apify fetch — TikTok link'));
+check('p1: profile pane posts to /profiles/fetch and generates via /profiles/generate',
+    str_contains($newSrc, 'action="/profiles/fetch"') && str_contains($newSrc, 'action="/profiles/generate"')
+    && str_contains($newSrc, 'Fetch Profile') && str_contains($newSrc, 'id="pane-profile"'));
+check('p1: Form + Video Link panes still exist with the video fetch untouched',
+    str_contains($newSrc, 'id="pane-form"') && str_contains($newSrc, 'id="pane-link"')
+    && str_contains($newSrc, 'action="/boards/fetch"') && str_contains($newSrc, 'data-mode="form"')
+    && str_contains($newSrc, 'data-mode="link"'));
+$idxSrc = file_get_contents(__DIR__ . '/../public/index.php');
+check('p1: profile routes exist and the video fetch route still uses the video provider',
+    str_contains($idxSrc, "'/profiles/fetch'") && str_contains($idxSrc, "'/profiles/generate'")
+    && str_contains($idxSrc, "preg_match('#^/profiles/(\\d+)$#'") && str_contains($idxSrc, "'/profiles/' . \$id . '/studio'")
+    && str_contains($idxSrc, "(new TikTokApifyProvider())->fetchPost(\$url)"));
+// Profile page render (view + edit) with the corrected vaultclips9 row.
+$renderProfile = function (array $profile, string $mode): string {
+    $editErrors = [];
+    $editOld = null;
+    ob_start();
+    include __DIR__ . '/../views/profiles/show.php';
+    return (string)ob_get_clean();
+};
+$p1View = $renderProfile($p1Fixed, 'view');
+check('p1: profile page renders the recorded values + grid + bottom nav',
+    str_contains($p1View, 'Vault Clips') && str_contains($p1View, '@vaultclips9')
+    && str_contains($p1View, 'alpha-2DRT') && str_contains($p1View, '5,229')
+    && str_contains($p1View, '83.7K') && str_contains($p1View, 'Pinned')
+    && str_contains($p1View, 'TikTok Studio') && str_contains($p1View, 'pf-bottomnav')
+    && str_contains($p1View, '99+') && str_contains($p1View, 'Inbox') && str_contains($p1View, 'Profile'));
+check('p1: profile badge renders from stored data (4), never hardcoded 9+',
+    str_contains($p1View, '<span class="pf-badge">4</span>')
+    && !str_contains($p1View, '<span class="pf-badge">9+</span>'));
+check('p1: profile page has the sticky name + tab row and no transient tooltip',
+    str_contains($p1View, 'pf-sticky-name') && str_contains($p1View, 'pf-tabs')
+    && !str_contains($p1View, 'Whisper'));
+$p1EditView = $renderProfile($p1Fixed, 'edit');
+check('p1: profile Edit Mode renders inputs + a Save button in place of the hamburger',
+    str_contains($p1EditView, 'name="display_name"') && str_contains($p1EditView, 'name="username"')
+    && str_contains($p1EditView, 'name="badge_count"') && str_contains($p1EditView, 'pf-save-btn')
+    && str_contains($p1EditView, '>Save</button>'));
+// Studio page render (view + edit): Net followers, NOT "net views".
+$renderStudio = function (array $profile, string $mode): string {
+    $studioErrors = [];
+    ob_start();
+    include __DIR__ . '/../views/profiles/studio.php';
+    return (string)ob_get_clean();
+};
+$p1StudioView = $renderStudio($p1Studio, 'view');
+check('p1: Studio page shows Post views / Net followers / Likes + 7d (never "net views")',
+    str_contains($p1StudioView, 'Post views') && str_contains($p1StudioView, 'Net followers')
+    && str_contains($p1StudioView, 'Likes') && str_contains($p1StudioView, '7d')
+    && str_contains($p1StudioView, 'Analytics') && !str_contains($p1StudioView, 'Net views')
+    && !str_contains($p1StudioView, 'net views'));
+check('p1: Studio page shows the saved numbers with the right delta directions',
+    str_contains($p1StudioView, '12K') && str_contains($p1StudioView, '-4')
+    && str_contains($p1StudioView, '109%') && str_contains($p1StudioView, '47%'));
+$p1StudioEdit = $renderStudio($p1Studio, 'edit');
+check('p1: Studio Edit Mode renders the three number inputs + Save',
+    str_contains($p1StudioEdit, 'name="studio_post_views"')
+    && str_contains($p1StudioEdit, 'name="studio_net_followers"')
+    && str_contains($p1StudioEdit, 'name="studio_likes"')
+    && str_contains($p1StudioEdit, '>Save</button>'));
 
 // --- Gemini: key resolution, prompt, response validation, fallback ---
 // No real Gemini key exists; tests use fake values only, and the HTTP
@@ -2420,7 +2653,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v51')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v52')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2646,6 +2879,10 @@ $shellHashes = [
     // Round 73: app.js (graph playhead — positionPlayhead + scrub/editor
     // wiring) + app.css (.chart-playhead-line rule) — v51 + new hashes.
     'insight-studio-v51' => ['app.js' => 'e005bf7c1355f9fbc054cf6436d71cd4', 'app.css' => '8bbd6cfa9c59c7c118b4346150f2890e'],
+    // Profile Step 1 (2026-12-06): app.css only (.pf-* profile page /
+    // Studio page / bottom nav rules + avatar margin-top + edit-mode
+    // counts fix) + app.js SHELL_VERSION bump — v52 + new hashes.
+    'insight-studio-v52' => ['app.js' => '6fa48426699f7f4c75d61a1aa2c8f86d', 'app.css' => '962dd28d532270beeaf424d29ff24518'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)

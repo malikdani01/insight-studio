@@ -26,6 +26,7 @@ require __DIR__ . '/../src/CsvImport.php';
 require __DIR__ . '/../src/Chart.php';
 require __DIR__ . '/../src/Inspiration.php';
 require __DIR__ . '/../src/BoardService.php';
+require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/View.php';
 
 // The URI is parsed before the session starts: thumbnail requests
@@ -275,7 +276,11 @@ if ($path === '/boards/new' && $method === 'GET') {
     $reviewErrs = $_SESSION['fetch_review_errors'] ?? [];
     unset($_SESSION['fetch_review_errors']);
     View::render('boards/new', ['active' => 'analytics', 'review' => $_SESSION['fetch_review'] ?? null,
-        'reviewErrors' => $reviewErrs], 'Generate TikTok analytics');
+        'reviewErrors' => $reviewErrs,
+        // Profile Step 1 (additive): the profile fetch leaves its review
+        // in a SEPARATE session key so the video review is untouched.
+        'profileReview' => $_SESSION['profile_review'] ?? null,
+        'profileTab' => ($_GET['tab'] ?? '') === 'profile' || isset($_SESSION['profile_review'])], 'Generate TikTok analytics');
     exit;
 }
 
@@ -503,6 +508,135 @@ if ($path === '/boards/fetch/generate' && $method === 'POST') {
         'link fetch + review; average watch time entered by user from their own record');
     flash('ok', 'Board saved from the fetched video. Sections the fetch cannot provide are filled with placeholder values — open Editor Mode and replace them with your real TikTok Studio numbers (Draft pill clears as you correct each one).');
     redirect('/boards/' . $id);
+}
+
+// ---------- Profile Analytics — Step 1 (NEW, additive) ----------
+// Whole-profile system, separate from the single-video boards. The
+// video routes above are untouched; the profile fetch uses its own
+// session key (profile_review), its own table (profiles) and its own
+// views (profiles/*). Nothing here reads or writes board data.
+if ($path === '/profiles/fetch' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    // A profile timeline run is slower than a video run (up to ~120s
+    // of actor polling) — the 300s limit covers the run + the cover
+    // downloads below.
+    set_time_limit(300);
+    $input = trim($_POST['profile_url'] ?? '') !== '' ? trim((string)$_POST['profile_url']) : trim((string)($_POST['profile_username'] ?? ''));
+    if ($input === '') {
+        unset($_SESSION['profile_review']);
+        flash('err', 'Enter a TikTok username or profile link first.');
+        redirect('/boards/new?tab=profile');
+    }
+    $username = ApifyClient::profileUsername($input);
+    $res = ApifyClient::fetchProfile($input);
+    if (!$res['ok']) {
+        unset($_SESSION['profile_review']);
+        $msg = $res['error'] === 'not_configured'
+            ? 'Profile fetch is not configured. Set the key in Admin Panel → Apify settings, or as APIFY_API_KEY / APIFY_ACTOR_ID environment variables.'
+            : ($res['error'] === 'invalid_profile'
+                ? 'That does not look like a TikTok username or profile link — check it and try again.'
+                : 'Profile fetch failed: ' . $res['error']);
+        flash('err', $msg);
+        redirect('/boards/new?tab=profile');
+    }
+    $d = $res['data'];
+    // Avatar + grid covers are downloaded into storage now (same
+    // pattern as the video fetch's thumbnail download, board id 0 =
+    // no profile exists yet). A failed download keeps the CDN URL as
+    // the tile fallback — never a broken tile.
+    $avatarPath = '';
+    if (!empty($d['avatar_url'])) {
+        $avatarPath = ThumbnailStore::fetchToStorage((string)$d['avatar_url'], 0) ?? '';
+    }
+    $videos = $d['videos'] ?? [];
+    $dlOk = 0;
+    foreach ($videos as &$v) {
+        $v['cover_path'] = '';
+        if (!empty($v['cover_url'])) {
+            $p = ThumbnailStore::fetchToStorage((string)$v['cover_url'], 0);
+            if ($p !== null) { $v['cover_path'] = $p; $dlOk++; }
+        }
+    }
+    unset($v);
+    error_log('Insight Studio profile fetch: @' . $username . ' — ' . count($videos) . ' videos, ' . $dlOk . ' covers stored, avatar ' . ($avatarPath !== '' ? 'stored' : 'kept as URL'));
+    $_SESSION['profile_review'] = ProfileService::reviewFromFetch($d, $username, $avatarPath, $videos);
+    redirect('/boards/new?tab=profile');
+}
+
+// Generate the profile from the reviewed fetch. Missing fields are
+// filled with random TEMPORARY data (ProfileService::tempFill) and the
+// page shows a Temporary pill until each is corrected in Edit Mode.
+if ($path === '/profiles/generate' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $review = $_SESSION['profile_review'] ?? null;
+    if (!$review) { flash('err', 'No fetched profile to generate from — fetch a TikTok profile first.'); redirect('/boards/new?tab=profile'); }
+    $id = ProfileService::createFromReview($wid, (int)$user['id'], $review);
+    unset($_SESSION['profile_review']);
+    Audit::log($wid, (int)$user['id'], 'profile.create', 'profile', $id,
+        'profile fetch + review; @' . ($review['username'] ?? ''));
+    flash('ok', 'Profile saved from the fetched account. Anything the fetch could not provide is filled with temporary placeholder data — open Edit Mode (pencil, top left) and replace it with your real TikTok profile values (Temporary pill clears as you correct each one).');
+    redirect('/profiles/' . $id);
+}
+
+if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
+    $p = ProfileService::find($wid, (int)$m[1]);
+    if (!$p) not_found();
+    $editErrs = $_SESSION['profile_edit_errors'] ?? [];
+    $editOld = $_SESSION['profile_edit_old'] ?? null;
+    unset($_SESSION['profile_edit_errors'], $_SESSION['profile_edit_old']);
+    View::render('profiles/show', ['active' => 'analytics', 'profile' => $p,
+        'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
+        'editErrors' => $editErrs, 'editOld' => $editOld, 'hideChrome' => true], 'Profile — ' . ($p['display_name'] ?: '@' . $p['username']));
+    exit;
+}
+
+if (preg_match('#^/profiles/(\d+)/edit$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $id = (int)$m[1];
+    $p = ProfileService::find($wid, $id);
+    if (!$p) not_found();
+    $avatar = store_upload('avatar', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 5 * 1024 * 1024);
+    $input = $_POST;
+    if ($avatar !== null && $avatar !== '') $input['avatar_path'] = $avatar;
+    $errs = ProfileService::update($id, $input);
+    if ($errs) {
+        $_SESSION['profile_edit_errors'] = $errs;
+        $_SESSION['profile_edit_old'] = $_POST;
+        redirect('/profiles/' . $id . '?mode=edit');
+    }
+    Audit::log($wid, (int)$user['id'], 'profile.edit', 'profile', $id, 'whole-profile Edit Mode save');
+    flash('ok', 'Profile updated.');
+    redirect('/profiles/' . $id);
+}
+
+if (preg_match('#^/profiles/(\d+)/studio$#', $path, $m) && $method === 'GET') {
+    $p = ProfileService::find($wid, (int)$m[1]);
+    if (!$p) not_found();
+    $studioErrs = $_SESSION['profile_studio_errors'] ?? [];
+    unset($_SESSION['profile_studio_errors']);
+    View::render('profiles/studio', ['active' => 'analytics', 'profile' => $p,
+        'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
+        'studioErrors' => $studioErrs, 'hideChrome' => true], 'TikTok Studio — ' . ($p['display_name'] ?: '@' . $p['username']));
+    exit;
+}
+
+if (preg_match('#^/profiles/(\d+)/studio$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $id = (int)$m[1];
+    $p = ProfileService::find($wid, $id);
+    if (!$p) not_found();
+    $errs = ProfileService::updateStudio($id, $_POST);
+    if ($errs) {
+        $_SESSION['profile_studio_errors'] = $errs;
+        redirect('/profiles/' . $id . '/studio?mode=edit');
+    }
+    Audit::log($wid, (int)$user['id'], 'profile.studio.edit', 'profile', $id, 'Studio Analytics-card edit save');
+    flash('ok', 'Studio numbers updated.');
+    redirect('/profiles/' . $id . '/studio');
 }
 
 if ($path === '/boards/demo' && $method === 'POST') {

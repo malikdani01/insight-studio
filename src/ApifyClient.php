@@ -104,6 +104,169 @@ final class ApifyClient {
         return self::apiKey() !== '' && self::actorId() !== '';
     }
 
+    /**
+     * Profile Step 1 — fetch a TikTok PROFILE (not a video) via Apify
+     * actor 1 (socialscrapers/tiktok-scraper). SOURCE DECISION (verified
+     * 2026-12-06, see proof): the actor's own published example input
+     * (Apify public API, no token) is `{"profiles": ["nasa"],
+     * "maxVideosPerProfile": 10}` and its description says it scrapes
+     * "profiles... creator/profile metadata (followers, totals, bio,
+     * avatar...)". So actor 1 takes a `profiles` input (usernames) —
+     * no second actor and no new Apify actor is needed. tikwm was
+     * considered as the fallback, but it is NOT reachable from this
+     * environment (the sandbox proxy terminates the connection with an
+     * empty reply) and no Apify credentials exist locally (local .env
+     * key length 0 — the live key lives in Render env / Admin
+     * settings), so no live profile run could be executed here; the
+     * fetch is built on the actor's documented input + defensive
+     * mapping and is testable via the injected transport + fixtures.
+     * The run polls longer than a video fetch (max ~120s — a profile
+     * timeline is slower); the route sets a 300s time limit.
+     * $usernameOrUrl accepts a bare username ("vaultclips9", with or
+     * without @) or a profile URL (https://www.tiktok.com/@vaultclips9).
+     * Returns ['ok'=>true,'data'=>mapProfileItems(...)] or
+     * ['ok'=>false,'error'=>...]. Only what the actor returns is ever
+     * mapped — the red badge next to the display name is NOT fetchable
+     * (owner-only TikTok data) and stays null until the user enters it
+     * in Edit Mode; Studio-card numbers are likewise never fetched.
+     * @return array{ok:bool,error?:string,data?:array}
+     */
+    public static function fetchProfile(string $usernameOrUrl): array {
+        if (!self::configured()) {
+            return ['ok' => false, 'error' => 'not_configured'];
+        }
+        $username = self::profileUsername($usernameOrUrl);
+        if ($username === '') {
+            return ['ok' => false, 'error' => 'invalid_profile'];
+        }
+        $run = self::runActorInput(self::actorId(),
+            ['profiles' => [$username], 'maxVideosPerProfile' => 25], 40);
+        if (!$run['ok']) return ['ok' => false, 'error' => $run['error']];
+        $mapped = self::mapProfileItems($run['items'] ?? [], $username);
+        if (($mapped['username'] ?? '') === '' && ($mapped['videos'] ?? []) === []) {
+            return ['ok' => false, 'error' => 'apify_no_data'];
+        }
+        return ['ok' => true, 'data' => $mapped];
+    }
+
+    /**
+     * Normalise a profile input to a bare TikTok username: a profile
+     * URL (https://www.tiktok.com/@name, with or without trailing
+     * path/query) yields its @handle; a bare handle yields itself
+     * (leading @ stripped). Returns '' when nothing usable is found.
+     */
+    public static function profileUsername(string $input): string {
+        $s = trim($input);
+        if ($s === '') return '';
+        if (preg_match('#tiktok\.com/@([A-Za-z0-9._]{1,24})#i', $s, $m)) return strtolower($m[1]);
+        $s = ltrim($s, '@');
+        if (preg_match('/^[A-Za-z0-9._]{1,24}$/', $s)) return strtolower($s);
+        return '';
+    }
+
+    /**
+     * Map Apify profile-run dataset items to our profile shape. Pure
+     * function (unit-tested with fixtures) because the actor's output
+     * shape varies by run: (a) video rows carrying authorMeta (the
+     * profile timeline — profile info comes from the first row's
+     * authorMeta, videos from every row); (b) a dataType='profile' row
+     * (profile fields directly, videos from its `videos` array or from
+     * sibling video rows); (c) a single item with a `videos` array.
+     * Field names are accepted in native AND clockworks styles
+     * (authorMeta.fans / followerCount, authorMeta.heart / heartCount,
+     * authorMeta.signature / bio, authorMeta.avatar / avatarUrl).
+     * Anything the actor does not give stays null — never invented.
+     * Videos are mapped through mapItem (same video shape) so titles,
+     * covers, views, durations and posted dates follow the video
+     * fetch's rules; `pinned` is read from the item when present.
+     */
+    public static function mapProfileItems(array $items, string $username): array {
+        $profileRow = null;
+        $videoRows = [];
+        foreach ($items as $it) {
+            if (!is_array($it)) continue;
+            if (($it['dataType'] ?? '') === 'profile') { $profileRow = $it; continue; }
+            $videoRows[] = $it;
+        }
+        // (c) A single item carrying its own videos array is both the
+        // profile row and the video list.
+        if ($profileRow === null && count($items) === 1 && is_array($items[0]['videos'] ?? null)) {
+            $profileRow = $items[0];
+        }
+        $src = $profileRow ?? ($videoRows[0] ?? []);
+        $authorMeta = is_array($src['authorMeta'] ?? null) ? $src['authorMeta'] : [];
+        $author = is_array($src['author'] ?? null) ? $src['author'] : [];
+        // Profile-level fields may also live at the item's top level
+        // (native profile rows) — check those before authorMeta.
+        $first = function (array $cands) {
+            foreach ($cands as $c) {
+                if (is_string($c) && trim($c) !== '') return trim($c);
+                if (is_numeric($c)) return $c;
+            }
+            return null;
+        };
+        $uname = $first([$src['uniqueId'] ?? null, $src['username'] ?? null,
+            $authorMeta['uniqueId'] ?? null, $authorMeta['name'] ?? null,
+            $author['uniqueId'] ?? null, $username]);
+        $dname = $first([$src['nickname'] ?? null, $src['nickName'] ?? null, $src['displayName'] ?? null,
+            $authorMeta['nickName'] ?? null, $authorMeta['nickname'] ?? null,
+            $author['nickName'] ?? null, $author['nickname'] ?? null]);
+        $bio = $first([$src['signature'] ?? null, $src['bio'] ?? null,
+            $authorMeta['signature'] ?? null, $author['signature'] ?? null]);
+        $avatar = $first([$src['avatarUrl'] ?? null, $src['avatar'] ?? null,
+            $authorMeta['avatar'] ?? null, $author['avatar'] ?? null]);
+        $avatar = is_string($avatar) ? self::firstUrl($avatar) : '';
+        $num = function ($v): ?int {
+            if ($v === null || $v === '') return null;
+            return is_numeric($v) ? (int)$v : null;
+        };
+        $following = $num($first([$src['followingCount'] ?? null, $src['following'] ?? null,
+            $authorMeta['following'] ?? null, $authorMeta['followingCount'] ?? null]));
+        $followers = $num($first([$src['followerCount'] ?? null, $src['followers'] ?? null,
+            $authorMeta['fans'] ?? null, $authorMeta['followerCount'] ?? null]));
+        $likes = $num($first([$src['heartCount'] ?? null, $src['totalLikes'] ?? null, $src['likes'] ?? null,
+            $authorMeta['heart'] ?? null, $authorMeta['heartCount'] ?? null]));
+        $videoCount = $num($first([$src['videoCount'] ?? null, $src['videos'] ?? null,
+            $authorMeta['video'] ?? null, $authorMeta['videoCount'] ?? null]));
+        // Videos: the profile row's own array first, else every video
+        // row in run order (the actor returns the timeline newest-first,
+        // which is the profile grid's order).
+        $rawVideos = [];
+        if (is_array($profileRow['videos'] ?? null)) $rawVideos = $profileRow['videos'];
+        elseif ($videoRows !== []) $rawVideos = $videoRows;
+        $videos = [];
+        foreach ($rawVideos as $v) {
+            if (!is_array($v)) continue;
+            $mv = self::mapItem($v, (string)($v['webVideoUrl'] ?? $v['videoUrl'] ?? ''));
+            $videos[] = [
+                'title' => (string)($mv['title'] ?? ''),
+                'cover_url' => (string)($mv['thumbnail_url'] ?? ''),
+                'cover_path' => '',
+                'views' => $mv['views'] ?? null,
+                'posted_at' => $mv['posted_at'] ?? null,
+                'duration_s' => $mv['duration_s'] ?? null,
+                'video_url' => (string)($mv['video_url'] ?? ''),
+                'pinned' => !empty($v['pinned']) || !empty($v['isPinned']),
+            ];
+        }
+        if ($videoCount === null && $videos !== []) $videoCount = count($videos);
+        return [
+            'username' => is_string($uname) ? (string)$uname : '',
+            'display_name' => is_string($dname) ? (string)$dname : '',
+            'bio' => is_string($bio) ? (string)$bio : '',
+            'avatar_url' => $avatar,
+            'following' => $following,
+            'followers' => $followers,
+            'likes' => $likes,
+            'video_count' => $videoCount,
+            // The red badge next to the display name is owner-only
+            // TikTok data — no fetch source returns it. Null until the
+            // user enters it in Edit Mode (never guessed).
+            'badge_count' => null,
+            'videos' => $videos,
+        ];
+    }
+
     /** @return array{ok:bool,error?:string,data?:array} */
     public static function fetchVideo(string $url): array {
         if (!self::configured()) {
@@ -226,6 +389,47 @@ final class ApifyClient {
         $item = $items['data'][0] ?? null;
         if (!$item) return ['ok' => false, 'error' => 'apify_no_data'];
         return ['ok' => true, 'item' => $item];
+    }
+
+    /**
+     * Run ONE actor with an explicit input array and return its dataset
+     * items. PROFILE-ONLY: deliberately a duplicate of runActor's polling
+     * flow (not a shared refactor — the video fetch path must stay
+     * byte-identical). The profile fetch uses it with a `profiles` input
+     * instead of a video URL. Returns ALL items (a profile run returns
+     * one row per video, plus possibly a profile row), not just the first.
+     * @return array{ok:bool,error?:string,items?:array}
+     */
+    private static function runActorInput(string $actorId, array $input, int $maxPolls = 20): array {
+        $run = self::api('POST', '/v2/acts/' . rawurlencode($actorId) . '/runs', $input);
+        if (!$run['ok']) return ['ok' => false, 'error' => $run['error'] ?? 'apify_http_error'];
+        $runId = $run['data']['data']['id'] ?? null;
+        $datasetId = $run['data']['data']['defaultDatasetId'] ?? null;
+        if (!$runId || !$datasetId) return ['ok' => false, 'error' => 'apify_unexpected_response'];
+        // Poll for completion (max ~3s per poll). In tests the transport
+        // answers immediately, so the sleep is skipped there — the poll
+        // still runs once and breaks on SUCCEEDED.
+        for ($i = 0; $i < $maxPolls; $i++) {
+            if (self::$apiTransport === null) sleep(3);
+            $st = self::api('GET', '/v2/actor-runs/' . rawurlencode($runId));
+            if (!$st['ok']) return ['ok' => false, 'error' => $st['error'] ?? 'apify_http_error'];
+            if (($st['data']['data']['status'] ?? '') === 'SUCCEEDED') break;
+            if (in_array($st['data']['data']['status'] ?? '', ['FAILED', 'ABORTED', 'TIMED-OUT'], true)) {
+                // The old code returned a bare 'apify_run_failed' —
+                // not enough to diagnose anything. Carry the run
+                // status + Apify's own status message (sanitized) so
+                // the server log says WHY the run failed.
+                $status = (string)($st['data']['data']['status'] ?? '');
+                $smsg = $st['data']['data']['statusMessage'] ?? '';
+                $detail = is_string($smsg) && $smsg !== '' ? ': ' . self::sanitizeApifyMessage($smsg) : '';
+                return ['ok' => false, 'error' => 'apify_run_failed: ' . $status . $detail];
+            }
+        }
+        $items = self::api('GET', '/v2/datasets/' . rawurlencode($datasetId) . '/items');
+        if (!$items['ok']) return ['ok' => false, 'error' => $items['error'] ?? 'apify_http_error'];
+        $list = $items['data'] ?? null;
+        if (!is_array($list) || $list === []) return ['ok' => false, 'error' => 'apify_no_data'];
+        return ['ok' => true, 'items' => array_values($list)];
     }
 
     /**

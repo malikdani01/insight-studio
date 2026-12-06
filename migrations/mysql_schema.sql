@@ -221,3 +221,33 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS profiles (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  username VARCHAR(64) NOT NULL,
+  display_name VARCHAR(120) NOT NULL DEFAULT '',
+  bio VARCHAR(500) NOT NULL DEFAULT '',
+  avatar_path VARCHAR(512) NOT NULL DEFAULT '',
+  following BIGINT NULL,
+  followers BIGINT NULL,
+  likes BIGINT NULL,
+  video_count INT NULL,
+  badge_count VARCHAR(8) NULL,
+  videos LONGTEXT NOT NULL DEFAULT '',
+  is_temp TINYINT NOT NULL DEFAULT 0,
+  temp_fields VARCHAR(500) NOT NULL DEFAULT '',
+  studio_post_views BIGINT NULL,
+  studio_post_views_delta VARCHAR(40) NOT NULL DEFAULT '',
+  studio_net_followers BIGINT NULL,
+  studio_net_followers_delta VARCHAR(40) NOT NULL DEFAULT '',
+  studio_likes BIGINT NULL,
+  studio_likes_delta VARCHAR(40) NOT NULL DEFAULT '',
+  source_type ENUM('manual','integration') NOT NULL DEFAULT 'integration',
+  source_label VARCHAR(120) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_profiles_ws (workspace_id, created_at),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
