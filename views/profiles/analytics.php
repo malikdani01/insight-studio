@@ -59,6 +59,18 @@ foreach (ProfileService::OVERVIEW_RANGES as $r) {
 }
 $viewers = $viewersRanges[$contentRangeKey];
 $viewersRangeKey = $contentRangeKey;
+// Step 5 — Followers data for every range (seed ledger; Temporary until
+// corrected in Editor Mode). Donut SVGs are server-rendered per range
+// (Chart::donut, same R72 separators as the video board) so range
+// switches swap markup instead of re-implementing the donut math.
+$followersRanges = [];
+$followersDonuts = [];
+foreach (ProfileService::OVERVIEW_RANGES as $r) {
+    $followersRanges[$r] = ProfileService::followersFor($p, $r);
+    $followersDonuts[$r] = Chart::donut($followersRanges[$r]['gender']);
+}
+$followers = $followersRanges[$contentRangeKey];
+$followersRangeKey = $contentRangeKey;
 // One Content row (server-side initial render; the JS renderContent()
 // below builds the identical markup for sort/range switches).
 $contentRow = function (array $row): string {
@@ -95,9 +107,9 @@ $seriesVal = function (string $key) use ($ov, $oldSeries) {
 };
 // Step 4 — Viewers edit-mode values: repost the failed POST when
 // present, else the stored range (same pattern as the Overview).
-$oldV = ($old && isset($old['tiles']) && isset($old['gender'])) ? $old : null;
+$oldV = ($old && isset($old['vtiles']) && isset($old['gender'])) ? $old : null;
 $vTileVal = function (int $i, string $field) use ($viewers, $oldV) {
-    if ($oldV !== null && isset($oldV['tiles'][$i][$field])) return (string)$oldV['tiles'][$i][$field];
+    if ($oldV !== null && isset($oldV['vtiles'][$i][$field])) return (string)$oldV['vtiles'][$i][$field];
     $t = $viewers['tiles'][$i];
     if ($field === 'raw') return $t['raw'] === null ? '' : (string)$t['raw'];
     return (string)($t[$field] ?? '');
@@ -144,6 +156,65 @@ $viewersLocRow = function (array $loc, bool $inSheet = false): string {
         . '<div class="pa-viewers-loc-head">' . $head . '</div>'
         . '<div class="pa-viewers-loc-track"><div class="pa-viewers-loc-bar" style="width:' . e((string)max(0, min(100, (float)$loc['pct']))) . '%"></div></div></div>';
 };
+// Step 5 — Followers edit-mode values: repost the failed POST when
+// present, else the stored range (same pattern as the Viewers).
+// NOTE: the Followers inputs use f-prefixed names (ftiles, fseries,
+// fgender, fage, flocations, fcities, fmost_active) — the one edit form
+// is shared by all panels, so every tab's inputs are prefixed per tab:
+// Overview keeps the unprefixed tiles[], Viewers uses vtiles[] (the
+// unprefixed tiles[] were shared by Overview + Viewers until the P5
+// fix — a full-form Overview save stored the Viewers' numbers in Post
+// views / Profile views, proven by curl on the P4 tree). The f- prefix
+// keeps the Followers save independent of both.
+$oldF = ($old && isset($old['ftiles']) && isset($old['fgender'])) ? $old : null;
+$fTileVal = function (int $i, string $field) use ($followers, $oldF) {
+    if ($oldF !== null && isset($oldF['ftiles'][$i][$field])) return (string)$oldF['ftiles'][$i][$field];
+    $t = $followers['tiles'][$i];
+    if ($field === 'raw') return $t['raw'] === null ? '' : (string)$t['raw'];
+    return (string)($t[$field] ?? '');
+};
+$fSeriesVal = function (string $key) use ($followers, $oldF) {
+    if ($oldF !== null && isset($oldF['fseries'][$key])) return (string)$oldF['fseries'][$key];
+    return implode(', ', array_map(fn($v) => (string)(int)$v, $followers['series'][$key] ?? []));
+};
+$fGenderVal = function (int $i, string $field) use ($followers, $oldF) {
+    if ($oldF !== null && isset($oldF['fgender'][$i][$field])) return (string)$oldF['fgender'][$i][$field];
+    return (string)$followers['gender'][$i][$field];
+};
+$fAgeVal = function (int $i, string $field) use ($followers, $oldF) {
+    if ($oldF !== null && isset($oldF['fage'][$i][$field])) return (string)$oldF['fage'][$i][$field];
+    return (string)$followers['age'][$i][$field];
+};
+$fLocVal = function (int $i, string $field) use ($followers, $oldF) {
+    if ($oldF !== null && isset($oldF['flocations'][$i][$field])) return (string)$oldF['flocations'][$i][$field];
+    return (string)$followers['locations'][$i][$field];
+};
+$fCityVal = function (int $i, int $j, string $field) use ($followers, $oldF) {
+    if ($oldF !== null && isset($oldF['fcities'][$i][$j][$field])) return (string)$oldF['fcities'][$i][$j][$field];
+    return (string)$followers['locations'][$i]['cities'][$j][$field];
+};
+$fMaVal = function (string $field, ?int $i = null) use ($followers, $oldF) {
+    $ma = $followers['most_active'];
+    if ($oldF !== null && isset($oldF['fmost_active'][$field])) {
+        $v = $oldF['fmost_active'][$field];
+        return $i === null ? (string)$v : (string)($v[$i] ?? '');
+    }
+    if ($field === 'sentence') return (string)$ma['sentence'];
+    return (string)($ma[$field][$i] ?? '');
+};
+// Step 5 — one Locations row (server-side initial render; the JS
+// renderFollowersLocations() below builds the identical markup for
+// range switches).
+$followersLocRow = function (array $loc, bool $inSheet = false): string {
+    $label = $loc['label'];
+    $pct = trim_num((float)$loc['pct']);
+    $chev = '<span class="pa-followers-chev">›</span>';
+    $head = '<span class="pa-followers-loc-label">' . e($label) . '</span>'
+        . '<span class="pa-followers-loc-pct">' . e($pct) . '% ' . $chev . '</span>';
+    return '<div class="pa-followers-loc-row" data-pa-followers-loc="' . e($label) . '" data-pa-followers-loc-kind="country" role="button" tabindex="0" aria-label="Cities in ' . e($label) . '">'
+        . '<div class="pa-followers-loc-head">' . $head . '</div>'
+        . '<div class="pa-followers-loc-track"><div class="pa-followers-loc-bar" style="width:' . e((string)max(0, min(100, (float)$loc['pct']))) . '%"></div></div></div>';
+};
 $dates = ProfileService::overviewDates($ov);
 $fmtDateShort = function (string $d): string {
     $ts = strtotime($d);
@@ -169,9 +240,9 @@ $fmtDateShort = function (string $d): string {
   <?php if ($errors): ?>
     <div class="flash err" style="margin:8px 16px 0"><b>Could not save — please fix these:</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
   <?php endif; ?>
-  <?php $tempIsViewers = ($tab === 'viewers'); $tempData = $tempIsViewers ? $viewers : $ov; ?>
+  <?php $tempData = $tab === 'viewers' ? $viewers : ($tab === 'followers' ? $followers : $ov); ?>
   <?php if (!$edit): ?>
-    <div class="pa-temp-row"<?= ($tempData['is_temp'] ?? true) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tempIsViewers ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' ?></span></div>
+    <div class="pa-temp-row"<?= ($tempData['is_temp'] ?? true) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tab === 'viewers' ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'followers' ? 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.') ?></span></div>
   <?php endif; ?>
   <nav class="pa-tabs" role="tablist" aria-label="Analytics sections">
     <?php foreach ($tabs as [$key, $label]): ?>
@@ -332,10 +403,10 @@ $fmtDateShort = function (string $d): string {
           <div class="pa-tile<?= $i === 0 ? ' on' : '' ?>" data-pa-viewers-tile="<?= e($vkey) ?>"<?= $edit ? '' : ' role="button" tabindex="0" aria-label="Show ' . e($t['label']) . ' chart"' ?>>
             <?php if ($edit): ?>
               <label class="pa-tile-label" for="vtile-<?= $i ?>-raw"><?= e($t['label']) ?></label>
-              <input class="pa-in pa-tile-input" id="vtile-<?= $i ?>-raw" type="text" inputmode="decimal" name="tiles[<?= $i ?>][raw]" value="<?= e($vTileVal($i, 'raw')) ?>" aria-label="<?= e($t['label']) ?> value" placeholder="0">
+              <input class="pa-in pa-tile-input" id="vtile-<?= $i ?>-raw" type="text" inputmode="decimal" name="vtiles[<?= $i ?>][raw]" value="<?= e($vTileVal($i, 'raw')) ?>" aria-label="<?= e($t['label']) ?> value" placeholder="0">
               <span class="pa-tile-delta-edit">
-                <input class="pa-in pa-delta-input" type="text" name="tiles[<?= $i ?>][delta_abs]" value="<?= e($vTileVal($i, 'delta_abs')) ?>" aria-label="<?= e($t['label']) ?> change" placeholder="+0">
-                <input class="pa-in pa-delta-input" type="text" name="tiles[<?= $i ?>][delta_pct]" value="<?= e($vTileVal($i, 'delta_pct')) ?>" aria-label="<?= e($t['label']) ?> change percent" placeholder="+0%">
+                <input class="pa-in pa-delta-input" type="text" name="vtiles[<?= $i ?>][delta_abs]" value="<?= e($vTileVal($i, 'delta_abs')) ?>" aria-label="<?= e($t['label']) ?> change" placeholder="+0">
+                <input class="pa-in pa-delta-input" type="text" name="vtiles[<?= $i ?>][delta_pct]" value="<?= e($vTileVal($i, 'delta_pct')) ?>" aria-label="<?= e($t['label']) ?> change percent" placeholder="+0%">
               </span>
             <?php else: ?>
               <span class="pa-tile-label"><?= e($t['label']) ?></span>
@@ -538,8 +609,212 @@ $fmtDateShort = function (string $d): string {
     <p class="pa-note" id="pa-viewers-note"<?= ($viewers['is_temp'] ?? true) ? '' : ' style="display:none"' ?>>Temporary — these Viewers numbers are placeholders from the recording's values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once a range is saved.</p>
   </div>
 
+  <?php /* ---- Followers panel (Step 5, spec §6, frames f_0336–f_0432) ----
+    Key metrics (Total/Net tiles + per-day line chart; Total tile has
+    the static "All time" sub-label and NO delta, Net tile shows the
+    grey circled-arrow delta), Follower insights (Gender donut / Age
+    bars / Locations top-5 + sheets incl. Romania + Italy cities),
+    Most active times (Hours 24 bars / Days 7 bars + sentence). NO
+    Creators / Posts sections on this tab (the recording shows none).
+    All values are the recording's ledger (seed) and Temporary until
+    corrected in Editor Mode (per range). */ ?>
+  <div class="pa-panel" data-pa-panel="followers"<?= $tab === 'followers' ? '' : ' hidden' ?>>
+    <div class="pa-pills" role="group" aria-label="Date range">
+      <?php foreach ($pills as [$key, $label]): ?>
+        <?php if ($edit): ?>
+          <a class="pa-pill<?= $followersRangeKey === $key ? ' on' : '' ?>" href="/profiles/<?= (int)$p['id'] ?>/analytics?range=<?= e($key) ?>&tab=followers&mode=edit"><?= e($label) ?><?= $key === 'custom' ? ' ⌄' : '' ?></a>
+        <?php else: ?>
+          <button type="button" class="pa-pill<?= $followersRangeKey === $key ? ' on' : '' ?>" data-pa-followers-range="<?= e($key) ?>"><?= e($label) ?><?= $key === 'custom' ? ' ⌄' : '' ?></button>
+        <?php endif; ?>
+      <?php endforeach; ?>
+    </div>
+
+    <section class="pa-card pa-followers-km-card">
+      <div class="pa-card-head">
+        <h2>Key metrics</h2>
+        <span class="pa-info" title="Key metrics for the selected date range">i</span>
+      </div>
+      <p class="pa-date-label" data-pa-followers-date-label><?= e($followers['date_label']) ?></p>
+      <div class="pa-tiles">
+        <?php foreach ($followers['tiles'] as $i => $t): ?>
+          <?php $vkey = $i === 0 ? 'total' : 'net'; ?>
+          <div class="pa-tile<?= $i === 0 ? ' on' : '' ?>" data-pa-followers-tile="<?= e($vkey) ?>"<?= $edit ? '' : ' role="button" tabindex="0" aria-label="Show ' . e($t['label']) . ' chart"' ?>>
+            <?php if ($edit): ?>
+              <label class="pa-tile-label" for="ftile-<?= $i ?>-raw"><?= e($t['label']) ?></label>
+              <input class="pa-in pa-tile-input" id="ftile-<?= $i ?>-raw" type="text" inputmode="decimal" name="ftiles[<?= $i ?>][raw]" value="<?= e($fTileVal($i, 'raw')) ?>" aria-label="<?= e($t['label']) ?> value" placeholder="0">
+              <?php if ($i === 1): ?>
+              <span class="pa-tile-delta-edit">
+                <input class="pa-in pa-delta-input" type="text" name="ftiles[<?= $i ?>][delta_abs]" value="<?= e($fTileVal($i, 'delta_abs')) ?>" aria-label="<?= e($t['label']) ?> change" placeholder="+0">
+                <input class="pa-in pa-delta-input" type="text" name="ftiles[<?= $i ?>][delta_pct]" value="<?= e($fTileVal($i, 'delta_pct')) ?>" aria-label="<?= e($t['label']) ?> change percent" placeholder="+0%">
+              </span>
+              <?php endif; ?>
+            <?php else: ?>
+              <span class="pa-tile-label"><?= e($t['label']) ?></span>
+              <span class="pa-tile-val" data-pa-followers-tile-val><?= e($t['display']) ?></span>
+              <?php if (($t['sub'] ?? null) !== null): ?>
+                <span class="pa-tile-sub"><?= e($t['sub']) ?></span>
+              <?php elseif ($t['delta_abs'] !== null): ?>
+                <span class="pa-delta down" data-pa-followers-tile-delta><?php if (($t['dir'] ?? null) !== null): ?><span class="pa-followers-delta-arrow"><?= ($t['dir'] ?? 'up') === 'down' ? '↓' : '↑' ?></span> <?php endif; ?><?= e($t['delta_abs']) ?><?php if ($t['delta_pct'] !== null): ?> (<?= e($t['delta_pct']) ?>)<?php endif; ?></span>
+              <?php endif; ?>
+            <?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+      </div>
+      <?php if (!$edit): ?>
+        <div class="pa-chart" id="pa-followers-chart" aria-label="Followers per-day chart">
+          <svg id="pa-followers-chart-svg" viewBox="0 0 560 210" role="img" aria-label="Followers per-day chart"></svg>
+          <div class="pa-tooltip" id="pa-followers-tooltip" hidden></div>
+        </div>
+      <?php else: ?>
+        <div class="pa-series-edit">
+          <h3>Chart data — one value per day (<?= (int)$followers['days'] ?> values, comma-separated)</h3>
+          <p class="pa-series-hint">Dates run <?= e($fmtDateShort($followers['chart_start'])) ?> → <?= e($fmtDateShort($followers['chart_end'])) ?>. Leave a series empty to keep its current values. Net followers may be negative.</p>
+          <?php foreach ([['total', 'Total followers'], ['net', 'Net followers']] as [$skey, $slabel]): ?>
+            <label class="pa-series-label" for="fseries-<?= e($skey) ?>"><?= e($slabel) ?> (per day)</label>
+            <textarea class="pa-in pa-series-input" id="fseries-<?= e($skey) ?>" name="fseries[<?= e($skey) ?>]" rows="2"><?= e($fSeriesVal($skey)) ?></textarea>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+    </section>
+
+    <section class="pa-card pa-followers-insights-card">
+      <div class="pa-card-head">
+        <h2>Follower insights</h2>
+        <span class="pa-info" title="Who your followers are">i</span>
+      </div>
+      <div class="pa-sort-pills" role="group" aria-label="Follower insights">
+        <?php foreach ([['gender', 'Gender'], ['age', 'Age'], ['locations', 'Locations']] as [$skey, $slabel]): ?>
+          <button type="button" class="pa-sort-pill<?= $skey === 'gender' ? ' on' : '' ?>" data-pa-followers-sub="<?= e($skey) ?>"><?= e($slabel) ?></button>
+        <?php endforeach; ?>
+      </div>
+      <div class="pa-followers-subpanel" data-pa-followers-subpanel="gender">
+        <?php if ($edit): ?>
+          <div class="pa-followers-edit-block">
+            <h3>Gender split (percentages — Other is the remainder of 100%)</h3>
+            <?php foreach ($followers['gender'] as $i => $g): ?>
+              <div class="pa-followers-edit-row">
+                <input class="pa-in pa-followers-edit-label" type="text" name="fgender[<?= $i ?>][label]" value="<?= e($fGenderVal($i, 'label')) ?>" aria-label="Gender row <?= $i + 1 ?> label">
+                <span class="pa-followers-edit-pct-wrap"><input class="pa-in pa-followers-edit-pct" type="text" inputmode="decimal" name="fgender[<?= $i ?>][pct]" value="<?= e($fGenderVal($i, 'pct')) ?>" aria-label="Gender row <?= $i + 1 ?> percent"> %</span>
+              </div>
+            <?php endforeach; ?>
+            <p class="pa-series-hint">Male + Female + Other always total 100% — Other is filled in automatically; editing Other directly adjusts Female.</p>
+          </div>
+        <?php else: ?>
+          <div class="pa-followers-donut" id="pa-followers-donut"><?= $followersDonuts[$followersRangeKey] ?></div>
+          <div class="pa-followers-gender-rows" id="pa-followers-gender-rows">
+            <?php $gcolors = ['#0374d8', '#8db8f5', '#c3d9f9']; ?>
+            <?php foreach ($followers['gender'] as $i => $g): ?>
+              <?php $isOther = strtolower(trim($g['label'])) === 'other'; ?>
+              <div class="pa-followers-gender-row"<?= $isOther ? ' data-pa-followers-sheet="gender-other" data-pa-followers-sheet-title="Others" role="button" tabindex="0" aria-label="About Others"' : '' ?>>
+                <span><i class="pa-followers-gender-dot" style="background:<?= e($gcolors[$i % 3]) ?>"></i><?= e($g['label']) ?></span>
+                <span class="pa-followers-gender-pct"><?= e(trim_num((float)$g['pct'])) ?>%<?= $isOther ? ' <span class="pa-followers-chev">›</span>' : '' ?></span>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+      </div>
+      <div class="pa-followers-subpanel" data-pa-followers-subpanel="age" hidden>
+        <?php if ($edit): ?>
+          <?php if ($followers['age'] !== null): ?>
+            <div class="pa-followers-edit-block">
+              <h3>Age buckets (must total 100%)</h3>
+              <?php foreach ($followers['age'] as $i => $a): ?>
+                <div class="pa-followers-edit-row">
+                  <input class="pa-in pa-followers-edit-label" type="text" name="fage[<?= $i ?>][label]" value="<?= e($fAgeVal($i, 'label')) ?>" aria-label="Age row <?= $i + 1 ?> label">
+                  <span class="pa-followers-edit-pct-wrap"><input class="pa-in pa-followers-edit-pct pa-followers-age-pct" type="text" inputmode="decimal" name="fage[<?= $i ?>][pct]" value="<?= e($fAgeVal($i, 'pct')) ?>" aria-label="Age row <?= $i + 1 ?> percent"> %</span>
+                </div>
+              <?php endforeach; ?>
+              <p class="pa-followers-age-total" id="pa-followers-age-total">Total: 100%</p>
+            </div>
+          <?php else: ?>
+            <p class="pa-empty">Age breakdown isn’t available for this range yet.</p>
+          <?php endif; ?>
+        <?php else: ?>
+          <div id="pa-followers-age-bars">
+            <?php if ($followers['age'] !== null): ?>
+              <?= Chart::bars($followers['age']) ?>
+            <?php else: ?>
+              <p class="pa-empty">Age breakdown isn’t available for this range yet.</p>
+            <?php endif; ?>
+          </div>
+        <?php endif; ?>
+      </div>
+      <div class="pa-followers-subpanel" data-pa-followers-subpanel="locations" hidden>
+        <?php if ($edit): ?>
+          <div class="pa-followers-edit-block">
+            <h3>Locations (sorted biggest first on save — Other always last)</h3>
+            <?php foreach ($followers['locations'] as $i => $loc): ?>
+              <div class="pa-followers-edit-row">
+                <input class="pa-in pa-followers-edit-label" type="text" name="flocations[<?= $i ?>][label]" value="<?= e($fLocVal($i, 'label')) ?>" aria-label="Location row <?= $i + 1 ?> label">
+                <span class="pa-followers-edit-pct-wrap"><input class="pa-in pa-followers-edit-pct" type="text" inputmode="decimal" name="flocations[<?= $i ?>][pct]" value="<?= e($fLocVal($i, 'pct')) ?>" aria-label="Location row <?= $i + 1 ?> percent"> %</span>
+              </div>
+              <?php if (isset($loc['cities'])): ?>
+                <div class="pa-followers-edit-cities">
+                  <p class="pa-followers-edit-cities-head">Cities in <?= e($loc['label']) ?></p>
+                  <?php foreach ($loc['cities'] as $j => $c): ?>
+                    <div class="pa-followers-edit-row pa-followers-edit-city-row">
+                      <input class="pa-in pa-followers-edit-label" type="text" name="fcities[<?= $i ?>][<?= $j ?>][label]" value="<?= e($fCityVal($i, $j, 'label')) ?>" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> name">
+                      <span class="pa-followers-edit-pct-wrap"><input class="pa-in pa-followers-edit-pct" type="text" inputmode="decimal" name="fcities[<?= $i ?>][<?= $j ?>][pct]" value="<?= e($fCityVal($i, $j, 'pct')) ?>" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> percent"> %</span>
+                    </div>
+                  <?php endforeach; ?>
+                </div>
+              <?php endif; ?>
+            <?php endforeach; ?>
+          </div>
+        <?php else: ?>
+          <div id="pa-followers-loc-rows">
+            <?php foreach (array_slice($followers['locations'], 0, 5) as $loc): ?><?= $followersLocRow($loc) ?><?php endforeach; ?>
+          </div>
+          <button type="button" class="pa-followers-see-more" id="pa-followers-see-more">See more</button>
+        <?php endif; ?>
+      </div>
+    </section>
+
+    <section class="pa-card pa-followers-active-card">
+      <div class="pa-card-head">
+        <h2>Most active times</h2>
+        <span class="pa-info" title="When your followers are most active">i</span>
+      </div>
+      <div class="pa-sort-pills" role="group" aria-label="Most active times">
+        <button type="button" class="pa-sort-pill on" data-pa-followers-ma="hours">Hours</button>
+        <button type="button" class="pa-sort-pill" data-pa-followers-ma="days">Days</button>
+      </div>
+      <?php if ($edit): ?>
+        <div class="pa-followers-edit-block">
+          <label class="pa-series-label" for="fma-sentence">“Most active” sentence</label>
+          <input class="pa-in pa-followers-sentence-in" id="fma-sentence" type="text" name="fmost_active[sentence]" value="<?= e($fMaVal('sentence')) ?>" aria-label="Most active sentence">
+          <p class="pa-series-hint">The dark peak bar and its tooltip follow the numbers below automatically; the sentence above is the wording shown (real TikTok’s says Nov 30 at 1pm even though the Days peak is Nov 29).</p>
+          <h3>Followers per hour (12am – 11pm)</h3>
+          <div class="pa-followers-edit-grid">
+            <?php foreach (ProfileService::FOLLOWERS_HOURS_LABELS as $i => $hl): ?>
+              <label class="pa-followers-edit-hour"><span><?= e($hl) ?></span><input class="pa-in" type="text" inputmode="decimal" name="fmost_active[hours][<?= $i ?>]" value="<?= e($fMaVal('hours', $i)) ?>" aria-label="Followers at <?= e($hl) ?>"></label>
+            <?php endforeach; ?>
+          </div>
+          <h3>Followers per day</h3>
+          <div class="pa-followers-edit-grid">
+            <?php foreach (ProfileService::FOLLOWERS_DAYS_LABELS as $i => $dl): ?>
+              <label class="pa-followers-edit-hour"><span><?= e($dl) ?></span><input class="pa-in" type="text" inputmode="decimal" name="fmost_active[days][<?= $i ?>]" value="<?= e($fMaVal('days', $i)) ?>" aria-label="Followers on <?= e($dl) ?>"></label>
+            <?php endforeach; ?>
+          </div>
+        </div>
+      <?php else: ?>
+        <p class="pa-followers-sentence" id="pa-followers-sentence"><?= e($followers['most_active']['sentence']) ?></p>
+        <p class="pa-followers-nav"><span aria-hidden="true">‹</span> <span id="pa-followers-nav-date"><?= e($followers['most_active']['hours_date']) ?></span> <span aria-hidden="true">›</span></p>
+        <div class="pa-followers-bars" id="pa-followers-hours-wrap">
+          <svg id="pa-followers-hours-svg" viewBox="0 0 560 210" role="img" aria-label="Followers by hour"></svg>
+          <div class="pa-tooltip pa-followers-bar-tooltip" id="pa-followers-hours-tooltip" hidden></div>
+        </div>
+        <div class="pa-followers-bars" id="pa-followers-days-wrap" hidden>
+          <svg id="pa-followers-days-svg" viewBox="0 0 560 210" role="img" aria-label="Followers by day"></svg>
+          <div class="pa-tooltip pa-followers-bar-tooltip" id="pa-followers-days-tooltip" hidden></div>
+        </div>
+      <?php endif; ?>
+    </section>
+    <p class="pa-note" id="pa-followers-note"<?= ($followers['is_temp'] ?? true) ? '' : ' style="display:none"' ?>>Temporary — these Followers numbers are placeholders from the recording’s values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once a range is saved.</p>
+  </div>
+
   <?php /* ---- Later-step tabs: honest placeholders, never faked ---- */ ?>
-  <?php foreach ([['inspiration', 'Inspiration', 'Step 6'], ['followers', 'Followers', 'Step 5']] as [$key, $label, $step]): ?>
+  <?php foreach ([['inspiration', 'Inspiration', 'Step 6']] as [$key, $label, $step]): ?>
     <div class="pa-panel" data-pa-panel="<?= e($key) ?>"<?= $tab === $key ? '' : ' hidden' ?>>
       <p class="pa-coming"><?= e($label) ?> tab — coming in <?= e($step) ?>. Nothing is shown here yet rather than a guessed version.</p>
     </div>
@@ -574,6 +849,10 @@ $fmtDateShort = function (string $d): string {
     closing the top layer reveals the one below, intact. Panels are
     built by the JS below from VIEWERS (per range), never guessed. */ ?>
   <div class="pa-viewers-sheets" id="pa-viewers-sheets" hidden></div>
+  <?php /* ---- Followers sheets (Step 5) — same STACK pattern as the
+    Viewers sheets, scoped to the Followers tab: Locations → Cities
+    → Others, each with its own backdrop and ✕. */ ?>
+  <div class="pa-followers-sheets" id="pa-followers-sheets" hidden></div>
 </div>
 
 <script>
@@ -588,6 +867,13 @@ $fmtDateShort = function (string $d): string {
   // range is saved in Editor Mode) + server-rendered Gender donuts.
   var VIEWERS = <?= json_encode($viewersRanges, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   var VIEWERS_DONUT = <?= json_encode($viewersDonuts, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  // Step 5 — Followers data per range (seed ledger; Temporary until a
+  // range is saved in Editor Mode) + server-rendered Gender donuts.
+  var FOLLOWERS = <?= json_encode($followersRanges, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var FOLLOWERS_DONUT = <?= json_encode($followersDonuts, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var currentFollowersMetric = 'total';
+  var currentFollowersSub = 'gender';
+  var currentFollowersMa = 'hours';
   var currentViewersMetric = 'total';
   var currentViewersSub = 'gender';
   var currentViewersMa = 'hours';
@@ -658,6 +944,7 @@ $fmtDateShort = function (string $d): string {
       $$('.pa-panel').forEach(function (p) { p.hidden = p.getAttribute('data-pa-panel') !== key; });
       if (key === 'content') renderContent();
       if (key === 'viewers') renderViewersRange(currentRange);
+      if (key === 'followers') renderFollowersRange(currentRange);
       updateTempRow();
     });
   });
@@ -756,6 +1043,7 @@ $fmtDateShort = function (string $d): string {
     renderChart();
     renderContent();
     renderViewersRange(key);
+    renderFollowersRange(key);
   }
   function tileDisplay(key, raw) {
     if (raw === null || raw === undefined || raw === '') return '—';
@@ -918,9 +1206,15 @@ $fmtDateShort = function (string $d): string {
     if (!tempRow) return;
     var note = $('#pa-temp-note');
     var vNote = $('#pa-viewers-note');
+    var fNote = $('#pa-followers-note');
     var ovNote = $('.pa-panel[data-pa-panel="overview"] .pa-note');
     var show = false, text = '';
-    if (currentTab === 'viewers') {
+    if (currentTab === 'followers') {
+      var fd = FOLLOWERS[currentRange];
+      show = !!(fd && fd.is_temp);
+      text = 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.';
+      if (fNote) fNote.style.display = show ? '' : 'none';
+    } else if (currentTab === 'viewers') {
       var vd = VIEWERS[currentRange];
       show = !!(vd && vd.is_temp);
       text = 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.';
@@ -1425,6 +1719,493 @@ $fmtDateShort = function (string $d): string {
   renderViewersChart();
   renderViewersInsights();
   renderViewersActive();
+
+  /* ---- Followers tab (Step 5, spec §6, frames f_0336–f_0432) ----
+    Total (5,229, "All time" sub, NO delta) + Net (−4/−8/+77/+5.2K)
+    tiles; per-day chart — Total = cumulative curve (3 Y labels,
+    fill to the baseline), Net = jagged daily-net curve (4 Y labels,
+    fill down to the ZERO line, which sits 3/4 down). Net values may
+    be negative; the Net delta glyph is a grey circle with a white
+    ↓/↑ inside (f_0392 crop), NOT the ▲/▼ triangles — and a zero
+    delta ("0 (0%)") shows no arrow. Hours: 24 bars (12a–11p), NOT
+    the Viewers' 19. Days: 7 bars (Nov 29–Dec 05), Dec 05 = 0 (no
+    bar). All handlers are scoped to the Followers panel (the Step 4
+    bug-1 lesson: a Followers click must never empty another tab). */
+  var followersSvg = $('#pa-followers-chart-svg');
+  var followersTooltip = $('#pa-followers-tooltip');
+  function followersTileHtml(t) {
+    var html = '';
+    if (t.dir) html += '<span class="pa-followers-delta-arrow">' + (t.dir === 'down' ? '↓' : '↑') + '</span> ';
+    html += escapeHtml(t.delta_abs);
+    if (t.delta_pct !== null && t.delta_pct !== undefined) html += ' (' + escapeHtml(t.delta_pct) + ')';
+    return html;
+  }
+  function renderFollowersRange(key) {
+    var d = FOLLOWERS[key];
+    if (!d) return;
+    currentRange = key;
+    // Pills (both sets stay in sync — the range is page-wide).
+    $$('.pa-pill[data-pa-followers-range]').forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-pa-followers-range') === key); });
+    $$('.pa-pill[data-pa-range]').forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-pa-range') === key); });
+    var dl = $('[data-pa-followers-date-label]');
+    if (dl) dl.textContent = d.date_label;
+    // Tiles: Total shows the static "All time" sub-label (no delta);
+    // Net shows the circled-arrow delta, grey in both directions.
+    $$('[data-pa-followers-tile]').forEach(function (tile, i) {
+      var t = d.tiles[i];
+      if (!t) return;
+      var val = $('[data-pa-followers-tile-val]', tile);
+      if (val) val.textContent = t.display;
+      var sub = $('.pa-tile-sub', tile);
+      if (sub) sub.textContent = t.sub || '';
+      var delta = $('[data-pa-followers-tile-delta]', tile);
+      if (t.delta_abs === null || t.delta_abs === undefined) {
+        if (delta) delta.remove();
+      } else if (delta) {
+        delta.className = 'pa-delta down';
+        delta.innerHTML = followersTileHtml(t);
+      } else {
+        var span = document.createElement('span');
+        span.className = 'pa-delta down';
+        span.setAttribute('data-pa-followers-tile-delta', '');
+        span.innerHTML = followersTileHtml(t);
+        tile.appendChild(span);
+      }
+    });
+    updateTempRow();
+    renderFollowersChart();
+    renderFollowersInsights();
+    renderFollowersActive();
+  }
+  function renderFollowersChart() {
+    if (!followersSvg) return;
+    var d = FOLLOWERS[currentRange];
+    if (!d) return;
+    var isNet = currentFollowersMetric === 'net';
+    var series = d.series[isNet ? 'net' : 'total'] || [];
+    var axis = isNet ? (d.y_axis_net || []) : (d.y_axis_total || []);
+    var n = series.length;
+    var W = 560, H = 210, L = 8, R = 492, T = 10, B = 168;
+    var X = function (i) { return n <= 1 ? L : L + (R - L) * i / (n - 1); };
+    var Y, fillBase;
+    if (isNet) {
+      var top = parseAxis(axis[0]) || 1;
+      var bot = parseAxis(axis[3]) || 0;
+      // 0 line sits 3/4 down: top is 3x the bottom magnitude.
+      Y = function (v) { return T + (1 - (Number(v) - bot) / (top - bot)) * (B - T); };
+      fillBase = Y(0);
+    } else {
+      var max = parseAxis(axis[0]) || 1;
+      Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
+      fillBase = B;
+    }
+    while (followersSvg.firstChild) followersSvg.removeChild(followersSvg.firstChild);
+    var defs = document.createElementNS(NS, 'defs');
+    var grad = document.createElementNS(NS, 'linearGradient');
+    grad.setAttribute('id', 'pa-followers-fill-grad');
+    grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
+    grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
+    var s1 = document.createElementNS(NS, 'stop');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.20');
+    var s2 = document.createElementNS(NS, 'stop');
+    s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
+    grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); followersSvg.appendChild(defs);
+    // gridlines + Y labels (right): 3 for Total, 4 for Net.
+    axis.forEach(function (lab, gi) {
+      if (!isNet && gi > 2) return;
+      var yv = parseAxis(lab);
+      if (isNaN(yv)) return;
+      var y = Y(yv);
+      var line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', L); line.setAttribute('x2', R);
+      line.setAttribute('y1', y); line.setAttribute('y2', y);
+      line.setAttribute('class', 'pa-gridline');
+      followersSvg.appendChild(line);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', 552); tx.setAttribute('y', y + 4);
+      tx.setAttribute('class', 'pa-axis-label');
+      tx.setAttribute('text-anchor', 'end');
+      tx.textContent = lab;
+      followersSvg.appendChild(tx);
+    });
+    // X labels
+    [['start', L, 'start'], ['end', R, 'end']].forEach(function (pair) {
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', pair[1]);
+      tx.setAttribute('y', 196);
+      tx.setAttribute('class', 'pa-axis-label pa-x-label');
+      tx.setAttribute('text-anchor', pair[2]);
+      tx.textContent = pair[0] === 'start' ? d.x_start : d.x_end;
+      followersSvg.appendChild(tx);
+    });
+    var pts = series.map(function (v, i) { return [X(i), Y(v)]; });
+    if (pts.length) {
+      var areaD = 'M' + pts[0][0] + ',' + fillBase + ' L' + pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' L') + ' L' + pts[pts.length - 1][0] + ',' + fillBase + ' Z';
+      var area = document.createElementNS(NS, 'path');
+      area.setAttribute('d', areaD);
+      area.setAttribute('fill', 'url(#pa-followers-fill-grad)');
+      followersSvg.appendChild(area);
+      var line = document.createElementNS(NS, 'polyline');
+      line.setAttribute('points', pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' '));
+      line.setAttribute('class', 'pa-line');
+      followersSvg.appendChild(line);
+      if (n <= 28) {
+        pts.forEach(function (p, i) {
+          var c = document.createElementNS(NS, 'circle');
+          c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]);
+          c.setAttribute('r', 7);
+          c.setAttribute('class', 'pa-dot');
+          c.setAttribute('data-i', i);
+          followersSvg.appendChild(c);
+        });
+      }
+    }
+    followersSvg.addEventListener('click', onFollowersChartTap);
+    followersSvg.addEventListener('mousemove', onFollowersChartTap);
+    function onFollowersChartTap(e) {
+      var rect = followersSvg.getBoundingClientRect();
+      var px = (e.clientX - rect.left) / rect.width * W;
+      var best = 0, bestDx = 1e9;
+      for (var i = 0; i < n; i++) {
+        var dx = Math.abs(X(i) - px);
+        if (dx < bestDx) { bestDx = dx; best = i; }
+      }
+      showFollowersTooltip(best);
+    }
+    function showFollowersTooltip(i) {
+      if (!followersTooltip) return;
+      var dates = seriesDates(d);
+      var v = series[i];
+      followersTooltip.innerHTML = '<b>' + escapeHtml(fmtShortDate(dates[i] || '')) + '</b><br>' + escapeHtml(fmtTooltip('post_views', v));
+      followersTooltip.hidden = false;
+      var px = X(i) / W * 100;
+      followersTooltip.style.left = Math.max(2, Math.min(88, px - 8)) + '%';
+      followersTooltip.style.top = '2px';
+    }
+    if (followersTooltip) followersTooltip.hidden = true;
+  }
+  if (followersSvg) {
+    var followersChartBox = $('#pa-followers-chart');
+    if (followersChartBox) followersChartBox.addEventListener('mouseleave', function () { if (followersTooltip) followersTooltip.hidden = true; });
+  }
+  // Tile selection (Total / Net) — mirrors the Viewers tile taps.
+  $$('[data-pa-followers-tile]').forEach(function (tile) {
+    function select() {
+      $$('[data-pa-followers-tile]').forEach(function (t) { t.classList.remove('on'); });
+      tile.classList.add('on');
+      currentFollowersMetric = tile.getAttribute('data-pa-followers-tile');
+      renderFollowersChart();
+    }
+    tile.addEventListener('click', select);
+    tile.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } });
+  });
+
+  /* ---- Follower insights: Gender / Age / Locations ---- */
+  function followersBarRowsHtml(rows) {
+    var html = '';
+    rows.forEach(function (r) {
+      var pct = Math.max(0, Math.min(100, Number(r.pct)));
+      html += '<div class="bar-row"><div class="bar-head"><span>' + escapeHtml(r.label) + '</span> <b>' + trimNum(Number(r.pct)) + '%</b></div>'
+        + '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></div>';
+    });
+    return html;
+  }
+  function followersLocRowHtml(loc, withChev, kind) {
+    var pct = Math.max(0, Math.min(100, Number(loc.pct)));
+    var chev = withChev ? ' <span class="pa-followers-chev">›</span>' : '';
+    return '<div class="pa-followers-loc-row" data-pa-followers-loc="' + escapeHtml(loc.label) + '" data-pa-followers-loc-kind="' + (kind === 'city' ? 'city' : 'country') + '" role="button" tabindex="0" aria-label="Cities in ' + escapeHtml(loc.label) + '">'
+      + '<div class="pa-followers-loc-head"><span class="pa-followers-loc-label">' + escapeHtml(loc.label) + '</span>'
+      + '<span class="pa-followers-loc-pct">' + trimNum(Number(loc.pct)) + '%' + chev + '</span></div>'
+      + '<div class="pa-followers-loc-track"><div class="pa-followers-loc-bar" style="width:' + pct + '%"></div></div></div>';
+  }
+  function renderFollowersInsights() {
+    var d = FOLLOWERS[currentRange];
+    if (!d) return;
+    // Gender donut + legend rows
+    var donut = $('#pa-followers-donut');
+    if (donut && FOLLOWERS_DONUT[currentRange]) donut.innerHTML = FOLLOWERS_DONUT[currentRange];
+    var grows = $('#pa-followers-gender-rows');
+    if (grows) {
+      var html = '';
+      d.gender.forEach(function (g, i) {
+        var isOther = String(g.label).trim().toLowerCase() === 'other';
+        html += '<div class="pa-followers-gender-row"' + (isOther ? ' data-pa-followers-sheet="gender-other" data-pa-followers-sheet-title="Others" role="button" tabindex="0" aria-label="About Others"' : '') + '>'
+          + '<span><i class="pa-followers-gender-dot" style="background:' + GCOLORS[i % 3] + '"></i>' + escapeHtml(g.label) + '</span>'
+          + '<span class="pa-followers-gender-pct">' + trimNum(Number(g.pct)) + '%' + (isOther ? ' <span class="pa-followers-chev">›</span>' : '') + '</span></div>';
+      });
+      grows.innerHTML = html;
+    }
+    // Age bars (always present on Followers — every range has them).
+    var ageBars = $('#pa-followers-age-bars');
+    if (ageBars) {
+      ageBars.innerHTML = d.age
+        ? followersBarRowsHtml(d.age)
+        : '<p class="pa-empty">Age breakdown isn’t available for this range yet.</p>';
+    }
+    // Locations top-5 inline rows.
+    var locRows = $('#pa-followers-loc-rows');
+    if (locRows) {
+      var rows = (d.locations || []).slice(0, 5);
+      locRows.innerHTML = rows.map(function (l) { return followersLocRowHtml(l, true); }).join('');
+    }
+  }
+  $$('[data-pa-followers-sub]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      $$('[data-pa-followers-sub]').forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      currentFollowersSub = btn.getAttribute('data-pa-followers-sub');
+      $$('[data-pa-followers-subpanel]').forEach(function (p) { p.hidden = p.getAttribute('data-pa-followers-subpanel') !== currentFollowersSub; });
+    });
+  });
+
+  /* ---- Most active times: Hours (24 bars) / Days (7 bars) ---- */
+  // Hours: 24 bars (12a–11p) with 12px bars and X labels at
+  // 12a/4a/8a/12p/4p/8p; Days: 7 bars (Nov 29–Dec 05) with 30px bars
+  // and all 7 X labels. Peak bar dark blue with a persistent tooltip
+  // whose value carries a " followers" suffix ("1pm / 1.3K followers").
+  function renderFollowersBarChart(svg, tooltip, values, labels, yAxis, peakIdx, tipLabel) {
+    if (!svg) return;
+    var max = parseAxis(yAxis[0]) || 1;
+    var W = 560, H = 210, L = 8, R = 492, T = 10, B = 168;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var n = values.length;
+    var slot = (R - L) / n;
+    var barW = n > 10 ? 12 : 30;
+    var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
+    // gridlines + Y labels (right)
+    yAxis.forEach(function (lab) {
+      var yv = parseAxis(lab);
+      if (isNaN(yv)) return;
+      var y = Y(yv);
+      var line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', L); line.setAttribute('x2', R);
+      line.setAttribute('y1', y); line.setAttribute('y2', y);
+      line.setAttribute('class', 'pa-gridline');
+      svg.appendChild(line);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', 552); tx.setAttribute('y', y + 4);
+      tx.setAttribute('class', 'pa-axis-label');
+      tx.setAttribute('text-anchor', 'end');
+      tx.textContent = lab;
+      svg.appendChild(tx);
+    });
+    // bars
+    var peakX = 0, peakTop = 0, peakV = 0;
+    values.forEach(function (v, i) {
+      if (!v || v <= 0) return;
+      var cx = L + (i + 0.5) * slot;
+      var top = Y(v);
+      var rect = document.createElementNS(NS, 'rect');
+      rect.setAttribute('x', cx - barW / 2);
+      rect.setAttribute('y', top);
+      rect.setAttribute('width', barW);
+      rect.setAttribute('height', Math.max(0, B - top));
+      rect.setAttribute('rx', 2);
+      rect.setAttribute('fill', i === peakIdx ? HOURS_DARK : HOURS_LIGHT);
+      svg.appendChild(rect);
+      if (i === peakIdx) { peakX = cx; peakTop = top; peakV = v; }
+    });
+    // X labels (Hours: 12a/4a/8a/12p/4p/8p only; Days: all 7)
+    var labelIdx = n > 10 ? [0, 4, 8, 12, 16, 20] : [0, 1, 2, 3, 4, 5, 6];
+    labelIdx.forEach(function (li) {
+      var tx = document.createElementNS(NS, 'text');
+      var cx = L + (li + 0.5) * slot;
+      tx.setAttribute('x', Math.min(R, Math.max(L, cx)));
+      tx.setAttribute('y', 196);
+      tx.setAttribute('class', 'pa-axis-label pa-x-label');
+      tx.setAttribute('text-anchor', 'middle');
+      tx.textContent = li < labels.length ? labels[li] : '';
+      svg.appendChild(tx);
+    });
+    // Persistent peak tooltip (white box above the dark bar).
+    if (tooltip && peakV > 0) {
+      tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b><br>' + escapeHtml(fmtTooltip('post_views', peakV)) + ' followers';
+      tooltip.hidden = false;
+      tooltip.style.left = Math.max(6, Math.min(88, peakX / W * 100)) + '%';
+      tooltip.style.top = Math.max(0, (peakTop / H * 100) - 22) + '%';
+    } else if (tooltip) {
+      tooltip.hidden = true;
+    }
+  }
+  function renderFollowersActive() {
+    var d = FOLLOWERS[currentRange];
+    if (!d || !d.most_active) return;
+    var ma = d.most_active;
+    var sentence = $('#pa-followers-sentence');
+    if (sentence) sentence.textContent = ma.sentence;
+    var navDate = $('#pa-followers-nav-date');
+    if (navDate) navDate.textContent = ma.hours_date;
+    var hoursPeak = 0;
+    ma.hours.forEach(function (v, i) { if (v > ma.hours[hoursPeak]) hoursPeak = i; });
+    var daysPeak = 0;
+    ma.days.forEach(function (v, i) { if (v > ma.days[daysPeak]) daysPeak = i; });
+    var hoursLabels = ma.hours_labels || [];
+    var daysLabels = ma.days_labels || [];
+    renderFollowersBarChart($('#pa-followers-hours-svg'), $('#pa-followers-hours-tooltip'), ma.hours, hoursLabels, ma.hours_y_axis, hoursPeak, hoursLabels[hoursPeak] + 'm'); // "1pm", not "1p" (recording tooltip)
+    // Days tooltip label: "Nov 29" — the day labels are bare numbers
+    // after the first ("Nov 29", "30", "Dec 01", "02", "03", ...), so
+    // the peak's month comes from the nearest earlier month+day label.
+    var daysTip = daysLabels[daysPeak];
+    if (!/\s/.test(daysTip)) {
+      var month = 'Dec';
+      for (var k = daysPeak; k >= 0; k--) {
+        var parts = String(daysLabels[k]).split(' ');
+        if (parts.length > 1) { month = parts[0]; break; }
+      }
+      daysTip = month + ' ' + daysTip;
+    }
+    renderFollowersBarChart($('#pa-followers-days-svg'), $('#pa-followers-days-tooltip'), ma.days, daysLabels, ma.days_y_axis, daysPeak, daysTip);
+  }
+  $$('[data-pa-followers-ma]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      $$('[data-pa-followers-ma]').forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      currentFollowersMa = btn.getAttribute('data-pa-followers-ma');
+      var hw = $('#pa-followers-hours-wrap'), dw = $('#pa-followers-days-wrap');
+      if (hw) hw.hidden = currentFollowersMa !== 'hours';
+      if (dw) dw.hidden = currentFollowersMa !== 'days';
+    });
+  });
+
+  /* ---- Followers bottom sheets (a STACK, like the Viewers) ---- */
+  // Same pattern as the Viewers sheets, scoped to the Followers tab.
+  var followersSheets = $('#pa-followers-sheets');
+  var followersStack = [];
+  function closeFollowersSheetTop() {
+    var top = followersStack.pop();
+    if (!top) return;
+    top.layer.remove();
+    if (!followersStack.length && followersSheets) followersSheets.hidden = true;
+  }
+  function followersSheetBody(kind, arg) {
+    var d = FOLLOWERS[currentRange];
+    if (!d) return '';
+    if (kind === 'gender-other') {
+      return '<p class="pa-followers-sheet-text">Others refer to viewers whose genders weren’t accessible.</p>';
+    }
+    if (kind === 'others-countries') {
+      return '<p class="pa-followers-sheet-text">Others refer to viewers whose locations weren’t accessible or didn’t rank within the top 10.</p>';
+    }
+    if (kind === 'others-cities') {
+      return '<p class="pa-followers-sheet-text">Others refer to viewers whose locations weren’t accessible or didn’t rank within the top 5.</p>';
+    }
+    if (kind === 'locations') {
+      return (d.locations || []).map(function (l) { return followersLocRowHtml(l, true, 'country'); }).join('');
+    }
+    if (kind === 'cities') {
+      var loc = null;
+      (d.locations || []).forEach(function (l) { if (l.label === arg) loc = l; });
+      if (!loc) return '<p class="pa-empty">No city data for this country yet.</p>';
+      if (!loc.cities || !loc.cities.length) return '<p class="pa-empty">No city data for ' + escapeHtml(loc.label) + ' yet.</p>';
+      return loc.cities.map(function (c) {
+        var isOther = String(c.label).trim().toLowerCase() === 'other';
+        return followersLocRowHtml(c, isOther, 'city');
+      }).join('');
+    }
+    return '';
+  }
+  function openFollowersSheet(kind, title, arg, withBack) {
+    if (!followersSheets) return;
+    var layer = document.createElement('div');
+    layer.className = 'pa-followers-sheet-layer';
+    var backdrop = document.createElement('div');
+    backdrop.className = 'pa-followers-sheet-backdrop';
+    backdrop.addEventListener('click', closeFollowersSheetTop);
+    backdrop.addEventListener('wheel', function (e) { e.preventDefault(); }, { passive: false });
+    backdrop.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+    var card = document.createElement('div');
+    card.className = 'pa-followers-sheet-card';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    var head = document.createElement('div');
+    head.className = 'pa-followers-sheet-head';
+    if (withBack) {
+      var back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'pa-followers-sheet-back';
+      back.setAttribute('aria-label', 'Back');
+      back.textContent = '‹';
+      back.addEventListener('click', closeFollowersSheetTop);
+      head.appendChild(back);
+    }
+    var h2 = document.createElement('h2');
+    h2.textContent = title || '';
+    head.appendChild(h2);
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'pa-followers-sheet-x';
+    x.setAttribute('aria-label', 'Close');
+    x.textContent = '✕';
+    x.addEventListener('click', closeFollowersSheetTop);
+    head.appendChild(x);
+    var body = document.createElement('div');
+    body.className = 'pa-followers-sheet-body';
+    body.innerHTML = followersSheetBody(kind, arg);
+    card.append(head, body);
+    layer.append(backdrop, card);
+    followersSheets.appendChild(layer);
+    followersSheets.hidden = false;
+    followersStack.push({ layer: layer });
+  }
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && followersStack.length) closeFollowersSheetTop();
+  });
+  // Delegated taps (scoped to Followers): location rows (inline + in
+  // sheets) and the Gender Other row open their sheets. The Other
+  // rows open the Others sheets; a country row opens its Cities sheet.
+  document.addEventListener('click', function (ev) {
+    var row = ev.target.closest('[data-pa-followers-loc]');
+    if (row) {
+      var label = row.getAttribute('data-pa-followers-loc');
+      if (String(label).trim().toLowerCase() === 'other') {
+        // The Other row of a CITIES sheet -> top-5 text; the Other row
+        // of the LOCATIONS sheet (or the inline list) -> top-10 text.
+        var inCities = row.getAttribute('data-pa-followers-loc-kind') === 'city';
+        openFollowersSheet(inCities ? 'others-cities' : 'others-countries', 'Others', null, false);
+      } else {
+        openFollowersSheet('cities', label, label, true);
+      }
+      return;
+    }
+    var grow = ev.target.closest('[data-pa-followers-sheet="gender-other"]');
+    if (grow) { openFollowersSheet('gender-other', 'Others', null, false); return; }
+    var seeMore = ev.target.closest('#pa-followers-see-more');
+    if (seeMore) { openFollowersSheet('locations', 'Locations', null, false); }
+  });
+  // Keyboard access for the sheet rows.
+  document.addEventListener('keydown', function (ev) {
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.getAttribute) {
+      if (ev.target.hasAttribute('data-pa-followers-loc') || ev.target.hasAttribute('data-pa-followers-sheet')) {
+        ev.preventDefault();
+        ev.target.click();
+      }
+    }
+  });
+  // Followers date pills (view mode) — same page-wide range as Overview.
+  $$('.pa-pill[data-pa-followers-range]').forEach(function (p) {
+    p.addEventListener('click', function () {
+      var key = p.getAttribute('data-pa-followers-range');
+      if (key === 'custom') { openSheet(); return; }
+      renderRange(key);
+    });
+  });
+  // Age running total (Editor Mode): buckets must total 100%.
+  var fAgeTotal = $('#pa-followers-age-total');
+  if (fAgeTotal) {
+    var fAgeInputs = $$('.pa-followers-age-pct');
+    var syncFAgeTotal = function () {
+      var sum = 0;
+      fAgeInputs.forEach(function (inp) { sum += parseFloat(inp.value) || 0; });
+      fAgeTotal.textContent = 'Total: ' + trimNum(Math.round(sum * 10) / 10) + '%' + (Math.abs(sum - 100) > 0.01 ? ' — must total 100%' : '');
+    };
+    fAgeInputs.forEach(function (inp) { inp.addEventListener('input', syncFAgeTotal); });
+    syncFAgeTotal();
+  }
+  // Initial render (server already rendered the current range; the
+  // JS charts need one pass).
+  renderFollowersChart();
+  renderFollowersInsights();
+  renderFollowersActive();
 
   /* ---- Custom date-range sheet ---- */
   var sheet = $('#pa-custom-sheet');

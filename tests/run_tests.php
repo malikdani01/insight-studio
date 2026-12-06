@@ -911,9 +911,9 @@ check('p4: viewersYAxis derives thirds from max x 8/7 (28d New 3250 -> 3.7K/2.5K
 // P1/P2/P3 profile so the backup tests' expectations are untouched).
 $p4Id = ProfileService::createFromReview($wid, $uid, $p1Review);
 $p4Profile = ProfileService::find($wid, $p4Id);
-$p4Input = ['tiles' => [], 'gender' => [], 'age' => [], 'locations' => [], 'cities' => [], 'series' => [], 'most_active' => []];
+$p4Input = ['vtiles' => [], 'gender' => [], 'age' => [], 'locations' => [], 'cities' => [], 'series' => [], 'most_active' => []];
 foreach ($p4Seed['7d']['tiles'] as $i => $t) {
-    $p4Input['tiles'][$i] = ['raw' => (string)((int)$t['raw'] + 100), 'delta_abs' => (string)($t['delta_abs'] ?? ''), 'delta_pct' => (string)($t['delta_pct'] ?? '')];
+    $p4Input['vtiles'][$i] = ['raw' => (string)((int)$t['raw'] + 100), 'delta_abs' => (string)($t['delta_abs'] ?? ''), 'delta_pct' => (string)($t['delta_pct'] ?? '')];
 }
 foreach (['total', 'new', 'returning'] as $k) {
     $p4Input['series'][$k] = implode(', ', $p4Seed['7d']['series'][$k]);
@@ -1063,6 +1063,276 @@ check('p4: Location rows carry a country/city kind so the Others sheet text is r
     && str_contains($anSrc, "data-pa-viewers-loc-kind=\"' + (kind === 'city' ? 'city' : 'country') + '\"")
     && str_contains($anSrc, "row.getAttribute('data-pa-viewers-loc-kind') === 'city'")
     && !str_contains($anSrc, "row.closest('.pa-viewers-sheet-card')"));
+
+// --- Profile Analytics Step 5: Followers tab ---
+// Seed ledger read from the recording frames at full resolution
+// (f_0336–f_0432). The spec's ledger had transcription errors — the
+// frames win (Age 45–54 is 21.6 not 21.4, 55+ is 24.3 not 24.5;
+// Romania 18.6 not 18.4, Germany/Spain 3.6 not 3.4, Bulgaria 2.6 not
+// 2.4; Romania cities Iasi 7.0 — NOT Cluj-Napoca; Italy cities Rome
+// 18.8 not 18.4). See src/followers_seed.php builder docblock.
+$p5Seed = ProfileService::followersSeed();
+check('p5: Followers seed has all 4 ranges with tiles, series (total/net), gender, age, locations, most_active (24 hours / 7 days) — NO creators/posts on this tab',
+    count($p5Seed) === 4 && isset($p5Seed['7d'], $p5Seed['28d'], $p5Seed['60d'], $p5Seed['365d'])
+    && count($p5Seed['7d']['tiles']) === 2 && count($p5Seed['7d']['series']) === 2
+    && isset($p5Seed['7d']['series']['total'], $p5Seed['7d']['series']['net'])
+    && count($p5Seed['7d']['gender']) === 3 && count($p5Seed['7d']['age']) === 5
+    && count($p5Seed['7d']['locations']) === 11 && count($p5Seed['7d']['most_active']['hours']) === 24
+    && count($p5Seed['7d']['most_active']['days']) === 7 && !isset($p5Seed['7d']['creators']) && !isset($p5Seed['7d']['posts']));
+check('p5: Followers 7d ledger matches the frames (Total 5,229 "All time" no delta / Net −4 "0 (0%)"; Gender 63/37/0; Age 9.4/21.8/22.9/21.6/24.3; Romania 18.6 top, Other 52.0 last; Hours peak 1pm, Days peak Nov 29)',
+    ($p5Seed['7d']['tiles'][0]['raw'] ?? null) === 5229 && ($p5Seed['7d']['tiles'][0]['display'] ?? '') === '5,229'
+    && ($p5Seed['7d']['tiles'][0]['sub'] ?? '') === 'All time' && ($p5Seed['7d']['tiles'][0]['delta_abs'] ?? null) === null
+    && ($p5Seed['7d']['tiles'][1]['raw'] ?? null) === -4 && ($p5Seed['7d']['tiles'][1]['display'] ?? '') === '-4'
+    && ($p5Seed['7d']['tiles'][1]['delta_abs'] ?? '') === '0' && ($p5Seed['7d']['tiles'][1]['delta_pct'] ?? '') === '0%'
+    && ($p5Seed['7d']['tiles'][1]['dir'] ?? null) === null
+    && array_column($p5Seed['7d']['gender'], 'pct') == [63, 37, 0]
+    && array_column($p5Seed['7d']['age'], 'pct') === [9.4, 21.8, 22.9, 21.6, 24.3]
+    && abs(array_sum(array_column($p5Seed['7d']['age'], 'pct')) - 100) < 0.01
+    && ($p5Seed['7d']['locations'][0]['label'] ?? '') === 'Romania' && abs((float)($p5Seed['7d']['locations'][0]['pct'] ?? 0) - 18.6) < 0.01
+    && ($p5Seed['7d']['locations'][10]['label'] ?? '') === 'Other' && abs((float)($p5Seed['7d']['locations'][10]['pct'] ?? 0) - 52.0) < 0.01
+    && abs(array_sum(array_column($p5Seed['7d']['locations'], 'pct')) - 100) < 0.01
+    && ($p5Seed['7d']['date_label'] ?? '') === 'Nov 28 - Dec 4'
+    && ($p5Seed['7d']['most_active']['sentence'] ?? '') === 'Over the past 7 days, most of your followers were active on Nov 30 at 1pm.'
+    && $p5Seed['7d']['most_active']['hours_peak'] === 13 && $p5Seed['7d']['most_active']['hours'][13] === 1330
+    && $p5Seed['7d']['most_active']['days_peak'] === 0 && $p5Seed['7d']['most_active']['days'][0] === 3426);
+check('p5: Followers corrected ledger (28d Net −8 "−63 (−114.5%)"; 60d Net +77 "−349 (−81.9%)" no "+" sign; 365d Net +5.2K no delta; series sums 7d −4 / 28d −8 / 60d 77 / 365d 5200)',
+    ($p5Seed['28d']['tiles'][1]['raw'] ?? null) === -8 && ($p5Seed['28d']['tiles'][1]['delta_abs'] ?? '') === '-63'
+    && ($p5Seed['28d']['tiles'][1]['delta_pct'] ?? '') === '-114.5%' && ($p5Seed['28d']['tiles'][1]['dir'] ?? '') === 'down'
+    && ($p5Seed['60d']['tiles'][1]['raw'] ?? null) === 77 && ($p5Seed['60d']['tiles'][1]['display'] ?? '') === '77'
+    && ($p5Seed['60d']['tiles'][1]['delta_abs'] ?? '') === '-349' && ($p5Seed['60d']['tiles'][1]['delta_pct'] ?? '') === '-81.9%'
+    && ($p5Seed['365d']['tiles'][1]['raw'] ?? null) === 5200 && ($p5Seed['365d']['tiles'][1]['display'] ?? '') === '5.2K'
+    && ($p5Seed['365d']['tiles'][1]['delta_abs'] ?? null) === null
+    && array_sum($p5Seed['7d']['series']['net']) === -4 && array_sum($p5Seed['28d']['series']['net']) === -8
+    && array_sum($p5Seed['60d']['series']['net']) === 77 && array_sum($p5Seed['365d']['series']['net']) === 5200
+    && count($p5Seed['60d']['series']['net']) === 60 && count($p5Seed['365d']['series']['net']) === 365
+    && max($p5Seed['60d']['series']['net']) === 21 && min($p5Seed['60d']['series']['net']) === -3
+    && max($p5Seed['365d']['series']['net']) === 588
+    && ($p5Seed['365d']['series']['total'][364] ?? null) === 5229 && ($p5Seed['7d']['series']['total'][6] ?? null) === 5229);
+check('p5: Followers cities match the frames (Romania Iasi 7.0 — NOT Cluj-Napoca — Cluj-Napoca 6.6; Italy Rome 18.8 — NOT 18.4; Bulgaria 2.6 — NOT 2.4)',
+    ($p5Seed['7d']['locations'][0]['cities'][1]['label'] ?? '') === 'Iasi' && abs((float)($p5Seed['7d']['locations'][0]['cities'][1]['pct'] ?? 0) - 7.0) < 0.01
+    && ($p5Seed['7d']['locations'][0]['cities'][2]['label'] ?? '') === 'Cluj-Napoca' && abs((float)($p5Seed['7d']['locations'][0]['cities'][2]['pct'] ?? 0) - 6.6) < 0.01
+    && ($p5Seed['7d']['locations'][1]['cities'][0]['label'] ?? '') === 'Rome' && abs((float)($p5Seed['7d']['locations'][1]['cities'][0]['pct'] ?? 0) - 18.8) < 0.01
+    && abs((float)($p5Seed['7d']['locations'][6]['pct'] ?? 0) - 2.6) < 0.01 && ($p5Seed['7d']['locations'][6]['label'] ?? '') === 'Bulgaria'
+    && !isset($p5Seed['7d']['locations'][2]['cities']) && !isset($p5Seed['7d']['locations'][4]['cities']));
+check('p5: followersFor returns the seed (is_temp) when nothing is saved; Net Y-axis is derived from the series (7d 3/2/1/-1, 28d 9/6/3/-3, 60d 24/16/8/-8, 365d 672/448/224/-224); most_active is shared across ranges',
+    (function () use ($p1Fixed): bool {
+        $f7 = ProfileService::followersFor($p1Fixed, '7d');
+        if (($f7['is_temp'] ?? false) !== true || ($f7['tiles'][0]['raw'] ?? null) !== 5229) return false;
+        if (($f7['y_axis_net'] ?? []) !== ['3', '2', '1', '-1']) return false;
+        $f28 = ProfileService::followersFor($p1Fixed, '28d');
+        if (($f28['y_axis_net'] ?? []) !== ['9', '6', '3', '-3']) return false;
+        $f60 = ProfileService::followersFor($p1Fixed, '60d');
+        if (($f60['y_axis_net'] ?? []) !== ['24', '16', '8', '-8']) return false;
+        $f365 = ProfileService::followersFor($p1Fixed, '365d');
+        if (($f365['y_axis_net'] ?? []) !== ['672', '448', '224', '-224']) return false;
+        if (($f365['y_axis_total'] ?? []) !== ['6K', '4K', '2K']) return false;
+        // Most active times are range-independent (read from the 7d
+        // blob for every range) — same sentence, same hours/days.
+        return ($f28['most_active']['sentence'] ?? '') === ($f7['most_active']['sentence'] ?? '')
+            && ($f365['most_active']['hours'][13] ?? null) === 1330 && count($f365['most_active']['hours']) === 24;
+    })());
+check('p5: followersYAxisNet derives the 4-label axis from the series (60d max 21/min -3 -> 24/16/8/-8; 365d max 588 -> 672/448/224/-224)',
+    ProfileService::followersYAxisNet([21, -3, 0]) === ['24', '16', '8', '-8']
+    && ProfileService::followersYAxisNet([588, -28, 0]) === ['672', '448', '224', '-224']
+    && ProfileService::followersYAxisNet([0, 0, -1, -1, -1, -1, 0]) === ['3', '2', '1', '-1']);
+check('p5: followersNetDisplay abbreviates at 1K with NO "+" sign (5200 -> "5.2K", 77 -> "77", -4 -> "-4")',
+    ProfileService::followersNetDisplay(5200) === '5.2K' && ProfileService::followersNetDisplay(77) === '77'
+    && ProfileService::followersNetDisplay(-4) === '-4' && ProfileService::followersNetDisplay(0) === '0');
+// A second profile for the Followers save tests (kept apart from the
+// P1/P2/P3/P4 profiles so the backup tests' expectations are untouched).
+// NOTE: the Followers inputs use f-prefixed names (ftiles/fseries/
+// fgender/fage/flocations/fcities/fmost_active) — the one edit form is
+// shared by all panels, so every tab's inputs are prefixed per tab
+// (Overview tiles[], Viewers vtiles[], Followers ftiles[]).
+$p5Id = ProfileService::createFromReview($wid, $uid, $p1Review);
+$p5Profile = ProfileService::find($wid, $p5Id);
+$p5Input = ['ftiles' => [], 'fgender' => [], 'fage' => [], 'flocations' => [], 'fcities' => [], 'fseries' => [], 'fmost_active' => []];
+foreach ($p5Seed['7d']['tiles'] as $i => $t) {
+    $p5Input['ftiles'][$i] = ['raw' => (string)((int)$t['raw'] + 100), 'delta_abs' => (string)($t['delta_abs'] ?? ''), 'delta_pct' => (string)($t['delta_pct'] ?? '')];
+}
+foreach (['total', 'net'] as $k) {
+    $p5Input['fseries'][$k] = implode(', ', $p5Seed['7d']['series'][$k]);
+}
+foreach ($p5Seed['7d']['gender'] as $i => $g) $p5Input['fgender'][$i] = ['label' => $g['label'], 'pct' => (string)$g['pct']];
+foreach ($p5Seed['7d']['age'] as $i => $a) $p5Input['fage'][$i] = ['label' => $a['label'], 'pct' => (string)$a['pct']];
+foreach ($p5Seed['7d']['locations'] as $i => $l) {
+    $p5Input['flocations'][$i] = ['label' => $l['label'], 'pct' => (string)$l['pct']];
+    if (isset($l['cities'])) foreach ($l['cities'] as $j => $c) $p5Input['fcities'][$i][$j] = ['label' => $c['label'], 'pct' => (string)$c['pct']];
+}
+$p5Input['fmost_active'] = ['sentence' => $p5Seed['7d']['most_active']['sentence'],
+    'hours' => array_map('strval', $p5Seed['7d']['most_active']['hours']),
+    'days' => array_map('strval', $p5Seed['7d']['most_active']['days'])];
+$p5SaveErrs = ProfileService::updateFollowers($p5Id, '7d', $p5Input);
+check('p5: updateFollowers saves a valid 7d edit with no errors (f-prefixed inputs; Net raw -4+100=96, Net series with negatives accepted)',
+    $p5SaveErrs === []);
+$p5Saved = ProfileService::find($wid, $p5Id);
+check('p5: a saved 7d Followers is no longer Temporary, but 28d still is (per-range); Net display has no "+" sign',
+    (function () use ($p5Saved): bool {
+        if ($p5Saved === null) return false;
+        $f7 = ProfileService::followersFor($p5Saved, '7d');
+        $f28 = ProfileService::followersFor($p5Saved, '28d');
+        return ($f7['is_temp'] ?? true) === false && ($f7['tiles'][0]['raw'] ?? null) === 5329
+            && ($f7['tiles'][1]['raw'] ?? null) === 96 && ($f7['tiles'][1]['display'] ?? '') === '96'
+            && ($f28['is_temp'] ?? false) === true;
+    })());
+check('p5: updateFollowers rejects a series with the wrong day count, a negative Total series, a Gender total over 100, and Age totalling != 100',
+    (function () use ($p5Id, $p5Input): bool {
+        $bad = $p5Input;
+        $bad['fseries']['total'] = '1, 2, 3';
+        if (ProfileService::updateFollowers($p5Id, '7d', $bad) === []) return false;
+        $bad2 = $p5Input;
+        $bad2['fseries']['total'] = '-1, 2, 3, 4, 5, 6, 7';
+        if (ProfileService::updateFollowers($p5Id, '7d', $bad2) === []) return false;
+        $bad3 = $p5Input;
+        $bad3['fgender'][0]['pct'] = '70';
+        if (ProfileService::updateFollowers($p5Id, '7d', $bad3) === []) return false;
+        $bad4 = $p5Input;
+        $bad4['fage'][0]['pct'] = '10.4';
+        return ProfileService::updateFollowers($p5Id, '7d', $bad4) !== [];
+    })());
+check('p5: Locations auto-sort desc on save with Other pinned last (France 3.3% -> 20% jumps to the top)',
+    (function () use ($p5Id, $p5Input, $wid): bool {
+        $in = $p5Input;
+        $in['flocations'][0]['pct'] = '5.0';
+        $in['flocations'][4]['pct'] = '20.0';
+        if (ProfileService::updateFollowers($p5Id, '7d', $in) !== []) return false;
+        $p = ProfileService::find($wid, $p5Id);
+        if ($p === null) return false;
+        $f = ProfileService::followersFor($p, '7d');
+        $locs = $f['locations'] ?? [];
+        return ($locs[0]['label'] ?? '') === 'France' && abs((float)($locs[0]['pct'] ?? 0) - 20.0) < 0.01
+            && ($locs[count($locs) - 1]['label'] ?? '') === 'Other';
+    })());
+check('p5: Gender complement — editing Other directly adjusts Female (Other 0 -> 10, Female 37 -> 27)',
+    (function () use ($p5Id, $p5Input, $wid): bool {
+        $in = $p5Input;
+        $in['fgender'][2]['pct'] = '10';
+        if (ProfileService::updateFollowers($p5Id, '7d', $in) !== []) return false;
+        $p = ProfileService::find($wid, $p5Id);
+        if ($p === null) return false;
+        $f = ProfileService::followersFor($p, '7d');
+        $g = $f['gender'] ?? [];
+        return abs((float)($g[2]['pct'] ?? 0) - 10) < 0.01 && abs((float)($g[1]['pct'] ?? 0) - 27) < 0.01
+            && abs(array_sum(array_column($g, 'pct')) - 100) < 0.01;
+    })());
+// Followers tab render (view mode, Followers tab, 7d).
+$p5AnView = $renderAnalytics($p1Fixed, '7d', 'view', 'followers');
+check('p5: Followers tab renders Key metrics (5,229 "All time" / -4 "0 (0%)"), the chart SVG, Gender/Age/Locations sub-tabs, and the donut',
+    str_contains($p5AnView, 'data-pa-panel="followers"') && str_contains($p5AnView, 'Total followers')
+    && str_contains($p5AnView, '5,229') && str_contains($p5AnView, 'All time')
+    && str_contains($p5AnView, 'Net followers') && str_contains($p5AnView, '-4')
+    && str_contains($p5AnView, '0 (0%)') && str_contains($p5AnView, 'pa-followers-chart-svg')
+    && str_contains($p5AnView, 'Follower insights')
+    && str_contains($p5AnView, 'data-pa-followers-sub="gender"') && str_contains($p5AnView, 'data-pa-followers-sub="age"')
+    && str_contains($p5AnView, 'data-pa-followers-sub="locations"') && str_contains($p5AnView, 'class="donut"')
+    && str_contains($p5AnView, 'Male') && str_contains($p5AnView, '63%')
+    && str_contains($p5AnView, 'Female') && str_contains($p5AnView, '37%'));
+check('p5: Followers tab renders Locations top-5 (Romania 18.6%) + See more, Most active times (sentence + Hours/Days), and NO Creators/Posts sections',
+    str_contains($p5AnView, 'Romania') && str_contains($p5AnView, '18.6%')
+    && str_contains($p5AnView, 'See more') && str_contains($p5AnView, 'Most active times')
+    && str_contains($p5AnView, 'Over the past 7 days, most of your followers were active on Nov 30 at 1pm.')
+    && str_contains($p5AnView, 'data-pa-followers-ma="hours"') && str_contains($p5AnView, 'data-pa-followers-ma="days"')
+    && !str_contains($p5AnView, 'Creators your followers also watched') && !str_contains($p5AnView, 'Posts your followers also viewed'));
+check('p5: Followers tab has NO placeholder any more and carries the Temporary note (seed ledger)',
+    !str_contains($p5AnView, 'Followers tab — coming in Step 5')
+    && str_contains($p5AnView, 'Temporary — these Followers numbers are placeholders'));
+check('p5: the Followers sheets have the three DISTINCT exact texts (Gender / Countries top-10 / Cities top-5) + the sheet stack functions',
+    str_contains($anSrc, "function followersSheetBody") && str_contains($anSrc, "function openFollowersSheet")
+    && str_contains($anSrc, "function closeFollowersSheetTop")
+    && str_contains($anSrc, "Others refer to viewers whose genders weren’t accessible.")
+    && str_contains($anSrc, "Others refer to viewers whose locations weren’t accessible or didn’t rank within the top 10.")
+    && str_contains($anSrc, "Others refer to viewers whose locations weren’t accessible or didn’t rank within the top 5."));
+check('p5: Followers Editor Mode shows Save + the tab input + f-prefixed tiles/series/gender/age/locations/cities/most-active inputs',
+    (function () use ($p1Fixed, $renderAnalytics): bool {
+        $html = $renderAnalytics($p1Fixed, '7d', 'edit', 'followers');
+        if (!str_contains($html, '>Save</button>') || !str_contains($html, 'name="tab"')) return false;
+        return str_contains($html, 'name="ftiles[0][raw]"') && str_contains($html, 'name="ftiles[1][raw]"')
+            && str_contains($html, 'name="ftiles[1][delta_abs]"') && str_contains($html, 'name="fseries[total]"')
+            && str_contains($html, 'name="fseries[net]"') && str_contains($html, 'name="fgender[0][pct]"')
+            && str_contains($html, 'name="fage[0][pct]"') && str_contains($html, 'name="flocations[0][pct]"')
+            && str_contains($html, 'name="fcities[0][0][pct]"') && str_contains($html, 'name="fmost_active[sentence]"')
+            && str_contains($html, 'name="fmost_active[hours][13]"') && str_contains($html, 'name="fmost_active[days][0]"');
+    })());
+check('p5: Followers CSS exists (tile sub-label, circled delta arrow, donut, gender rows, location rows, See more, sentence, bars, sheet stack, edit grids)',
+    str_contains($cssSrc, '.pa-tile-sub{') && str_contains($cssSrc, '.pa-followers-delta-arrow{')
+    && str_contains($cssSrc, '.pa-followers-donut{') && str_contains($cssSrc, '.pa-followers-gender-row{')
+    && str_contains($cssSrc, '.pa-followers-loc-row{') && str_contains($cssSrc, '.pa-followers-see-more{')
+    && str_contains($cssSrc, '.pa-followers-sentence{') && str_contains($cssSrc, '.pa-followers-sheet-layer{')
+    && str_contains($cssSrc, '.pa-followers-sheet-card{') && str_contains($cssSrc, '.pa-followers-edit-grid{'));
+check('p5: Followers JS exists (renderFollowersRange/Chart/Insights/Active, sheet stack, sub-tabs, range sync, age total, circled-arrow delta)',
+    str_contains($anSrc, 'function renderFollowersRange') && str_contains($anSrc, 'function renderFollowersChart')
+    && str_contains($anSrc, 'function renderFollowersInsights') && str_contains($anSrc, 'function renderFollowersActive')
+    && str_contains($anSrc, 'function followersTileHtml') && str_contains($anSrc, "var FOLLOWERS = ")
+    && str_contains($anSrc, 'currentFollowersMetric') && str_contains($anSrc, 'pa-followers-delta-arrow'));
+check('p5: analytics POST dispatches by tab (Followers -> updateFollowers, Overview unchanged)',
+    str_contains($idxSrc, "ProfileService::updateFollowers(\$id, \$range, \$_POST)")
+    && str_contains($idxSrc, "if (\$tab === 'followers')")
+    && str_contains($idxSrc, "redirect('/profiles/' . \$id . '/analytics?range=' . \$range . '&tab=followers')"));
+check('p5: Overview + Content + Viewers still work after a Followers save (seed rows, still Temporary)',
+    (function () use ($p5Saved): bool {
+        if ($p5Saved === null) return false;
+        $ov = ProfileService::overviewFor($p5Saved, '7d');
+        $c = ProfileService::contentFor($p5Saved, '7d');
+        $v = ProfileService::viewersFor($p5Saved, '7d');
+        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 11900
+            && ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) === 6
+            && ($v['is_temp'] ?? false) === true && ($v['tiles'][0]['raw'] ?? null) === 8700;
+    })());
+// Step-4-bug-1 class: every Followers handler is scoped to its own
+// panel (sub-pills, Most-active pills, tiles, sheet rows, date pills)
+// so a Followers click can never empty the Content tab or touch the
+// Overview/Viewers tiles. The Content sort handler stays scoped too.
+check('p5: Followers clicks leave Content rows intact (all Followers handlers scoped to the Followers panel)',
+    str_contains($anSrc, "\$\$('[data-pa-followers-sub]')") && str_contains($anSrc, "\$\$('[data-pa-followers-ma]')")
+    && str_contains($anSrc, "\$\$('[data-pa-followers-tile]')") && str_contains($anSrc, "\$\$('[data-pa-followers-subpanel]')")
+    && str_contains($anSrc, "ev.target.closest('[data-pa-followers-loc]')")
+    && str_contains($anSrc, "ev.target.closest('[data-pa-followers-sheet=\"gender-other\"]')")
+    && str_contains($anSrc, "ev.target.closest('#pa-followers-see-more')")
+    && str_contains($anSrc, "\$\$('[data-pa-followers-subpanel]')")
+    && str_contains($anSrc, "var contentSortPills = \$\$('[data-pa-panel=\"content\"] .pa-sort-pill')"));
+check('p5: Followers Hours peak tooltip reads "1pm" (recording), not "1p", and carries the " followers" suffix',
+    str_contains($anSrc, "hoursLabels[hoursPeak] + 'm'")
+    && str_contains($anSrc, "fmtTooltip('post_views', peakV)) + ' followers'"));
+check('p5: Followers Location rows carry a country/city kind so the Others sheet text is right (Locations Other -> top-10, Cities Other -> top-5)',
+    str_contains($anSrc, "data-pa-followers-loc-kind=\"country\"")
+    && str_contains($anSrc, "data-pa-followers-loc-kind=\"' + (kind === 'city' ? 'city' : 'country') + '\"")
+    && str_contains($anSrc, "row.getAttribute('data-pa-followers-loc-kind') === 'city'"));
+
+// P5 FIX — Overview/Viewers tile-name collision. The one shared edit
+// form had TWO copies of tiles[0][raw] / tiles[1][raw] (Overview +
+// Viewers), so a real full-form Overview save stored the Viewers'
+// numbers in Post views / Profile views — proven by curl on the P4
+// tree (Overview tile 0 set to 13000 stored 9000, the Viewers Total).
+// Viewers tile inputs are now vtiles[]; each handler reads only its
+// own prefix. These checks prove the scoping statically and functionally.
+check('p5fix: tile input names are scoped per tab (Overview tiles[], Viewers vtiles[], Followers ftiles[]) — each raw name appears exactly once in the view',
+    substr_count($anSrc, 'name="tiles[<?= $i ?>][raw]"') === 1
+    && substr_count($anSrc, 'name="vtiles[<?= $i ?>][raw]"') === 1
+    && substr_count($anSrc, 'name="ftiles[<?= $i ?>][raw]"') === 1
+    && substr_count($anSrc, 'name="tiles[<?= $i ?>][delta_abs]"') === 1
+    && substr_count($anSrc, 'name="vtiles[<?= $i ?>][delta_abs]"') === 1);
+check('p5fix: updateOverview ignores a foreign vtiles[] and stores its own tiles[] (the P4-tree curl failure, replayed)',
+    (function () use ($wid, $uid, $p1Review, $p2Input): bool {
+        $pxId = ProfileService::createFromReview($wid, $uid, $p1Review);
+        $in = $p2Input;
+        $in['vtiles'] = [['raw' => '9000', 'delta_abs' => '+3.9K', 'delta_pct' => '+82.9%'], ['raw' => '8200', 'delta_abs' => '+4.4K', 'delta_pct' => '+113.1%']];
+        if (ProfileService::updateOverview($pxId, '7d', $in) !== []) return false;
+        $p = ProfileService::find($wid, $pxId);
+        if ($p === null) return false;
+        $ov = ProfileService::overviewFor($p, '7d');
+        return ($ov['tiles'][0]['raw'] ?? null) === 11900 && ($ov['tiles'][1]['raw'] ?? null) === 45;
+    })());
+check('p5fix: updateViewers ignores a foreign tiles[] and stores its own vtiles[]',
+    (function () use ($wid, $uid, $p1Review, $p4Input): bool {
+        $pxId = ProfileService::createFromReview($wid, $uid, $p1Review);
+        $in = $p4Input;
+        $in['tiles'] = [['raw' => '11900', 'delta_abs' => '+6.2K', 'delta_pct' => '+109.5%'], ['raw' => '45', 'delta_abs' => '+22', 'delta_pct' => '+95.7%']];
+        if (ProfileService::updateViewers($pxId, '7d', $in) !== []) return false;
+        $p = ProfileService::find($wid, $pxId);
+        if ($p === null) return false;
+        $v = ProfileService::viewersFor($p, '7d');
+        return ($v['tiles'][0]['raw'] ?? null) === 8800 && ($v['tiles'][1]['raw'] ?? null) === 8300;
+    })());
 
 // --- Gemini: key resolution, prompt, response validation, fallback ---
 // No real Gemini key exists; tests use fake values only, and the HTTP
@@ -3181,7 +3451,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v56')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v57')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -3435,6 +3705,14 @@ $shellHashes = [
     // Editor Mode grids) + app.js SHELL_VERSION bump — v56 + new
     // hashes. The view/seed/service are PHP (no shell change).
     'insight-studio-v56' => ['app.js' => '699d345087aa27f91b53669e46902eba', 'app.css' => 'e7b4f3cf8d076e77cee1a3445f752da1'],
+    // Profile Step 5 (2026-12-06): app.css only (new .pa-followers-*
+    // rules for the Followers tab — donut, gender rows, location
+    // rows, See more, Most active times (Hours 24 / Days 7), sheet
+    // stack, Editor Mode grids; .pa-tile-sub + the Net delta's
+    // .pa-followers-delta-arrow circled glyph) + app.js SHELL_VERSION
+    // bump — v57 + new hashes. The view/seed/service are PHP (no
+    // shell change).
+    'insight-studio-v57' => ['app.js' => '736271742a8423bc8542fe21b5d5a6b6', 'app.css' => 'c129aece9b084ca5de9a6b6027f253f5'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -4356,7 +4634,7 @@ check('p3: createFromReview hooks the backup', $p3WriteHasBackup('createFromRevi
 check('p3: update hooks the backup', $p3WriteHasBackup('update'));
 check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
 check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
-check('p4: exactly five profile write hooks (Step 4 adds updateViewers; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 5);
+check('p5: exactly six profile write hooks (Step 5 adds updateFollowers; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 6);
 
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);

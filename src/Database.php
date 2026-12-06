@@ -93,6 +93,14 @@ final class Database {
                 self::pdo()->exec("ALTER TABLE profiles ADD COLUMN {$col} {$type}");
             }
         }
+        // Profile Step 5 — Followers JSON per range (idempotent).
+        $fadd = ['followers_7d' => 'TEXT', 'followers_28d' => 'TEXT',
+            'followers_60d' => 'TEXT', 'followers_365d' => 'TEXT'];
+        foreach ($fadd as $col => $type) {
+            if (!in_array($col, $pcols, true)) {
+                self::pdo()->exec("ALTER TABLE profiles ADD COLUMN {$col} {$type}");
+            }
+        }
     }
 
     public static function reset(): void {

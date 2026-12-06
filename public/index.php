@@ -686,8 +686,9 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
     if (!$p) not_found();
     $range = ProfileService::overviewRange(trim((string)($_POST['range'] ?? '7d')));
     // Step 4: the edit form carries the tab it was opened on — the
-    // Viewers tab saves via updateViewers(), everything else via
-    // updateOverview() (unchanged behaviour, byte-identical).
+    // Viewers tab saves via updateViewers(), the Followers tab via
+    // updateFollowers(), everything else via updateOverview()
+    // (unchanged behaviour, byte-identical).
     $tab = ProfileService::analyticsTab(trim((string)($_POST['tab'] ?? 'overview')));
     if ($tab === 'viewers') {
         $errs = ProfileService::updateViewers($id, $range, $_POST);
@@ -699,6 +700,17 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
         Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Viewers ' . $range . ' edit save');
         flash('ok', 'Viewers numbers updated.');
         redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=viewers');
+    }
+    if ($tab === 'followers') {
+        $errs = ProfileService::updateFollowers($id, $range, $_POST);
+        if ($errs) {
+            $_SESSION['profile_analytics_errors'] = $errs;
+            $_SESSION['profile_analytics_old'] = $_POST;
+            redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=followers&mode=edit');
+        }
+        Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Followers ' . $range . ' edit save');
+        flash('ok', 'Followers numbers updated.');
+        redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=followers');
     }
     $errs = ProfileService::updateOverview($id, $range, $_POST);
     if ($errs) {

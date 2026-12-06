@@ -825,7 +825,7 @@ final class ProfileService {
         $seed = self::viewersSeed()[$range];
         $errs = [];
         // --- Tiles (2) ---
-        $tilesIn = $input['tiles'] ?? [];
+        $tilesIn = $input['vtiles'] ?? [];
         $tiles = [];
         foreach ($seed['tiles'] as $i => $t) {
             $rawIn = trim((string)($tilesIn[$i]['raw'] ?? ''));
@@ -1028,6 +1028,356 @@ final class ProfileService {
         Database::pdo()->prepare("UPDATE profiles SET viewers_7d=?, updated_at=datetime('now') WHERE id=?")
             ->execute([json_encode($seven), $id]);
         // Step 4: the Viewers numbers changed — back it up (P3 rule:
+        // every profile write triggers a backup).
+        Backup::requestBackup();
+        return [];
+    }
+
+    // --- Profile Analytics Step 5: Followers tab ---
+    // Total + Net followers per range (tiles + per-day Total/Net
+    // series), Gender donut, Age bars, Locations (top 5 inline, full
+    // sheet, cities sheets for Romania + Italy, Others sheets), Most
+    // active times (Hours 24 bars / Days 7 bars). Per-range values are
+    // TikTok Studio data the profile fetch does NOT return, so they come
+    // from the recording's ledger (src/followers_seed.php) and are always
+    // Temporary until corrected in Editor Mode (per range). Most active
+    // times are RANGE-INDEPENDENT in the recording (identical at
+    // 7/28/60/365d) — they live on the 7d blob as the single source of
+    // truth and followersFor() reads them from there for every range.
+    // Editing them never clears a range's Temporary pill (they carry
+    // their own '_shared_edited' flag on the 7d blob).
+    // Rules (video-board rules, applied here): Locations auto-sort desc
+    // by % on COMMIT with Other pinned last; Gender + Age NEVER
+    // auto-sort (fixed order, Other last in Gender); Gender 3-way
+    // auto-complement to 100 (Other is the remainder; editing Other
+    // directly adjusts Female); Age 5 buckets must total 100 (live
+    // total in the editor, Save error if != 100, NO bucket adjusted).
+    // The Net series may go NEGATIVE (unlike every Viewers series), so
+    // its validation allows negatives; the Net tile raw may be negative
+    // too, and its display abbreviates at 1K ("5.2K") with NO "+" sign
+    // ("77", not "+77"). The Total tile has NO delta — its sub-label
+    // is the static "All time". The Net delta is a grey circled arrow
+    // (↓/↑) in the UI; a zero delta ("0 (0%)") shows no arrow.
+    public const FOLLOWERS_HOURS_LABELS = ['12a', '1a', '2a', '3a', '4a', '5a', '6a', '7a', '8a', '9a', '10a', '11a', '12p', '1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p', '10p', '11p'];
+    public const FOLLOWERS_DAYS_LABELS = ['Nov 29', '30', 'Dec 01', '02', '03', '04', '05'];
+
+    private static ?array $followersSeedCache = null;
+
+    /** The static Followers seed (src/followers_seed.php, generated). */
+    public static function followersSeed(): array {
+        if (self::$followersSeedCache === null) {
+            self::$followersSeedCache = require __DIR__ . '/followers_seed.php';
+        }
+        return self::$followersSeedCache;
+    }
+
+    public static function followersColumn(string $range): string {
+        return 'followers_' . self::overviewRange($range);
+    }
+
+    /**
+     * Net-chart Y-axis (4 labels, 0 line at 3/4 down): top is the
+     * smallest multiple of 3 covering the series max x 8/7 AND the
+     * series min (so -top/3 <= min); labels [top, 2top/3, top/3,
+     * -top/3]. Reproduces both frame-verified axes exactly (60d max 21
+     * -> 24/16/8/-8; 365d max 588 -> 672/448/224/-224) and gives the
+     * inferred 7d/28d axes (6/4/2/-2 and 9/6/3/-3).
+     */
+    public static function followersYAxisNet(array $series): array {
+        $mx = 0.0;
+        $mn = 0.0;
+        foreach ($series as $v) {
+            $mx = max($mx, (float)$v);
+            $mn = min($mn, (float)$v);
+        }
+        $top = 3 * max((int)ceil($mx * 8 / 7 / 3), (int)ceil(-$mn));
+        if ($top <= 0) $top = 3;
+        return [(string)$top, (string)(int)($top * 2 / 3), (string)(int)($top / 3), (string)(int)(-$top / 3)];
+    }
+
+    /** Net tile display: abbreviates at 1K ("5.2K"), no "+" sign ("77"). */
+    public static function followersNetDisplay(int $raw): string {
+        if (abs($raw) >= 1000) return trim_num($raw / 1000) . 'K';
+        return number_format($raw);
+    }
+
+    /**
+     * Followers data for one range: the stored JSON when the user saved
+     * edits in Editor Mode, otherwise the seed. 'is_temp' is per range
+     * (the range's own '_edited'). Most active times are read from the
+     * 7d blob (range-independent, see above). A null y_axis_net is
+     * derived from the Net series.
+     */
+    public static function followersFor(array $profile, string $range): array {
+        $range = self::overviewRange($range);
+        $seed = self::followersSeed()[$range];
+        $raw = $profile[self::followersColumn($range)] ?? '';
+        $d = null;
+        if (is_string($raw) && trim($raw) !== '') {
+            $dec = json_decode($raw, true);
+            if (is_array($dec) && isset($dec['tiles'], $dec['series'], $dec['gender'], $dec['locations'], $dec['most_active'])) {
+                $d = $dec;
+            }
+        }
+        if ($d === null) $d = $seed;
+        $d['age'] = $d['age'] ?? $seed['age'];
+        $d['y_axis_total'] = $d['y_axis_total'] ?? $seed['y_axis_total'];
+        $d['y_axis_net'] = $d['y_axis_net'] ?? $seed['y_axis_net'];
+        // Shared sections always come from the 7d blob.
+        $raw7 = $profile[self::followersColumn('7d')] ?? '';
+        $shared = $seed;
+        if (is_string($raw7) && trim($raw7) !== '') {
+            $dec7 = json_decode($raw7, true);
+            if (is_array($dec7) && isset($dec7['most_active'])) $shared = $dec7;
+        }
+        if ($range === '7d') $shared = $d;
+        $d['most_active'] = $shared['most_active'];
+        if (empty($d['y_axis_net'])) {
+            $d['y_axis_net'] = self::followersYAxisNet($d['series']['net'] ?? []);
+        }
+        $d['is_temp'] = !($d['_edited'] ?? false);
+        return $d;
+    }
+
+    /** Sort location/city rows desc by % with the 'Other' row pinned last. */
+    private static function followersSortLocations(array $rows): array {
+        $other = null;
+        $rest = [];
+        foreach ($rows as $r) {
+            if (strtolower(trim((string)($r['label'] ?? ''))) === 'other') $other = $r;
+            else $rest[] = $r;
+        }
+        usort($rest, fn($a, $b) => (float)($b['pct'] ?? 0) <=> (float)($a['pct'] ?? 0));
+        if ($other !== null) $rest[] = $other;
+        return $rest;
+    }
+
+    /**
+     * Validate + save one range's Followers edits (Editor Mode). Input
+     * uses f-prefixed names (the edit form shares tiles[]/series[]
+     * between the Overview and Viewers panels, so the Followers panel
+     * uses its own names to avoid a third copy colliding): ftiles[i]
+     * [raw|delta_abs|delta_pct] (2 tiles; Total raw >= 0 with the
+     * static "All time" sub-label, Net raw may be negative), fseries
+     * [total|net] = comma-separated per-day numbers (exactly `days`
+     * values; Total each >= 0, Net may be negative; empty keeps the
+     * current series), fgender[i][label|pct] (3 rows, auto-complement
+     * to 100), fage[i][label|pct] (5 rows, must total 100), flocations
+     * [i][label|pct] (11 rows, auto-sorted desc with Other last) +
+     * fcities[i][j][label|pct] for locations that have city data,
+     * fmost_active[sentence|hours|days] (shared — saved to the 7d
+     * blob, see followersFor). Returns errors (empty = saved).
+     */
+    public static function updateFollowers(int $id, string $range, array $input): array {
+        $range = self::overviewRange($range);
+        $seed = self::followersSeed()[$range];
+        $errs = [];
+        // --- Tiles (2) ---
+        $tilesIn = $input['ftiles'] ?? [];
+        $tiles = [];
+        foreach ($seed['tiles'] as $i => $t) {
+            $rawIn = trim((string)($tilesIn[$i]['raw'] ?? ''));
+            $isNet = $i === 1;
+            if ($rawIn === '' || !is_numeric($rawIn) || (!$isNet && (float)$rawIn < 0)) {
+                $errs[] = $t['label'] . ' must be a number' . ($isNet ? '.' : ' ≥ 0.');
+                continue;
+            }
+            $dAbs = trim((string)($tilesIn[$i]['delta_abs'] ?? ''));
+            $dPct = trim((string)($tilesIn[$i]['delta_pct'] ?? ''));
+            $dir = null;
+            if ($dAbs !== '') {
+                if (str_starts_with($dAbs, '-')) $dir = 'down';
+                elseif (preg_match('/^\+?[1-9]/', $dAbs)) $dir = 'up';
+            }
+            $tiles[] = [
+                'label' => $t['label'],
+                'display' => $isNet ? self::followersNetDisplay((int)$rawIn) : self::fmtCount((int)$rawIn),
+                'raw' => (int)$rawIn,
+                'sub' => $t['sub'] ?? null,
+                'delta_abs' => $dAbs === '' ? null : $dAbs,
+                'delta_pct' => $dPct === '' ? null : $dPct,
+                'dir' => $dir,
+            ];
+        }
+        // --- Series (Total >= 0 per day; Net may be negative) ---
+        $seriesIn = $input['fseries'] ?? [];
+        $series = [];
+        foreach (['total', 'net'] as $key) {
+            $text = trim((string)($seriesIn[$key] ?? ''));
+            if ($text === '') {
+                $series[$key] = $seed['series'][$key];
+                continue;
+            }
+            $vals = [];
+            $bad = false;
+            foreach (array_map('trim', explode(',', $text)) as $p) {
+                if ($p === '' || !is_numeric($p) || ($key === 'total' && (float)$p < 0)) { $bad = true; break; }
+                $vals[] = (float)$p;
+            }
+            if ($bad || count($vals) !== (int)$seed['days']) {
+                $errs[] = 'The ' . $key . ' followers series must have exactly ' . $seed['days'] . ' numbers (one per day)' . ($key === 'total' ? ', each ≥ 0.' : '.');
+                continue;
+            }
+            $series[$key] = $vals;
+        }
+        // --- Gender (3 rows, auto-complement to 100) ---
+        $genderIn = $input['fgender'] ?? [];
+        $gender = [];
+        foreach ($seed['gender'] as $i => $row) {
+            $label = trim((string)($genderIn[$i]['label'] ?? ''));
+            $pctIn = trim((string)($genderIn[$i]['pct'] ?? ''));
+            if ($label === '') $errs[] = 'Gender row ' . ($i + 1) . ' needs a label.';
+            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
+                $errs[] = 'Gender "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
+                continue;
+            }
+            $gender[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
+        }
+        if (count($gender) === 3) {
+            // Other is the remainder; editing Other directly adjusts Female.
+            $cur = $seed['gender'];
+            $editedOther = abs($gender[2]['pct'] - (float)$cur[2]['pct']) > 0.001
+                && abs($gender[0]['pct'] - (float)$cur[0]['pct']) < 0.001
+                && abs($gender[1]['pct'] - (float)$cur[1]['pct']) < 0.001;
+            if ($editedOther) {
+                $gender[1]['pct'] = round(100 - $gender[0]['pct'] - $gender[2]['pct'], 1);
+                if ($gender[1]['pct'] < 0) {
+                    $errs[] = 'Male + Other must not exceed 100% (Female is the remainder).';
+                }
+            } else {
+                $gender[2]['pct'] = round(100 - $gender[0]['pct'] - $gender[1]['pct'], 1);
+                if ($gender[2]['pct'] < 0) {
+                    $errs[] = 'Male + Female must not exceed 100% (Other is the remainder).';
+                }
+            }
+        }
+        // --- Age (5 rows, must total 100 — NO bucket auto-adjusted) ---
+        $ageIn = $input['fage'] ?? [];
+        $age = null;
+        if ($seed['age'] !== null) {
+            $age = [];
+            foreach ($seed['age'] as $i => $row) {
+                $label = trim((string)($ageIn[$i]['label'] ?? ''));
+                $pctIn = trim((string)($ageIn[$i]['pct'] ?? ''));
+                if ($label === '') $errs[] = 'Age row ' . ($i + 1) . ' needs a label.';
+                if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
+                    $errs[] = 'Age "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
+                    continue;
+                }
+                $age[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
+            }
+            if (count($age) === 5) {
+                $sum = array_sum(array_column($age, 'pct'));
+                if (abs($sum - 100) > 0.01) {
+                    $errs[] = 'Age buckets must total 100% (currently ' . rtrim(rtrim(number_format($sum, 1), '0'), '.') . '%).';
+                }
+            }
+        }
+        // --- Locations (11 rows + cities, auto-sorted desc, Other last) ---
+        $locIn = $input['flocations'] ?? [];
+        $citiesIn = $input['fcities'] ?? [];
+        $locations = [];
+        foreach ($seed['locations'] as $i => $row) {
+            $label = trim((string)($locIn[$i]['label'] ?? ''));
+            $pctIn = trim((string)($locIn[$i]['pct'] ?? ''));
+            if ($label === '') $errs[] = 'Location row ' . ($i + 1) . ' needs a label.';
+            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
+                $errs[] = 'Location "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
+                continue;
+            }
+            $loc = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
+            if (isset($row['cities'])) {
+                $cities = [];
+                foreach ($row['cities'] as $j => $c) {
+                    $cl = trim((string)($citiesIn[$i][$j]['label'] ?? ''));
+                    $cp = trim((string)($citiesIn[$i][$j]['pct'] ?? ''));
+                    if ($cl === '') $errs[] = 'City row ' . ($j + 1) . ' of "' . $loc['label'] . '" needs a label.';
+                    if ($cp === '' || !is_numeric($cp) || (float)$cp < 0 || (float)$cp > 100) {
+                        $errs[] = 'City "' . ($cl !== '' ? $cl : $c['label']) . '" must be a percentage 0–100.';
+                        continue;
+                    }
+                    $cities[] = ['label' => $cl !== '' ? $cl : $c['label'], 'pct' => (float)$cp];
+                }
+                if (count($cities) === count($row['cities'])) {
+                    $loc['cities'] = self::followersSortLocations($cities);
+                }
+            }
+            $locations[] = $loc;
+        }
+        if (count($locations) === count($seed['locations'])) {
+            $locations = self::followersSortLocations($locations);
+        }
+        // --- Most active times (shared: sentence + 24 hours + 7 days) ---
+        $maIn = $input['fmost_active'] ?? [];
+        $sentence = trim((string)($maIn['sentence'] ?? ''));
+        if ($sentence === '') $errs[] = 'The “most active” sentence must not be empty.';
+        $hours = [];
+        $hoursIn = $maIn['hours'] ?? [];
+        foreach ($seed['most_active']['hours'] as $i => $v) {
+            $hIn = trim((string)($hoursIn[$i] ?? ''));
+            if ($hIn === '' || !is_numeric($hIn) || (float)$hIn < 0) {
+                $errs[] = 'Hour "' . self::FOLLOWERS_HOURS_LABELS[$i] . '" must be a number ≥ 0.';
+                continue;
+            }
+            $hours[] = (float)$hIn;
+        }
+        $days = [];
+        $daysIn = $maIn['days'] ?? [];
+        foreach ($seed['most_active']['days'] as $i => $v) {
+            $dIn = trim((string)($daysIn[$i] ?? ''));
+            if ($dIn === '' || !is_numeric($dIn) || (float)$dIn < 0) {
+                $errs[] = 'Day "' . self::FOLLOWERS_DAYS_LABELS[$i] . '" must be a number ≥ 0.';
+                continue;
+            }
+            $days[] = (float)$dIn;
+        }
+        if ($errs) return $errs;
+        if (count($tiles) !== 2 || count($gender) !== 3 || count($locations) !== count($seed['locations'])
+            || count($hours) !== 24 || count($days) !== 7
+            || ($seed['age'] !== null && count($age ?? []) !== 5)) {
+            return ['Followers data is incomplete — please fill every field.'];
+        }
+        $row = Database::pdo()->prepare('SELECT id FROM profiles WHERE id=?');
+        $row->execute([$id]);
+        if (!$row->fetch()) return ['Profile not found.'];
+        // Range blob (tiles/series/gender/age/locations) — per range.
+        $data = $seed;
+        $data['tiles'] = $tiles;
+        $data['series'] = $series;
+        $data['gender'] = $gender;
+        $data['age'] = $age;
+        $data['locations'] = $locations;
+        $data['y_axis_net'] = self::followersYAxisNet($series['net']);
+        $data['_edited'] = true;
+        $col = self::followersColumn($range);
+        Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
+            ->execute([json_encode($data), $id]);
+        // Shared sections (most_active) go to the 7d blob only — they are
+        // range-independent and followersFor() reads them from there.
+        $profRow = Database::pdo()->prepare('SELECT * FROM profiles WHERE id=?');
+        $profRow->execute([$id]);
+        $profile = $profRow->fetch(PDO::FETCH_ASSOC) ?: null;
+        $seven = $profile !== null ? self::followersFor($profile, '7d') : $seed;
+        $seven['most_active'] = [
+            'sentence' => $sentence,
+            'hours_date' => $seed['most_active']['hours_date'],
+            'hours_y_axis' => $seed['most_active']['hours_y_axis'],
+            'hours' => $hours,
+            'hours_labels' => self::FOLLOWERS_HOURS_LABELS,
+            'hours_peak' => array_search(max($hours), $hours, true),
+            'days_y_axis' => $seed['most_active']['days_y_axis'],
+            'days' => $days,
+            'days_labels' => self::FOLLOWERS_DAYS_LABELS,
+            'days_peak' => array_search(max($days), $days, true),
+        ];
+        $seven['_shared_edited'] = true;
+        // Keep the 7d range's own _edited flag as it was (a shared-only
+        // edit must not clear the 7d Temporary pill).
+        if ($range === '7d') $seven['_edited'] = true;
+        unset($seven['is_temp']); // derived on read, never stored
+        Database::pdo()->prepare("UPDATE profiles SET followers_7d=?, updated_at=datetime('now') WHERE id=?")
+            ->execute([json_encode($seven), $id]);
+        // Step 5: the Followers numbers changed — back it up (P3 rule:
         // every profile write triggers a backup).
         Backup::requestBackup();
         return [];
