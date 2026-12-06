@@ -187,7 +187,7 @@ $tempCls = function (string $field) use ($tempFields): string {
           'musicCover' => (string)($v['music_cover'] ?? ''),
           'board' => (string)(($boardUrls ?? [])[(int)$ti] ?? ''),
       ]; ?>
-      <div class="pf-tile" data-pf-index="<?= (int)$ti ?>" data-pf-meta="<?= e(json_encode($pfMeta)) ?>"<?php if ($playUrls !== []): ?> data-pf-play="<?= e(json_encode($playUrls)) ?>"<?php endif; ?><?php if (!empty($v['local_path'])): ?> data-pf-local="<?= e((string)$v['local_path']) ?>"<?php endif; ?>>
+      <div class="pf-tile" style="--pf-row:<?= (int)($ti / 3) ?>" data-pf-index="<?= (int)$ti ?>" data-pf-meta="<?= e(json_encode($pfMeta)) ?>"<?php if ($playUrls !== []): ?> data-pf-play="<?= e(json_encode($playUrls)) ?>"<?php endif; ?><?php if (!empty($v['local_path'])): ?> data-pf-local="<?= e((string)$v['local_path']) ?>"<?php endif; ?>>
         <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" loading="lazy"><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
         <?php if (!empty($v['pinned'])): ?><span class="pf-pinned">Pinned</span><?php endif; ?>
         <span class="pf-tile-meta"><span class="pf-tile-views"><svg class="pf-tile-play" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 1.5 L14.5 8 L2 14.5 Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg> <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?><?php if ($tileDate !== ''): ?> · <?= e($tileDate) ?><?php endif; ?></span><?php if ($tileDur !== ''): ?><span class="pf-tile-dur"><?= e($tileDur) ?></span><?php endif; ?></span>

@@ -4278,7 +4278,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v64')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v65')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4578,6 +4578,11 @@ $shellHashes = [
     // SHELL_VERSION bump) — v64 + new hashes. Feed/Inbox views,
     // services and routes are PHP.
     'insight-studio-v64' => ['app.js' => '118dd5d25665846a874c17d83ad926ce', 'app.css' => '3b1ed0fa3fa890415db42d3fa82b6cc9'],
+    // s9fix (2026-12-07): app.css only (profile slide-in + staged
+    // tile fade, .pf-slide-in/.pf-fade-in; app.js content unchanged
+    // except the SHELL_VERSION bump) — v65 + new hashes. The
+    // InboxService lazy-seed is PHP (no shell change).
+    'insight-studio-v65' => ['app.js' => '70c9caed51c7e876c4010b68baea16b4', 'app.css' => '75651f40c82c03cf71b422e683c65c26'],
     // Profile Step 7 (2026-12-06): app.css only (new .pa-content-edit-*
     // rules for the Content tab's Editor Mode — one block per sort,
     // rank + title + value + posted date rows) + app.js SHELL_VERSION
@@ -5886,6 +5891,67 @@ check('s9: CSS measurements match the spec (nav 49px, rail avatar 48px, inbox av
     && str_contains($s9Css, '.tk-create-dark{') && str_contains($s9Css, 'width:42px;height:42px'));
 check('s9: the Step 9 CSS block adds 0 .bp- rules (board files untouched)',
     $s9CssBlock !== false && !str_contains($s9CssBlock, '.bp-'));
+
+// --- s9fix: Inbox lazy-seed + profile slide-in / staged load (2026-12-07) ---
+// Deploy #16 live gap: /inbox showed "No chats" on a fresh database —
+// the roster only existed after a profile fetch. list() now seeds it
+// on first view. Fixtures: a fresh workspace ($s9fWid) with one own
+// profile (1 video), so the roster derives from real fixture data.
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Step9fix','s9fix')")->execute();
+$s9fWid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$s9fWid, $uid, 'owner']);
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$s9fWid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 1, '4', json_encode([['title' => 'In a sea of people, my eyes will always search for you', 'views' => 14400, 'likes' => 116, 'comments' => 66, 'saves' => 739, 'shares' => 1238, 'duration_s' => 59, 'posted_at' => '2026-11-18 14:55:00', 'region' => 'US', 'music' => 'original sound - Vault Clips', 'cover_url' => 'https://example.com/cover1.jpg', 'play_urls' => ['https://example.com/v1.mp4']]]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+check('s9fix: list() on an empty inbox_chats table seeds the full 15–20-row roster (no fetch needed)',
+    (function () use ($s9fWid): bool {
+        $rows = InboxService::list($s9fWid);
+        $names = array_column($rows, 'name');
+        return count($rows) >= 15 && count($rows) <= 20
+            && in_array('Activity & new followers', $names, true)
+            && in_array('System notifications', $names, true)
+            && in_array('Message requests', $names, true)
+            && in_array('Clipping World', $names, true)
+            && in_array('Vault Clips', $names, true)
+            && substr_count(implode('|', $names), 'GAMING INCENTIVE PROGRAM') === 3;
+    })());
+check('s9fix: a second list() returns the same rows (no duplicates — the seed is idempotent)',
+    (function () use ($s9fWid, $pdo): bool {
+        $first = InboxService::list($s9fWid);
+        $second = InboxService::list($s9fWid);
+        $dbCount = (int)$pdo->query('SELECT COUNT(*) FROM inbox_chats WHERE workspace_id=' . $s9fWid)->fetchColumn();
+        return count($first) === count($second) && $dbCount === count($first)
+            && array_column($first, 'id') === array_column($second, 'id');
+    })());
+check('s9fix: marking a row read then regenerating keeps it read (seed + rebuild preserve read state)',
+    (function () use ($s9fWid): bool {
+        $rows = InboxService::list($s9fWid);
+        $clip = null;
+        foreach ($rows as $r) if ($r['name'] === 'Clipping World') $clip = $r;
+        if ($clip === null || (int)$clip['unread'] === 0) return false;
+        InboxService::markRead($s9fWid, (int)$clip['id']);
+        InboxService::regenerateOnFetch($s9fWid);
+        foreach (InboxService::list($s9fWid) as $r) {
+            if ($r['name'] === 'Clipping World') return (int)$r['unread'] === 0 && $r['right_kind'] === 'camera';
+        }
+        return false;
+    })());
+check('s9fix: the profile page slides in from the right (≤0.5s) and tiles fade in row by row (CSS, 0 .bp- rules)',
+    str_contains($s9Css, '@keyframes pf-slide-in{from{transform:translateX(100%)}to{transform:translateX(0)}}')
+    && str_contains($s9Css, '.pf-page{animation:pf-slide-in .4s ease-out}')
+    && str_contains($s9Css, '.pf-tile{animation:pf-fade-in .4s ease-out calc(var(--pf-row,0)*.18s) both}')
+    && str_contains($s9Css, '@media (prefers-reduced-motion:reduce)')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'style="--pf-row:<?= (int)($ti / 3) ?>"')
+    // The s9fix block is the contiguous segment from its comment to
+    // its closing @media line (a later pre-existing comment at ~1736
+    // mentions .bp-sheet-layer in prose — not a rule, not ours).
+    && (function () use ($s9Css): bool {
+        $start = strpos($s9Css, '/* s9fix');
+        if ($start === false) return false;
+        $tail = substr($s9Css, $start);
+        $endMark = "@media (prefers-reduced-motion:reduce){.pf-page,.pf-hero,.pf-tabs,.pf-bio,.pf-actions,.pf-tile{animation:none}}";
+        $end = strpos($tail, $endMark);
+        if ($end === false) return false;
+        return !str_contains(substr($tail, 0, $end + strlen($endMark)), '.bp-');
+    })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

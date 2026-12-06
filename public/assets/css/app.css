@@ -1318,6 +1318,23 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-tab.on::after{content:"";position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:38px;height:2px;background:#111;border-radius:2px}
 .pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}
 .pf-tile{position:relative;aspect-ratio:3/4;background:#111;overflow:hidden}
+/* s9fix (Step 9 polish, 2026-12-07): profile slide-in + staged load
+   (Step 9 spec §5, recording a_0010–a_0028). The profile page slides
+   in from the right in 0.4s (≤0.5s); the header renders first, bio +
+   Studio button fade in just after, and grid tiles fade in row by
+   row over ~2s (delay = row × 0.18s; 9 rows max ≈ 1.44s + 0.4s fade).
+   html/body already use overflow-x:clip (line 50), so the slide
+   cannot create a horizontal scrollbar. The avatar is NOT
+   artificially delayed — its grey placeholder is the natural
+   image-load state. Respects prefers-reduced-motion. */
+@keyframes pf-slide-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@keyframes pf-fade-in{from{opacity:0}to{opacity:1}}
+.pf-page{animation:pf-slide-in .4s ease-out}
+.pf-hero{animation:pf-fade-in .25s ease-out both}
+.pf-tabs{animation:pf-fade-in .3s ease-out .15s both}
+.pf-bio,.pf-actions{animation:pf-fade-in .3s ease-out .35s both}
+.pf-tile{animation:pf-fade-in .4s ease-out calc(var(--pf-row,0)*.18s) both}
+@media (prefers-reduced-motion:reduce){.pf-page,.pf-hero,.pf-tabs,.pf-bio,.pf-actions,.pf-tile{animation:none}}
 .pf-tile img{width:100%;height:100%;object-fit:cover;display:block}
 .pf-tile-empty{display:block;width:100%;height:100%;background:#222}
 .pf-tile-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.5)}

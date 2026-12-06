@@ -33,6 +33,21 @@ final class InboxService {
 
     /** All rows, pinned first, then by sort order. */
     public static function list(int $wsId): array {
+        // s9fix (deploy #16 live gap): the roster is created only by
+        // regenerateOnFetch() (a profile fetch), but the table is
+        // created empty by the boot migrate — so /inbox showed "No
+        // chats" until the next fetch. Lazy-seed on first view, the
+        // same on-demand pattern FeedService::feedItems() uses.
+        // list() must NEVER throw: it runs on every page render (the
+        // nav badge reads unreadTotal, and the list page reads this),
+        // so a seeding failure falls through to whatever rows exist.
+        try { self::ensureSeeded($wsId); } catch (Throwable) {}
+        try { return self::rowsFor($wsId); } catch (Throwable) { return []; }
+    }
+
+    /** Raw SELECT (no seeding) — the shared read behind list() and
+     *  regenerateOnFetch()'s read-state scan. */
+    private static function rowsFor(int $wsId): array {
         $st = Database::pdo()->prepare(
             'SELECT * FROM inbox_chats WHERE workspace_id=? ORDER BY pinned DESC, sort ASC, id ASC');
         $st->execute([$wsId]);
@@ -42,6 +57,33 @@ final class InboxService {
         }
         unset($r);
         return $rows;
+    }
+
+    /**
+     * Seed the roster once, on first view, when the table is empty for
+     * this workspace. Reuses regenerateOnFetch() — the roster logic
+     * lives in exactly one place. Idempotent: BEGIN IMMEDIATE takes
+     * the write lock first and the count is re-checked inside the
+     * transaction, so two concurrent first-views cannot both insert.
+     * On a truly empty table there is no read state to preserve.
+     * Never throws (the caller swallows it); a lock failure just
+     * means the other writer's rows appear on the next read.
+     */
+    private static function ensureSeeded(int $wsId): void {
+        $pdo = Database::pdo();
+        $st = $pdo->prepare('SELECT COUNT(*) FROM inbox_chats WHERE workspace_id=?');
+        $st->execute([$wsId]);
+        if ((int)$st->fetchColumn() > 0) return;
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $st = $pdo->prepare('SELECT COUNT(*) FROM inbox_chats WHERE workspace_id=?');
+            $st->execute([$wsId]);
+            if ((int)$st->fetchColumn() === 0) self::regenerateOnFetch($wsId);
+            $pdo->exec('COMMIT');
+        } catch (Throwable $e) {
+            try { $pdo->exec('ROLLBACK'); } catch (Throwable) {}
+            throw $e;
+        }
     }
 
     public static function find(int $wsId, int $id): ?array {
@@ -120,7 +162,9 @@ final class InboxService {
     public static function regenerateOnFetch(int $wsId): void {
         $pdo = Database::pdo();
         $read = [];
-        foreach (self::list($wsId) as $r) {
+        // rowsFor(), not list(): list() lazy-seeds (s9fix), and seeding
+        // inside a rebuild would re-enter ensureSeeded's transaction.
+        foreach (self::rowsFor($wsId) as $r) {
             if ((int)$r['unread'] === 0) $read[(string)$r['name']] = true;
         }
         $profiles = FeedService::allProfiles($wsId);
