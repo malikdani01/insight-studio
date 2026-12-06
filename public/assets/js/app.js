@@ -43,7 +43,7 @@
 // Round 47: v29 (app.js only — "+ Add point" prefills the new chart
 // row (next date + last value / next time + last %) so a dot appears
 // on tap; app.css unchanged).
-const SHELL_VERSION = 'insight-studio-v50';
+const SHELL_VERSION = 'insight-studio-v51';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -687,6 +687,63 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
 
+  // Round 73: graph playhead — the thin vertical line through the curve
+  // point at the current playback time, with the dot on the curve (real
+  // TikTok). The playhead is ALWAYS visible, at the current position,
+  // paused or playing (user correction 2026-12-06 ~11:34: paused at
+  // t=0 the dot sits at the first point, top of the graph, with the
+  // line below it; while playing it travels along the curve in sync
+  // with the scrubber below). The dot IS the first data dot (earliest
+  // t, r=7) — no second dot is added on top of it. The curve y comes
+  // from the RENDERED .chart-line polyline (the visible Catmull-Rom
+  // curve), so the dot sits exactly on the line it follows; the x
+  // uses the same plot math as Chart::pctCurve (pad 10, rm 68) and the
+  // editor's drag code — if these drift, the playhead drifts off the
+  // scrubber. In Editor Mode the dots are drag handles and must NOT
+  // move, so moveDot=false there (only the line tracks).
+  const CURVE_PLOT_RM = 68;
+  const playheadX = (svg, t) => {
+    if (!svg || !svg.viewBox || !svg.viewBox.baseVal) return 10;
+    const W = svg.viewBox.baseVal.width || 640;
+    const dur = parseFloat(svg.dataset.duration) || 0;
+    return 10 + Math.min(1, Math.max(0, dur > 0 ? t / dur : 0)) * (W - 20 - CURVE_PLOT_RM);
+  };
+  const playheadY = (svg, x) => {
+    const poly = svg ? svg.querySelector('.chart-line') : null;
+    const pts = poly ? poly.getAttribute('points') : '';
+    if (!pts) return null;
+    const pairs = pts.trim().split(/\s+/).map(s => s.split(',').map(Number))
+      .filter(p => p.length === 2 && isFinite(p[0]) && isFinite(p[1]));
+    if (pairs.length < 2) return null;
+    if (x <= pairs[0][0]) return pairs[0][1];
+    for (let i = 1; i < pairs.length; i++) {
+      if (x <= pairs[i][0]) {
+        const x0 = pairs[i - 1][0], y0 = pairs[i - 1][1], x1 = pairs[i][0], y1 = pairs[i][1];
+        return x1 === x0 ? y1 : y0 + (y1 - y0) * ((x - x0) / (x1 - x0));
+      }
+    }
+    return pairs[pairs.length - 1][1];
+  };
+  const positionPlayhead = (svg, t, moveDot) => {
+    if (!svg) return;
+    const line = svg.querySelector('.chart-playhead-line');
+    const x = playheadX(svg, t);
+    if (line) { line.setAttribute('x1', x.toFixed(1)); line.setAttribute('x2', x.toFixed(1)); }
+    if (!moveDot) return;
+    const y = playheadY(svg, x);
+    if (y === null) return;
+    // The playhead dot is the first data dot (earliest t) — the one
+    // real TikTok shows prominent at the curve start. The stored rows
+    // are time-sorted on blur/drag (and the fetch/seed data is sorted),
+    // so the earliest dot is the prominent r=7 one.
+    let first = null, firstT = Infinity;
+    svg.querySelectorAll('circle.chart-point-drag').forEach(c => {
+      const ct = parseFloat(c.getAttribute('data-t'));
+      if (isFinite(ct) && ct < firstT) { firstT = ct; first = c; }
+    });
+    if (first) { first.setAttribute('cx', x.toFixed(1)); first.setAttribute('cy', y.toFixed(1)); }
+  };
+
   // Scrub sliders (view mode): interpolate % from stored points, update
   // the readout, and move the video preview to that timestamp. The sync
   // runs both ways (player round 13): dragging the slider seeks the
@@ -701,6 +758,8 @@ document.addEventListener('DOMContentLoaded', () => {
     points = points.map(p => ({ t: parseFloat(p.t), pct: parseFloat(p.pct) })).sort((a, b) => a.t - b.t);
     const card = slider.closest('.bp-card, .card');
     const video = card ? card.querySelector('video[data-scrub-video]') : null;
+    // Round 73: the graph above this scrubber carries the playhead.
+    const svg = card ? card.querySelector('svg[data-curve]') : null;
     let scrubbing = false;
     // Readout + thumb for a time t, without seeking (shared by the
     // slider's own input and the video's timeupdate).
@@ -728,6 +787,9 @@ document.addEventListener('DOMContentLoaded', () => {
       // both ends, so the fill meets the thumb exactly at 0 and 100%.
       const dur = parseFloat(slider.max) || 0;
       slider.style.setProperty('--fill', (dur > 0 ? (Math.min(1, Math.max(0, t / dur)) * 100).toFixed(2) : '0') + '%');
+      // Round 73: the graph playhead travels with the clock (and with
+      // a scrub) — the line + the first dot follow the video time.
+      positionPlayhead(svg, t, true);
     };
     const update = () => {
       const t = parseFloat(slider.value) || 0;
@@ -1104,6 +1166,23 @@ document.addEventListener('DOMContentLoaded', () => {
   const editor = document.querySelector('.board-page.editor-on');
   if (editor) {
     const form = document.getElementById('editor-form');
+
+    // Round 73: graph playhead in Editor Mode — the line follows the
+    // video clock (timeupdate / play / ended), but the dots are drag
+    // handles and must NOT move (moveDot=false). The line has
+    // pointer-events:none (app.css), so it can never block a drag.
+    // Cards with a scrub slider are view mode (wired above); only
+    // slider-less cards need this wiring.
+    document.querySelectorAll('svg[data-curve]').forEach((svg) => {
+      const card = svg.closest('.bp-card, .card');
+      if (!card || card.querySelector('[data-scrub]')) return;
+      const video = card.querySelector('video[data-scrub-video]');
+      if (!video) return;
+      video.addEventListener('timeupdate', () => positionPlayhead(svg, video.currentTime || 0, false));
+      video.addEventListener('play', () => positionPlayhead(svg, video.currentTime || 0, false));
+      video.addEventListener('ended', () => positionPlayhead(svg, 0, false));
+      positionPlayhead(svg, video.currentTime || 0, false);
+    });
 
     // Round 31 (Failure 1): show the attached file. A chosen video /
     // thumbnail previously gave NO visible feedback — the label just
@@ -1911,6 +1990,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const area0 = svg.querySelector('.chart-area');
         if (area0) area0.setAttribute('points', '');
         svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
+        // Round 73: no curve, no playhead — hide the line with it.
+        const ph0 = svg.querySelector('.chart-playhead-line');
+        if (ph0) ph0.style.display = 'none';
         return;
       }
       // The table is NOT rewritten here: sorting the DOM rows back
@@ -1964,6 +2046,14 @@ document.addEventListener('DOMContentLoaded', () => {
         h.setAttribute('r', hitRadius(dotXs, dotYs, i).toFixed(1));
         svg.appendChild(h);
       });
+      // Round 73: keep the playhead line on the reshaped curve (and
+      // visible again after the empty branch hid it). Dots stay put —
+      // they are the drag handles; only the line tracks the clock.
+      const ph = svg.querySelector('.chart-playhead-line');
+      if (ph) ph.style.display = '';
+      const cardV = svg.closest('.bp-card, .card');
+      const cardVideo = cardV ? cardV.querySelector('video[data-scrub-video]') : null;
+      positionPlayhead(svg, cardVideo ? (cardVideo.currentTime || 0) : 0, false);
       // Derived values (reference editor): the curve is the source of
       // truth — reshaping it recomputes its summary numbers live, so a
       // dragged curve never contradicts its own summary. The server does

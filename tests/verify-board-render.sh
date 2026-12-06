@@ -812,6 +812,7 @@ fails += not check('sm1-ret: retention secondary 14px/1.32', '.bp-ret-card .bp-s
 fails += not check('sm1-ret: preview 48.5% wide, square corners', '.bp-ret-card .bp-video{width:48.5%; border-radius:0' in css)
 fails += not check('sm1-ret: percentage curves render 640x166 with chart-pct class', 'viewBox="0 0 640 166"' in ov and 'class="chart chart-pct"' in ov)
 fails += not check('sm1-ret: first curve dot is prominent (r=7), axis labels 20 units', 'r="7"' in ov and '.chart-pct .chart-axis{font-size:20px}' in css)
+fails += not check('sm1-ret: graph playhead line present in both curves at t=0 (r73: thin line from top gridline y=26 to baseline y=140, x=pad=10; dot is the existing first dot, no second dot)', ov.count('chart-playhead-line') >= 2 and 'x1="10" y1="26" x2="10" y2="140"' in ov and 'data-curve="retention"' in ov and 'data-curve="likes"' in ov)
 fails += not check('sm1-ret: view mode shows only the first dot on percentage curves', '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point:not(:first-of-type){display:none}' in css)
 fails += not check('sm1-ret: slider track 4.5px #d4d4d4, thumb 30px, labels under thumb', '.bp-ret-card .bp-range{width:100%; height:4.5px; margin:0; background:linear-gradient(to right, var(--bp-fill) 0 var(--fill,0%), #d4d4d4 var(--fill,0%))}' in css and '.bp-ret-card .bp-range::-webkit-slider-thumb{width:30px; height:30px' in css and '.bp-ret-card .bp-scrub-labels{margin-top:9px; padding-left:18px}' in css)
 # Section matching 1 — Traffic sources (pair 5, 2026-12-04): same wide
@@ -1079,7 +1080,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v50' in load('/tmp/app-sw-check.js') and 'insight-studio-v49' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v51' in load('/tmp/app-sw-check.js') and 'insight-studio-v50' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

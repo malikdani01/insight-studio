@@ -255,12 +255,26 @@ final class Chart {
         // the gradient code is shared with area() and TikTok uses one
         // chart style; the LINE hex is unchanged (#0374d8 — the
         // retention line core reads exactly (3,116,216) in both).
+        // Round 73: the playhead line — real TikTok shows a thin
+        // vertical line through the curve point at the current playback
+        // time, from the top gridline down to the baseline. The dot on
+        // the curve is the EXISTING first data dot (r=7, white fill +
+        // royal ring) — no second dot is ever added. Server-rendered
+        // at t=0 (x=pad); app.js moves the line (and, in view mode
+        // only, the first dot) with the video clock. It is NOT a
+        // chart-point (no drag, no hit circle), and the empty frame
+        // has no line. y1=26 is y(top) for any top (H-30-(H-56)=26);
+        // y2 is the area baseline (h-26).
+        $playhead = $has
+            ? sprintf('<line class="chart-playhead-line" x1="%d" y1="26" x2="%d" y2="%d"/>', $pad, $pad, $h - 26)
+            : '';
         return "<svg class=\"chart chart-pct\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\">"
             . "<defs><linearGradient id=\"ag-{$id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
             . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".20\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$id})\"/>"
             . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"{$accent}\" stroke-width=\"2\"/>"
+            . $playhead
             . $dots . $labels . '</svg>';
     }
 

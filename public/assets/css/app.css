@@ -824,6 +824,13 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    likes curves) — and in Editor Mode, where they are the drag
    handles. The rule that hid them in view mode is removed. */
 .chart-point{fill:#fff; stroke:var(--bp-royal); stroke-width:1.5}
+/* Round 73: graph playhead line — the thin vertical line through the
+   curve point at the current playback time (real TikTok). It runs from
+   the top gridline to the baseline; the dot on the curve is the first
+   data dot (white fill + royal ring, styled above). Thinner than the
+   2-unit curve. Never a pointer target — it must not block dot drags
+   in Editor Mode, and it is not a drag handle itself. */
+.chart-playhead-line{stroke:var(--bp-royal); stroke-width:1; pointer-events:none}
 /* Round 36: invisible hit circles around chart dots — a finger cannot
    grab a 4.5-unit dot (2.6 CSS px on a phone). Transparent and inert
    everywhere by default (view mode included: they are server-rendered

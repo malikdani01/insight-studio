@@ -3977,5 +3977,75 @@ function buildCreateForm(withReview) {
     vid.span.textContent === '', 'got=' + JSON.stringify(vid.span.textContent));
 }
 
+// ---- Round 73: graph playhead — the line + first dot travel with the
+// video clock (view mode), and the playhead is ALWAYS visible (user
+// correction 2026-12-06 ~11:34 — paused at t=0 the dot sits at the
+// first point, top of the graph, with the line below it). Minimal
+// view-mode fixture: a retention card with video + curve svg + scrub
+// slider. X(t) = 10 + (t/47.97)*552; Y from the rendered polyline.
+{
+  const doc = makeDocument();
+  const page = new El('div'); page.setAttribute('class', 'board-page'); doc.body.appendChild(page);
+  const card = new El('div'); card.setAttribute('class', 'bp-card bp-ret-card'); page.appendChild(card);
+  const video = new El('video'); video.setAttribute('data-scrub-video', ''); video.duration = 47.97; video.currentTime = 0; card.appendChild(video);
+  const svg = new El('svg');
+  svg.setAttribute('class', 'chart chart-pct');
+  svg.setAttribute('data-chart', 'pct'); svg.setAttribute('data-curve', 'retention'); svg.setAttribute('data-duration', '47.97');
+  svg.viewBox = { baseVal: { width: 640, height: 166 } };
+  card.appendChild(svg);
+  // Straight-segment polyline through the retention points (the
+  // server smooths them; the playhead interpolates along whatever the
+  // rendered line is, so straight segments are enough to pin it).
+  const pts = [[0, 100], [2, 63], [3, 51], [5, 22], [7, 15], [11, 10], [12, 9], [15, 6], [18, 4], [27, 2], [43, 1], [48, 0]];
+  const X = (t) => 10 + Math.min(1, Math.max(0, t / 47.97)) * 552;
+  const Y = (pc) => 136 - pc * 1.1;
+  const line = new El('polyline'); line.setAttribute('class', 'chart-line');
+  line.setAttribute('points', pts.map(([t, pc]) => X(t).toFixed(1) + ',' + Y(pc).toFixed(1)).join(' '));
+  svg.appendChild(line);
+  const ph = new El('line'); ph.setAttribute('class', 'chart-playhead-line');
+  ph.setAttribute('x1', '10'); ph.setAttribute('y1', '26'); ph.setAttribute('x2', '10'); ph.setAttribute('y2', '140');
+  svg.appendChild(ph);
+  pts.forEach(([t, pc], i) => {
+    const c = new El('circle');
+    c.setAttribute('class', 'chart-point chart-point-drag');
+    c.setAttribute('data-kind', 'retention'); c.setAttribute('data-i', String(i));
+    c.setAttribute('data-t', String(t)); c.setAttribute('data-pct', String(pc));
+    c.setAttribute('cx', X(t).toFixed(1)); c.setAttribute('cy', Y(pc).toFixed(1)); c.setAttribute('r', i === 0 ? '7' : '5');
+    svg.appendChild(c);
+  });
+  const slider = new El('input');
+  slider.setAttribute('class', 'bp-range'); slider.setAttribute('type', 'range');
+  slider.setAttribute('data-scrub', 'retention'); slider.setAttribute('max', '47.97'); slider.setAttribute('step', '0.1'); slider.setAttribute('value', '0');
+  slider.setAttribute('data-points', JSON.stringify(pts.map(([t, pc]) => ({ t, pct: pc }))));
+  card.appendChild(slider);
+  const read = new El('span'); read.setAttribute('data-scrub-read', 'retention'); card.appendChild(read);
+  loadApp(doc);
+  const firstDot = svg.querySelectorAll('circle.chart-point-drag')[0];
+  // t=0 on load: line at x=10 (pad), dot at the first point (10, 26).
+  check('r73-js: playhead sits at t=0 on load (line x=10, dot at first point)',
+    ph.getAttribute('x1') === '10.0' && ph.getAttribute('x2') === '10.0'
+    && firstDot.getAttribute('cx') === '10.0' && firstDot.getAttribute('cy') === '26.0',
+    'line x1=' + ph.getAttribute('x1') + ' dot cx/cy=' + firstDot.getAttribute('cx') + '/' + firstDot.getAttribute('cy'));
+  // Playing to t=7: the line + dot travel to X(7)=90.6, Y(15%)=119.5.
+  video.currentTime = 7;
+  video.dispatchEvent(makeEvent('timeupdate', { target: video }));
+  check('r73-js: timeupdate moves the playhead line + first dot along the curve (t=7)',
+    ph.getAttribute('x1') === '90.6' && ph.getAttribute('x2') === '90.6'
+    && firstDot.getAttribute('cx') === '90.6' && firstDot.getAttribute('cy') === '119.5',
+    'line x1=' + ph.getAttribute('x1') + ' dot cx/cy=' + firstDot.getAttribute('cx') + '/' + firstDot.getAttribute('cy'));
+  // Paused at t=7 the playhead STAYS where it is (always visible —
+  // the correction supersedes the original hide-on-pause design).
+  video.pause();
+  check('r73-js: pausing does NOT hide the playhead (always visible at the current position)',
+    ph.getAttribute('x1') === '90.6' && firstDot.getAttribute('cx') === '90.6',
+    'line x1=' + ph.getAttribute('x1') + ' dot cx=' + firstDot.getAttribute('cx'));
+  // Scrubbing the slider to t=2 jumps the playhead there at once.
+  slider.value = '2';
+  slider.dispatchEvent(makeEvent('input', { target: slider }));
+  check('r73-js: scrubbing the slider jumps the playhead to the scrubbed position (t=2)',
+    ph.getAttribute('x1') === '33.0' && firstDot.getAttribute('cx') === '33.0' && firstDot.getAttribute('cy') === '66.7',
+    'line x1=' + ph.getAttribute('x1') + ' dot cx/cy=' + firstDot.getAttribute('cx') + '/' + firstDot.getAttribute('cy'));
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');
 process.exit(fail === 0 ? 0 : 1);

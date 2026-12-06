@@ -162,6 +162,22 @@ check('pct curve scale: max 40% draws 50/25',
     str_contains(Chart::pctCurve([['t' => 0, 'pct' => 40], ['t' => 10, 'pct' => 5]], 59.0, 'likes'), '>50%<')
     && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 40], ['t' => 10, 'pct' => 5]], 59.0, 'likes'), '>25%<')
     && !str_contains(Chart::pctCurve([['t' => 0, 'pct' => 40], ['t' => 10, 'pct' => 5]], 59.0, 'likes'), '>100%<'));
+// Round 73: graph playhead — real TikTok shows a thin vertical line
+// through the curve point at the current playback time, from the top
+// gridline (y=26) to the baseline (h-26=140), with the EXISTING first
+// data dot as the dot on the curve. Server-rendered at t=0 (x=pad=10);
+// app.js moves it with the video clock. ALWAYS visible, paused or
+// playing (user correction 2026-12-06 ~11:34 — paused at t=0 the dot
+// sits at the first point, top of the graph, with the line below it).
+// The empty frame has no line (and no dots).
+check('r73: pct curve renders the playhead line at t=0 (retention + likes)',
+    str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 2, 'pct' => 63]], 47.97, 'retention', 640, 166, false), '<line class="chart-playhead-line" x1="10" y1="26" x2="10" y2="140"/>')
+    && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 82], ['t' => 2, 'pct' => 8]], 47.97, 'likes', 640, 166, false), '<line class="chart-playhead-line" x1="10" y1="26" x2="10" y2="140"/>'));
+check('r73: empty pct frame has no playhead line',
+    !str_contains(Chart::pctCurve([], 47.97, 'retention'), 'chart-playhead-line')
+    && !str_contains(Chart::pctCurve([], 0, 'likes'), 'chart-playhead-line'));
+check('r73: playhead line is not a chart-point (no drag, no hit circle)',
+    !str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 2, 'pct' => 63]], 47.97, 'retention', 640, 166, false), 'chart-playhead-line" data-'));
 
 // --- Dark board charts: 0-based area scale, thirds gridlines, #5aa9ff ---
 check('axis label compacts like the reference', fmt_axis(27800) === '27.8K' && fmt_axis(1400000) === '1.4M' && fmt_axis(500) === '500');
@@ -2404,7 +2420,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v50')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v51')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2627,6 +2643,9 @@ $shellHashes = [
     // than real TikTok's; canvas 650->700 = 1.051x ink) + app.js
     // SHELL_VERSION bump — v50 + new hashes for both files.
     'insight-studio-v50' => ['app.js' => 'b59e7052efaf56fa9c2151cdeb863141', 'app.css' => '0bbd0479af865b4a1a75aae7a711d5ba'],
+    // Round 73: app.js (graph playhead — positionPlayhead + scrub/editor
+    // wiring) + app.css (.chart-playhead-line rule) — v51 + new hashes.
+    'insight-studio-v51' => ['app.js' => 'e005bf7c1355f9fbc054cf6436d71cd4', 'app.css' => '8bbd6cfa9c59c7c118b4346150f2890e'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -2677,6 +2696,21 @@ check('pwa: layout asset URLs carry ?v=<cache number> matching the SW CACHE vers
 check('pwa: sw.js SHELL precaches the versioned asset URLs',
     $swNum !== '' && str_contains($swSrc, "/assets/css/app.css?v=" . $swNum)
     && str_contains($swSrc, "/assets/js/app.js?v=" . $swNum));
+// Round 73: graph playhead wiring — the scrub showAt() moves the line +
+// first dot with the video clock (timeupdate / play / ended all flow
+// through showAt), and Editor Mode wires the line (dots stay put) to
+// the same video events. The playhead is ALWAYS visible (user
+// correction 2026-12-06 ~11:34) — no hide-on-pause anywhere.
+check('r73: scrub showAt() positions the graph playhead (line + first dot) with the video clock',
+    str_contains($appJsSrc, 'positionPlayhead(svg, t, true)')
+    && str_contains($appJsSrc, "video.addEventListener('timeupdate', () => { if (!scrubbing) showAt(video.currentTime || 0); })")
+    && str_contains($appJsSrc, 'const positionPlayhead = (svg, t, moveDot) => {')
+    && str_contains($appJsSrc, "svg.querySelector('.chart-playhead-line')"));
+check('r73: editor mode wires the playhead line only (dots are drag handles, must not move)',
+    str_contains($appJsSrc, "video.addEventListener('timeupdate', () => positionPlayhead(svg, video.currentTime || 0, false))")
+    && str_contains($appJsSrc, "video.addEventListener('ended', () => positionPlayhead(svg, 0, false))"));
+check('r73: playhead line style is a thin royal line, never a pointer target',
+    str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.chart-playhead-line{stroke:var(--bp-royal); stroke-width:1; pointer-events:none}'));
 // Round 52 — TikTok Sans for the whole analytics board (user 2026-12-05:
 // ALL numbers must match real TikTok's font + boldness; the font is
 // TikTok Sans, variable 300-900, SIL OFL, on Google Fonts since Jul 2025).
