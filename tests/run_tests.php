@@ -717,6 +717,132 @@ check('p2: chart tooltip abbreviates at 1K (1.5K) and shows rewards as dollars',
     && str_contains($anSrc, "if (key === 'rewards') return '$' + Number(v || 0).toFixed(2);")
     && str_contains($anSrc, 'fmtTooltip(currentMetric, v)'));
 
+// --- Profile Analytics Step 3: Content tab ("Your top posts") ---
+// Seed ledger read from the recording frames (f_0121–f_0202). Rows the
+// recording does not show are omitted, never invented.
+$p3Seed = ProfileService::contentSeed();
+check('p3: Content seed has all 4 ranges with all 4 sorts',
+    count($p3Seed) === 4 && isset($p3Seed['7d'], $p3Seed['28d'], $p3Seed['60d'], $p3Seed['365d'])
+    && count($p3Seed['7d']) === 4 && isset($p3Seed['7d']['views'], $p3Seed['7d']['new_viewers'], $p3Seed['7d']['likes'], $p3Seed['7d']['followers']));
+check('p3: Content list lengths match the recording (7d views 6, new viewers 10, likes 5, followers 1; 28d views 10, followers 4; 60d likes 10, new viewers 0; 365d likes 7, new viewers 7, followers 9)',
+    count($p3Seed['7d']['views']) === 6 && count($p3Seed['7d']['new_viewers']) === 10
+    && count($p3Seed['7d']['likes']) === 5 && count($p3Seed['7d']['followers']) === 1
+    && count($p3Seed['28d']['views']) === 10 && count($p3Seed['28d']['followers']) === 4
+    && count($p3Seed['60d']['likes']) === 10 && count($p3Seed['60d']['new_viewers']) === 0
+    && count($p3Seed['365d']['likes']) === 7 && count($p3Seed['365d']['new_viewers']) === 7
+    && count($p3Seed['365d']['followers']) === 9);
+check('p3: Content seed values match the frames (7d #1 9,036 Aug 4; 28d #1 14K; 60d #1 257K; 365d #1 1.9M Feb 8; 60d likes #1 799; 365d followers #1 1,911 Dec 10 2025)',
+    ($p3Seed['7d']['views'][0]['v'] ?? null) === 9036 && ($p3Seed['7d']['views'][0]['d'] ?? '') === '2026-08-04'
+    && ($p3Seed['28d']['views'][0]['v'] ?? null) === 14000
+    && ($p3Seed['60d']['views'][0]['v'] ?? null) === 257000
+    && ($p3Seed['365d']['views'][0]['v'] ?? null) === 1900000 && ($p3Seed['365d']['views'][0]['d'] ?? '') === '2026-02-08'
+    && ($p3Seed['60d']['likes'][0]['v'] ?? null) === 799
+    && ($p3Seed['365d']['followers'][0]['v'] ?? null) === 1911 && ($p3Seed['365d']['followers'][0]['d'] ?? '') === '2025-12-10'
+    && ($p3Seed['7d']['new_viewers'][0]['v'] ?? null) === 8019);
+check('p3: partial lists keep their TRUE ranks (365d likes starts at 4, 365d new viewers at 3)',
+    ($p3Seed['365d']['likes'][0]['r'] ?? null) === 4 && ($p3Seed['365d']['new_viewers'][0]['r'] ?? null) === 3
+    && ($p3Seed['365d']['likes'][6]['r'] ?? null) === 10 && ($p3Seed['365d']['new_viewers'][6]['r'] ?? null) === 9);
+check('p3: contentSort defaults unknown keys to views; sort labels are the 4 recording pills',
+    ProfileService::contentSort('bogus') === 'views' && ProfileService::contentSort('likes') === 'likes'
+    && ProfileService::CONTENT_SORT_LABELS['views'] === 'Most views'
+    && ProfileService::CONTENT_SORT_LABELS['new_viewers'] === 'Most new viewers'
+    && ProfileService::CONTENT_SORT_LABELS['likes'] === 'Most likes'
+    && ProfileService::CONTENT_SORT_LABELS['followers'] === 'New followers');
+check('p3: contentMetricLine formats the recording lines (9,036 views / 1 like / 1 new follower / 1.9M views, singular for 1)',
+    ProfileService::contentMetricLine('views', 9036, '7d') === '9,036 views in the last 7 days'
+    && ProfileService::contentMetricLine('likes', 1, '7d') === '1 like in the last 7 days'
+    && ProfileService::contentMetricLine('likes', 36, '7d') === '36 likes in the last 7 days'
+    && ProfileService::contentMetricLine('followers', 1, '28d') === '1 new follower in the last 28 days'
+    && ProfileService::contentMetricLine('followers', 1911, '365d') === '1,911 new followers in the last 365 days'
+    && ProfileService::contentMetricLine('views', 1900000, '365d') === '1.9M views in the last 365 days'
+    && ProfileService::contentMetricLine('new_viewers', 12000, '28d') === '12K new viewers in the last 28 days');
+check('p3: contentDateLabel matches the recording (3w ago / 1mo ago / Posted on Aug 4 / Posted on Dec 31, 2025; empty stays empty)',
+    ProfileService::contentDateLabel('2026-11-14') === '3w ago'
+    && ProfileService::contentDateLabel('2026-11-10') === '1mo ago'
+    && ProfileService::contentDateLabel('2026-08-04') === 'Posted on Aug 4'
+    && ProfileService::contentDateLabel('2025-12-31') === 'Posted on Dec 31, 2025'
+    && ProfileService::contentDateLabel('2026-10-13') === 'Posted on Oct 13'
+    && ProfileService::contentDateLabel('') === '');
+check('p3: contentFor is always Temporary, enriches rows (metric/date/cover), and leaves the empty 60d new-viewers list empty',
+    (function () use ($p1Fixed): bool {
+        $c7 = ProfileService::contentFor($p1Fixed, '7d');
+        if (($c7['is_temp'] ?? false) !== true) return false;
+        $first = $c7['sorts']['views'][0] ?? null;
+        if ($first === null || ($first['metric'] ?? '') !== '9,036 views in the last 7 days'
+            || ($first['date'] ?? '') !== 'Posted on Aug 4' || ($first['cover'] ?? '') === '') return false;
+        $c60 = ProfileService::contentFor($p1Fixed, '60d');
+        if ($c60['sorts']['new_viewers'] !== []) return false;
+        $c365 = ProfileService::contentFor($p1Fixed, '365d');
+        return ($c365['sorts']['likes'][0]['rank'] ?? null) === 4;
+    })());
+check('p3: contentMatchVideo matches by date + title prefix, is unambiguous, and never guesses a wrong cover',
+    (function (): bool {
+        $videos = [
+            ['title' => 'In a sea of people, my eyes will always search for you. 🌊❤️ #couplegoals #romantic', 'posted_at' => '2026-08-04 14:55:00', 'cover_path' => 'assets/img/insp/thumb1.jpg'],
+            ['title' => 'I didn’t just fall in love with you; I fell in love with my life when you walked in', 'posted_at' => '2026-08-04 10:00:00', 'cover_path' => 'assets/img/insp/thumb2.jpg'],
+            ['title' => 'Some scenes don’t need dialogs, just chemistry', 'posted_at' => '2026-08-19 09:00:00', 'cover_path' => 'assets/img/insp/thumb3.jpg'],
+        ];
+        $m = ProfileService::contentMatchVideo($videos, ['t' => 'In a sea of people, my eyes will always search for you. 🌊❤️ #co…', 'd' => '2026-08-04']);
+        if ($m === null || ($m['cover_path'] ?? '') !== 'assets/img/insp/thumb1.jpg') return false;
+        // Same date, different video: the title prefix disambiguates.
+        $m2 = ProfileService::contentMatchVideo($videos, ['t' => 'I didn’t just fall in love with you; I fell in love with my life when yo…', 'd' => '2026-08-04']);
+        if ($m2 === null || ($m2['cover_path'] ?? '') !== 'assets/img/insp/thumb2.jpg') return false;
+        // No video on that date at all → no match.
+        if (ProfileService::contentMatchVideo($videos, ['t' => 'Runway in Paris! Credits: #kendalljenner via Getty Image…', 'd' => '2026-07-20']) !== null) return false;
+        // Empty title + two videos on the date → ambiguous, no match.
+        return ProfileService::contentMatchVideo($videos, ['t' => '', 'd' => '2026-08-04']) === null;
+    })());
+// Content tab render (view mode, Content tab, 7d default = Most views).
+$p3AnView = $renderAnalytics($p1Fixed, '7d', 'view', 'content');
+check('p3: Content tab renders "Your top posts", the 4 sort pills (Most views on), and the 7d Most-views rows',
+    str_contains($p3AnView, 'Your top posts') && str_contains($p3AnView, 'Most views')
+    && str_contains($p3AnView, 'Most new viewers') && str_contains($p3AnView, 'Most likes')
+    && str_contains($p3AnView, 'New followers')
+    && str_contains($p3AnView, 'class="pa-sort-pill on" data-pa-sort="views"')
+    && str_contains($p3AnView, '9,036 views in the last 7 days')
+    && str_contains($p3AnView, 'Posted on Aug 4')
+    && str_contains($p3AnView, 'pa-content-row') && str_contains($p3AnView, 'pa-content-rank')
+    && str_contains($p3AnView, 'pa-content-thumb') && str_contains($p3AnView, 'pa-content-title'));
+check('p3: Content tab has NO placeholder any more and carries the Temporary note (seed ledger, Dec 4 2026)',
+    !str_contains($p3AnView, 'Content tab — coming in Step 3')
+    && str_contains($p3AnView, 'Temporary — these top posts are placeholders')
+    && str_contains($p3AnView, 'left out rather than guessed'));
+check('p3: Content tab has NO editing — its panel contains no inputs, textareas or selects',
+    (function () use ($p3AnView): bool {
+        $start = strpos($p3AnView, 'data-pa-panel="content"');
+        if ($start === false) return false;
+        $end = strpos($p3AnView, 'data-pa-panel="inspiration"', $start);
+        $panel = $end === false ? substr($p3AnView, $start) : substr($p3AnView, $start, $end - $start);
+        return !str_contains($panel, '<input') && !str_contains($panel, '<textarea') && !str_contains($panel, '<select');
+    })());
+check('p3: Editor Mode on the Content tab still shows Save and the Content rows (no edit inputs there)',
+    (function () use ($p1Fixed, $renderAnalytics): bool {
+        $html = $renderAnalytics($p1Fixed, '7d', 'edit', 'content');
+        if (!str_contains($html, '>Save</button>') || !str_contains($html, '9,036 views in the last 7 days')) return false;
+        $start = strpos($html, 'data-pa-panel="content"');
+        if ($start === false) return false;
+        $end = strpos($html, 'data-pa-panel="inspiration"', $start);
+        $panel = $end === false ? substr($html, $start) : substr($html, $start, $end - $start);
+        return !str_contains($panel, '<input') && !str_contains($panel, '<textarea') && !str_contains($panel, 'name="content');
+    })());
+check('p3: Content tab keeps working after an Overview edit/save (seed rows, still Temporary)',
+    (function () use ($p2Saved): bool {
+        if ($p2Saved === null) return false;
+        $c = ProfileService::contentFor($p2Saved, '7d');
+        return ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) === 6
+            && ($c['sorts']['views'][0]['metric'] ?? '') === '9,036 views in the last 7 days';
+    })());
+check('p3: Content CSS exists (thumb 71×93, rank 26px left-aligned, sort pill selected #dfe9f2/#0374d8, title 15px/700/20px, date bottom-anchored)',
+    str_contains($cssSrc, '.pa-content-thumb{flex:none;width:71px;height:93px')
+    && str_contains($cssSrc, '.pa-content-rank{flex:none;width:26px;align-self:flex-start;margin-top:37px;text-align:left')
+    && str_contains($cssSrc, '.pa-sort-pill.on{background:#dfe9f2;color:#0374d8')
+    && str_contains($cssSrc, '.pa-content-title{font-size:15px;font-weight:700;line-height:20px')
+    && str_contains($cssSrc, '.pa-content-date{font-size:14px;font-weight:400;color:#8e8e93;margin-top:auto'));
+check('p3: Content JS exists (renderContent, sort-pill wiring, range switch re-renders Content)',
+    str_contains($anSrc, 'function renderContent()') && str_contains($anSrc, "data-pa-sort")
+    && str_contains($anSrc, 'currentSort = btn.getAttribute(')
+    && str_contains($anSrc, 'renderContent();'));
+
 // --- Gemini: key resolution, prompt, response validation, fallback ---
 // No real Gemini key exists; tests use fake values only, and the HTTP
 // transport is injected (no network is ever called).
@@ -2834,7 +2960,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v54')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v55')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -3077,6 +3203,11 @@ $shellHashes = [
     // differs from the R75 tree's (823b3b70…) because R75 was applied
     // on top of Step 2's app.css (v53).
     'insight-studio-v54' => ['app.js' => 'd8418d7098c49a32d5241c1ac6f3b639', 'app.css' => 'e0395ba7cb14edd0b2b3371f8fa43899'],
+    // Profile Step 3 (2026-12-06): app.css only (new .pa-content-*
+    // rules + .pa-sort-pill for the Content tab — "Your top posts",
+    // ranked rows, 4 sort pills) + app.js SHELL_VERSION bump — v55 +
+    // new hashes. The view/seed/service are PHP (no shell change).
+    'insight-studio-v55' => ['app.js' => 'a4135ba7c5625d741fad2baafa4fb297', 'app.css' => 'd9b88cf2f45fd4ce20a1c45d6fa580db'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)

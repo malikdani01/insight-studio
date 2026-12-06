@@ -15,6 +15,11 @@
 // Mode — the Temporary pill marks them. Editor Mode: tap the
 // "Analytics" title → edit every number/graph point → Save (top
 // right). Nothing is locked.
+// Profile Step 3 — Content tab (spec §4, frames f_0121–f_0202):
+// "Your top posts" — ranked lists per range and sort (Most views /
+// Most new viewers / Most likes / New followers), from the recording's
+// ledger (src/content_seed.php). NO editing on this tab (user brief);
+// rows the recording does not show are omitted, never invented.
 $p = $profile;
 $ov = $overview;
 $range = $range ?? '7d';
@@ -31,6 +36,32 @@ foreach (ProfileService::OVERVIEW_RANGES as $r) {
 }
 $tabs = [['inspiration', 'Inspiration'], ['overview', 'Overview'], ['content', 'Content'], ['viewers', 'Viewers'], ['followers', 'Followers']];
 $pills = [['7d', '7 days'], ['28d', '28 days'], ['60d', '60 days'], ['365d', '365 days'], ['custom', 'Custom']];
+// Step 3 — Content data for every range (seed ledger; always Temporary).
+$contentRanges = [];
+foreach (ProfileService::OVERVIEW_RANGES as $r) {
+    $contentRanges[$r] = ProfileService::contentFor($p, $r);
+}
+$contentSorts = [];
+foreach (ProfileService::CONTENT_SORTS as $s) {
+    $contentSorts[] = [$s, ProfileService::CONTENT_SORT_LABELS[$s]];
+}
+$contentRangeKey = ($range === 'custom') ? $baseRange : $range;
+$contentRows = $contentRanges[$contentRangeKey]['sorts']['views'] ?? [];
+// One Content row (server-side initial render; the JS renderContent()
+// below builds the identical markup for sort/range switches).
+$contentRow = function (array $row): string {
+    $thumb = $row['cover'] !== ''
+        ? '<img src="' . e($row['cover']) . '" alt="" loading="lazy">'
+        : '';
+    return '<div class="pa-content-row">'
+        . '<span class="pa-content-rank">' . (int)$row['rank'] . '</span>'
+        . '<span class="pa-content-thumb">' . $thumb . '</span>'
+        . '<span class="pa-content-text">'
+        . '<span class="pa-content-title">' . e($row['title']) . '</span>'
+        . '<span class="pa-content-metric">' . e($row['metric']) . '</span>'
+        . '<span class="pa-content-date">' . e($row['date']) . '</span>'
+        . '</span></div>';
+};
 // Edit-mode form values: repost the failed POST when present, else the stored range.
 $oldTiles = ($old && isset($old['tiles'])) ? $old['tiles'] : null;
 $oldTraffic = ($old && isset($old['traffic'])) ? $old['traffic'] : null;
@@ -184,8 +215,31 @@ $fmtDateShort = function (string $d): string {
     <?php endif; ?>
   </div>
 
+  <?php /* ---- Content panel (Step 3) — "Your top posts", no editing ---- */ ?>
+  <div class="pa-panel" data-pa-panel="content"<?= $tab === 'content' ? '' : ' hidden' ?>>
+    <section class="pa-card">
+      <div class="pa-content-head">
+        <h2>Your top posts</h2>
+        <span class="pa-info" title="Your top posts for the selected date range">i</span>
+      </div>
+      <div class="pa-sort-pills" role="group" aria-label="Sort top posts">
+        <?php foreach ($contentSorts as [$skey, $slabel]): ?>
+          <button type="button" class="pa-sort-pill<?= $skey === 'views' ? ' on' : '' ?>" data-pa-sort="<?= e($skey) ?>"><?= e($slabel) ?></button>
+        <?php endforeach; ?>
+      </div>
+      <div class="pa-content-list" id="pa-content-list" aria-live="polite">
+        <?php if ($contentRows): ?>
+          <?php foreach ($contentRows as $row): ?><?= $contentRow($row) ?><?php endforeach; ?>
+        <?php else: ?>
+          <p class="pa-empty">No top posts recorded for this range yet.</p>
+        <?php endif; ?>
+      </div>
+    </section>
+    <p class="pa-note">Temporary — these top posts are placeholders from the recording's values ledger (Dec 4, 2026). Per-range values are TikTok Studio data the profile fetch does not return, so rows the recording didn't show are left out rather than guessed.</p>
+  </div>
+
   <?php /* ---- Later-step tabs: honest placeholders, never faked ---- */ ?>
-  <?php foreach ([['inspiration', 'Inspiration', 'Step 6'], ['content', 'Content', 'Step 3'], ['viewers', 'Viewers', 'Step 4'], ['followers', 'Followers', 'Step 5']] as [$key, $label, $step]): ?>
+  <?php foreach ([['inspiration', 'Inspiration', 'Step 6'], ['viewers', 'Viewers', 'Step 4'], ['followers', 'Followers', 'Step 5']] as [$key, $label, $step]): ?>
     <div class="pa-panel" data-pa-panel="<?= e($key) ?>"<?= $tab === $key ? '' : ' hidden' ?>>
       <p class="pa-coming"><?= e($label) ?> tab — coming in <?= e($step) ?>. Nothing is shown here yet rather than a guessed version.</p>
     </div>
@@ -222,6 +276,9 @@ $fmtDateShort = function (string $d): string {
   var DATA = <?= json_encode($allRanges, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   var KEYS = <?= json_encode($keys) ?>;
   var TILE_LABELS = <?= json_encode(array_column($ov['tiles'], 'label')) ?>;
+  // Step 3 — Content lists per range and sort (seed ledger; always Temporary).
+  var CONTENT = <?= json_encode($contentRanges, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var currentSort = 'views';
   var currentRange = <?= json_encode($range === 'custom' ? $baseRange : $range) ?>;
   var currentMetric = 'post_views';
   var customLabel = <?= json_encode($range === 'custom' ? $ov['date_label'] : null) ?>;
@@ -279,10 +336,47 @@ $fmtDateShort = function (string $d): string {
       moveUnderline(btn);
       var key = btn.getAttribute('data-pa-tab');
       $$('.pa-panel').forEach(function (p) { p.hidden = p.getAttribute('data-pa-panel') !== key; });
+      if (key === 'content') renderContent();
     });
   });
   window.addEventListener('resize', function () { moveUnderline($('.pa-tab.on')); });
   moveUnderline($('.pa-tab.on'));
+
+  /* ---- Content tab ("Your top posts", Step 3) ---- */
+  // Server-side initial render (default range + Most views) matches
+  // this markup exactly; sort/range switches re-render from CONTENT.
+  // No editing here (user brief) — rows are the seed ledger's ranked
+  // lists, and an empty list renders the honest empty state.
+  var contentList = $('#pa-content-list');
+  function renderContent() {
+    if (!contentList) return;
+    var range = CONTENT[currentRange];
+    var rows = (range && range.sorts && range.sorts[currentSort]) || [];
+    var html = '';
+    if (!rows.length) {
+      html = '<p class="pa-empty">No top posts recorded for this range yet.</p>';
+    } else {
+      rows.forEach(function (row) {
+        html += '<div class="pa-content-row">'
+          + '<span class="pa-content-rank">' + row.rank + '</span>'
+          + '<span class="pa-content-thumb">' + (row.cover ? '<img src="' + escapeHtml(row.cover) + '" alt="" loading="lazy">' : '') + '</span>'
+          + '<span class="pa-content-text">'
+          + '<span class="pa-content-title">' + escapeHtml(row.title) + '</span>'
+          + '<span class="pa-content-metric">' + escapeHtml(row.metric) + '</span>'
+          + '<span class="pa-content-date">' + escapeHtml(row.date) + '</span>'
+          + '</span></div>';
+      });
+    }
+    contentList.innerHTML = html;
+  }
+  $$('.pa-sort-pill').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      $$('.pa-sort-pill').forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      currentSort = btn.getAttribute('data-pa-sort');
+      renderContent();
+    });
+  });
 
   /* ---- Date pills (client-side in view mode) ---- */
   var pills = $$('.pa-pill[data-pa-range]');
@@ -336,6 +430,7 @@ $fmtDateShort = function (string $d): string {
     if (tempRow) tempRow.style.display = d.is_temp ? '' : 'none';
     if (tempNote) tempNote.style.display = d.is_temp ? '' : 'none';
     renderChart();
+    renderContent();
   }
   function tileDisplay(key, raw) {
     if (raw === null || raw === undefined || raw === '') return '—';

@@ -444,6 +444,166 @@ final class ProfileService {
         return $out;
     }
 
+    // --- Profile Analytics Step 3: Content tab ("Your top posts") ---
+    // The tab ranks the profile's posts per range (7/28/60/365 days) and
+    // sort (Most views / Most new viewers / Most likes / New followers).
+    // Per-range values are TikTok Studio data the profile fetch does NOT
+    // return, so the lists come from the recording's ledger
+    // (src/content_seed.php) and are always Temporary — there is NO
+    // editing on this tab (user brief). Rows the recording does not show
+    // are omitted, never invented: some lists are shorter than 10 and
+    // some start at rank > 1. Thumbnails come from the fetched grid when
+    // a seed row matches a grid video (same posted date + title prefix);
+    // unmatched rows use a deterministic temp-pool cover (cover_temp).
+    public const CONTENT_SORTS = ['views', 'new_viewers', 'likes', 'followers'];
+    public const CONTENT_SORT_LABELS = [
+        'views' => 'Most views', 'new_viewers' => 'Most new viewers',
+        'likes' => 'Most likes', 'followers' => 'New followers'];
+    public const CONTENT_RANGE_DAYS = ['7d' => 7, '28d' => 28, '60d' => 60, '365d' => 365];
+
+    private static ?array $contentSeedCache = null;
+
+    /** The static Content seed (src/content_seed.php, generated). */
+    public static function contentSeed(): array {
+        if (self::$contentSeedCache === null) {
+            self::$contentSeedCache = require __DIR__ . '/content_seed.php';
+        }
+        return self::$contentSeedCache;
+    }
+
+    /** Normalise a Content sort key ('views' default). */
+    public static function contentSort(string $sort): string {
+        return in_array($sort, self::CONTENT_SORTS, true) ? $sort : 'views';
+    }
+
+    /**
+     * "9,036 views in the last 7 days" / "1 like in the last 7 days" /
+     * "1 new follower in the last 28 days" — the metric line under each
+     * title (spec §4, frames). Singular for a value of 1.
+     */
+    public static function contentMetricLine(string $sort, int $value, string $range): string {
+        $sort = self::contentSort($sort);
+        $days = self::CONTENT_RANGE_DAYS[self::overviewRange($range)] ?? 7;
+        $unit = match ($sort) {
+            'views' => 'views',
+            'new_viewers' => 'new viewers',
+            'likes' => $value === 1 ? 'like' : 'likes',
+            'followers' => $value === 1 ? 'new follower' : 'new followers',
+        };
+        return self::fmtCount($value) . ' ' . $unit . ' in the last ' . $days . ' days';
+    }
+
+    /**
+     * The posted-date line (spec §4, frames). Recent posts are relative
+     * ("3w ago" for 22 days, "1mo ago" for 26 days, both observed);
+     * older posts are absolute ("Posted on Aug 4", with the year when it
+     * differs from the current year: "Posted on Dec 31, 2025"). The
+     * relative→absolute boundary (31 days) is INFERRED — the recording
+     * shows "1mo ago" at 26 days and "Posted on Oct 13" at 54 days, and
+     * nothing in between. '' renders '' (date unknown — one row).
+     */
+    public static function contentDateLabel(string $posted): string {
+        if ($posted === '') return '';
+        $ts = strtotime($posted);
+        if ($ts === false) return '';
+        $today = strtotime(date('Y-m-d'));
+        $days = (int)floor(($today - $ts) / 86400);
+        if ($days <= 0) return 'Today';
+        if ($days <= 6) return $days . 'd ago';
+        if ($days <= 30) {
+            $w = (int)round($days / 7);
+            return $w >= 4 ? '1mo ago' : $w . 'w ago';
+        }
+        $label = 'Posted on ' . date('M j', $ts);
+        if ((int)date('Y', $ts) !== (int)date('Y', $today)) $label .= ', ' . date('Y', $ts);
+        return $label;
+    }
+
+    /** Resolve a grid video's cover to a usable src (mirrors pf_cover_src). */
+    public static function contentCoverSrc(array $video): string {
+        $path = (string)($video['cover_path'] ?? '');
+        if ($path !== '') {
+            $s = thumb_src($path);
+            if ($s !== '') return $s;
+            if (str_starts_with($path, 'assets/')) return '/' . $path;
+        }
+        return (string)($video['cover_url'] ?? '');
+    }
+
+    /**
+     * Find the fetched grid video for a seed row: same posted date
+     * (Y-m-d) and the seed title is a prefix of the video's title (the
+     * seed stores the recording's truncated title). '' titles match by
+     * date only when exactly one grid video has that date. Null when no
+     * unambiguous match — the caller then uses a temp-pool cover.
+     */
+    public static function contentMatchVideo(array $videos, array $row): ?array {
+        $wantDate = substr((string)($row['d'] ?? ''), 0, 10);
+        if ($wantDate === '') return null;
+        $wantTitle = rtrim((string)($row['t'] ?? ''), '…');
+        $wantTitle = trim($wantTitle);
+        $matches = [];
+        foreach ($videos as $v) {
+            if (!is_array($v)) continue;
+            $posted = substr((string)($v['posted_at'] ?? ''), 0, 10);
+            if ($posted !== $wantDate) continue;
+            if ($wantTitle === '') { $matches[] = $v; continue; }
+            $title = (string)($v['title'] ?? '');
+            if ($title !== '' && str_starts_with($title, $wantTitle)) $matches[] = $v;
+        }
+        if (count($matches) === 1) return $matches[0];
+        // Several videos on the same date (or several title matches) is
+        // ambiguous — no cover rather than a wrong one.
+        return null;
+    }
+
+    /**
+     * Content data for one range: the seed's four ranked lists, each row
+     * enriched with its metric/date lines and a cover. Always Temporary
+     * (is_temp = true) — the seed is the recording's Dec 4, 2026 ledger,
+     * not live data, and Content has no Editor Mode.
+     */
+    public static function contentFor(array $profile, string $range): array {
+        $range = self::overviewRange($range);
+        $seed = self::contentSeed()[$range] ?? [];
+        $videos = self::decodeVideos($profile);
+        $pool = self::tempCoverPool();
+        if ($pool === []) $pool = ['assets/img/insp/thumb1.jpg'];
+        $out = ['is_temp' => true, 'sorts' => []];
+        foreach (self::CONTENT_SORTS as $sort) {
+            $rows = [];
+            foreach ($seed[$sort] ?? [] as $row) {
+                $value = (int)($row['v'] ?? 0);
+                $match = self::contentMatchVideo($videos, $row);
+                if ($match !== null) {
+                    $cover = self::contentCoverSrc($match);
+                    $coverTemp = false;
+                } else {
+                    $cover = '';
+                    $coverTemp = true;
+                }
+                if ($cover === '') {
+                    // No usable cover on the matched video either — the
+                    // deterministic temp-pool cover stands in.
+                    $cover = '/' . $pool[((int)($row['r'] ?? 1) - 1) % count($pool)];
+                    $coverTemp = true;
+                }
+                $rows[] = [
+                    'rank' => (int)($row['r'] ?? 0),
+                    'title' => (string)($row['t'] ?? ''),
+                    'posted' => (string)($row['d'] ?? ''),
+                    'value' => $value,
+                    'cover' => $cover,
+                    'cover_temp' => $coverTemp,
+                    'metric' => self::contentMetricLine($sort, $value, $range),
+                    'date' => self::contentDateLabel((string)($row['d'] ?? '')),
+                ];
+            }
+            $out['sorts'][$sort] = $rows;
+        }
+        return $out;
+    }
+
     /**
      * Validate + save one range's Overview edits (Editor Mode). Input:
      * tiles[i][raw|delta_abs|delta_pct] (6 tiles, seed order),
