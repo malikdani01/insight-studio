@@ -445,6 +445,17 @@ check('p1: tempFill keeps every fetched vaultclips9 value and flags only the mis
     && !in_array('display_name', $p1Filled[1], true) && !in_array('followers', $p1Filled[1], true)
     && in_array('studio_post_views', $p1Filled[1], true) && in_array('videos', $p1Filled[1], true)
     && count($p1Filled[0]['videos']) === 18 && ($p1Filled[0]['videos'][0]['pinned'] ?? false) === true);
+// Step 7-studio: the Studio card seed is the recording's ledger
+// (spec §2: 12K ▲109% / -4 ▼0% / 51 ▼47%), NOT a random_int() roll —
+// the Step 1 random fills gave every profile a different roll (live:
+// 21.1K/-3/136, 1,269/43/372, 18.9K/-18/203), so the card never
+// matched real TikTok. The values stay Temporary placeholders.
+check('p7studio: tempFill seeds the Studio card with the ledger values (12000 / -4 / 51, +109% / 0% / -47%), still Temporary',
+    (int)($p1Filled[0]['studio_post_views'] ?? 0) === 12000 && (string)($p1Filled[0]['studio_post_views_delta'] ?? '') === '+109%'
+    && (int)($p1Filled[0]['studio_net_followers'] ?? 0) === -4 && (string)($p1Filled[0]['studio_net_followers_delta'] ?? '') === '0%'
+    && (int)($p1Filled[0]['studio_likes'] ?? 0) === 51 && (string)($p1Filled[0]['studio_likes_delta'] ?? '') === '-47%'
+    && in_array('studio_post_views', $p1Filled[1], true) && in_array('studio_net_followers', $p1Filled[1], true)
+    && in_array('studio_likes', $p1Filled[1], true));
 // createFromReview + find round-trip, then the Edit Mode correction
 // path: the fetch came back WRONG (wrong name + wrong followers) and
 // the user corrects it in Edit Mode — the correction must stick and
@@ -485,6 +496,39 @@ check('p1: Studio edit saves Post views / Net followers / Likes + deltas',
     && !in_array('studio_post_views', ProfileService::decodeTempFields($p1Studio), true));
 check('p1: Studio edit requires all three numbers',
     ProfileService::updateStudio($p1Id, ['studio_post_views' => '', 'studio_net_followers' => '-4', 'studio_likes' => '51']) !== []);
+// Step 7-studio: migrate() backfills the Studio ledger values into a
+// profile still holding a Step 1 random roll (Temporary), and NEVER
+// touches a profile whose Studio values the user entered (not in
+// temp_fields). Backfilled values stay Temporary.
+check('p7studio: migrate() backfills random Temporary Studio values to the ledger, and leaves user-entered Studio values untouched',
+    (function () use ($wid, $uid): bool {
+        $pdo = Database::pdo();
+        $cols = '(workspace_id, user_id, username, display_name, bio, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, source_type, source_label)';
+        $qs = '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+        // (a) An old profile with a random roll (21.1K/-3/136), still Temporary.
+        $pdo->prepare("INSERT INTO profiles $cols VALUES $qs")->execute([$wid, $uid, 'oldroll', 'Old Roll', '', 15, 5229, 83700, 0, '4', '[]', 1,
+            json_encode(['studio_post_views', 'studio_post_views_delta', 'studio_net_followers', 'studio_net_followers_delta', 'studio_likes', 'studio_likes_delta']),
+            21100, '+59%', -3, '5%', 136, '-45%', 'integration', 'test']);
+        $oldId = (int)$pdo->lastInsertId();
+        // (b) A profile whose Studio values the user entered (the user's
+        // screenshot roll 3,718/28/183 — NOT Temporary, must stay exactly).
+        $pdo->prepare("INSERT INTO profiles $cols VALUES $qs")->execute([$wid, $uid, 'usered', 'User Ed', '', 15, 5229, 83700, 0, '4', '[]', 0,
+            json_encode([]), 3718, '+59%', 28, '5%', 183, '-45%', 'integration', 'test']);
+        $userId = (int)$pdo->lastInsertId();
+        Database::migrate();
+        $a = ProfileService::find($wid, $oldId);
+        $b = ProfileService::find($wid, $userId);
+        if ($a === null || $b === null) return false;
+        $aOk = (int)$a['studio_post_views'] === 12000 && (string)$a['studio_post_views_delta'] === '+109%'
+            && (int)$a['studio_net_followers'] === -4 && (string)$a['studio_net_followers_delta'] === '0%'
+            && (int)$a['studio_likes'] === 51 && (string)$a['studio_likes_delta'] === '-47%'
+            && in_array('studio_post_views', ProfileService::decodeTempFields($a), true)
+            && ProfileService::isTemp($a);
+        $bOk = (int)$b['studio_post_views'] === 3718 && (string)$b['studio_post_views_delta'] === '+59%'
+            && (int)$b['studio_net_followers'] === 28 && (string)$b['studio_net_followers_delta'] === '5%'
+            && (int)$b['studio_likes'] === 183 && (string)$b['studio_likes_delta'] === '-45%';
+        return $aOk && $bOk;
+    })());
 // Create form: three tabs, video tab renamed, profile tab present;
 // the Form + Video Link panes and the video fetch route are untouched.
 $newSrc = file_get_contents(__DIR__ . '/../views/boards/new.php');
@@ -553,6 +597,22 @@ check('p1: Studio Edit Mode renders the three number inputs + Save',
     && str_contains($p1StudioEdit, 'name="studio_net_followers"')
     && str_contains($p1StudioEdit, 'name="studio_likes"')
     && str_contains($p1StudioEdit, '>Save</button>'));
+// Step 7-studio: a never-edited (Temporary) profile renders the ledger
+// card — 12K ▲109% / -4 ▼0% / 51 ▼47% — the same numbers real TikTok shows.
+$p1StudioTempView = $renderStudio(array_merge($p1Filled[0], ['id' => $p1Id]), 'view');
+check('p7studio: Studio page renders the ledger card for a Temporary profile (12K ▲109% / -4 ▼0% / 51 ▼47%)',
+    str_contains($p1StudioTempView, '12K') && str_contains($p1StudioTempView, '-4')
+    && str_contains($p1StudioTempView, '▲') && str_contains($p1StudioTempView, '109%')
+    && str_contains($p1StudioTempView, '▼') && str_contains($p1StudioTempView, '0%')
+    && str_contains($p1StudioTempView, '47%'));
+// Step 7-studio layout: the Analytics card is an <a> wrapping block
+// children — as inline it ignored its 12px margin, went full-bleed
+// (x=0) and cut the heading/numbers off at the left edge (user
+// screenshot; CDP-proven: card x=0 w=412 before, x=12 w=388 after
+// display:block). The rule must keep display:block.
+$cssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+check('p7studio: .pf-analytics-card is display:block so its 12px margin applies (card x=12, content x=28, nothing cut)',
+    str_contains($cssSrc, '.pf-analytics-card{display:block;'));
 
 // --- Profile Analytics Step 2: Analytics shell + Overview tab ---
 // Overview seed (recording values ledger) + service methods.
@@ -3643,7 +3703,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v59')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v60')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -3913,6 +3973,14 @@ $shellHashes = [
     // bump — v58 + new hashes. The view/seed/service are PHP (no
     // shell change).
     'insight-studio-v59' => ['app.js' => '91bc0c659accc95822ba7016284d3250', 'app.css' => '95248059a2a8114382a51ba2d56d1069'],
+    // Profile Step 7-studio (2026-12-06): app.css only (the Studio
+    // Analytics card gains display:block — an <a> wrapping block
+    // children ignored its 12px margin, went full-bleed and cut the
+    // heading/numbers off at the left edge; CDP-proven) + app.js
+    // SHELL_VERSION bump — v60 + new hashes. The seed/backfill are
+    // PHP (no shell change). v59 is already live with different
+    // app.css content, so the merged shell goes to v60.
+    'insight-studio-v60' => ['app.js' => '4ffca124b89df771278647a8b4eecf51', 'app.css' => 'daaac3515931040f0756bcc871fce4bb'],
     // Profile Step 7 (2026-12-06): app.css only (new .pa-content-edit-*
     // rules for the Content tab's Editor Mode — one block per sort,
     // rank + title + value + posted date rows) + app.js SHELL_VERSION

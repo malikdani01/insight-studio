@@ -112,6 +112,43 @@ final class Database {
                 self::pdo()->exec("ALTER TABLE profiles ADD COLUMN {$col} {$type}");
             }
         }
+        // Profile Studio-card seed correction (Step 7-studio): the
+        // Step 1 tempFill() gave the Studio card a fresh random_int()
+        // roll per profile (live: 21.1K/-3/136, 1,269/43/372,
+        // 18.9K/-18/203) while real TikTok shows the stable ledger
+        // values (12K ▲109% / -4 ▼0% / 51 ▼47%, spec §2). Correct
+        // ONLY fields still listed in temp_fields (Temporary
+        // placeholders); a value the user entered in Studio Editor
+        // Mode is never in temp_fields, so it is never touched.
+        // Corrected values STAY Temporary (temp_fields untouched).
+        // No Backup::requestBackup() here: migrate() runs on every
+        // container boot via bin/migrate.php in docker-entrypoint.sh,
+        // AFTER bin/restore.php — so the correction re-applies on
+        // every deploy/restart even if the backup snapshot still
+        // holds the old random values. (It does NOT run on every
+        // request: public/index.php only calls migrate() when the
+        // users table is missing, i.e. first setup.)
+        if (in_array('studio_post_views', $pcols, true)) {
+            $studioLedger = [
+                'studio_post_views' => 12000, 'studio_post_views_delta' => '+109%',
+                'studio_net_followers' => -4, 'studio_net_followers_delta' => '0%',
+                'studio_likes' => 51, 'studio_likes_delta' => '-47%',
+            ];
+            foreach (self::pdo()->query('SELECT id, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta FROM profiles')->fetchAll() as $prow) {
+                $ptemp = json_decode((string)($prow['temp_fields'] ?? ''), true);
+                if (!is_array($ptemp)) $ptemp = [];
+                $set = []; $vals = [];
+                foreach ($studioLedger as $k => $v) {
+                    if (in_array($k, $ptemp, true) && (string)($prow[$k] ?? '') !== (string)$v) {
+                        $set[] = $k . '=?'; $vals[] = $v;
+                    }
+                }
+                if ($set !== []) {
+                    $vals[] = $prow['id'];
+                    self::pdo()->prepare('UPDATE profiles SET ' . implode(', ', $set) . ' WHERE id=?')->execute($vals);
+                }
+            }
+        }
     }
 
     public static function reset(): void {

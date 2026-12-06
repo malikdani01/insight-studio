@@ -175,12 +175,20 @@ final class ProfileService {
         }
         // Studio-card numbers are NEVER fetched — they are always temp
         // until the user enters the real ones in Studio Editor Mode.
-        $fill('studio_post_views', random_int(1000, 50000));
-        $fill('studio_post_views_delta', '+' . random_int(20, 120) . '%');
-        $fill('studio_net_followers', random_int(-20, 50));
-        $fill('studio_net_followers_delta', random_int(0, 10) . '%');
-        $fill('studio_likes', random_int(10, 500));
-        $fill('studio_likes_delta', '-' . random_int(10, 60) . '%');
+        // They are the recording's values ledger (spec §2: Post views
+        // 12K ▲109% 7d, Net followers -4 ▼0% 7d, Likes 51 ▼47% 7d) —
+        // NOT a random roll: the Step 1 random_int() fills gave every
+        // profile a different roll (live: 21.1K/-3/136, 1,269/43/372,
+        // 18.9K/-18/203), so the card never matched real TikTok and
+        // disagreed with the Overview tab (11.9K). The ledger values
+        // are still Temporary placeholders until the user corrects
+        // them in Studio Editor Mode.
+        $fill('studio_post_views', 12000);
+        $fill('studio_post_views_delta', '+109%');
+        $fill('studio_net_followers', -4);
+        $fill('studio_net_followers_delta', '0%');
+        $fill('studio_likes', 51);
+        $fill('studio_likes_delta', '-47%');
         return [$f, array_values(array_unique($temp))];
     }
 

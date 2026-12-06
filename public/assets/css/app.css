@@ -1359,7 +1359,11 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-studio-tabs{display:flex;background:#fff;border-bottom:1px solid #efefef}
 .pf-studio-tab{flex:1;text-align:center;padding:12px 0 10px;font-size:15px;font-weight:500;color:#8e8e93}
 .pf-studio-tab.on{color:#111;font-weight:600;border-bottom:2px solid #111;margin-bottom:-1px}
-.pf-analytics-card{background:#fff;border-radius:12px;margin:12px;padding:16px}
+/* The card is an <a> wrapping block children — without display:block
+   it stays inline and its margin is ignored for the block content, so
+   the card went full-bleed (x=0) and the heading/numbers were cut off
+   at the left viewport edge (user screenshot, Step 7-studio). */
+.pf-analytics-card{display:block;background:#fff;border-radius:12px;margin:12px;padding:16px}
 .pf-card-head{display:flex;justify-content:space-between;align-items:center}
 .pf-card-head h2{font-size:18px;font-weight:700;margin:0}
 .pf-card-chevron{font-family:"Inter",system-ui,sans-serif;font-size:22px;color:#8e8e93;line-height:1}
