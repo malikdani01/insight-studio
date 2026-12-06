@@ -2397,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v42')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v43')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2580,6 +2580,11 @@ $shellHashes = [
     // incl. 650; chevrons pinned to Inter); app.js content unchanged
     // except the SHELL_VERSION bump.
     'insight-studio-v42' => ['app.js' => '57d7ebd02e91c422e203077aa34e1e79', 'app.css' => '45d2260c843c44ef9b5118adc909696d'],
+    // Round 63: app.css only (section heading boldness — Viewers 700->800,
+    // Engagement 600->800 scoped, Retention + Key metrics 700->750, Traffic/
+    // Search STAY 800; layout.php TikTok Sans URL 850->750); app.js content
+    // unchanged except the SHELL_VERSION bump.
+    'insight-studio-v43' => ['app.js' => '5855b5af30ccd4d7574c742abd9b60c3', 'app.css' => '0ca002c292b6327d876a1a88f5ba131e'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -2643,8 +2648,8 @@ check('pwa: sw.js SHELL precaches the versioned asset URLs',
 // checks above). The › chevrons stay in Inter (R51): TikTok Sans
 // draws › smaller (4.7px vs 6.5px wide at 22px).
 $cssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
-check('r52: layout.php loads TikTok Sans 400-800 (incl. 650) alongside Inter',
-    str_contains($layoutSrc, 'family=TikTok+Sans:wght@400;500;600;650;700;800')
+check('r52: layout.php loads TikTok Sans 400-800 (incl. 650) alongside Inter — Round 63 added 750 (Retention/Key metrics/Engagement 750; Traffic/Search stay 800, no 850)',
+    str_contains($layoutSrc, 'family=TikTok+Sans:wght@400;500;600;650;700;750;800')
     && str_contains($layoutSrc, 'family=Inter:wght@400;500;600;700;800'));
 check('r52: board + bottom sheets render in TikTok Sans with Inter fallback (scoped; Admin/login/setup keep Inter)',
     str_contains($cssSrc, '.board-page,.bp-sheet-layer{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}'));
@@ -2663,9 +2668,9 @@ check('r52: › chevrons pinned to Inter (R51 calibration preserved; TikTok Sans
     str_contains($cssSrc, '.bp-chev{color:var(--text); font-size:22px; font-weight:400; line-height:1; font-family:"Inter"')
     && str_contains($cssSrc, '.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text); font-family:"Inter"')
     && str_contains($cssSrc, '.bp-link-card .bp-chev{color:var(--text); font-size:22px; font-weight:600; margin-right:2px; position:relative; top:-4px; font-family:"Inter"'));
-check('r52: metrics counts stay 500, headings stay 700/800 (font swap only, no weight change)',
+check('r52: metrics counts stay 500, headings stay 700/800 (font swap only, no weight change) — Round 63 moved Key metrics 700->750 (user 09:42 PKT, same little bit as Retention), Traffic/Search stay 800',
     str_contains($cssSrc, '.bp-count-num{font-weight:500;')
-    && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}')
+    && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}')
     && str_contains($cssSrc, '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}'));
 // Round 31 — whole-row sheet targets + upload file names (template).
@@ -3135,15 +3140,27 @@ check('r39: title clamp max is 17.3px (not 18px — 18px only engaged on >=409px
     && !str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,18px); font-weight:600;'));
 check('r54: title weight is 600 (R39 pinned 700; R54 lowered one step — title ink density 0.343 vs real 0.312, user: bolder than real)',
     str_contains($cssSrc, '.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:600;'));
-check('r55: section headings one step bolder (user 2026-12-05: real slightly bolder) — Viewers headings 600->700, Traffic/Search 700->800; Key metrics + Retention stay 700 (explicitly excluded)',
-    str_contains($cssSrc, '.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}')
-    && str_contains($cssSrc, '.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}')
-    && str_contains($cssSrc, '.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}')
+check('r55: section headings one step bolder (user 2026-12-05: real slightly bolder) — Viewers headings 600->700, Traffic/Search 700->800; Key metrics + Retention stay 700 (explicitly excluded) — Round 63 SUPERSEDES: Viewers 700->800, Retention + Key metrics 700->750 (user overrode the exclusion 09:41/09:42 PKT), Traffic/Search stay 800',
+    str_contains($cssSrc, '.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
+    && str_contains($cssSrc, '.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
+    && str_contains($cssSrc, '.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
     && str_contains($cssSrc, '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}')
     && str_contains($cssSrc, '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}')
-    && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}')
-    && str_contains($cssSrc, '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}')
+    && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
+    && str_contains($cssSrc, '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-card h2{margin:0; font-size:clamp(16px,4.6vw,19px); font-weight:600;'));
+check('r63: section headings bolder, measured (user phone-checked live v42, 09:32/09:39/09:41/09:42/09:44 pairs) — Viewers 700->800 (phone gap ~5-7%, canvas 800 = 1.069-1.086x); Engagement 600->800 scoped (parent: Top words real 0.343 vs ours 0.280 = 1.225x, canvas 800 = 1.192x/1.161x); Retention + Key metrics 700->750 SAME step (user: same little bit so both match; phone Ret ~4-5%, KM ~8-9%, canvas 750 = 1.036-1.037x); Traffic/Search STAY 800 (measure-and-decide: essentially equal, ours slightly denser — no 850); base .bp-card h2 stays 600 so Creation Inspiration is untouched; font URL carries 750 (added) and NOT 850',
+    str_contains($cssSrc, '.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
+    && str_contains($cssSrc, '.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
+    && str_contains($cssSrc, '.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
+    && str_contains($cssSrc, '.bp-eng-card h2{font-weight:800}')
+    && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
+    && str_contains($cssSrc, '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
+    && str_contains($cssSrc, '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}')
+    && str_contains($cssSrc, '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}')
+    && str_contains($cssSrc, '.bp-card h2{margin:0; font-size:clamp(16px,4.6vw,19px); font-weight:600;')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'TikTok+Sans:wght@400;500;600;650;700;750;800')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'TikTok+Sans:wght@400;500;600;650;700;800;850'));
 check('r39: title nudge is 1px (baseline sat ~1.3 CSS px too low vs real)',
     str_contains($cssSrc, 'overflow-wrap:anywhere; position:relative; top:1px}')
     && !str_contains($cssSrc, 'overflow-wrap:anywhere; position:relative; top:2px}'));
@@ -3199,8 +3216,8 @@ check('r42: Key metrics info icon gap is 3px (was 8px — Swati Raj: the i sits 
 check('r42: Key metrics info icon nudged up 1px (was ~1px too low vs the cap-height centre — CDP line-box delta +1.00, screenshot cap-centre +1.5 panel px, real 0.0; CDP centre delta now 0 at 360/393/412px; Round 60 generalised it: the -1px nudge is now the BASE .bp-info rule, so every info icon inherits it and the .bp-km-card override is deleted — Key metrics renders identically)',
     str_contains($cssSrc, '.bp-info{color:var(--muted2); font-size:16px; transform:translateY(-1px)}')
     && !str_contains($cssSrc, '.bp-km-card .bp-info{transform:translateY(-1px)}'));
-check('r42: Key metrics heading font size + icon size unchanged (16.899px/700, info 16px — text band heights 21 vs 21 panel px, icon 15 vs 16px; the 19-vs-16px band reading was a threshold artefact per the R41 lesson; no font-weight change, standing rule; Round 60: the base .bp-info rule now also carries the -1px nudge)',
-    str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}')
+check('r42: Key metrics heading font size + icon size unchanged (16.899px/700, info 16px — text band heights 21 vs 21 panel px, icon 15 vs 16px; the 19-vs-16px band reading was a threshold artefact per the R41 lesson; no font-weight change, standing rule; Round 60: the base .bp-info rule now also carries the -1px nudge) — Round 63 moved the heading 700->750 (user 09:42 PKT, same little bit as Retention); size + icon unchanged',
+    str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
     && str_contains($cssSrc, '.bp-info{color:var(--muted2); font-size:16px; transform:translateY(-1px)}'));
 check('r60: info icon gap + size + vertical alignment panel-wide — the base .bp-card-head gap is 3px (was 8px) so EVERY card head (Retention, Traffic, Search, Total viewers, Viewer types, Locations, Top words, Likes) now sits the icon at the same ~7 shot-px ink gap from its heading as the Key metrics one has since Round 42 (five phone pairs 22:13-22:18: ours 12-13 shot px vs real 6-7 everywhere except Key metrics 7 = 7); the base .bp-info carries translateY(-1px) (CDP line-box delta +1.00 on every non-KM spot, 0.00 on KM after R42); the 12px info overrides for Total viewers / Viewer types / Locations are deleted so all info icons are the base 16px (real 14-16 shot px at those spots, ours rendered 12 at 12px)',
     str_contains($cssSrc, '.bp-card-head{display:flex; align-items:center; gap:3px; margin-bottom:6px}')

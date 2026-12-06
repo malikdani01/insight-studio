@@ -356,6 +356,7 @@ echo "saved to /tmp/insight-verify/"
 cp "$TMP/app/public/assets/css/app.css" /tmp/app-css-check.css
 cp "$TMP/app/public/sw.js" /tmp/app-sw-check.js
 cp "$TMP/app/public/assets/js/app.js" /tmp/app-js-check.js
+cp "$TMP/app/views/layout.php" /tmp/app-layout-check.html
 python3 - "$@" <<'PY'
 import re, sys
 def load(p):
@@ -793,7 +794,7 @@ fails += not check('typography: Updated line 13px', '.bp-updated{font-size:clamp
 fails += not check('typography: Key metrics tile label 13px/600 near-black, value 22px/650 (r52: 700->650 in TikTok Sans)', 'font-size:clamp(10.5px,3.4vw,13px); font-weight:600; color:var(--text); white-space:nowrap' in css and 'font-size:clamp(17px,5.5vw,22px); font-weight:650' in css)
 fails += not check('typography: tiles white, first tile blue only', '.bp-km-cell{background:var(--card);' in css)
 fails += not check('sm1: Key metrics is a scoped bp-km-card (other cards untouched)', 'bp-card bp-km-card' in ov and '.bp-card.bp-km-card{margin:0 -5.5px 8px' in css)
-fails += not check('sm1: Key metrics heading 17px/700, tight heading/date gap', '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css and '.bp-km-card .bp-updated{margin-top:2px' in css)
+fails += not check('sm1: Key metrics heading 17px/750 (Round 63: was 700; user 09:42 PKT, same little bit as Retention), tight heading/date gap', '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css and '.bp-km-card .bp-updated{margin-top:2px' in css)
 fails += not check('sm1: views chart is tall (viewBox 640x336) with large axis labels', 'viewBox="0 0 640 336"' in ov and '.bp-km-card .chart-axis{font-size:20px}' in css)
 fails += not check('sm1: note box neutral #f2f2f2, compact 12px text', '.bp-km-card .bp-note{background:#f2f2f2; font-size:clamp(11px,3vw,12px)' in css)
 # Section matching 1 — Retention (pair 4, 2026-12-04): same wide card
@@ -803,7 +804,7 @@ fails += not check('sm1: note box neutral #f2f2f2, compact 12px text', '.bp-km-c
 # smooth Catmull-Rom line, one prominent first dot (r=7) in view mode,
 # 4.5px #d4d4d4 slider track from the card edge, 30px thumb.
 fails += not check('sm1-ret: retention is a scoped bp-ret-card (Key metrics untouched)', 'bp-card bp-ret-card' in ov and '.bp-card.bp-ret-card{margin:0 -5.5px 8px; border-radius:8px}' in css)
-fails += not check('sm1-ret: retention heading 17px/700', '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css)
+fails += not check('sm1-ret: retention heading 17px/750 (Round 63: was 700; user 09:41 PKT, ek aadha percent)', '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css)
 fails += not check('sm1-ret: retention secondary 14px/1.32', '.bp-ret-card .bp-sub{font-size:clamp(13px,3.8vw,14px); line-height:1.32' in css)
 fails += not check('sm1-ret: preview 48.5% wide, square corners', '.bp-ret-card .bp-video{width:48.5%; border-radius:0' in css)
 fails += not check('sm1-ret: percentage curves render 640x166 with chart-pct class', 'viewBox="0 0 640 166"' in ov and 'class="chart chart-pct"' in ov)
@@ -1049,13 +1050,25 @@ fails += not check('r52: KM values / bar % / duration / big number / Locations %
 fails += not check('r52: chevrons pinned to Inter (R51 calibration preserved)',
     'font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 52: pinned to Inter (R51)' in css
     and '.bp-legend-chev{font-size:22px; line-height:1; font-weight:400; color:var(--text); font-family:"Inter"' in css)
-fails += not check('r52: metrics counts stay 500, KM heading 700, Traffic/Search headings 800',
+fails += not check('r52: metrics counts stay 500, KM heading 750 (Round 63: was 700), Traffic/Search headings 800',
     '.bp-count-num{font-weight:500;' in css
-    and '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}' in css
+    and '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css
     and '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css
     and '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css)
+fails += not check('r63: section headings bolder, measured — Viewers 700->800, Engagement 600->800 scoped, Retention + Key metrics 700->750, Traffic/Search STAY 800; base .bp-card h2 stays 600; font URL carries 750 not 850',
+    '.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}' in css
+    and '.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}' in css
+    and '.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}' in css
+    and '.bp-eng-card h2{font-weight:800}' in css
+    and '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css
+    and '.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css
+    and '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css
+    and '.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css
+    and '.bp-card h2{margin:0; font-size:clamp(16px,4.6vw,19px); font-weight:600;' in css
+    and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
+    and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v42' in load('/tmp/app-sw-check.js') and 'insight-studio-v41' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v43' in load('/tmp/app-sw-check.js') and 'insight-studio-v42' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

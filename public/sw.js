@@ -143,11 +143,11 @@
    // arrow; anchor reset + focus ring on the card, per-thumbnail links
    // gone) + app.js SHELL_VERSION bump — v40 + new app.css hash; app.js
    // content unchanged except the version string.
-const CACHE = 'insight-studio-v42';
+const CACHE = 'insight-studio-v43';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=42',
-  '/assets/js/app.js?v=42',
+  '/assets/css/app.css?v=43',
+  '/assets/js/app.js?v=43',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

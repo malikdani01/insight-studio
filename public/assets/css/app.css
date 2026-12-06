@@ -701,7 +701,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    real TikTok (pairs 2–3): wider card, tighter heading/date gaps,
    darker labels, smaller values, taller chart, neutral note box. */
 .bp-card.bp-km-card{margin:0 -5.5px 8px; padding:clamp(12px,4vw,16px) clamp(16px,5.6vw,22px); border-radius:8px}
-.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
+.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750} /* Round 63: 700->750 — user 09:42 PKT overrode the R55 exclusion: Key metrics heading + the SAME little bit as Retention rate so both match each other. Phone gap real ~8-9% denser (0.498 vs 0.454, ratios 1.065-1.111); canvas TTS750 = 1.036x (improves, residual ~5% — the SAME step as Retention per the user, not a separate larger step) */
 .bp-km-card .bp-card-head{margin-bottom:0}
 /* Round 42 (Swati Raj feedback + side-by-side 95585_8_aylk.jpg): the ⓘ
    sits too far from "Key metrics" — flex gap 8px gives a ~11px ink gap
@@ -749,7 +749,7 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
    (640x166), one prominent dot, thin #d4d4d4 slider track starting
    near the card edge with a 30px thumb, timestamps under the thumb. */
 .bp-card.bp-ret-card{margin:0 -5.5px 8px; border-radius:8px}
-.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:700}
+.bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750} /* Round 63: 700->750 — user 09:41 PKT overrode the R55 exclusion: Retention rate heading a tiny bit bolder ("ek aadha percent"). Phone gap real ~4-5% denser (0.411 vs 0.396, ratios 1.026-1.062); canvas TTS750 = 1.037x (lands on target, essentially equal after) */
 .bp-ret-card .bp-card-head{margin-bottom:16px}
 .bp-ret-card .bp-sub{font-size:clamp(13px,3.8vw,14px); line-height:1.32; margin-top:2px}
 .bp-ret-card .bp-video{width:48.5%; border-radius:0; margin:19px auto 4px}
@@ -775,7 +775,7 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
    700, one Inter step is ~+10% ink); 18px bottom pad so the last bar
    sits 32.4px above the card bottom, like real. */
 .bp-card.bp-traf-card{margin:0 -5.5px 8px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
-.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}
+.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800} /* Round 63: STAYS 800 — user 09:39 split-screen could not tell MORE vs LESS; parent measured ours ink 0.301 vs real 0.290 (~4% denser, stem 10 vs 9px) + Search queries 0.104 vs 0.100 (equal); agent re-measured Search ~0.98x (equal) — no measurable lightness, so NO increase to 850 */
 .bp-traf-card .bp-card-head{margin-bottom:19px}
 /* Section matching 1 — Search queries (pair 6, 2026-12-04). The same
    component as Traffic sources (Chart::bars, 5 rows instead of 6), so
@@ -784,7 +784,7 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
    truncate with an ellipsis like real TikTok (see .bar-head span).
    Round 55: heading 700->800, same as Traffic sources (user 2026-12-05). */
 .bp-card.bp-search-card{margin:0 -5.5px 8px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
-.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}
+.bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800} /* Round 63: STAYS 800 — same measure-and-decide as Traffic sources (essentially equal to real's) */
 .bp-search-card .bp-card-head{margin-bottom:19px}
 /* Percentage curves (retention/likes/shares): axis labels are 20
    units like the views chart (measured pair 4: ~10px rendered), not
@@ -997,7 +997,7 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
    (700) are explicitly NOT touched. */
 .bp-tv-card,.bp-vt-card,.bp-gender-card{margin:0 -5.5px 8px; border-radius:8px;
   padding-left:14px; padding-right:14px}
-.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}
+.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800} /* Round 63: 700->800 — user phone-checked live v42 (09:32 pair): real's headings ~5-7% denser (Gender 1.05-1.08x across thresholds; parent 1.083); canvas TTS 750 is only 1.033-1.044x (undershoots), TTS 800 is 1.069-1.086x (lands on target) */
 /* Round 60 (2026-12-05, phone pairs 22:17 + 22:18): the 12px ⓘ override
    below is DELETED — real TikTok's ⓘ at Total viewers / Viewer types /
    Locations measures 14-16 shot px, the same as every other ⓘ, while
@@ -1048,7 +1048,7 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
    other Viewers headings (inherited base 600, real denser). */
 .bp-age-card{margin:0 -5.5px 8px; border-radius:8px;
   padding:20px 14px 15px}
-.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}
+.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800} /* Round 63: 700->800, same as Gender (09:32 pair: real's Age ~1.02-1.06x denser) */
 .bp-age-card .bar-head{font-size:clamp(13px,3.5vw,14px)}
 .bp-age-card .bar-row{margin:17px 0}
 .bp-age-card .bar-row:last-child{margin-bottom:0}
@@ -1074,7 +1074,7 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
    the other Viewers headings. */
 .bp-loc-card{margin:0 -5.5px 8px; border-radius:8px; padding:20px 16px 16px;
   border:1px solid rgba(0,0,0,.04)}
-.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:700}
+.bp-loc-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800} /* Round 63: 700->800, same as Gender (09:32 pair: real's Locations ~1.08-1.11x denser) */
 /* Round 60: the 12px Locations-ⓘ override is DELETED — real TikTok's ⓘ
    at Locations measures 15 shot px, same as every other ⓘ, while ours
    at 12px rendered only 12 shot px; all ⓘ are now the base 16px.
@@ -1101,6 +1101,7 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
    slider; the timestamps row is inset to match. */
 .bp-card.bp-eng-card{margin:0 -5.5px 8px; border-radius:8px}
 .bp-eng-card .bp-card-head{margin-bottom:0}
+.bp-eng-card h2{font-weight:800} /* Round 63: Engagement headings (Top words used in comments + Likes) 600->800 — user 09:44 PKT confirmed both need a small increase ("bilkul thodi-thodi"); parent measured Top words real ink 0.343 vs ours 0.280 (1.225x denser, stem 16 vs 7px); canvas TTS 700 = 1.110x / 750 = 1.147x (both undershoot), TTS 800 = 1.192x (Top words) / 1.161x (Likes) — closest to the measured gap, residual ~3%. SCOPED to .bp-eng-card (NOT the base .bp-card h2 600) so Creation Inspiration stays 600 */
 .bp-eng-card .bp-sub{font-size:12px; margin-top:5px}
 .bp-likes-card .bp-video, .bp-likes-card .bp-video-ph{border-radius:0}
 .bp-likes-card .bp-range{height:4px; margin:10px 40px 0 18px; width:calc(100% - 58px);
