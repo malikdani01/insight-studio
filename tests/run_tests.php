@@ -2397,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v44')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v45')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2589,6 +2589,12 @@ $shellHashes = [
     // layout.php Inter URL gains 300); app.js content unchanged except
     // the SHELL_VERSION bump.
     'insight-studio-v44' => ['app.js' => 'dffcfb065269982dedcf22aa835bb3da', 'app.css' => '9d7e72e9ada4eb0ac6beed7fd5aa4938'],
+    // Round 65: app.css only (Key metrics tiles a little bolder —
+    // .bp-km-val 650->700, .bp-km-label 600->650, .ed-tile 650->700 to
+    // match; Key metrics heading stays 750; no font-URL change — 700
+    // and 650 already in the TikTok Sans URL); app.js content
+    // unchanged except the SHELL_VERSION bump.
+    'insight-studio-v45' => ['app.js' => '11c615d7a1a0a9bd0f8bb80d713cbb3b', 'app.css' => '4f86d7f921b63416e97399876ce1b88d'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -2657,8 +2663,8 @@ check('r52: layout.php loads TikTok Sans 400-800 (incl. 650) alongside Inter —
     && str_contains($layoutSrc, 'family=Inter:wght@300;400;500;600;700;800'));
 check('r52: board + bottom sheets render in TikTok Sans with Inter fallback (scoped; Admin/login/setup keep Inter)',
     str_contains($cssSrc, '.board-page,.bp-sheet-layer{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}'));
-check('r52: Key metrics values 700->650 in TikTok Sans',
-    str_contains($cssSrc, '.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:650;'));
+check('r52: Key metrics values 700->650 in TikTok Sans — Round 65 supersedes for the tiles only: 650->700 (user phone-checked live v44, 09:37 pair: tile numbers still slightly light, phone gap avg ~+5-8%, canvas 650->700 = 1.054-1.087x)',
+    str_contains($cssSrc, '.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:700;'));
 check('r52: bar % numbers (Traffic/Search/Age/Gender/Location) 700->650',
     str_contains($cssSrc, '.bar-head b{font-weight:650; flex-shrink:0}'));
 check('r52: duration badge + total-viewers big number + Locations % + city % 700->650',
@@ -2666,8 +2672,16 @@ check('r52: duration badge + total-viewers big number + Locations % + city % 700
     && str_contains($cssSrc, '.bp-big{font-size:clamp(26px,8vw,32px); font-weight:650;')
     && str_contains($cssSrc, '.bp-loc-head b{font-weight:650}')
     && str_contains($cssSrc, '.city-group-pct{font-weight:650;'));
-check('r52: editor KM value input matches the displayed value weight (650)',
-    str_contains($cssSrc, '.ed-tile{width:100%; font-weight:650;'));
+check('r52: editor KM value input matches the displayed value weight (650) — Round 65: both move to 700',
+    str_contains($cssSrc, '.ed-tile{width:100%; font-weight:700;'));
+check('r65: Key metrics tiles numbers + labels a little bolder, measured (user phone-checked live v44, 09:37 Overview pair, left ours / right real) — values .bp-km-val 650->700 (phone gap avg ~+5-8% across all five values, live-vs-real +5.5%, canvas 650->700 = 1.054-1.087x); labels .bp-km-label 600->650 (phone gap avg ~+8%, live-vs-real +5.5%, canvas 600->650 = 1.054-1.090x); .ed-tile follows to 700 (R52 match intent); Key metrics heading stays 750 (R63); bar % / duration / big number / Locations % / city % stay 650 (only the tiles move); no font-URL change (700 + 650 already loaded)',
+    str_contains($cssSrc, '.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:700;')
+    && str_contains($cssSrc, '.bp-km-label{display:block; font-size:clamp(10.5px,3.4vw,13px); font-weight:650;')
+    && str_contains($cssSrc, '.ed-tile{width:100%; font-weight:700;')
+    && str_contains($cssSrc, '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}')
+    && str_contains($cssSrc, '.bar-head b{font-weight:650; flex-shrink:0}')
+    && str_contains($cssSrc, '.bp-big{font-size:clamp(26px,8vw,32px); font-weight:650;')
+    && str_contains($layoutSrc, 'family=TikTok+Sans:wght@400;500;600;650;700;750;800'));
 check('r64: › chevrons are 20px/300, pinned to Inter (R51 22px/400 was still a little too big + too bold — user phone-checked live v43, 09:32 pair; static Inter canvas: 20px/300 ink 5.4x9.2, strokeH 1.6 vs target real ~8.5 tall, ~1.7 stroke; 22px/300 keeps height 10.1, 20px/400 keeps stroke 2.0; Inter 300 added to the Google Fonts URL)',
     str_contains($cssSrc, '.bp-chev{color:var(--text); font-size:20px; font-weight:300; line-height:1; font-family:"Inter"')
     && str_contains($cssSrc, '.bp-legend-chev{font-size:20px; line-height:1; font-weight:300; color:var(--text); font-family:"Inter"')

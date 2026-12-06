@@ -148,11 +148,18 @@
    // too bold; layout.php Inter URL gains 300) + app.js SHELL_VERSION
    // bump — v44 + new app.css hash; app.js content unchanged except the
    // version string.
-const CACHE = 'insight-studio-v44';
+// Round 65 (2026-12-06): app.css only (Key metrics tiles numbers +
+   // labels a little bolder, user phone-checked live v44, 09:37 pair:
+   // .bp-km-val 650->700, .bp-km-label 600->650, .ed-tile 650->700 to
+   // match; Key metrics heading stays 750; no font-URL change — 700 and
+   // 650 already in the TikTok Sans URL) + app.js SHELL_VERSION bump —
+   // v45 + new app.css hash; app.js content unchanged except the
+   // version string.
+const CACHE = 'insight-studio-v45';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=44',
-  '/assets/js/app.js?v=44',
+  '/assets/css/app.css?v=45',
+  '/assets/js/app.js?v=45',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

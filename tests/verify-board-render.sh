@@ -791,7 +791,7 @@ fails += not check('r60: info icon panel-wide — base gap 3px + base info trans
 fails += not check('typography: tabs 15px, inactive regular, active semibold', 'font-size:clamp(13.5px,3.8vw,15px)' in css and '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}' in css)
 fails += not check('typography: card heading 19px/600', 'font-size:clamp(16px,4.6vw,19px); font-weight:600' in css)
 fails += not check('typography: Updated line 13px', '.bp-updated{font-size:clamp(12px,3.3vw,13px)}' in css)
-fails += not check('typography: Key metrics tile label 13px/600 near-black, value 22px/650 (r52: 700->650 in TikTok Sans)', 'font-size:clamp(10.5px,3.4vw,13px); font-weight:600; color:var(--text); white-space:nowrap' in css and 'font-size:clamp(17px,5.5vw,22px); font-weight:650' in css)
+fails += not check('typography: Key metrics tile label 13px/650 near-black, value 22px/700 (r65: labels 600->650, values 650->700 — r52 had 600/650)', 'font-size:clamp(10.5px,3.4vw,13px); font-weight:650; color:var(--text); white-space:nowrap' in css and 'font-size:clamp(17px,5.5vw,22px); font-weight:700' in css)
 fails += not check('typography: tiles white, first tile blue only', '.bp-km-cell{background:var(--card);' in css)
 fails += not check('sm1: Key metrics is a scoped bp-km-card (other cards untouched)', 'bp-card bp-km-card' in ov and '.bp-card.bp-km-card{margin:0 -5.5px 8px' in css)
 fails += not check('sm1: Key metrics heading 17px/750 (Round 63: was 700; user 09:42 PKT, same little bit as Retention), tight heading/date gap', '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css and '.bp-km-card .bp-updated{margin-top:2px' in css)
@@ -1045,11 +1045,16 @@ fails += not check('r61: view card is one link to /boards, thumbnails are not li
 # (User 2026-12-05: ALL numbers must match real TikTok's font + boldness.)
 fails += not check('r52: board + sheets render in TikTok Sans with Inter fallback',
     '.board-page,.bp-sheet-layer{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' in css)
-fails += not check('r52: KM values / bar % / duration / big number / Locations % / city % at 650',
-    '.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:650;' in css
+fails += not check('r52: KM values / bar % / duration / big number / Locations % / city % at 650 — Round 65 supersedes KM values only: 650->700 (bar % / duration / big / Locations % / city % stay 650)',
+    '.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:700;' in css
     and '.bar-head b{font-weight:650; flex-shrink:0}' in css
     and '.bp-big{font-size:clamp(26px,8vw,32px); font-weight:650;' in css
     and '.bp-loc-head b{font-weight:650}' in css and '.city-group-pct{font-weight:650;' in css)
+fails += not check('r65: KM tiles numbers + labels a little bolder, measured — values 650->700, labels 600->650, ed-tile 700, KM heading stays 750',
+    '.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:700;' in css
+    and '.bp-km-label{display:block; font-size:clamp(10.5px,3.4vw,13px); font-weight:650;' in css
+    and '.ed-tile{width:100%; font-weight:700;' in css
+    and '.bp-km-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750}' in css)
 fails += not check('r64: chevrons pinned to Inter (R52 calibration preserved; 22px/400 -> 20px/300)',
     'font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif} /* Round 64: 22px/400 -> 20px/300' in css
     and '.bp-legend-chev{font-size:20px; line-height:1; font-weight:300; color:var(--text); font-family:"Inter"' in css)
@@ -1071,7 +1076,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v44' in load('/tmp/app-sw-check.js') and 'insight-studio-v43' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v45' in load('/tmp/app-sw-check.js') and 'insight-studio-v44' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

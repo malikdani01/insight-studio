@@ -542,7 +542,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    padding, and the column grid lets them grow instead of clipping. */
 .ed-count{width:100%; min-width:0; text-align:center; font-weight:600; font-size:13px; padding:7px 2px;
   background:var(--card); border:1px solid var(--bp-accent); border-radius:8px; color:var(--text)}
-.ed-tile{width:100%; font-weight:650; font-size:clamp(16px,5vw,20px); padding:6px 8px; margin-top:4px; /* Round 52: 700->650, matching the displayed .bp-km-val so the editor input reads at the same weight as the board */
+.ed-tile{width:100%; font-weight:700; font-size:clamp(16px,5vw,20px); padding:6px 8px; margin-top:4px; /* Round 65: 650->700, following .bp-km-val so the editor input reads at the same weight as the board (Round 52 set both to 650) */
   background:var(--card); border:1px solid var(--bp-accent); border-radius:8px; color:var(--text)}
 .bp-title-in{display:block; width:100%; max-width:340px; margin:12px auto 0; text-align:center;
   background:var(--card); border:1px solid var(--bp-accent); border-radius:10px}
@@ -691,8 +691,8 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
   padding:12px; min-height:clamp(64px,18vw,76px); display:flex; flex-direction:column; justify-content:center;
   min-width:0; overflow:hidden; text-decoration:none}
 .bp-km-cell.first{border-color:var(--bp-accent); background:var(--bp-accent-soft)}
-.bp-km-label{display:block; font-size:clamp(10.5px,3.4vw,13px); font-weight:600; color:var(--text); white-space:nowrap}
-.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:650; color:var(--text); margin-top:2px; overflow-wrap:anywhere} /* Round 52: 700->650 in TikTok Sans (TTS 700 carries the same ink as Inter 700, 1.003x — no decrease; TTS 650 is 0.94x, matching real's ~0.97x; stems stay within 1px of real's) */
+.bp-km-label{display:block; font-size:clamp(10.5px,3.4vw,13px); font-weight:650; color:var(--text); white-space:nowrap} /* Round 65: 600->650 — user phone-checked live v44 (09:37 pair): labels real ~8% denser (avg ratio 1.080 phone-vs-phone, 1.055 live-vs-real); canvas TTS 600->650 = 1.054-1.090x, lands on target */
+.bp-km-val{display:block; font-size:clamp(17px,5.5vw,22px); font-weight:700; color:var(--text); margin-top:2px; overflow-wrap:anywhere} /* Round 65: 650->700 in TikTok Sans (supersedes Round 52's 700->650: the user phone-checked live v44 and the tile numbers are still slightly light — phone gap avg ~+5-8% across all five values, live-vs-real +5.5%; canvas TTS 650->700 = 1.054-1.087x, lands on target; the per-element scatter incl. the "1" values is measurement noise, see r65-summary.txt) */
 .bp-km-val .na{font-size:13px; font-weight:500; font-style:normal; color:var(--muted2); white-space:nowrap}
 .bp-note{background:var(--card2); border-radius:14px; padding:16px 18px; color:var(--text);
   font-size:clamp(13px,3.8vw,15px); line-height:1.5; margin-top:14px}
