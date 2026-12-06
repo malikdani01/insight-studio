@@ -3139,20 +3139,21 @@ check('r38: separators are a short ::before (top 7px, height 22px, --border), no
     && !str_contains($cssSrc, '.bp-count + .bp-count{border-left:'));
 check('r38: number weight stays 500 (standing rule — no font-weight change in this round)',
     str_contains($cssSrc, '.bp-count-num{font-weight:500;'));
-check('r67: comment icon tail is the real wide oval\'s right-sweeping curved tail (r57 symmetric centre nub superseded — user 2026-12-06: r57 bubble \'bilkul hi fake\'; real 95734 tail attaches high (y=14.6), bulges right to x=17.9 at y=17.5, rounded tip at (12.8,20.6); CDP silhouette mean |dw| 0.322, max 0.89 vs real profile)', 
-    str_contains($showSrc, 'M4.0 14.6 C3.8 15.9 5.6 17.0 7.6 17.45 C10.8 18.1 11.6 19.3 11.9 20.35 Q12.8 20.8 13.7 20.35')
-    && !str_contains($showSrc, 'M9 17 C9 18.9 10.2 20.2 12 21 C13.8 20.2 15 18.9 15 17 Z')
-    && !str_contains($showSrc, 'M11.6 17 C11.6 19.5 11.8 21 12 22.3 C14 21.8 17 19.5 18.6 17 Z'));
-check('r67: comment bubble is a wide OVAL (ellipse rx=9.5, ry=7.4, dots at 7.8/12.2/16.6, y=11, r=1.35 — measured from real 95734) not the r57 rounded square r=5',
-    str_contains($showSrc, 'M12 3 A9.5 7.4 0 0 1 12 17.8 A9.5 7.4 0 0 1 12 3 Z')
-    && str_contains($showSrc, 'M9.15 11 A1.35 1.35 0 1 1 6.45 11')
-    && str_contains($showSrc, 'M17.95 11 A1.35 1.35 0 1 1 15.25 11')
-    && !str_contains($showSrc, 'M7.5 3 H16.5 A5 5 0 0 1 21.5 8 V13 A5 5 0 0 1 16.5 18 H7.5 A5 5 0 0 1 2.5 13 V8 A5 5 0 0 1 7.5 3 Z')
-    && !str_contains($showSrc, 'M9.5 3 H14.5 A7 7 0 0 1 21.5 10'));
-check('r67: share arrow back tail a little bigger + thicker (tip (3.14,19.2), 8.35 units left of head line = real 8.36; r57 tip (4,19.2) was 7.5 — user: r57 made it WAY too small, increase a LITTLE bit, thick/bold not thin) — FRONT head vertices x=11.5, y=4/20 UNCHANGED',
-    str_contains($showSrc, 'M11.5 9V4l9.5 8-9.5 8v-4.8c-4.2.4-6.8 2.2-8.36 4 1.4-3.6 5.2-9.0 8.36-10.2z')
-    && !str_contains($showSrc, 'M11.5 9V4l9.5 8-9.5 8v-4.8c-3.7.2-5.9 1.6-7.5 4 1.2-3 4.6-8.4 7.5-10.2z')
-    && !str_contains($showSrc, 'M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z'));
+check('r69: comment icon is the USER-DESIGNED bubble traced from his image 95736 (single path, bubble + tail integrated — no separate overlapping tail, so no side bulge; tail tip (12.12,20.81), thin tip; r67 redrawn ellipse + separate tail superseded — user rejected r67 as still fake, then sent his own design)', 
+    str_contains($showSrc, 'M2.5 10.42 L2.62 9.55 L2.86 8.69')
+    && str_contains($showSrc, 'L12.12 20.81 L11.79 20.81')
+    && !str_contains($showSrc, 'M4.0 14.6 C3.8 15.9 5.6 17.0 7.6 17.45')
+    && !str_contains($showSrc, 'M9 17 C9 18.9 10.2 20.2 12 21 C13.8 20.2 15 18.9 15 17 Z'));
+check('r69: comment bubble dots are the USER-DESIGNED positions (7.52/11.98/16.45, y=10.97, r=1.42 — traced from his image 95736; CDP silhouette IoU 0.998 vs his design) not the r67 ellipse dots (7.8/12.2/16.6, y=11, r=1.35)',
+    str_contains($showSrc, 'M8.94 10.97 A1.42 1.42 0 1 1 6.1 10.97')
+    && str_contains($showSrc, 'M17.88 10.97 A1.42 1.42 0 1 1 15.03 10.97')
+    && !str_contains($showSrc, 'M12 3 A9.5 7.4 0 0 1 12 17.8')
+    && !str_contains($showSrc, 'M7.5 3 H16.5 A5 5 0 0 1 21.5 8 V13 A5 5 0 0 1 16.5 18 H7.5 A5 5 0 0 1 2.5 13 V8 A5 5 0 0 1 7.5 3 Z'));
+check('r69: share arrow is the USER-DESIGNED arrow traced from his image 95739 (single path, tip (3.14,17.94), head tip (20.97,12.3); CDP silhouette IoU 0.994 vs his design; r67 redrawn tail superseded — user sent his own design)',
+    str_contains($showSrc, 'M3.14 17.94 L3.24 17.16 L3.42 16.37')
+    && str_contains($showSrc, 'L20.97 12.3')
+    && !str_contains($showSrc, 'M11.5 9V4l9.5 8-9.5 8v-4.8c-4.2.4-6.8 2.2-8.36 4 1.4-3.6 5.2-9.0 8.36-10.2z')
+    && !str_contains($showSrc, 'M11.5 9V4l9.5 8-9.5 8v-4.8c-3.7.2-5.9 1.6-7.5 4 1.2-3 4.6-8.4 7.5-10.2z'));
 // Round 39 (2026-12-05): Video Analysis header — measured vs real
 // TikTok (WA0004 ours vs WA0005 real, 1080w crops + full-page pair):
 // title clamp max 18px -> 17.3px (ours rendered 336px wide vs real
