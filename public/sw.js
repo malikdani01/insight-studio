@@ -164,11 +164,15 @@
    // .bp-title 600->650, user phone-checked live v46: slightly less bold
    // than real TikTok's) + app.js SHELL_VERSION bump — v47 + new app.css
    // hash; app.js content unchanged except the version string.
-const CACHE = 'insight-studio-v66';
+// s9corr (2026-12-07): app.css only (two-zone feed item, 5 tabs,
+// inverting + button, vertical Inbox Create + Chat with contacts,
+// row pitch 72, avatar 56) + app.js SHELL_VERSION bump — v67 + new
+// hashes; app.js content unchanged except the version string.
+const CACHE = 'insight-studio-v67';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=66',
-  '/assets/js/app.js?v=66',
+  '/assets/css/app.css?v=67',
+  '/assets/js/app.js?v=67',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

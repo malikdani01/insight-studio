@@ -46,6 +46,36 @@ final class FeedService {
         return $all[0];
     }
 
+    /** s9corr: the FRESHEST own profile — the LAST vaultclips9 row
+        (highest id). Home must show the newest fetch, not the oldest:
+        profile 1 was fetched Dec 6 pre-p9corr (no play_urls, no
+        engagement), while profiles 8/14 carry 25/25 real CDN play
+        URLs. ownProfile() is untouched — the nav Profile link + the
+        Friends/Inbox own avatar keep profile 1 (user-corrected). */
+    public static function freshestOwnProfile(int $wsId): ?array {
+        $own = null;
+        foreach (self::allProfiles($wsId) as $p) {
+            if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) $own = $p;
+        }
+        return $own;
+    }
+
+    /** s9corr: ANY vaultclips9 profile counts as "own" — a re-fetch
+        must not show a + badge or a Follow row in Friends. */
+    public static function isOwnProfile(array $p): bool {
+        return strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0;
+    }
+
+    /** s9corr: drop today's stored picks (both kinds) so the next
+        feed view rebuilds from the freshest videos. Called on profile
+        generate only (the route — never inside createFromReview, so
+        Step 10's lazy board creation does not reshuffle the feed). */
+    public static function invalidateToday(int $wsId): void {
+        Database::pdo()->prepare(
+            'DELETE FROM feed_days WHERE workspace_id=? AND day=?')
+            ->execute([$wsId, date('Y-m-d')]);
+    }
+
     /** Per-profile feed settings: [profile_id => [include_home, include_friends, friends_status]]. */
     public static function profileSettings(int $wsId): array {
         $st = Database::pdo()->prepare(
@@ -251,7 +281,9 @@ final class FeedService {
         $settings = self::profileSettings($wsId);
         $profiles = self::allProfiles($wsId);
         $pool = [];
-        $own = self::ownProfile($wsId);
+        // s9corr: Home pools the FRESHEST own fetch (not the oldest);
+        // ownProfile() stays the nav/avatar profile (profile 1).
+        $own = self::freshestOwnProfile($wsId);
         foreach ($profiles as $p) {
             $pid = (int)$p['id'];
             // No saved row yet = suggested (matches the Admin page
@@ -268,7 +300,7 @@ final class FeedService {
             } else {
                 if (!$s['include_friends']) continue;
                 $followed = $s['friends_status'] === 'followed'
-                    || ($own !== null && $pid === (int)$own['id']); // own videos: no + badge.
+                    || self::isOwnProfile($p); // own videos: no + badge (any re-fetch).
             }
             $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
             foreach ($videos as $i => $v) {

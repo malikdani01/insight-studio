@@ -48,8 +48,14 @@ final class InboxService {
     /** Raw SELECT (no seeding) — the shared read behind list() and
      *  regenerateOnFetch()'s read-state scan. */
     private static function rowsFor(int $wsId): array {
+        // s9corr: the order is the fixed real-TikTok order (measured
+        // from the official Inbox shot) — follow → Activity → 3×
+        // GAMING → System → group → Message requests — and the pin
+        // icon comes from the pinned flag, NOT from the sort order.
+        // (The old ORDER BY pinned-first would have put the GAMING
+        // rows on top regardless of sort.)
         $st = Database::pdo()->prepare(
-            'SELECT * FROM inbox_chats WHERE workspace_id=? ORDER BY pinned DESC, sort ASC, id ASC');
+            'SELECT * FROM inbox_chats WHERE workspace_id=? ORDER BY sort ASC, id ASC');
         $st->execute([$wsId]);
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
         foreach ($rows as &$r) {
@@ -157,15 +163,23 @@ final class InboxService {
      * profile-based rows re-derive from the fetched profiles; demo
      * personas are re-sampled + re-shuffled and unread counts re-rolled.
      * Rows the user has already read stay read when their identity
-     * (name) survives the rebuild.
+     * (name) survives the rebuild — a name shared by several rows
+     * (the three GAMING rows) counts as read only when ALL of them
+     * are read; Message requests is exempt, its count is the real
+     * pending-requests count, not a read state.
      */
     public static function regenerateOnFetch(int $wsId): void {
         $pdo = Database::pdo();
+        // s9corr: read state is per NAME — but the three GAMING rows
+        // share one name, so a name counts as read only when ALL of
+        // its rows are read. (The old rule — any single row at 0 —
+        // let the two unread-0 GAMING rows erase the top row's count
+        // on the next rebuild.)
         $read = [];
-        // rowsFor(), not list(): list() lazy-seeds (s9fix), and seeding
-        // inside a rebuild would re-enter ensureSeeded's transaction.
         foreach (self::rowsFor($wsId) as $r) {
-            if ((int)$r['unread'] === 0) $read[(string)$r['name']] = true;
+            $name = (string)$r['name'];
+            if (!isset($read[$name])) $read[$name] = true;
+            if ((int)$r['unread'] !== 0) $read[$name] = false;
         }
         $profiles = FeedService::allProfiles($wsId);
         $own = FeedService::ownProfile($wsId);
@@ -186,35 +200,54 @@ final class InboxService {
         $sort = 0;
         $add = function (array $r) use (&$rows, &$sort, $read): void {
             $r['sort'] = ++$sort;
-            if (isset($read[(string)$r['name']])) {
+            // A row the user already read stays read (unread 0) —
+            // EXCEPT Message requests: its count is the real number
+            // of pending requests (3), not a read state, and the old
+            // seed had it at 0, so the read rule would erase the new
+            // "3" on the very first rebuild. (s9corr)
+            if (!empty($read[(string)$r['name']]) && ($r['row_kind'] ?? '') !== 'requests') {
                 $r['unread'] = 0;
                 if ($r['right_kind'] === 'pill') $r['right_kind'] = 'camera';
             }
             $rows[] = $r;
         };
-        // Pinned groups first (spec §3.2 rows 3–5).
-        $add(['name' => 'GAMING INCENTIVE PROGRAM', 'avatar_kind' => 'generic', 'avatar_url' => '', 'avatar_text' => '',
-            'preview' => 'KaeptnBaba sent a sticker', 'time' => '4d', 'unread' => 15, 'right_kind' => 'pill',
-            'row_kind' => 'group', 'pinned' => 1, 'muted' => 0, 'online' => 1, 'live_ring' => 0, 'messages' => self::groupThread('KaeptnBaba sent a sticker', '4d')]);
-        $add(['name' => 'GAMING INCENTIVE PROGRAM', 'avatar_kind' => 'gaming', 'avatar_url' => '', 'avatar_text' => '',
-            'preview' => 'User: shared a video', 'time' => 'Aug 5', 'unread' => 0, 'right_kind' => 'camera',
-            'row_kind' => 'group', 'pinned' => 1, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => self::groupThread('User: shared a video', 'Aug 5')]);
-        $add(['name' => 'GAMING INCENTIVE PROGRAM', 'avatar_kind' => 'gaming', 'avatar_url' => '', 'avatar_text' => '',
-            'preview' => 'You shared photos', 'time' => 'Jun 19', 'unread' => 0, 'right_kind' => 'none',
-            'row_kind' => 'group', 'pinned' => 1, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => self::groupThread('You shared photos', 'Jun 19')]);
-        // Follow notification (unread = grey row, spec §3.3).
+        // s9corr: the fixed real-TikTok order (official Inbox shot) —
+        // follow → Activity → 3× GAMING → System → group → Message
+        // requests → profile chats → Clipping World → demo. (The old
+        // order had the pinned GAMING rows first; the pin icon still
+        // comes from the pinned flag, not from the sort order.)
+        // Follow notification (unread = the "16" pill, spec §3.3).
         $add(['name' => 'moeezjutt360 and 15 others', 'avatar_kind' => 'stacked', 'avatar_url' => '', 'avatar_text' => '',
             'preview' => 'started following you', 'time' => '', 'unread' => 16, 'right_kind' => 'pill',
             'row_kind' => 'follow', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => []]);
-        // Activity hub + system + requests (fixed).
+        // Activity hub + system (fixed).
         $add(['name' => 'Activity & new followers', 'avatar_kind' => 'activity', 'avatar_url' => '', 'avatar_text' => '',
             'preview' => 'PABLO mentioned you in a video.', 'time' => '', 'unread' => 999, 'right_kind' => 'pill',
             'row_kind' => 'activity', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => []]);
+        // GAMING rows (spec §3.2 rows 3–5): plain grey silhouettes
+        // (avatar_kind 'generic' on all three — the black gamepad
+        // 'gaming' avatar is gone), NO online dot on row 1, and the
+        // top row carries the unread count 12 (was 15).
+        $add(['name' => 'GAMING INCENTIVE PROGRAM', 'avatar_kind' => 'generic', 'avatar_url' => '', 'avatar_text' => '',
+            'preview' => 'KaeptnBaba sent a sticker', 'time' => '4d', 'unread' => 12, 'right_kind' => 'pill',
+            'row_kind' => 'group', 'pinned' => 1, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => self::groupThread('KaeptnBaba sent a sticker', '4d')]);
+        $add(['name' => 'GAMING INCENTIVE PROGRAM', 'avatar_kind' => 'generic', 'avatar_url' => '', 'avatar_text' => '',
+            'preview' => 'User: shared a video', 'time' => 'Aug 5', 'unread' => 0, 'right_kind' => 'camera',
+            'row_kind' => 'group', 'pinned' => 1, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => self::groupThread('User: shared a video', 'Aug 5')]);
+        $add(['name' => 'GAMING INCENTIVE PROGRAM', 'avatar_kind' => 'generic', 'avatar_url' => '', 'avatar_text' => '',
+            'preview' => 'You shared photos', 'time' => 'Jun 19', 'unread' => 0, 'right_kind' => 'none',
+            'row_kind' => 'group', 'pinned' => 1, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => self::groupThread('You shared photos', 'Jun 19')]);
         $add(['name' => 'System notifications', 'avatar_kind' => 'system', 'avatar_url' => '', 'avatar_text' => '',
             'preview' => 'LIVE: Post your next video to …', 'time' => '5d', 'unread' => 0, 'right_kind' => 'dot',
             'row_kind' => 'system', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => []]);
+        // The Cyrillic group row is FIXED here (it used to live only
+        // in the demo pool, where it could appear twice / anywhere).
+        $add(['name' => 'Групата на тошко 🔥 5', 'avatar_kind' => 'initials', 'avatar_url' => '', 'avatar_text' => 'Г',
+            'preview' => 'TTV_TopG123 shared a LIVE', 'time' => '1h', 'unread' => 0, 'right_kind' => 'camera',
+            'row_kind' => 'group', 'pinned' => 0, 'muted' => 1, 'online' => 0, 'live_ring' => 0,
+            'messages' => self::simpleThread('TTV_TopG123 shared a LIVE', '1h')]);
         $add(['name' => 'Message requests', 'avatar_kind' => 'requests', 'avatar_url' => '', 'avatar_text' => '',
-            'preview' => 'You have 3 requests', 'time' => '', 'unread' => 0, 'right_kind' => 'chevron',
+            'preview' => 'You have 3 requests', 'time' => '', 'unread' => 3, 'right_kind' => 'pill',
             'row_kind' => 'requests', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => []]);
         // 1:1 chats from the fetched profiles (preview = their latest video).
         foreach ($profiles as $p) {
@@ -237,7 +270,10 @@ final class InboxService {
             'row_kind' => 'chat', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0,
             'messages' => self::clippingWorldThread($cover, $firstVideo)]);
         // Demo personas: re-sampled + re-shuffled on every fetch.
-        $pool = self::DEMO_PERSONAS;
+        // The Cyrillic group is a FIXED row above now — exclude it
+        // from the pool so it cannot appear twice. (s9corr)
+        $pool = array_values(array_filter(self::DEMO_PERSONAS,
+            fn($d) => ($d['name'] ?? '') !== 'Групата на тошко 🔥 5'));
         shuffle($pool);
         $target = 17; // 15–20 chats; 17 keeps the list inside the target band.
         $need = max(0, $target - count($rows));

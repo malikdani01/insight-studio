@@ -1,17 +1,23 @@
 <?php
 // Step 9 — Inbox list (spec §3). White page, vertically scrolling list.
-// Header: add-friends icon left, "Inbox" title + grey dropdown pill
-// (dot + ▾), search right. "Create" story row (own avatar + cyan +;
-// the "Whisper, whisper" bubble is a transient TikTok tip — NOT built).
-// Rows: avatar Ø ~59 CSS px, name semibold, grey preview ending in
-// " · {time}"; right side is a red count pill (caps "99+"), a grey
-// camera icon, a red dot, or a chevron. Unread follow rows have a
-// light-grey background; red-pill rows do not. Opening a chat clears
-// its badge; back returns to the exact same scroll position
-// (sessionStorage). HONESTY: this roster is DEMO content that
-// re-randomizes on every profile fetch (InboxService) — never real
-// fetched DMs (real TikTok DMs cannot be fetched by any API).
+// Header: add-friends icon left, "Inbox" title CENTRED + grey dropdown
+// pill (dot + ▾), search right. "Create" story row is VERTICAL (own
+// avatar Ø 78 + cyan + above, "Create" label below) with a ROTATING
+// transient tip bubble above it (TikTok tips, never a fixed label).
+// "Chat with contacts" row follows Create: green phone-in-chat circle
+// + label + pink Find button opening a sheet of the system's REAL
+// fetched profiles (never invented contacts); tapping one opens that
+// profile's chat. Rows: avatar Ø 56, name semibold, grey preview
+// ending in " · {time}"; right side is a red count pill (caps "99+"),
+// a grey camera icon, a red dot, or a chevron. Rows are WHITE — the
+// old grey unread-follow background is gone (real is white at every
+// measured point). Opening a chat clears its badge; back returns to
+// the exact same scroll position (sessionStorage). HONESTY: this
+// roster is DEMO content that re-randomizes on every profile fetch
+// (InboxService) — never real fetched DMs (real TikTok DMs cannot be
+// fetched by any API).
 $rows = $rows ?? [];
+$contacts = $contacts ?? [];
 $ownAvatar = $ownAvatar ?? '';
 $renderAvatar = function (array $r): string {
     ob_start();
@@ -26,8 +32,30 @@ $renderAvatar = function (array $r): string {
     <button type="button" class="tk-top-search tk-top-search-dark" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
   </header>
   <div class="tk-create-row">
+    <span class="tk-create-tip" id="tk-create-tip" aria-hidden="true">Coffee or tea?</span>
     <span class="tk-create-avatar"><?php if ($ownAvatar !== ''): ?><img src="<?= e($ownAvatar) ?>" alt="" loading="lazy"><?php else: ?><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php endif; ?><span class="tk-create-plus">+</span></span>
     <span class="tk-create-label">Create</span>
+  </div>
+  <div class="tk-chat-contacts-row">
+    <span class="tk-chat-contacts-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg></span>
+    <span class="tk-chat-contacts-label">Chat with contacts</span>
+    <button type="button" class="tk-chat-contacts-find" id="tk-contacts-find">Find</button>
+  </div>
+  <div class="tk-contacts-sheet" id="tk-contacts-sheet" hidden>
+    <div class="tk-contacts-backdrop" id="tk-contacts-backdrop"></div>
+    <div class="tk-contacts-panel" role="dialog" aria-label="Chat with contacts">
+      <div class="tk-contacts-head"><span>Chat with contacts</span><button type="button" class="tk-contacts-close" id="tk-contacts-close" aria-label="Close">✕</button></div>
+      <?php if ($contacts === []): ?>
+        <p class="tk-contacts-empty">No contacts yet — fetch a profile first.</p>
+      <?php else: ?>
+        <?php foreach ($contacts as $c): ?>
+          <a class="tk-contacts-item" href="<?= $c['chat_id'] !== null ? '/inbox/' . (int)$c['chat_id'] : '/profiles/' . (int)$c['id'] ?>">
+            <span class="tk-contacts-av"><?php if (($c['avatar'] ?? '') !== ''): ?><img src="<?= e((string)$c['avatar']) ?>" alt="" loading="lazy"><?php else: ?><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php endif; ?></span>
+            <span class="tk-contacts-text"><span class="tk-contacts-name"><?= e((string)$c['name']) ?></span><span class="tk-contacts-user">@<?= e((string)$c['username']) ?></span></span>
+          </a>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </div>
   </div>
   <div class="tk-inbox-list" id="tk-inbox-list">
     <?php if ($rows === []): ?>
@@ -36,7 +64,9 @@ $renderAvatar = function (array $r): string {
       <?php foreach ($rows as $r): ?>
         <?php
         $isChat = in_array($r['row_kind'] ?? '', ['chat', 'group'], true);
-        $grey = ($r['row_kind'] ?? '') === 'follow' && (int)($r['unread'] ?? 0) > 0;
+        // s9corr: rows are WHITE — the old grey unread-follow
+        // background is gone (real Inbox is white at every measured
+        // point); the "16" pill alone marks the follow row unread.
         $preview = (string)($r['preview'] ?? '');
         if (($r['time'] ?? '') !== '') $preview .= ' · ' . (string)$r['time'];
         if (!empty($r['muted'])) $preview .= ' 🔕';
@@ -62,9 +92,9 @@ $renderAvatar = function (array $r): string {
             . '<span class="tk-row-right">' . $right . '</span>';
         ?>
         <?php if ($isChat): ?>
-          <a class="tk-row<?= $grey ? ' tk-row-grey' : '' ?>" href="/inbox/<?= (int)$r['id'] ?>"><?= $inner ?></a>
+          <a class="tk-row" href="/inbox/<?= (int)$r['id'] ?>"><?= $inner ?></a>
         <?php else: ?>
-          <span class="tk-row<?= $grey ? ' tk-row-grey' : '' ?>"><?= $inner ?></span>
+          <span class="tk-row"><?= $inner ?></span>
         <?php endif; ?>
       <?php endforeach; ?>
     <?php endif; ?>
@@ -89,5 +119,25 @@ $renderAvatar = function (array $r): string {
     if (!a) return;
     try { sessionStorage.setItem('tk-inbox-scroll', String(window.scrollY)); } catch (e) {}
   });
+  // s9corr: the Create tip bubble ROTATES through TikTok's transient
+  // tips (never a fixed label) — a new tip every 4 seconds.
+  var tips = ['Coffee or tea?', 'Whisper, whisper', "What's good?", 'On your mind...'];
+  var tipEl = document.getElementById('tk-create-tip');
+  if (tipEl) {
+    var tipIdx = 0;
+    setInterval(function () {
+      tipIdx = (tipIdx + 1) % tips.length;
+      tipEl.textContent = tips[tipIdx];
+    }, 4000);
+  }
+  // s9corr: the Find sheet (real fetched profiles only).
+  var sheet = document.getElementById('tk-contacts-sheet');
+  var findBtn = document.getElementById('tk-contacts-find');
+  var closeBtn = document.getElementById('tk-contacts-close');
+  var backdrop = document.getElementById('tk-contacts-backdrop');
+  function closeSheet() { if (sheet) sheet.hidden = true; }
+  if (findBtn && sheet) findBtn.addEventListener('click', function () { sheet.hidden = false; });
+  if (closeBtn) closeBtn.addEventListener('click', closeSheet);
+  if (backdrop) backdrop.addEventListener('click', closeSheet);
 })();
 </script>

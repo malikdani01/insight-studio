@@ -1,12 +1,13 @@
 <?php
 // Step 9 — Home / For You feed (spec §1). Full-screen 9:16 vertical
-// feed, edge-to-edge, black background. Top bar: Local | Community |
-// Following | For You (active bold + white underline), search
+// feed, edge-to-edge, black background. Top bar: STEM | Community |
+// Nearby | Following | For You (active bold + white underline), search
 // top-right. The Following tab shows the same feed from followed
-// accounts + the "Story ▾" pill (spec §1.5). Local/Community switch
-// the active tab (their own content is not in the recording — the feed
-// pool stays the For You pool; see the proof). Reels are the system's
-// own fetched videos, shuffled daily (FeedService) — not a live feed.
+// accounts + the "Story ▾" pill (spec §1.5). STEM / Community /
+// Nearby switch the active tab only — their own feeds are not in the
+// recording, so the feed pool stays the For You pool (no fake feeds).
+// Reels are the system's own fetched videos, shuffled daily
+// (FeedService) — not a live feed.
 // Swipe up/down = next video, autoplay; tap = pause + white triangle.
 // Rail heart/bookmark toggle (persisted via the profile endpoints);
 // comment/share stay display-only (their sheets are a separate round).
@@ -19,8 +20,9 @@ $ownAvatar = $ownAvatar ?? '';
 <div class="tk-feed" data-tk-feed>
   <header class="tk-feed-top">
     <nav class="tk-top-tabs" aria-label="Feed tabs">
-      <a href="/home?tab=local" class="<?= $tab === 'local' ? 'on' : '' ?>">Local</a>
+      <a href="/home?tab=stem" class="<?= $tab === 'stem' ? 'on' : '' ?>">STEM</a>
       <a href="/home?tab=community" class="<?= $tab === 'community' ? 'on' : '' ?>">Community</a>
+      <a href="/home?tab=nearby" class="<?= $tab === 'nearby' ? 'on' : '' ?>">Nearby</a>
       <a href="/home?tab=following" class="<?= $tab === 'following' ? 'on' : '' ?>">Following</a>
       <a href="/home?tab=foryou" class="<?= $tab === 'foryou' ? 'on' : '' ?>">For You</a>
     </nav>

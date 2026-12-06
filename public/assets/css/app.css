@@ -1353,11 +1353,14 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-nav-ic-wrap{position:relative;display:flex}
 .pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;padding:1px 5px;border-radius:999px;line-height:1.4}
 .pf-nav-create{justify-content:center}
-.pf-create{position:relative;width:42px;height:23px;display:block}
-.pf-create-edge{position:absolute;top:0;width:34px;height:23px;border-radius:8px}
+.pf-create{position:relative;width:45px;height:28px;display:block}
+.pf-create-edge{position:absolute;top:0;width:34px;height:28px;border-radius:8px}
 .pf-create-cyan{left:0;background:#25f4ee}
 .pf-create-pink{right:0;background:#fe2c55}
-.pf-create-main{position:absolute;left:4px;right:4px;top:0;height:23px;background:#111;border-radius:8px;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;line-height:1}
+/* s9corr: .pf-create is the DARK-page nav button (see _nav.php) — on
+   the black feed nav it is WHITE fill + black +, always 45×28 (was
+   42×23 black). Cyan left / pink right edges stay. */
+.pf-create-main{position:absolute;left:4px;right:4px;top:0;height:28px;background:#fff;border-radius:8px;color:#111;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;line-height:1}
 /* p9corr tap-to-play — TWO-ZONE player (tap-to-play spec §2.2).
    Measurements are device px ÷ 2.62 (412 CSS px wide phone): video
    area 9:16 full-width on top; caption panel black below; back arrow
@@ -1911,8 +1914,17 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-feed{margin:0 -20px;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#000;color:#fff;font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;position:relative}
 .tk-feed-list{flex:1;min-height:0;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;position:relative}
 .tk-feed-list::-webkit-scrollbar{display:none}
-.tk-item{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;background:#000}
-.tk-item-media{position:absolute;inset:0;background:#000}
+.tk-item{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;background:#000;display:flex;flex-direction:column}
+/* s9corr (2026-12-07): TWO-ZONE item, measured from the user's real
+   TikTok screenshots (1080×2400, DPR 2.62): a 9:16 video zone on top
+   (flex:1 — the video cover-fills it) + a 104 CSS black caption band
+   below it (y 762–866) holding username/caption/music/disc/progress.
+   The old layout cover-filled the whole item with the caption
+   overlaid on the video. The band is min-height so a Friends follow
+   row can grow it (the video zone shrinks a few px on those items);
+   on Home it is exactly 104. */
+.tk-item-media{position:relative;flex:1;min-height:0;overflow:hidden;background:#000}
+.tk-caption-band{flex:none;min-height:104px;background:#000;display:flex;flex-direction:column;justify-content:flex-end;padding:0 12px 8px;position:relative;z-index:4}
 .tk-cover-blur{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(14px);transform:scale(1.08);transition:opacity .3s}
 .tk-cover-blur.tk-cover-hidden{opacity:0}
 .tk-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#000}
@@ -1923,23 +1935,33 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-load{position:absolute;left:50%;top:58%;transform:translateX(-50%);z-index:3;background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer}
 .tk-status{position:absolute;left:0;right:0;top:64%;text-align:center;color:rgba(255,255,255,.85);font-size:13px;z-index:3;margin:0}
 .tk-photo-pill{position:absolute;top:14px;right:12px;z-index:3;background:rgba(0,0,0,.5);color:#fff;font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px}
-.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:center;padding:14px 12px 0;pointer-events:none}
-.tk-top-tabs{display:flex;gap:16px}
-.tk-top-tabs a{color:rgba(255,255,255,.75);font-size:15px;font-weight:600;text-decoration:none;padding:4px 2px 6px;position:relative;pointer-events:auto}
+.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:14px 12px 0 15px;pointer-events:none}
+.tk-top-tabs{display:flex;gap:8px}
+/* s9corr2 correction (2026-12-07): the plan said 16px, but the real
+   tab text measures 10.7–11.5 CSS cap height (PIL on the real Home
+   shot) while 16px TikTok Sans is 12.0 — real is ~14px. At 14px the
+   tab widths land within ~4px of real (STEM 38.6 vs 34.7, Community
+   77.6 vs 74.4, Nearby 48.7 vs 45.8, Following 64.6 vs 61.1, For You
+   51.5 vs 55.3) and the row fits on one line clear of the search
+   icon; at 16px the Google-Fonts cut renders ~20% wider than the
+   in-app font and "For You" wraps under the search icon. Gap 8px
+   gives text-to-text 12 (real ~14) — the residual 2px/gap is the
+   font-cut difference, not a size error. */
+.tk-top-tabs a{color:rgba(255,255,255,.75);font-size:14px;font-weight:600;text-decoration:none;padding:4px 2px 6px;position:relative;pointer-events:auto;white-space:nowrap;flex:none}
 .tk-top-tabs a.on{color:#fff;font-weight:700}
-.tk-top-tabs a.on::after{content:"";position:absolute;left:20%;right:20%;bottom:0;height:2px;background:#fff;border-radius:2px}
+.tk-top-tabs a.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:23px;height:2px;background:#fff;border-radius:2px}
 .tk-top-search{position:absolute;top:12px;right:12px;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer;pointer-events:auto}
 .tk-top-search svg{width:24px;height:24px;display:block}
 .tk-top-search-static{position:static;flex:none}
 .tk-top-search-dark{color:#111}
 .tk-story-pill{position:absolute;top:56px;right:12px;z-index:5;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:12px}
 .tk-friends-head{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:14px 12px 0;pointer-events:none}
-.tk-friends-head h1{font-size:17px;font-weight:700;color:#fff;margin:0;flex:1;text-align:center}
+.tk-friends-head h1{font-size:18px;font-weight:700;color:#fff;margin:0;flex:1;text-align:center}
 .tk-friends-own{position:relative;width:42px;height:42px;flex:none;pointer-events:auto}
 .tk-friends-own img,.tk-friends-own svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-friends-own-plus{position:absolute;right:-2px;bottom:-2px;width:16px;height:16px;border-radius:50%;background:#25f4ee;color:#111;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #000;line-height:1}
 .tk-rail{position:absolute;right:8px;bottom:26px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}
-.tk-rail-avatar{position:relative;width:48px;height:48px;display:block;flex:none}
+.tk-rail-avatar{position:relative;width:46px;height:46px;display:block;flex:none}
 .tk-rail-avatar img,.tk-rail-avatar svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;box-shadow:0 0 0 1.5px #fff}
 .tk-rail-plus{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);width:18px;height:18px;border-radius:50%;background:#fe2c55;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1;border:2px solid #000}
 .tk-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:0;color:#fff;cursor:pointer;text-decoration:none}
@@ -1947,9 +1969,8 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-rail-count{font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)}
 .tk-heart.tk-liked svg{fill:#fe2c55;stroke:#fe2c55}
 .tk-bookmark.tk-saved svg{fill:#ffd93b;stroke:#ffd93b}
-.tk-disc{width:42px;height:42px;border-radius:50%;background:#222 center/cover;border:2px solid rgba(255,255,255,.35);flex:none}
-.tk-caption{position:absolute;left:12px;right:84px;bottom:16px;z-index:4;color:#fff}
-.tk-item:has(.tk-follow-row) .tk-caption{bottom:62px}
+.tk-disc{width:40px;height:40px;border-radius:50%;background:#222 center/cover;border:2px solid rgba(255,255,255,.35);flex:none}
+.tk-caption{color:#fff;padding-right:72px}
 .tk-photo-dots{display:flex;gap:5px;margin:0 0 6px}
 .tk-photo-dots span{font-size:6px;color:rgba(255,255,255,.45);line-height:1}
 .tk-photo-dots span.on{color:#fff}
@@ -1968,9 +1989,9 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-progress{position:absolute;left:0;right:0;bottom:3px;height:2px;background:rgba(255,255,255,.25);z-index:4}
 .tk-progress-fill{height:100%;background:#fff;width:0}
 .tk-progress-knob{position:absolute;top:50%;left:0;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff}
-.tk-follow-row{position:absolute;left:12px;right:12px;bottom:14px;z-index:5;display:flex;gap:10px}
-.tk-not-interested{flex:1;background:rgba(128,128,128,.65);color:#fff;border:0;border-radius:8px;height:34px;font-size:14px;font-weight:600;cursor:pointer}
-.tk-follow{flex:1;background:#fe2c55;color:#fff;border:0;border-radius:8px;height:34px;font-size:14px;font-weight:700;cursor:pointer}
+.tk-follow-row{display:flex;gap:10px;margin-top:8px}
+.tk-not-interested{flex:1;background:rgba(128,128,128,.65);color:#fff;border:0;border-radius:8px;height:38px;font-size:14px;font-weight:600;cursor:pointer}
+.tk-follow{flex:1;background:#fe2c55;color:#fff;border:0;border-radius:8px;height:38px;font-size:14px;font-weight:700;cursor:pointer}
 .tk-feed-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#fff}
 .tk-feed-empty p{margin:6px 0}
 .tk-feed-empty a{color:#25f4ee}
@@ -1997,33 +2018,60 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-nav-ic-wrap{position:relative;display:flex}
 .tk-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;padding:1px 5px;border-radius:999px;line-height:1.4}
 .tk-nav-create{justify-content:center}
-.tk-create-dark{position:relative;width:42px;height:42px;display:block}
-.tk-create-dark-edge{position:absolute;top:0;width:34px;height:42px;border-radius:10px}
+.tk-create-dark{position:relative;width:45px;height:28px;display:block}
+.tk-create-dark-edge{position:absolute;top:0;width:34px;height:28px;border-radius:10px}
 .tk-create-dark-cyan{left:0;background:#25f4ee}
 .tk-create-dark-pink{right:0;background:#fe2c55}
-.tk-create-dark-main{position:absolute;left:4px;right:4px;top:0;height:42px;background:#000;border-radius:10px;color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;line-height:1}
-/* Inbox list (spec §3): white page, rows ~88 CSS px pitch, avatar
-   Ø 58px, name 15px/600, preview 13px grey, right side = red pill /
-   grey camera / red dot / chevron. Unread follow rows are light grey;
-   red-pill rows are not. */
+/* s9corr: .tk-create-dark is the LIGHT-page nav button (see _nav.php)
+   — on the white Inbox/profile nav it is BLACK fill + white +, always
+   45×28 (was a 42×42 black square). Cyan left / pink right edges stay. */
+.tk-create-dark-main{position:absolute;left:4px;right:4px;top:0;height:28px;background:#000;border-radius:10px;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;line-height:1}
+/* Inbox list (spec §3, s9corr 2026-12-07): white page, rows 72 CSS px
+   pitch, avatar Ø 56px, name 15px/600, preview 13px grey, right side =
+   red pill / grey camera / red dot / chevron. Rows are WHITE (the old
+   grey unread-follow background is gone — real is white at every
+   measured point). "Inbox" title centred; Create row VERTICAL (avatar
+   Ø 78 above, "Create" below) with a rotating tip bubble. */
 .tk-inbox{margin:0 -20px;background:#fff;color:#111;font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;min-height:100dvh;padding-bottom:72px}
-.tk-inbox-head{display:flex;align-items:center;gap:12px;padding:14px 16px 6px}
+.tk-inbox-head{position:relative;display:flex;align-items:center;gap:12px;padding:14px 16px 6px}
+.tk-inbox-head h1{position:absolute;left:50%;transform:translateX(-50%);font-size:20px;font-weight:700;margin:0;display:flex;align-items:center;gap:6px}
 .tk-add-friends{width:26px;height:26px;color:#111;flex:none}
 .tk-add-friends svg{width:100%;height:100%;display:block}
-.tk-inbox-head h1{font-size:20px;font-weight:700;margin:0;flex:1;display:flex;align-items:center;gap:6px}
 .tk-inbox-filter{display:inline-flex;align-items:center;gap:4px;background:#f1f1f1;color:#111;font-size:12px;font-weight:600;padding:4px 8px;border-radius:12px}
 .tk-inbox-dot{width:6px;height:6px;border-radius:50%;background:#8a8a8a}
-.tk-create-row{display:flex;align-items:center;gap:10px;padding:10px 16px}
-.tk-create-avatar{position:relative;width:58px;height:58px;flex:none}
+.tk-create-row{display:flex;flex-direction:column;align-items:flex-start;gap:0;padding:10px 16px 4px}
+/* s9corr: the tip bubble is a ROTATING transient TikTok tip (never a
+   fixed label) — the JS in inbox.php cycles the four tips every 4s. */
+.tk-create-tip{align-self:flex-start;background:#fff;border:1px solid #e5e5e5;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.12);color:#111;font-size:12px;font-weight:600;padding:6px 10px;margin:0 0 6px 4px;position:relative;white-space:nowrap}
+.tk-create-tip::after{content:"";position:absolute;left:16px;bottom:-5px;width:10px;height:10px;background:#fff;border-right:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5;transform:rotate(45deg)}
+.tk-create-avatar{position:relative;width:78px;height:78px;flex:none}
 .tk-create-avatar img,.tk-create-avatar svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;background:#c9c9c9}
 .tk-create-plus{position:absolute;right:-2px;bottom:-2px;width:20px;height:20px;border-radius:50%;background:#25f4ee;color:#111;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;line-height:1}
-.tk-create-label{font-size:14px;font-weight:600}
+.tk-create-label{font-size:13px;font-weight:600;width:78px;text-align:center;margin-top:6px}
+/* s9corr: Chat with contacts — green phone-in-chat circle + label +
+   pink Find button opening the contacts sheet (real profiles only). */
+.tk-chat-contacts-row{display:flex;align-items:center;gap:12px;padding:10px 16px}
+.tk-chat-contacts-icon{width:56px;height:56px;border-radius:50%;background:#22c55e;display:flex;align-items:center;justify-content:center;flex:none}
+.tk-chat-contacts-icon svg{width:28px;height:28px;display:block}
+.tk-chat-contacts-label{flex:1;font-size:15px;font-weight:600}
+.tk-chat-contacts-find{flex:none;width:88px;height:34px;background:#fe2c55;color:#fff;border:0;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer}
+.tk-contacts-sheet{position:fixed;inset:0;z-index:60}
+.tk-contacts-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.tk-contacts-panel{position:absolute;left:0;right:0;bottom:0;max-height:70vh;overflow-y:auto;background:#fff;border-radius:16px 16px 0 0;padding:12px 16px 24px}
+.tk-contacts-head{display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:700;padding:4px 0 10px}
+.tk-contacts-close{background:none;border:0;font-size:18px;color:#111;cursor:pointer;padding:4px}
+.tk-contacts-item{display:flex;align-items:center;gap:12px;padding:8px 0;text-decoration:none;color:inherit}
+.tk-contacts-av{width:40px;height:40px;border-radius:50%;background:#c9c9c9;flex:none;display:block;overflow:hidden}
+.tk-contacts-av img,.tk-contacts-av svg{width:100%;height:100%;object-fit:cover;display:block}
+.tk-contacts-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.tk-contacts-name{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-contacts-user{font-size:13px;color:#8a8a8a}
+.tk-contacts-empty{font-size:14px;color:#8a8a8a;text-align:center;padding:16px 0}
 .tk-inbox-list{display:flex;flex-direction:column}
 .tk-inbox-empty{padding:24px 16px;color:#8a8a8a;text-align:center}
-.tk-row{display:flex;align-items:center;gap:12px;padding:15px 16px;text-decoration:none;color:inherit}
-.tk-row-grey{background:#f5f5f5}
+.tk-row{display:flex;align-items:center;gap:12px;padding:8px 16px;text-decoration:none;color:inherit}
 .tk-row-av{position:relative;flex:none;display:flex}
-.tk-av{position:relative;width:58px;height:58px;border-radius:50%;display:block;flex:none}
+.tk-av{position:relative;width:56px;height:56px;border-radius:50%;display:block;flex:none}
 .tk-av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-av-generic{background:#c9c9c9}
 .tk-av-generic svg{width:100%;height:100%;display:block}
@@ -2049,7 +2097,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-pin{font-size:12px}
 .tk-row-preview{font-size:13px;color:#8a8a8a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tk-row-right{flex:none;display:flex;align-items:center}
-.tk-unread-pill{background:#fe2c55;color:#fff;font-size:12px;font-weight:700;min-width:20px;height:20px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px}
+.tk-unread-pill{background:#fe2c55;color:#fff;font-size:12px;font-weight:700;min-width:20px;height:20px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;padding:0 11px}
 .tk-row-camera{width:24px;height:24px}
 .tk-unread-dot{width:8px;height:8px;border-radius:50%;background:#fe2c55}
 .tk-row-chevron{font-size:20px;color:#8a8a8a;line-height:1}

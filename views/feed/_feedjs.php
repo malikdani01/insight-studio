@@ -72,6 +72,33 @@
   function hideStatus(item) { var s = statusOf(item); if (s) s.hidden = true; }
   function safePlay(video) { try { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
 
+  function tryDownload(item, done) {
+    // s9corr: the on-demand download as a named function so the
+    // player can trigger it automatically (once, active item only)
+    // when every CDN candidate fails — the "Tap to load video" pill
+    // is then only the fallback when even the download fails. The
+    // active-guard stops a late response from touching an item the
+    // user already swiped away from.
+    var video = videoOf(item);
+    showStatus(item, 'Loading video…');
+    var body = 'csrf=' + encodeURIComponent(csrf ? csrf.value : '');
+    fetch('/profiles/' + item.getAttribute('data-tk-profile') + '/videos/' + item.getAttribute('data-tk-index') + '/download', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
+    }).then(function (res) { return res.json(); }).then(function (data) {
+      if (active !== item) { if (done) done(true); return; }
+      if (data && data.ok && data.url) { video.src = data.url; video.load(); safePlay(video); hideStatus(item); if (done) done(true); }
+      else { showStatus(item, 'Could not load this video.'); if (done) done(false); }
+    }).catch(function () {
+      if (active !== item) { if (done) done(true); return; }
+      showStatus(item, 'Could not load this video.'); if (done) done(false);
+    });
+  }
+  function showLoadFallback(item) {
+    var loadBtn = loadBtnOf(item);
+    if (loadBtn) loadBtn.hidden = false;
+    showStatus(item, 'This video needs a moment to load.');
+  }
+
   function tryUrls(item) {
     var urls;
     try { urls = JSON.parse(item.getAttribute('data-tk-play') || '[]'); } catch (e) { urls = []; }
@@ -83,8 +110,17 @@
     var loadBtn = loadBtnOf(item);
     function next() {
       if (idx >= urls.length) {
-        if (loadBtn) loadBtn.hidden = false;
-        showStatus(item, 'This video needs a moment to load.');
+        // s9corr: CDN exhausted — try the on-demand download ONCE
+        // (tryUrls runs from activate(), so only the visible item
+        // can trigger it — never all 25), and show the pill only if
+        // that fails too.
+        if (!item.dataset.tkAutoDl) {
+          item.dataset.tkAutoDl = '1';
+          if (loadBtn) loadBtn.hidden = true;
+          tryDownload(item, function (ok) { if (!ok) showLoadFallback(item); });
+        } else {
+          showLoadFallback(item);
+        }
         return;
       }
       video.src = urls[idx++];
@@ -94,8 +130,13 @@
     if (urls.length > 0) { next(); safePlay(video); }
     else {
       video.pause(); video.removeAttribute('src'); video.load();
-      if (loadBtn) loadBtn.hidden = false;
-      showStatus(item, 'This video needs a moment to load.');
+      // s9corr: no CDN URLs at all — same secondary path as above.
+      if (!item.dataset.tkAutoDl) {
+        item.dataset.tkAutoDl = '1';
+        tryDownload(item, function (ok) { if (!ok) showLoadFallback(item); });
+      } else {
+        showLoadFallback(item);
+      }
     }
   }
 
@@ -158,15 +199,10 @@
     });
     var loadBtn = loadBtnOf(item);
     if (loadBtn) loadBtn.addEventListener('click', function () {
+      // s9corr: manual tap reuses the same download (the pill is the
+      // retry affordance when the automatic attempt failed).
       loadBtn.hidden = true;
-      showStatus(item, 'Loading video…');
-      var body = 'csrf=' + encodeURIComponent(csrf ? csrf.value : '');
-      fetch('/profiles/' + item.getAttribute('data-tk-profile') + '/videos/' + item.getAttribute('data-tk-index') + '/download', {
-        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
-      }).then(function (res) { return res.json(); }).then(function (data) {
-        if (data && data.ok && data.url) { video.src = data.url; video.load(); safePlay(video); hideStatus(item); }
-        else { showStatus(item, 'Could not load this video.'); }
-      }).catch(function () { showStatus(item, 'Could not load this video.'); });
+      tryDownload(item, function (ok) { if (!ok && loadBtn) loadBtn.hidden = false; });
     });
   });
 

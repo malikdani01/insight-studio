@@ -590,6 +590,12 @@ if ($path === '/profiles/generate' && $method === 'POST') {
     if (!$review) { flash('err', 'No fetched profile to generate from — fetch a TikTok profile first.'); redirect('/boards/new?tab=profile'); }
     $id = ProfileService::createFromReview($wid, (int)$user['id'], $review);
     unset($_SESSION['profile_review']);
+    // s9corr: a fresh fetch must reach the feeds — drop today's
+    // stored picks (home + friends) so the next feed view rebuilds
+    // from the newest videos. In the ROUTE, not in createFromReview:
+    // Step 10's lazy board creation also calls createFromReview and
+    // must NOT reshuffle the feed.
+    FeedService::invalidateToday($wid);
     Audit::log($wid, (int)$user['id'], 'profile.create', 'profile', $id,
         'profile fetch + review; @' . ($review['username'] ?? ''));
     flash('ok', 'Profile saved from the fetched account. Anything the fetch could not provide is filled with temporary placeholder data — open Edit Mode (pencil, top left) and replace it with your real TikTok profile values (Temporary pill clears as you correct each one).');
@@ -890,7 +896,9 @@ if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method ===
 // be fetched by any API. Nothing here touches board code.
 if ($path === '/home' && $method === 'GET') {
     $tab = (string)($_GET['tab'] ?? 'foryou');
-    if (!in_array($tab, ['foryou', 'following', 'local', 'community'], true)) $tab = 'foryou';
+    // s9corr: 5 tabs (STEM | Community | Nearby | Following | For You).
+    // 'local' stays for back-compat; unknown tab → For You.
+    if (!in_array($tab, ['foryou', 'following', 'local', 'community', 'stem', 'nearby'], true)) $tab = 'foryou';
     $own = FeedService::ownProfile($wid);
     View::render('feed/home', ['hideChrome' => true, 'tab' => $tab,
         'themeColor' => '#000000',
@@ -940,8 +948,31 @@ if ($path === '/friends/not-interested' && $method === 'POST') {
 
 if ($path === '/inbox' && $method === 'GET') {
     $own = FeedService::ownProfile($wid);
+    $rows = InboxService::list($wid);
+    // s9corr: the Find sheet lists the system's REAL fetched
+    // profiles (never invented contacts); chat_id links each to its
+    // Inbox chat row when one exists, else the profile page.
+    // Parent fix: dedupe by username — a re-fetch (e.g. profile 14)
+    // is the same person as the original (profile 1) and both link
+    // to the same chat; listing it twice is a visible duplicate.
+    $contacts = [];
+    $seenContacts = [];
+    foreach (FeedService::allProfiles($wid) as $p) {
+        $unameKey = strtolower((string)$p['username']);
+        if (isset($seenContacts[$unameKey])) continue;
+        $seenContacts[$unameKey] = true;
+        $cname = (string)($p['display_name'] !== '' ? $p['display_name'] : '@' . $p['username']);
+        $chatId = null;
+        foreach ($rows as $r) {
+            if (($r['row_kind'] ?? '') === 'chat' && (string)($r['name'] ?? '') === $cname) { $chatId = (int)$r['id']; break; }
+        }
+        $cav = thumb_src((string)($p['avatar_path'] ?? ''));
+        if ($cav === '' && ($p['avatar_url'] ?? '') !== '') $cav = (string)$p['avatar_url'];
+        $contacts[] = ['id' => (int)$p['id'], 'name' => $cname, 'username' => (string)$p['username'], 'avatar' => $cav, 'chat_id' => $chatId];
+    }
     View::render('feed/inbox', ['hideChrome' => true,
-        'rows' => InboxService::list($wid),
+        'rows' => $rows,
+        'contacts' => $contacts,
         'ownAvatar' => $own !== null ? (string)($own['avatar_url'] ?? '') : '',
         // navfix: Profile link target (see /home — without this the
         // nav sent the user to the profile-fetch form).

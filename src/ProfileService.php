@@ -453,6 +453,20 @@ final class ProfileService {
                     if ($isEmpty($v['play_urls'] ?? null) && !empty($pv['play_url'])) $v['play_urls'] = [$pv['play_url']];
                     if ($isEmpty($v['posted_at'] ?? null) && !empty($pv['posted_at'])) $v['posted_at'] = $pv['posted_at'];
                     if ($isEmpty($v['views'] ?? null) && isset($pv['views'])) $v['views'] = $pv['views'];
+                    // s9corr: per-video engagement + music from TikWM
+                    // (mapPost already extracts all six). Same
+                    // empty-only rule as the fields above — a fetched
+                    // value is never overwritten, and the pairing is
+                    // the same matched $pv (by id, else by position
+                    // only when counts are equal). Without this the
+                    // feed rail shows "—" and the music row/disc stay
+                    // empty for every freshly fetched video.
+                    if ($isEmpty($v['likes'] ?? null) && isset($pv['likes'])) $v['likes'] = $pv['likes'];
+                    if ($isEmpty($v['comments'] ?? null) && isset($pv['comments'])) $v['comments'] = $pv['comments'];
+                    if ($isEmpty($v['shares'] ?? null) && isset($pv['shares'])) $v['shares'] = $pv['shares'];
+                    if ($isEmpty($v['saves'] ?? null) && isset($pv['saves'])) $v['saves'] = $pv['saves'];
+                    if ($isEmpty($v['music'] ?? null) && !empty($pv['music'])) $v['music'] = $pv['music'];
+                    if ($isEmpty($v['music_cover'] ?? null) && !empty($pv['music_cover'])) $v['music_cover'] = $pv['music_cover'];
                 }
                 unset($v);
                 $d['videos'] = $videos;

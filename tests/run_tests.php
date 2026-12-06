@@ -4146,7 +4146,13 @@ check('p9corr: measured CSS — tabs 40px, icons 28px, active underline, grid ga
     && str_contains($p9Css, 'aspect-ratio:3/4')
     && str_contains($p9Css, '.pf-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px')
     && str_contains($p9Css, '.pf-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600')
-    && str_contains($p9Css, '.pf-create{position:relative;width:42px;height:23px')
+    && str_contains($p9Css, '.pf-create{position:relative;width:45px;height:28px')
+    // s9corr (2026-12-07): .pf-create renders ONLY on the dark feed
+    // nav (Home/Friends — _nav.php $navDark=true; the profile page
+    // uses .tk-create-dark). Real TikTok's dark-nav + button is
+    // 45×28 WHITE fill + black + (measured from the real Home/Friends
+    // shots); the old 42×23 black pin was the pre-s9corr CSS, not a
+    // real measurement.
     && str_contains($p9Css, '.pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px'));
 check('p9corr: player CSS — two-zone (video 9:16 + black panel), rail avatar 50px, disc STATIC (spec 2 §11 — no spin), progress knob is a white dot',
     str_contains($p9Css, '.pf-player-video{position:relative;width:100%;aspect-ratio:9/16')
@@ -4278,7 +4284,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v66')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v67')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4588,6 +4594,12 @@ $shellHashes = [
     // the SHELL_VERSION bump) — v66 + new hashes. The viewport sync
     // is inline JS in views/feed/_feedjs.php (no shell change).
     'insight-studio-v66' => ['app.js' => '589f53c84ec01439654924d27d9c49ba', 'app.css' => 'a12f27d88cb88df0e45d33b4fe295e67'],
+    // s9corr (2026-12-07): app.css only (two-zone feed item, 5 tabs,
+    // inverting + button, vertical Inbox Create + Chat with contacts,
+    // row pitch 72, avatar 56) + app.js SHELL_VERSION bump — v67 +
+    // new hashes. The feed JS is inline in views/feed/_feedjs.php
+    // (no shell change).
+    'insight-studio-v67' => ['app.js' => '43a6d69decadc828f5bfb8b244c2854e', 'app.css' => '83b928c8b56c1b08c9cd25adc91064db'],
     // Profile Step 7 (2026-12-06): app.css only (new .pa-content-edit-*
     // rules for the Content tab's Editor Mode — one block per sort,
     // rank + title + value + posted date rows) + app.js SHELL_VERSION
@@ -5856,12 +5868,14 @@ check('s9: followed creators show no + badge and no Follow row (own videos in Fr
     substr_count($s9FriendsView, '<span class="tk-rail-plus">') === 2
     && substr_count($s9FriendsView, '<div class="tk-follow-row">') === 2);
 $s9InboxView = $renderFeed('inbox', ['rows' => InboxService::list($s9Wid), 'ownAvatar' => '', 'unreadBadge' => InboxService::unreadTotal($s9Wid)]);
-check('s9: Inbox view renders the header, Create row, rows with pills/cameras/dots/chevrons + light bottom nav (Inbox active)',
+check('s9: Inbox view renders the header, Create row, rows with pills/cameras/dots + light bottom nav (Inbox active)',
+    // s9corr: the Message requests chevron is gone — it is a red "3"
+    // pill now, so no row renders tk-row-chevron any more.
     str_contains($s9InboxView, 'tk-inbox-head') && str_contains($s9InboxView, '>Inbox <')
     && str_contains($s9InboxView, 'tk-create-row') && str_contains($s9InboxView, 'Create')
     && str_contains($s9InboxView, 'tk-unread-pill') && str_contains($s9InboxView, '99+')
     && str_contains($s9InboxView, 'tk-row-camera') && str_contains($s9InboxView, 'tk-unread-dot')
-    && str_contains($s9InboxView, 'tk-row-chevron') && str_contains($s9InboxView, 'tk-bottomnav')
+    && str_contains($s9InboxView, 'tk-bottomnav')
     && !str_contains($s9InboxView, 'tk-bottomnav-dark'));
 $s9CwRow = null;
 foreach (InboxService::list($s9Wid) as $r) if (($r['name'] ?? '') === 'Clipping World') $s9CwRow = $r;
@@ -5872,9 +5886,12 @@ check('s9: chat view renders the header, shared-video card, system lines, nudge 
     && str_contains($s9ChatView, 'tk-msg-nudge') && str_contains($s9ChatView, 'Hi~')
     && str_contains($s9ChatView, 'tk-chat-input') && str_contains($s9ChatView, 'Message…')
     && !str_contains($s9ChatView, 'tk-bottomnav'));
-check('s9: no "On your mind" / "Whisper" bubble and no comment/share/likes sheet markup in the feed views',
-    !str_contains($s9HomeView, 'On your mind') && !str_contains($s9HomeView, 'Whisper')
-    && !str_contains($s9InboxView, 'On your mind') && !str_contains($s9HomeView, 'bp-sheet')
+check('s9corr: the Create tip bubble IS built in the Inbox (rotating transient tips, never a fixed label) and nowhere else, and no comment/share/likes sheet markup exists in the feed views',
+    str_contains($s9InboxView, 'tk-create-tip')
+    && str_contains($s9InboxView, 'Coffee or tea?') && str_contains($s9InboxView, 'Whisper, whisper')
+    && str_contains($s9InboxView, "What's good?") && str_contains($s9InboxView, 'On your mind...')
+    && !str_contains($s9HomeView, 'tk-create-tip') && !str_contains($s9FriendsView, 'tk-create-tip')
+    && !str_contains($s9HomeView, 'bp-sheet')
     && !str_contains($s9FriendsView, 'bp-sheet') && !str_contains($s9ChatView, 'bp-sheet'));
 check('s9: routes exist (Home/Friends/Inbox/chat/send/follow/not-interested + Admin feed)',
     str_contains($idxSrc, "'/home'") && str_contains($idxSrc, "'/friends'")
@@ -5886,14 +5903,20 @@ check('s9: profile page nav links to the working sections (shared partial, real 
     && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), '<span class="pf-nav-badge">99+</span>'));
 $s9Css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
 $s9CssBlock = strstr($s9Css, '/* Step 9');
-check('s9: CSS measurements match the spec (nav 49px, rail avatar 48px, inbox avatar 58px, shared card 172×244, disc 42px, create-dark 42×42)',
+check('s9: CSS measurements match the spec (nav 49px, rail avatar 46px, inbox avatar 56px, shared card 172×244, disc 40px, create-dark 45×28, pf-create 45×28 white)',
+    // s9corr (2026-12-07): rail 48→46, inbox avatar 58→56, disc
+    // 42→40, both + buttons 45×28 (dark-page .pf-create WHITE fill +
+    // black +, light-page .tk-create-dark BLACK fill + white +).
     str_contains($s9Css, '.tk-bottomnav{') && str_contains($s9Css, 'height:49px')
-    && str_contains($s9Css, '.tk-rail-avatar{') && str_contains($s9Css, 'width:48px;height:48px')
-    && str_contains($s9Css, '.tk-av{') && str_contains($s9Css, 'width:58px;height:58px')
+    && str_contains($s9Css, '.tk-rail-avatar{') && str_contains($s9Css, 'width:46px;height:46px')
+    && str_contains($s9Css, '.tk-av{') && str_contains($s9Css, 'width:56px;height:56px')
     && str_contains($s9Css, '.tk-msg-shared{width:172px')
     && str_contains($s9Css, '.tk-shared-media{') && str_contains($s9Css, 'width:172px;height:244px')
-    && str_contains($s9Css, '.tk-disc{width:42px;height:42px')
-    && str_contains($s9Css, '.tk-create-dark{') && str_contains($s9Css, 'width:42px;height:42px'));
+    && str_contains($s9Css, '.tk-disc{width:40px;height:40px')
+    && str_contains($s9Css, '.tk-create-dark{') && str_contains($s9Css, 'width:45px;height:28px')
+    && str_contains($s9Css, '.tk-create-dark-main{') && str_contains($s9Css, 'height:28px;background:#000;border-radius:10px')
+    && str_contains($s9Css, '.pf-create{') && str_contains($s9Css, 'width:45px;height:28px')
+    && str_contains($s9Css, '.pf-create-main{') && str_contains($s9Css, 'height:28px;background:#fff;border-radius:8px'));
 check('s9: the Step 9 CSS block adds 0 .bp- rules (board files untouched)',
     $s9CssBlock !== false && !str_contains($s9CssBlock, '.bp-'));
 
@@ -5999,6 +6022,100 @@ check('navfix: Profile nav goes to /profiles/{id} when profileId is set, fetch f
     })());
 check('navfix: the /home, /friends and /inbox routes pass profileId (own profile id) to the views',
     substr_count(file_get_contents(__DIR__ . '/../public/index.php'), "'profileId' =>") === 3);
+
+// --- s9corr2: Step 9 real-comparison corrections (2026-12-07) ---
+// Home/Friends/Inbox vs the user's real TikTok screenshots
+// (1080×2400, DPR 2.62): two-zone feed item, 5 tabs, freshest own
+// fetch, engagement backfill, auto-download fallback, inverting +
+// button, vertical Inbox Create + Chat with contacts, fixed section
+// order, GAMING/Message-requests values, row pitch 72, avatar 56.
+$idxSrc = file_get_contents(__DIR__ . '/../public/index.php');
+$feedJsSrc = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
+$itemSrc = file_get_contents(__DIR__ . '/../views/feed/_item.php');
+check('s9corr2: Home has 5 tabs (STEM/Community/Nearby/Following/For You), left start x~17, 14px, underline 23px, gap 8px; /home whitelists stem/nearby',
+    str_contains($s9HomeView, '>STEM</a>') && str_contains($s9HomeView, '>Community</a>')
+    && str_contains($s9HomeView, '>Nearby</a>') && str_contains($s9HomeView, '>Following</a>')
+    && str_contains($s9HomeView, '>For You</a>') && !str_contains($s9HomeView, '>Local</a>')
+    && str_contains($idxSrc, "'stem', 'nearby'")
+    && str_contains($s9Css, '.tk-top-tabs a{') && str_contains($s9Css, 'font-size:14px')
+    // s9corr2 correction: the plan said 16px, but real tab cap height
+    // is 10.7–11.5 CSS (16px TikTok Sans is 12.0) — real is ~14px.
+    // At 14px the widths land within ~4px of real and the row fits;
+    // at 16px the Google-Fonts cut is ~20% wider than the in-app
+    // font and "For You" wraps under the search icon.
+    && str_contains($s9Css, '.tk-top-tabs{display:flex;gap:8px}')
+    && str_contains($s9Css, 'white-space:nowrap;flex:none')
+    && str_contains($s9Css, 'width:23px;height:2px')
+    && str_contains($s9Css, 'padding:14px 12px 0 15px'));
+check('s9corr2: feed item is two-zone (video zone + 104px black caption band, flex column); rail 46, disc 40, share shows the count or the word "Share"',
+    str_contains($itemSrc, 'tk-item-media') && str_contains($itemSrc, 'tk-caption-band')
+    && str_contains($s9Css, '.tk-item{') && str_contains($s9Css, 'display:flex;flex-direction:column')
+    && str_contains($s9Css, '.tk-caption-band{') && str_contains($s9Css, 'min-height:104px')
+    && str_contains($itemSrc, "\$sharesLabel") && str_contains($itemSrc, "'Share'"));
+check('s9corr2: Home pools the FRESHEST own fetch (freshestOwnProfile/isOwnProfile) and a generate invalidates today\'s picks (route only, never createFromReview)',
+    str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function freshestOwnProfile')
+    && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function isOwnProfile')
+    && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function invalidateToday')
+    && str_contains($idxSrc, 'FeedService::invalidateToday($wid)')
+    && !str_contains(file_get_contents(__DIR__ . '/../src/ProfileService.php'), 'invalidateToday'));
+check('s9corr2: TikWM backfill covers engagement + music (likes/comments/shares/saves/music/music_cover), empty-only',
+    (function (): bool {
+        $src = file_get_contents(__DIR__ . '/../src/ProfileService.php');
+        foreach (["\$v['likes']", "\$v['comments']", "\$v['shares']", "\$v['saves']", "\$v['music']", "\$v['music_cover']"] as $f) {
+            if (!str_contains($src, $f)) return false;
+        }
+        return true;
+    })());
+check('s9corr2: auto-download is the secondary fallback (tryDownload, once per item via tkAutoDl, active item only); the pill shows only if it fails',
+    str_contains($feedJsSrc, 'function tryDownload(item, done)')
+    && str_contains($feedJsSrc, 'item.dataset.tkAutoDl')
+    && str_contains($feedJsSrc, 'function showLoadFallback(item)')
+    && str_contains($feedJsSrc, 'if (active !== item)'));
+check('s9corr2: Inbox roster order is follow → Activity → 3× GAMING → System → group → Message requests → profile chats → Clipping World; GAMING 12/0/generic; requests red "3" pill; group appears once',
+    (function () use ($s9fWid): bool {
+        InboxService::regenerateOnFetch($s9fWid);
+        $rows = InboxService::list($s9fWid);
+        $names = array_column($rows, 'name');
+        $fixed = ['moeezjutt360 and 15 others', 'Activity & new followers',
+            'GAMING INCENTIVE PROGRAM', 'GAMING INCENTIVE PROGRAM', 'GAMING INCENTIVE PROGRAM',
+            'System notifications', 'Групата на тошко 🔥 5', 'Message requests'];
+        if (array_slice($names, 0, 8) !== $fixed) return false;
+        if (substr_count(implode('|', $names), 'Групата на тошко') !== 1) return false;
+        $byName = [];
+        foreach ($rows as $r) $byName[$r['name']][] = $r;
+        $gaming = $byName['GAMING INCENTIVE PROGRAM'] ?? [];
+        if (count($gaming) !== 3) return false;
+        if ((int)$gaming[0]['unread'] !== 12 || (int)$gaming[0]['online'] !== 0) return false;
+        foreach ($gaming as $g) if ($g['avatar_kind'] !== 'generic' || (int)$g['online'] !== 0) return false;
+        $req = $byName['Message requests'][0] ?? null;
+        if ($req === null || (int)$req['unread'] !== 3 || $req['right_kind'] !== 'pill') return false;
+        // Profile chats come before Clipping World.
+        $vault = array_search('Vault Clips', $names, true);
+        $cw = array_search('Clipping World', $names, true);
+        return $vault !== false && $cw !== false && $vault < $cw;
+    })());
+check('s9corr2: Inbox view has the Chat-with-contacts row + Find sheet of real profiles, vertical Create, white follow row (no grey class anywhere), pitch 72, 36px "16" pill',
+    str_contains($s9InboxView, 'tk-chat-contacts-row') && str_contains($s9InboxView, 'Chat with contacts')
+    && str_contains($s9InboxView, 'tk-contacts-sheet') && str_contains($s9InboxView, 'tk-contacts-find')
+    && str_contains($s9InboxView, 'tk-create-tip')
+    && !str_contains($s9InboxView, 'tk-row-grey') && !str_contains($s9Css, '.tk-row-grey')
+    && str_contains($s9Css, '.tk-row{') && str_contains($s9Css, 'padding:8px 16px')
+    && str_contains($s9Css, '.tk-unread-pill{') && str_contains($s9Css, 'padding:0 11px')
+    && (function () use ($renderFeed, $s9Wid): bool {
+        // The sheet lists the passed contacts: chat link when the
+        // profile has an Inbox chat, profile link otherwise.
+        $v = $renderFeed('inbox', ['rows' => InboxService::list($s9Wid),
+            'contacts' => [
+                ['id' => 1, 'name' => 'Vault Clips', 'username' => 'vaultclips9', 'avatar' => '', 'chat_id' => 5],
+                ['id' => 2, 'name' => 'Farhan', 'username' => 'farhan', 'avatar' => '', 'chat_id' => null]],
+            'ownAvatar' => '', 'unreadBadge' => '']);
+        return str_contains($v, 'Vault Clips') && str_contains($v, '@vaultclips9')
+            && str_contains($v, 'href="/inbox/5"') && str_contains($v, 'href="/profiles/2"');
+    })());
+check('s9corr2: Friends title is 18px (its own rule) and Follow buttons are 38px',
+    str_contains($s9Css, '.tk-friends-head h1{font-size:18px')
+    && str_contains($s9Css, '.tk-not-interested{') && str_contains($s9Css, 'height:38px')
+    && str_contains($s9Css, '.tk-follow{') && str_contains($s9Css, 'height:38px'));
 
 // --- Step 10: per-video analytics from the profile player (2026-12-07) ---
 // Every fetched grid video resolves to a board via "More insights":
