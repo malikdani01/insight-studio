@@ -155,11 +155,16 @@
    // 650 already in the TikTok Sans URL) + app.js SHELL_VERSION bump —
    // v45 + new app.css hash; app.js content unchanged except the
    // version string.
-const CACHE = 'insight-studio-v45';
+// Round 66 (2026-12-06): app.css only (info icon .bp-info 16px->15px,
+   // user phone-checked live v45: slightly too big at EVERY spot; a tiny
+   // bit smaller, gap 3px + translateY(-1px) untouched) + app.js
+   // SHELL_VERSION bump — v46 + new app.css hash; app.js content
+   // unchanged except the version string.
+const CACHE = 'insight-studio-v46';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=45',
-  '/assets/js/app.js?v=45',
+  '/assets/css/app.css?v=46',
+  '/assets/js/app.js?v=46',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

@@ -664,7 +664,7 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    heading — those editor sections are removed in Round 37. */
 .bp-tab-head{margin:14px 0 10px}
 .bp-tab-head h2{margin:0; font-size:clamp(16px,4.6vw,19px); color:var(--text)}
-.bp-info{color:var(--muted2); font-size:16px; transform:translateY(-1px)}
+.bp-info{color:var(--muted2); font-size:15px; transform:translateY(-1px)} /* Round 66: 16px->15px — user 09:43 + 09:45 PKT phone-checked live v45: the info icon is slightly too big vs real TikTok's at EVERY spot ("jahan-jahan bhi i hai"); a tiny bit smaller, nothing else (gap stays 3px, translateY(-1px) stays). Phone: icon circle 17x16 shot px both halves, heading cap 15 both — the size difference is at the noise floor, so the minimal step down; 14px would be a 12.5% cut (overshoot risk) and 12px was already rejected as too small in R60. CDP: glyph ink 16->15 (6.25% smaller), gap 3px, no overflow. */
 .bp-sub{color:var(--muted); font-size:clamp(13px,3.8vw,15px); line-height:1.55}
 .bp-updated{font-size:clamp(12px,3.3vw,13px)}
 .bp-lead{color:var(--text); font-size:clamp(13px,3.8vw,15px); line-height:1.5; font-weight:600}
