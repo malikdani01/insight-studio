@@ -98,6 +98,74 @@ final class ProfileService {
         return (int)($s / 60) . ':' . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT);
     }
 
+    /** "11-18" style month-day for the player caption panel (posted_at "Y-m-d H:i:s"). */
+    public static function fmtPlayerDate(?string $postedAt): string {
+        if ($postedAt === null || $postedAt === '') return '';
+        $ts = strtotime($postedAt);
+        if ($ts === false) return '';
+        return date('n-j', $ts);
+    }
+
+    /** Flag emoji for a 2-letter region code ("US" → "🇺🇸"); '' for anything else. */
+    public static function flagEmoji(?string $code): string {
+        if (!is_string($code)) return '';
+        $code = strtoupper(trim($code));
+        if (!preg_match('/^[A-Z]{2}$/', $code)) return '';
+        return mb_chr(0x1F1E6 + ord($code[0]) - 65) . mb_chr(0x1F1E6 + ord($code[1]) - 65);
+    }
+
+    /**
+     * "More insights" board link for one profile video (tap-to-play
+     * spec §2.4 — the pill opens the video's Video analysis board).
+     * The boards table carries NO numeric video id (video_url is a
+     * vm.tiktok.com short code, e.g. ZN8xMtU87), so the available key
+     * is the title: a fetch-created board's title IS the video caption,
+     * so a strict prefix match (either side, ≥ 10 chars) is a real
+     * match. A substring/contains match would be a false-positive risk
+     * (a wrong board's analytics shown for the wrong video), so it is
+     * NOT used. Returns '/boards/{id}' or null. Board 1's title
+     * ("R21 repro — In a sea of people") is NOT a prefix of its video's
+     * caption, so it correctly matches nothing.
+     */
+    public static function boardUrlForVideo(int $wsId, array $video, ?array $boards = null): ?string {
+        $title = trim((string)($video['title'] ?? ''));
+        if ($title === '') return null;
+        $norm = function (string $s): string {
+            return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $s) ?? ''));
+        };
+        $vt = $norm($title);
+        if ($vt === '') return null;
+        $boards ??= self::boardTitles($wsId);
+        foreach ($boards as $b) {
+            $bt = $norm((string)($b['title'] ?? ''));
+            if ($bt === '') continue;
+            if ($bt === $vt) return '/boards/' . (int)$b['id'];
+            if (mb_strlen($bt) >= 10 && mb_strpos($vt, $bt) === 0) return '/boards/' . (int)$b['id'];
+            if (mb_strlen($vt) >= 10 && mb_strpos($bt, $vt) === 0) return '/boards/' . (int)$b['id'];
+        }
+        return null;
+    }
+
+    /** Board id + title list for the match above (one query per page load). */
+    private static function boardTitles(int $wsId): array {
+        $st = Database::pdo()->prepare(
+            'SELECT id, title FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL');
+        $st->execute([$wsId]);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** One query for a whole grid: [video index => board URL] (only matches). */
+    public static function boardUrlsForVideos(int $wsId, array $videos): array {
+        $boards = self::boardTitles($wsId);
+        $out = [];
+        foreach ($videos as $i => $v) {
+            if (!is_array($v)) continue;
+            $url = self::boardUrlForVideo($wsId, $v, $boards);
+            if ($url !== null) $out[(int)$i] = $url;
+        }
+        return $out;
+    }
+
     /**
      * Random temporary videos (used when a fetch returns no videos, or
      * fewer than the grid needs). Covers come from the app's local
@@ -145,16 +213,29 @@ final class ProfileService {
                 $temp[] = $key;
             }
         };
+        // p9corr header ledger seed (same bug class as the Studio card,
+        // fixed in deploy #13): tempFill() used to roll RANDOM header
+        // values at every fetch (live: profile 2 = 42.5K/483.1K, profile
+        // 7 = 22.4K/159.8K), so the same account showed different
+        // numbers on every fetch and never matched real TikTok. For
+        // vaultclips9 ONLY — the one account with a recording ledger —
+        // seed the Dec 4 values (15 / 5,229 / 83.7K, bio 'alpha-2DRT',
+        // badge '9+'). For ANY other username the random temp pool is
+        // unchanged: there is no ledger for other accounts, and an
+        // honest Temporary placeholder is correct there. Seeded values
+        // are still Temporary (they stay in temp_fields) until the user
+        // corrects them in Edit Mode.
+        $isVault = strcasecmp((string)($f['username'] ?? ''), 'vaultclips9') === 0;
         $fill('display_name', self::TEMP_NAMES[array_rand(self::TEMP_NAMES)]);
         $fill('username', 'creator_' . random_int(10000, 99999));
-        $fill('bio', self::TEMP_BIOS[array_rand(self::TEMP_BIOS)]);
-        $fill('following', random_int(10, 500));
-        $fill('followers', random_int(100, 50000));
-        $fill('likes', random_int(1000, 500000));
+        $fill('bio', $isVault ? 'alpha-2DRT' : self::TEMP_BIOS[array_rand(self::TEMP_BIOS)]);
+        $fill('following', $isVault ? 15 : random_int(10, 500));
+        $fill('followers', $isVault ? 5229 : random_int(100, 50000));
+        $fill('likes', $isVault ? 83700 : random_int(1000, 500000));
         // Badge: random small count or "9+" style overflow — the real
         // badge is dynamic live data (9+ in the recording, 4 later);
         // the temp value is random, never the user's real number.
-        $fill('badge_count', random_int(0, 1) === 1 ? random_int(1, 9) : '9+');
+        $fill('badge_count', $isVault ? '9+' : (random_int(0, 1) === 1 ? random_int(1, 9) : '9+'));
         $videos = $f['videos'] ?? [];
         if (!is_array($videos)) $videos = [];
         if ($videos === []) {
@@ -192,6 +273,82 @@ final class ProfileService {
         return [$f, array_values(array_unique($temp))];
     }
 
+    /**
+     * p9corr — second-source enrichment for a profile fetch. Source
+     * priority: (1) Apify (already in $d, primary — videos + name);
+     * (2) TikWM (free, no key) fills what Apify did NOT return — bio,
+     * avatar, followers, following, likes, video count, verified, and
+     * per-video durations/covers/play URLs; (3) the Novi Apify actor
+     * (same key, ~$0.0056/profile) ONLY when TikWM fails for this
+     * fetch. RULE: a second source fills ONLY a field that is still
+     * empty — Apify wins on conflict. A field filled here is REAL
+     * fetched data, so tempFill() will not list it in temp_fields.
+     * Never throws; a failed source just leaves its fields empty.
+     * $tikwmCalled is an out-param for tests (was TikWM attempted?).
+     */
+    public static function enrichFromSecondSources(array $d, string $username, ?bool &$tikwmCalled = null, ?bool &$noviCalled = null): array {
+        $tikwmCalled = false;
+        $noviCalled = false;
+        $isEmpty = function ($v): bool {
+            return $v === null || $v === '' || $v === [];
+        };
+        $fillField = function (string $key, $value) use (&$d, $isEmpty): void {
+            if ($isEmpty($d[$key] ?? null) && !$isEmpty($value)) $d[$key] = $value;
+        };
+        try {
+            $tikwmCalled = true;
+            $info = TikWmClient::userInfo($username);
+            $tikwmOk = ($info['ok'] ?? false) === true && !empty($info['data']);
+            if ($tikwmOk) {
+                foreach (['bio', 'avatar_url', 'following', 'followers', 'likes', 'video_count', 'verified'] as $k) {
+                    $fillField($k, $info['data'][$k] ?? null);
+                }
+            }
+            // Per-video durations/covers/play URLs from TikWM posts.
+            // Match by video id when both sides carry it; otherwise by
+            // list position (both lists are newest-first) only when the
+            // counts are equal — never guess a pairing.
+            $posts = TikWmClient::userPosts($username, 25);
+            if (($posts['ok'] ?? false) === true && !empty($posts['videos'])) {
+                $byId = [];
+                foreach ($posts['videos'] as $pv) {
+                    if (!empty($pv['video_id'])) $byId[(string)$pv['video_id']] = $pv;
+                }
+                $videos = is_array($d['videos'] ?? null) ? $d['videos'] : [];
+                $byPosition = count($videos) === count($posts['videos']);
+                foreach ($videos as $i => &$v) {
+                    if (!is_array($v)) continue;
+                    $pv = null;
+                    if (!empty($v['video_id']) && isset($byId[(string)$v['video_id']])) $pv = $byId[(string)$v['video_id']];
+                    elseif ($byPosition) $pv = $posts['videos'][$i];
+                    if ($pv === null) continue;
+                    if ($isEmpty($v['duration_s'] ?? null) && isset($pv['duration_s'])) $v['duration_s'] = $pv['duration_s'];
+                    if ($isEmpty($v['cover_url'] ?? null) && !empty($pv['cover_url'])) $v['cover_url'] = $pv['cover_url'];
+                    if ($isEmpty($v['play_urls'] ?? null) && !empty($pv['play_url'])) $v['play_urls'] = [$pv['play_url']];
+                    if ($isEmpty($v['posted_at'] ?? null) && !empty($pv['posted_at'])) $v['posted_at'] = $pv['posted_at'];
+                    if ($isEmpty($v['views'] ?? null) && isset($pv['views'])) $v['views'] = $pv['views'];
+                }
+                unset($v);
+                $d['videos'] = $videos;
+            }
+            // Novi is the backup: only when TikWM's profile call failed
+            // or returned nothing usable. (A failed posts call alone
+            // does not trigger Novi — Novi returns no videos.)
+            if (!$tikwmOk) {
+                $noviCalled = true;
+                $novi = ApifyClient::fetchProfileViaNovi($username);
+                if (($novi['ok'] ?? false) === true && !empty($novi['data'])) {
+                    foreach (['bio', 'avatar_url', 'following', 'followers', 'likes', 'video_count', 'verified', 'display_name'] as $k) {
+                        $fillField($k, $novi['data'][$k] ?? null);
+                    }
+                }
+            }
+        } catch (Throwable) {
+            // Enrichment must never break the fetch: Apify's data stands.
+        }
+        return $d;
+    }
+
     /** Session-review shape from a fetch (same pattern as the video fetch review). */
     public static function reviewFromFetch(array $d, string $username, string $avatarPath, array $videos): array {
         return [
@@ -204,6 +361,7 @@ final class ProfileService {
             'followers' => $d['followers'] ?? null,
             'likes' => $d['likes'] ?? null,
             'video_count' => $d['video_count'] ?? null,
+            'verified' => $d['verified'] ?? null,
             'videos' => $videos,
             'fetched_at' => date('Y-m-d H:i:s'),
         ];
@@ -224,10 +382,11 @@ final class ProfileService {
             'followers' => $review['followers'] ?? null,
             'likes' => $review['likes'] ?? null,
             'video_count' => $review['video_count'] ?? null,
+            'verified' => $review['verified'] ?? null,
             'videos' => $review['videos'] ?? [],
         ]);
         $pdo = Database::pdo();
-        $st = $pdo->prepare('INSERT INTO profiles (workspace_id, user_id, username, display_name, bio, avatar_path, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, source_type, source_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $st = $pdo->prepare('INSERT INTO profiles (workspace_id, user_id, username, display_name, bio, avatar_path, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, verified, source_type, source_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
         $st->execute([
             $wsId, $userId,
             (string)$fields['username'], (string)$fields['display_name'], (string)$fields['bio'],
@@ -239,6 +398,7 @@ final class ProfileService {
             $fields['studio_post_views'] ?? null, (string)($fields['studio_post_views_delta'] ?? ''),
             $fields['studio_net_followers'] ?? null, (string)($fields['studio_net_followers_delta'] ?? ''),
             $fields['studio_likes'] ?? null, (string)($fields['studio_likes_delta'] ?? ''),
+            !empty($fields['verified']) ? 1 : 0,
             'integration', 'Apify fetch — TikTok Profile Link',
         ]);
         // Step 3: a profile was created — back it up (fire-and-forget;
@@ -250,6 +410,71 @@ final class ProfileService {
         // triggered a backup).
         Backup::requestBackup();
         return (int)$pdo->lastInsertId();
+    }
+
+    /**
+     * p9corr tap-to-play — record an on-demand downloaded video for one
+     * grid tile. $localPath is a web path like
+     * /storage/profile-videos/video_<id>_<hex>.mp4 (files live in
+     * storage/profile-videos/, OUTSIDE uploads/, so they never bloat
+     * the GitHub backup snapshot and are never restored — a stale
+     * pointer self-heals because the download route verifies the file
+     * exists on disk before returning it). A profile write, so it
+     * triggers a backup like every other ProfileService write.
+     * Returns true on success.
+     */
+    public static function setVideoLocalPath(int $wsId, int $id, int $index, string $localPath): bool {
+        $p = self::find($wsId, $id);
+        if ($p === null) return false;
+        // find() already decodes videos to an array — json_decode() on
+        // that array would yield null ("Array" is not JSON), so accept
+        // the array as-is and only decode a raw JSON string.
+        $videos = $p['videos'] ?? null;
+        if (is_string($videos)) $videos = json_decode($videos, true);
+        if (!is_array($videos) || !isset($videos[$index]) || !is_array($videos[$index])) return false;
+        $videos[$index]['local_path'] = $localPath;
+        $st = Database::pdo()->prepare('UPDATE profiles SET videos=? WHERE id=? AND workspace_id=?');
+        $st->execute([json_encode($videos), $id, $wsId]);
+        Backup::requestBackup();
+        return true;
+    }
+
+    // p9corr (spec 3 §4): the like toggle. Records whether this video
+    // is liked by the viewer (liked = red filled heart, count +1) and
+    // whether the "🔁 Repost to followers" pill was shown (it appears
+    // after a double-tap like and persists). A fetch never returns these
+    // flags (owner-only), so they default false and only the toggles
+    // write them. Like setVideoSaved, this is a profile write, so it
+    // requests a backup.
+    public static function setVideoLiked(int $wsId, int $id, int $index, bool $liked, bool $repostPill): bool {
+        $p = self::find($wsId, $id);
+        if ($p === null) return false;
+        $videos = $p['videos'] ?? null;
+        if (is_string($videos)) $videos = json_decode($videos, true);
+        if (!is_array($videos) || !isset($videos[$index]) || !is_array($videos[$index])) return false;
+        $videos[$index]['liked'] = $liked;
+        $videos[$index]['repostPill'] = $repostPill;
+        $st = Database::pdo()->prepare('UPDATE profiles SET videos=? WHERE id=? AND workspace_id=?');
+        $st->execute([json_encode($videos), $id, $wsId]);
+        Backup::requestBackup();
+        return true;
+    }
+    // p9corr (spec 2 §3): the bookmark toggle. Records whether this
+    // video is saved by the viewer (saved = yellow filled, count +1).
+    // A fetch never returns this flag (owner-only), so it defaults
+    // unsaved and only the toggle writes it. Like setVideoLocalPath,
+    // this is a profile write, so it requests a backup.
+    public static function setVideoSaved(int $wsId, int $id, int $index, bool $saved): bool {
+        $p = self::find($wsId, $id);
+        if ($p === null) return false;
+        $videos = $p['videos'] ?? null;
+        if (is_string($videos)) $videos = json_decode($videos, true);
+        if (!is_array($videos) || !isset($videos[$index]) || !is_array($videos[$index])) return false;
+        $videos[$index]['saved'] = $saved;
+        $st = Database::pdo()->prepare('UPDATE profiles SET videos=? WHERE id=? AND workspace_id=?');
+        $st->execute([json_encode($videos), $id, $wsId]);
+        Backup::requestBackup();
+        return true;
     }
 
     /**

@@ -15,6 +15,7 @@ require __DIR__ . '/../src/AccessKeys.php';
 require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/ApifyClient.php';
+require __DIR__ . '/../src/TikWmClient.php';
 require __DIR__ . '/../src/MediaDownload.php';
 require __DIR__ . '/../src/YtDlpDownload.php';
 require __DIR__ . '/../src/PreviewDownload.php';
@@ -110,8 +111,13 @@ if ($path === '/docs/csv-template.csv') {
 // rewrote it to the front controller and no route served it). Served
 // here with the right content type. Names are unguessable random hex,
 // and the route is signed-in-only (board pages are behind auth too).
-if (str_starts_with($path, '/storage/uploads/')) {
-    $name = substr($path, strlen('/storage/uploads/'));
+// p9corr: the same route also serves storage/profile-videos/ — the
+// on-demand tap-to-play downloads, kept OUT of uploads/ so they never
+// bloat the GitHub backup snapshot (uploads/ is snapshotted).
+if (str_starts_with($path, '/storage/uploads/') || str_starts_with($path, '/storage/profile-videos/')) {
+    $isPv = str_starts_with($path, '/storage/profile-videos/');
+    $prefix = $isPv ? '/storage/profile-videos/' : '/storage/uploads/';
+    $name = substr($path, strlen($prefix));
     $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
     $mime = match ($ext) {
         'jpg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif',
@@ -120,7 +126,7 @@ if (str_starts_with($path, '/storage/uploads/')) {
     };
     if ($mime === null || !preg_match('#^[A-Za-z0-9._-]+$#', $name) || str_contains($name, '..')) { http_response_code(404); exit; }
     if (!Auth::user()) { http_response_code(404); exit; }
-    $file = APP_ROOT . '/storage/uploads/' . $name;
+    $file = APP_ROOT . ($isPv ? '/storage/profile-videos/' : '/storage/uploads/') . $name;
     if (!is_file($file)) { http_response_code(404); exit; }
     // Long cache + ETag/Last-Modified: files never change in place
     // (new uploads get new random names), so repeat loads — tab
@@ -541,6 +547,14 @@ if ($path === '/profiles/fetch' && $method === 'POST') {
         redirect('/boards/new?tab=profile');
     }
     $d = $res['data'];
+    // p9corr second sources: Apify is primary (videos + name). TikWM
+    // (free, no key) fills what Apify did not return — bio, avatar,
+    // counts, verified, per-video durations/covers/play URLs — and the
+    // Novi Apify actor backs it up when TikWM fails. Apify wins on
+    // conflict; a field filled here is real fetched data (tempFill()
+    // will not mark it Temporary). Never throws; a failed source just
+    // leaves its fields for tempFill().
+    $d = ProfileService::enrichFromSecondSources($d, $username);
     // Avatar + grid covers are downloaded into storage now (same
     // pattern as the video fetch's thumbnail download, board id 0 =
     // no profile exists yet). A failed download keeps the CDN URL as
@@ -580,15 +594,102 @@ if ($path === '/profiles/generate' && $method === 'POST') {
     redirect('/profiles/' . $id);
 }
 
+// p9corr tap-to-play — on-demand download of ONE grid video (never all
+// 25 at fetch time: 25 x several MB would blow the Render Free 5 GB/mo
+// bandwidth and bloat the GitHub backup snapshot). The grid player tries
+// the stored CDN play URLs first; only when every candidate fails does
+// it POST here. The video is downloaded via the existing yt-dlp path
+// into storage/profile-videos/ (outside uploads/, so the backup never
+// snapshots it) and the local URL is returned for the player. A repeat
+// tap reuses the stored file when it is still on disk.
+if (preg_match('#^/profiles/(\d+)/videos/(\d+)/download$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    set_time_limit(180);
+    $id = (int)$m[1]; $idx = (int)$m[2];
+    $p = ProfileService::find($wid, $id);
+    if (!$p) { http_response_code(404); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'not_found']); exit; }
+    // find() already decodes videos to an array (see the same bug fixed
+    // in setVideoLocalPath, p9corr) — json_decode() on that array would
+    // yield null ("Array" is not JSON) and every download would 404.
+    $videos = $p['videos'] ?? [];
+    $v = is_array($videos) ? ($videos[$idx] ?? null) : null;
+    if (!is_array($v)) { http_response_code(404); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'not_found']); exit; }
+    // Reuse a previous download when the file is still on disk.
+    $local = (string)($v['local_path'] ?? '');
+    if ($local !== '' && str_starts_with($local, '/storage/profile-videos/')) {
+        $fname = substr($local, strlen('/storage/profile-videos/'));
+        if (preg_match('#^[A-Za-z0-9._-]+$#', $fname) && is_file(APP_ROOT . '/storage/profile-videos/' . $fname)) {
+            header('Content-Type: application/json');
+            echo json_encode(['ok' => true, 'url' => $local, 'cached' => true]);
+            exit;
+        }
+    }
+    $url = (string)($v['video_url'] ?? '');
+    if ($url === '') { http_response_code(422); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'no_video_url']); exit; }
+    $dir = APP_ROOT . '/storage/profile-videos';
+    if (!is_dir($dir)) mkdir($dir, 0770, true);
+    $stored = YtDlpDownload::download($url, $id, $dir);
+    if ($stored === null) { http_response_code(502); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'download_failed']); exit; }
+    // download() returns the absolute path for a custom dir; the web
+    // path is /storage/profile-videos/<name>.
+    $webPath = '/storage/profile-videos/' . basename($stored);
+    ProfileService::setVideoLocalPath($wid, $id, $idx, $webPath);
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => true, 'url' => $webPath, 'cached' => false]);
+    exit;
+}
+
+// p9corr (spec 2 §3): bookmark toggle — persists the saved flag on the
+// video row (videos JSON). The player updates its UI instantly and
+// fires this fire-and-forget; a failed save keeps the session-only
+// toggle, never blocks the tap.
+if (preg_match('#^/profiles/(\d+)/videos/(\d+)/saved$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $id = (int)$m[1]; $idx = (int)$m[2];
+    $saved = (($_POST['saved'] ?? '') === '1');
+    if (!ProfileService::setVideoSaved($wid, $id, $idx, $saved)) {
+        http_response_code(404); header('Content-Type: application/json');
+        echo json_encode(['ok' => false, 'error' => 'not_found']); exit;
+    }
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => true, 'saved' => $saved]);
+    exit;
+}
+
+// p9corr (spec 3 §4): like toggle — persists the liked flag and the
+// "🔁 Repost to followers" pill flag on the video row (videos JSON).
+// Same fire-and-forget pattern as /saved: the player updates its UI
+// instantly and the toggle survives a page reload.
+if (preg_match('#^/profiles/(\d+)/videos/(\d+)/liked$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $id = (int)$m[1]; $idx = (int)$m[2];
+    $liked = (($_POST['liked'] ?? '') === '1');
+    $repost = (($_POST['repost'] ?? '') === '1');
+    if (!ProfileService::setVideoLiked($wid, $id, $idx, $liked, $repost)) {
+        http_response_code(404); header('Content-Type: application/json');
+        echo json_encode(['ok' => false, 'error' => 'not_found']); exit;
+    }
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => true, 'liked' => $liked, 'repost' => $repost]);
+    exit;
+}
+
 if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     $p = ProfileService::find($wid, (int)$m[1]);
     if (!$p) not_found();
     $editErrs = $_SESSION['profile_edit_errors'] ?? [];
     $editOld = $_SESSION['profile_edit_old'] ?? null;
     unset($_SESSION['profile_edit_errors'], $_SESSION['profile_edit_old']);
+    // p9corr tap-to-play: "More insights" board links, one query for
+    // the whole grid (title-prefix match — see boardUrlForVideo).
+    $boardUrls = ProfileService::boardUrlsForVideos($wid, is_array($p['videos'] ?? null) ? $p['videos'] : []);
     View::render('profiles/show', ['active' => 'analytics', 'profile' => $p,
         'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
-        'editErrors' => $editErrs, 'editOld' => $editOld, 'hideChrome' => true], 'Profile — ' . ($p['display_name'] ?: '@' . $p['username']));
+        'editErrors' => $editErrs, 'editOld' => $editOld, 'hideChrome' => true,
+        'boardUrls' => $boardUrls], 'Profile — ' . ($p['display_name'] ?: '@' . $p['username']));
     exit;
 }
 

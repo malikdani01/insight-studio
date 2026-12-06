@@ -112,6 +112,48 @@ final class Database {
                 self::pdo()->exec("ALTER TABLE profiles ADD COLUMN {$col} {$type}");
             }
         }
+        // Profile p9corr — verified flag (TikWM/Novi fetch, 1 = the
+        // account carries TikTok's blue verification check). Rendered
+        // as a blue check next to the display name when 1; 0/absent
+        // renders nothing (vaultclips9 is unverified, so nothing shows).
+        if (!in_array('verified', $pcols, true)) {
+            self::pdo()->exec('ALTER TABLE profiles ADD COLUMN verified INTEGER DEFAULT 0');
+        }
+        // Profile p9corr — header ledger backfill (same bug class as
+        // the Studio card, deploy #13): Step 1 tempFill() gave the
+        // header a fresh random_int() roll per profile (live: profile 2
+        // = 42.5K/483.1K, profile 7 = 22.4K/159.8K), so the same account
+        // showed different numbers on every fetch and never matched
+        // real TikTok (5,229/83.7K/alpha-2DRT/badge 9+, Dec 4
+        // recording). Correct ONLY vaultclips9 rows whose fields are
+        // still listed in temp_fields (Temporary placeholders); a value
+        // the user entered in Edit Mode is never in temp_fields, so it
+        // is never touched (profile 1 keeps its 5,229/83.7K/alpha-2DRT/
+        // badge 4). Other accounts are never touched — there is no
+        // ledger for them. Corrected values STAY Temporary
+        // (temp_fields untouched). No Backup::requestBackup() here:
+        // migrate() runs on every container boot via bin/migrate.php
+        // in docker-entrypoint.sh, AFTER bin/restore.php — so the
+        // correction re-applies on every deploy/restart even if the
+        // backup snapshot still holds the old random values.
+        $headerLedger = [
+            'following' => 15, 'followers' => 5229, 'likes' => 83700,
+            'bio' => 'alpha-2DRT', 'badge_count' => '9+',
+        ];
+        foreach (self::pdo()->query("SELECT id, username, temp_fields, following, followers, likes, bio, badge_count FROM profiles WHERE LOWER(username) = 'vaultclips9'")->fetchAll() as $prow) {
+            $ptemp = json_decode((string)($prow['temp_fields'] ?? ''), true);
+            if (!is_array($ptemp)) $ptemp = [];
+            $set = []; $vals = [];
+            foreach ($headerLedger as $k => $v) {
+                if (in_array($k, $ptemp, true) && (string)($prow[$k] ?? '') !== (string)$v) {
+                    $set[] = $k . '=?'; $vals[] = $v;
+                }
+            }
+            if ($set !== []) {
+                $vals[] = $prow['id'];
+                self::pdo()->prepare('UPDATE profiles SET ' . implode(', ', $set) . ' WHERE id=?')->execute($vals);
+            }
+        }
         // Profile Studio-card seed correction (Step 7-studio): the
         // Step 1 tempFill() gave the Studio card a fresh random_int()
         // roll per profile (live: 21.1K/-3/136, 1,269/43/372,

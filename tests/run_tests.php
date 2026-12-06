@@ -26,6 +26,7 @@ require __DIR__ . '/../src/Chart.php';
 require __DIR__ . '/../src/Inspiration.php';
 require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/ApifyClient.php';
+require __DIR__ . '/../src/TikWmClient.php';
 require __DIR__ . '/../src/GeminiClient.php';
 require __DIR__ . '/../src/Providers.php';
 require __DIR__ . '/../src/VideoDims.php';
@@ -738,16 +739,19 @@ check('p2: Analytics title links to Editor Mode; edit mode shows Save + per-day 
     && str_contains($renderAnalytics($p1Fixed, '7d', 'edit'), '>Save</button>')
     && str_contains($renderAnalytics($p1Fixed, '7d', 'edit'), 'name="series[post_views]"')
     && str_contains($renderAnalytics($p1Fixed, '7d', 'edit'), 'name="tiles[0][raw]"'));
-// Grid tile correction (user 2026-12-06 ~15:06 PKT, 05:04 screenshot):
-// tiles show ONLY the hollow play triangle + view count — no date, no duration.
-check('p2: profile grid tiles show views-only (hollow-triangle SVG, no date, no duration span)',
+// Grid tile overlay (user REVERSAL 2026-12-06 ~21:01 PKT, p9corr):
+// the 15:06 "views only" instruction is superseded — tiles now show
+// "views · date" + the duration pill, exactly like real TikTok.
+check('p2: profile grid tiles show views · date + duration pill (hollow-triangle SVG, user reversal of views-only)',
     str_contains($p1View, 'pf-tile-play') && str_contains($p1View, '14.4K')
-    && !str_contains($p1View, 'pf-tile-dur') && !str_contains($p1View, '4 Aug')
-    && !str_contains($p1View, '· 18 Nov'));
-// Profile-page measurement fixes from the 05:04 screenshot (bio 12px, plus 23px).
+    && str_contains($p1View, '· 18 Nov') && str_contains($p1View, 'pf-tile-dur')
+    && str_contains($p1View, '0:59'));
+// Profile-page measurement fixes (bio 12px; plus badge: the 05:04
+// screenshot's 23px is the cyan DISC — the box is 27px with the 2px
+// border, measured 2026-12-06 p9corr).
 $cssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
-check('p2: profile bio is 12px and the avatar plus badge is 23px (05:04 screenshot, both references agree)',
-    str_contains($cssSrc, '.pf-bio{font-size:12px') && str_contains($cssSrc, '.pf-plus{position:absolute;right:-2px;bottom:-2px;width:23px;height:23px'));
+check('p2: profile bio is 12px and the avatar plus badge is 27px (23px cyan disc + 2px border)',
+    str_contains($cssSrc, '.pf-bio{font-size:12px') && str_contains($cssSrc, '.pf-plus{position:absolute;right:-2px;bottom:-2px;width:27px;height:27px'));
 check('p2: Analytics CSS (.pa-*) exists for the shell, tiles, chart, traffic, sheet',
     str_contains($cssSrc, '.pa-page{') && str_contains($cssSrc, '.pa-tabs{')
     && str_contains($cssSrc, '.pa-tile{') && str_contains($cssSrc, '.pa-chart')
@@ -3776,6 +3780,454 @@ check('p8thumb: Dockerfile installs GD with JPEG/WebP (variants work on live)',
 if (is_string($p8Full)) { @unlink(APP_ROOT . '/' . $p8Full); @unlink(APP_ROOT . '/' . $p8Variant); }
 @unlink(APP_ROOT . '/' . $p8OldRel); @unlink(APP_ROOT . '/' . $p8OldVariant); @unlink(APP_ROOT . '/' . $p8VidRel);
 
+// --- p9corr: profile correction round (2026-12-06) ---
+// Header ledger seed + migrate backfill (same bug class as the Studio
+// card, deploy #13): Step 1 tempFill() rolled RANDOM header values per
+// fetch (live profile 7 = 22.4K/159.8K/"Daily videos"/badge 5), so the
+// same account never matched real TikTok (5,229/83.7K/alpha-2DRT/9+).
+// Grid overlays (date + duration, the user's reversal of his own
+// views-only instruction), measured header/tab/nav fixes, fetch audit
+// (region/music cover), second sources (TikWM + Novi), tap-to-play.
+$p9Seed = ProfileService::tempFill(['username' => 'vaultclips9']);
+check('p9corr: tempFill seeds vaultclips9 header with the ledger (15/5229/83700/alpha-2DRT/9+), still Temporary',
+    (int)$p9Seed[0]['following'] === 15 && (int)$p9Seed[0]['followers'] === 5229
+    && (int)$p9Seed[0]['likes'] === 83700 && (string)$p9Seed[0]['bio'] === 'alpha-2DRT'
+    && (string)$p9Seed[0]['badge_count'] === '9+'
+    && in_array('following', $p9Seed[1], true) && in_array('followers', $p9Seed[1], true)
+    && in_array('likes', $p9Seed[1], true) && in_array('bio', $p9Seed[1], true)
+    && in_array('badge_count', $p9Seed[1], true));
+check('p9corr: tempFill keeps a provided vaultclips9 value (case-insensitive username) and seeds only the missing fields',
+    (function (): bool {
+        [$f, $t] = ProfileService::tempFill(['username' => 'VAULTCLIPS9', 'followers' => 6000, 'bio' => 'mine']);
+        return (int)$f['followers'] === 6000 && (string)$f['bio'] === 'mine'
+            && (int)$f['following'] === 15 && (int)$f['likes'] === 83700
+            && !in_array('followers', $t, true) && !in_array('bio', $t, true)
+            && in_array('following', $t, true) && in_array('likes', $t, true);
+    })());
+check('p9corr: tempFill keeps the random temp pool for other usernames (no ledger there)',
+    (function (): bool {
+        $bios = ['Daily videos', 'Follow for more', 'New videos every day', 'Clips & moments', 'Watch. Like. Follow.'];
+        for ($i = 0; $i < 5; $i++) {
+            [$f] = ProfileService::tempFill(['username' => 'someother']);
+            if (!in_array($f['bio'], $bios, true)) return false;
+            if ((string)$f['bio'] === 'alpha-2DRT') return false;
+            if ((int)$f['followers'] === 5229 && (int)$f['likes'] === 83700 && (int)$f['following'] === 15) return false;
+        }
+        return true;
+    })());
+check('p9corr: migrate() backfills Temporary vaultclips9 headers to the ledger; leaves user-entered + other-account + mixed values alone',
+    (function () use ($wid, $uid): bool {
+        $pdo = Database::pdo();
+        $cols = '(workspace_id, user_id, username, display_name, bio, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, source_type, source_label)';
+        $qs = '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+        $hdr = ['following', 'followers', 'likes', 'bio', 'badge_count'];
+        // (a) Temporary vaultclips9 with a random roll (live profile 7).
+        $pdo->prepare("INSERT INTO profiles $cols VALUES $qs")->execute([$wid, $uid, 'vaultclips9', 'Vault Clips', 'Daily videos', 42, 22400, 159800, 25, '5', '[]', 1, json_encode($hdr), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $aId = (int)$pdo->lastInsertId();
+        // (b) User-corrected vaultclips9 (live profile 1) — not Temporary.
+        $pdo->prepare("INSERT INTO profiles $cols VALUES $qs")->execute([$wid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 25, '4', '[]', 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $bId = (int)$pdo->lastInsertId();
+        // (c) Other account, Temporary — no ledger for it.
+        $pdo->prepare("INSERT INTO profiles $cols VALUES $qs")->execute([$wid, $uid, 'fadi_pindi', 'Fadi Pindi', 'Daily videos', 2, 14100, 437600, 25, '9+', '[]', 1, json_encode($hdr), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $cId = (int)$pdo->lastInsertId();
+        // (d) MIXED vaultclips9: followers user-corrected (6,000), bio still Temporary.
+        $pdo->prepare("INSERT INTO profiles $cols VALUES $qs")->execute([$wid, $uid, 'vaultclips9', 'Vault Clips', 'Daily videos', 15, 6000, 159800, 25, '5', '[]', 1, json_encode(['bio', 'likes', 'badge_count']), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $dId = (int)$pdo->lastInsertId();
+        Database::migrate();
+        $a = ProfileService::find($wid, $aId);
+        $b = ProfileService::find($wid, $bId);
+        $c = ProfileService::find($wid, $cId);
+        $d = ProfileService::find($wid, $dId);
+        if ($a === null || $b === null || $c === null || $d === null) return false;
+        $aOk = (int)$a['following'] === 15 && (int)$a['followers'] === 5229 && (int)$a['likes'] === 83700
+            && (string)$a['bio'] === 'alpha-2DRT' && (string)$a['badge_count'] === '9+' && ProfileService::isTemp($a);
+        $bOk = (int)$b['followers'] === 5229 && (string)$b['badge_count'] === '4' && !ProfileService::isTemp($b);
+        $cOk = (int)$c['followers'] === 14100 && (int)$c['likes'] === 437600 && (string)$c['bio'] === 'Daily videos';
+        $dOk = (int)$d['followers'] === 6000 && (string)$d['bio'] === 'alpha-2DRT' && (int)$d['likes'] === 83700 && (string)$d['badge_count'] === '9+';
+        return $aOk && $bOk && $cOk && $dOk;
+    })());
+// Player formatters: "11-18" month-day + flag emoji (2-letter code only).
+check('p9corr: fmtPlayerDate renders "11-18" (M-D, no leading zeros); flagEmoji maps US to the flag and rejects anything else',
+    ProfileService::fmtPlayerDate('2026-11-18 14:55:00') === '11-18'
+    && ProfileService::fmtPlayerDate('2026-11-05 11:40:00') === '11-5'
+    && ProfileService::fmtPlayerDate('') === '' && ProfileService::fmtPlayerDate(null) === ''
+    && ProfileService::flagEmoji('US') === "\u{1F1FA}\u{1F1F8}"
+    && ProfileService::flagEmoji('us') === "\u{1F1FA}\u{1F1F8}"
+    && ProfileService::flagEmoji('USA') === '' && ProfileService::flagEmoji('') === '' && ProfileService::flagEmoji(null) === '');
+// Fetch audit: mapItem now carries video_id / music (+cover) / author
+// avatar + verified / region; mapProfileItems keeps them on the video
+// rows with the play URLs + per-video engagement (the profile grid
+// player needs them; the board fetch gets them through the same layer).
+$p9ApifyItem = [
+    'id' => '7401234567890123456', 'text' => 'EVERY SINGLE TIME',
+    'createTime' => 1763470500, 'playCount' => 14400, 'diggCount' => 120,
+    'commentCount' => 3, 'shareCount' => 14, 'collectCount' => 45,
+    'duration' => 59,
+    'region' => 'us', 'video' => ['downloadAddr' => 'https://cdn.example.com/play.mp4'],
+    'musicMeta' => ['musicName' => 'DIENAMITE', 'musicAuthor' => 'xikers', 'cover' => 'https://cdn.example.com/disc.jpg'],
+    'authorMeta' => ['avatar' => 'https://cdn.example.com/avatar.jpg', 'verified' => true],
+];
+$p9Mapped = ApifyClient::mapItem($p9ApifyItem, '');
+check('p9corr: mapItem maps video_id, music + cover, author avatar + verified, region (uppercased, 2-letter only)',
+    ($p9Mapped['video_id'] ?? null) === '7401234567890123456'
+    && ($p9Mapped['music'] ?? '') === 'DIENAMITE — xikers'
+    && ($p9Mapped['music_cover'] ?? '') === 'https://cdn.example.com/disc.jpg'
+    && ($p9Mapped['author_avatar'] ?? '') === 'https://cdn.example.com/avatar.jpg'
+    && ($p9Mapped['author_verified'] ?? null) === true
+    && ($p9Mapped['region'] ?? null) === 'US'
+    && ($p9Mapped['likes'] ?? 0) === 120 && ($p9Mapped['shares'] ?? 0) === 14);
+$p9ProfileRun = [[
+    'uniqueId' => 'vaultclips9', 'nickname' => 'Vault Clips',
+    'videos' => [$p9ApifyItem],
+]];
+$p9ProfileMapped = ApifyClient::mapProfileItems($p9ProfileRun, 'vaultclips9');
+$p9VideoRow = $p9ProfileMapped['videos'][0] ?? [];
+check('p9corr: mapProfileItems keeps play_urls + video_id + music + cover + region + per-video engagement on the video row',
+    ($p9VideoRow['video_id'] ?? null) === '7401234567890123456'
+    && ($p9VideoRow['music'] ?? '') === 'DIENAMITE — xikers'
+    && ($p9VideoRow['music_cover'] ?? '') === 'https://cdn.example.com/disc.jpg'
+    && ($p9VideoRow['region'] ?? null) === 'US'
+    && ($p9VideoRow['likes'] ?? 0) === 120 && ($p9VideoRow['comments'] ?? 0) === 3
+    && ($p9VideoRow['shares'] ?? 0) === 14 && ($p9VideoRow['saves'] ?? 0) === 45
+    && is_array($p9VideoRow['play_urls'] ?? null) && in_array('https://cdn.example.com/play.mp4', $p9VideoRow['play_urls'], true)
+    && ($p9VideoRow['duration_s'] ?? null) !== null && ($p9VideoRow['posted_at'] ?? '') !== '');
+// TikWM mapPost: region + music cover, tolerant (only when present).
+$p9TikPost = ['id' => '7401234567890123456', 'title' => 'EVERY SINGLE TIME', 'duration' => 59,
+    'play_count' => 14400, 'region' => 'US',
+    'music_info' => ['title' => 'DIENAMITE', 'author' => 'xikers', 'cover' => 'https://cdn.example.com/disc2.jpg']];
+$p9TikMapped = TikWmClient::mapPost($p9TikPost);
+check('p9corr: TikWM mapPost carries region + music cover + duration + views',
+    ($p9TikMapped['region'] ?? null) === 'US' && ($p9TikMapped['music_cover'] ?? '') === 'https://cdn.example.com/disc2.jpg'
+    && ($p9TikMapped['music'] ?? '') === 'DIENAMITE — xikers' && (float)($p9TikMapped['duration_s'] ?? 0) === 59.0
+    && ($p9TikMapped['views'] ?? 0) === 14400);
+// Second sources: TikWM fills what Apify did not return; Apify values
+// win on conflict (fill-only-missing); Novi runs ONLY when TikWM's
+// profile call fails. Transports are injected — no network, no keys.
+$p9TikInfo = ['code' => 0, 'data' => ['user' => [
+    'signature' => 'alpha-2DRT', 'avatarLarger' => 'https://cdn.example.com/avatar-lg.jpg',
+    'follower_count' => 5229, 'following_count' => 15, 'total_favorited' => 83700,
+    'aweme_count' => 229, 'verified' => false]]];
+$p9TikPosts = ['code' => 0, 'data' => ['videos' => [
+    ['id' => '7401234567890123456', 'duration' => 59, 'play' => 'https://cdn.example.com/tikwm-play.mp4',
+     'cover' => 'https://cdn.example.com/tikwm-cover.jpg', 'play_count' => 14400]]]];
+$p9TikTransport = function (string $url) use ($p9TikInfo, $p9TikPosts): array {
+    if (str_contains($url, '/user/info')) return ['ok' => true, 'code' => 200, 'body' => json_encode($p9TikInfo)];
+    if (str_contains($url, '/user/posts')) return ['ok' => true, 'code' => 200, 'body' => json_encode($p9TikPosts)];
+    return ['ok' => false, 'code' => 404, 'body' => ''];
+};
+$p9Empty = ['username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'bio' => '', 'avatar_url' => '',
+    'following' => null, 'followers' => null, 'likes' => null, 'video_count' => null, 'verified' => null,
+    'videos' => [['video_id' => '7401234567890123456', 'title' => 'EVERY SINGLE TIME', 'duration_s' => null,
+        'cover_url' => '', 'play_urls' => [], 'posted_at' => null, 'views' => null]]];
+TikWmClient::setTransport($p9TikTransport);
+ApifyClient::setApiTransport(null);
+$p9Enriched = ProfileService::enrichFromSecondSources($p9Empty, 'vaultclips9', $p9TikCalled, $p9NoviCalled);
+check('p9corr: TikWM fills bio/counts/avatar/video_count when Apify returns none (and fills the video duration + cover + play URL by video id)',
+    $p9TikCalled === true && $p9NoviCalled === false
+    && ($p9Enriched['bio'] ?? '') === 'alpha-2DRT'
+    && ($p9Enriched['avatar_url'] ?? '') === 'https://cdn.example.com/avatar-lg.jpg'
+    && (int)($p9Enriched['followers'] ?? 0) === 5229 && (int)($p9Enriched['following'] ?? 0) === 15
+    && (int)($p9Enriched['likes'] ?? 0) === 83700 && (int)($p9Enriched['video_count'] ?? 0) === 229
+    && (float)($p9Enriched['videos'][0]['duration_s'] ?? 0) === 59.0
+    && ($p9Enriched['videos'][0]['cover_url'] ?? '') === 'https://cdn.example.com/tikwm-cover.jpg'
+    && ($p9Enriched['videos'][0]['play_urls'][0] ?? '') === 'https://cdn.example.com/tikwm-play.mp4');
+check('p9corr: Apify values win on conflict — TikWM fills only the missing fields',
+    (function () use ($p9TikTransport): bool {
+        TikWmClient::setTransport($p9TikTransport);
+        ApifyClient::setApiTransport(null);
+        $d = ['username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'bio' => 'kept bio',
+            'avatar_url' => 'https://cdn.example.com/kept.jpg', 'following' => 99, 'followers' => null,
+            'likes' => null, 'video_count' => null, 'verified' => null, 'videos' => []];
+        $out = ProfileService::enrichFromSecondSources($d, 'vaultclips9', $tc, $nc);
+        return ($out['bio'] ?? '') === 'kept bio' && ($out['avatar_url'] ?? '') === 'https://cdn.example.com/kept.jpg'
+            && (int)($out['following'] ?? 0) === 99 && (int)($out['followers'] ?? 0) === 5229 && $nc === false;
+    })());
+check('p9corr: Novi runs ONLY when TikWM fails — and fills bio/counts/avatar from the actor',
+    (function () use ($wid, $uid): bool {
+        // fetchProfileViaNovi needs an API key (any non-empty one —
+        // the transport below answers instead of the network).
+        Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+        // TikWM fails outright (unreachable) → Novi must run.
+        TikWmClient::setTransport(function (string $url): array { return ['ok' => false, 'code' => 0, 'body' => '']; });
+        $noviItem = ['unique_id' => 'vaultclips9', 'nickname' => 'Vault Clips', 'signature' => 'alpha-2DRT',
+            'follower_count' => 5229, 'following_count' => 15, 'total_favorited' => 83700, 'aweme_count' => 229,
+            'avatarLarger' => 'https://cdn.example.com/novi-avatar.jpg', 'verified' => false];
+        ApifyClient::setApiTransport(function (string $method, string $path, ?array $body) use ($noviItem): array {
+            if ($method === 'POST' && str_contains($path, '/runs')) {
+                return ['ok' => true, 'data' => ['data' => ['id' => 'run1', 'defaultDatasetId' => 'ds1']]];
+            }
+            if ($method === 'GET' && str_contains($path, '/actor-runs/')) {
+                return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+            }
+            if ($method === 'GET' && str_contains($path, '/datasets/')) {
+                return ['ok' => true, 'data' => [$noviItem]];
+            }
+            return ['ok' => false, 'error' => 'unexpected'];
+        });
+        $d = ['username' => 'vaultclips9', 'display_name' => '', 'bio' => '', 'avatar_url' => '',
+            'following' => null, 'followers' => null, 'likes' => null, 'video_count' => null, 'verified' => null, 'videos' => []];
+        $out = ProfileService::enrichFromSecondSources($d, 'vaultclips9', $tc, $nc);
+        TikWmClient::setTransport(null);
+        ApifyClient::setApiTransport(null);
+        Settings::delete('apify_api_key');
+        return $tc === true && $nc === true
+            && ($out['bio'] ?? '') === 'alpha-2DRT' && (int)($out['followers'] ?? 0) === 5229
+            && ($out['avatar_url'] ?? '') === 'https://cdn.example.com/novi-avatar.jpg';
+    })());
+check('p9corr: Novi mapNoviItem maps the actor row (snake_case + camelCase, largest avatar first, verified bool)',
+    (function (): bool {
+        $m = ApifyClient::mapNoviItem(['unique_id' => 'vaultclips9', 'nickname' => 'Vault Clips',
+            'followerCount' => 5229, 'followingCount' => 15, 'total_favorited' => 83700, 'aweme_count' => 229,
+            'signature' => 'alpha-2DRT', 'avatarThumb' => 'https://cdn.example.com/t.jpg',
+            'avatarMedium' => 'https://cdn.example.com/m.jpg', 'avatarLarger' => 'https://cdn.example.com/l.jpg',
+            'verified' => true]);
+        return ($m['followers'] ?? 0) === 5229 && ($m['following'] ?? 0) === 15 && ($m['likes'] ?? 0) === 83700
+            && ($m['video_count'] ?? 0) === 229 && ($m['bio'] ?? '') === 'alpha-2DRT'
+            && ($m['avatar_url'] ?? '') === 'https://cdn.example.com/l.jpg' && ($m['verified'] ?? null) === true;
+    })());
+// Re-fetch never overwrites a user-edited profile: a second fetch for
+// the same username creates a NEW profile; the edited row is untouched.
+check('p9corr: a re-fetch never overwrites user-edited fields (the edited row stays byte-identical)',
+    (function () use ($wid, $uid): bool {
+        $review = ProfileService::reviewFromFetch(
+            ['username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'bio' => '', 'following' => null,
+             'followers' => null, 'likes' => null, 'video_count' => 25, 'verified' => false, 'avatar_url' => ''],
+            'vaultclips9', '', []);
+        $id = ProfileService::createFromReview($wid, $uid, $review);
+        $errs = ProfileService::update($id, ['username' => 'vaultclips9', 'display_name' => 'Vault Clips',
+            'bio' => 'alpha-2DRT', 'following' => '15', 'followers' => '5229', 'likes' => '83700', 'badge_count' => '4']);
+        if ($errs !== []) return false;
+        $before = ProfileService::find($wid, $id);
+        $review2 = ProfileService::reviewFromFetch(
+            ['username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'bio' => 'OTHER BIO', 'following' => 99,
+             'followers' => 99999, 'likes' => 111, 'video_count' => 25, 'verified' => false, 'avatar_url' => ''],
+            'vaultclips9', '', []);
+        $id2 = ProfileService::createFromReview($wid, $uid, $review2);
+        $after = ProfileService::find($wid, $id);
+        return $id2 !== $id && $before !== null && $after !== null
+            && (string)$after['bio'] === 'alpha-2DRT' && (int)$after['followers'] === 5229
+            && (int)$after['following'] === 15 && (string)$after['badge_count'] === '4';
+    })());
+// "More insights" board match: strict title-prefix rule (the boards
+// table carries no numeric video id — video_url is a vm.tiktok.com
+// short code). A fetch-created board's title IS the video caption, so
+// it matches by prefix (proven live in this suite by an earlier
+// test's "In a sea of people, my eyes will always search for you"
+// board). Board 1's live title ("R21 repro — In a sea of people")
+// is NOT a prefix of its video's caption, so it must NOT match.
+check('p9corr: boardUrlForVideo matches equal + prefix titles, rejects unrelated titles and the board-1 title',
+    (function () use ($wid, $uid): bool {
+        $pdo = Database::pdo();
+        $pdo->prepare("INSERT INTO analytics_boards (workspace_id, user_id, title, source_type, source_label) VALUES (?,?,?,?,?)")
+            ->execute([$wid, $uid, 'EVERY SINGLE TIME', 'integration', 'test']);
+        $b1 = (int)$pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO analytics_boards (workspace_id, user_id, title, source_type, source_label) VALUES (?,?,?,?,?)")
+            ->execute([$wid, $uid, 'R21 repro — In a sea of people', 'integration', 'test']);
+        $b2 = (int)$pdo->lastInsertId();
+        $eq = ProfileService::boardUrlForVideo($wid, ['title' => 'EVERY SINGLE TIME']);
+        $prefix = ProfileService::boardUrlForVideo($wid, ['title' => 'EVERY SINGLE TIME — extended caption here']);
+        $none = ProfileService::boardUrlForVideo($wid, ['title' => 'BRO WHAT?!']);
+        // A board whose title IS the video caption (an earlier test's
+        // fetch-created board, "In a sea of people, my eyes will always
+        // search for you") matches by prefix — that is the rule working
+        // for real fetch-created boards, not a false positive.
+        $captionBoard = ProfileService::boardUrlForVideo($wid, ['title' => 'In a sea of people, my eyes will always search for you…']);
+        // Board 1's live title ("R21 repro — In a sea of people") is
+        // NOT a prefix of its video's caption — tested against an
+        // explicit boards list so earlier boards cannot interfere.
+        $board1 = ProfileService::boardUrlForVideo($wid,
+            ['title' => 'In a sea of people, my eyes will always search for you…'],
+            [['id' => $b2, 'title' => 'R21 repro — In a sea of people']]);
+        return $eq === '/boards/' . $b1 && $prefix === '/boards/' . $b1 && $none === null
+            && $captionBoard !== null && str_starts_with($captionBoard, '/boards/') && $board1 === null;
+    })());
+// setVideoLocalPath: the on-demand download pointer lands in the
+// videos JSON (the player reads data-pf-local first).
+check('p9corr: setVideoLocalPath stores the on-demand download pointer in the videos JSON',
+    (function () use ($wid, $uid): bool {
+        $review = ProfileService::reviewFromFetch(
+            ['username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'bio' => '', 'following' => null,
+             'followers' => null, 'likes' => null, 'video_count' => 1, 'verified' => false, 'avatar_url' => ''],
+            'vaultclips9', '', [['title' => 'Clip', 'views' => 100, 'posted_at' => '2026-11-18 14:55:00', 'duration_s' => 59]]);
+        $id = ProfileService::createFromReview($wid, $uid, $review);
+        ProfileService::setVideoLocalPath($wid, $id, 0, '/storage/profile-videos/fixture.webm');
+        $found = ProfileService::find($wid, $id);
+        return $found !== null && (($found['videos'][0]['local_path'] ?? '') === '/storage/profile-videos/fixture.webm');
+    })());
+// Spec 2 §3 (bookmark toggle): setVideoSaved stores + clears the saved
+// flag on the video row without touching the other fields.
+check('p9corr spec2: setVideoSaved stores + clears the saved flag (bookmark toggle persistence)',
+    (function () use ($wid, $uid): bool {
+        $review = ProfileService::reviewFromFetch(
+            ['username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'bio' => '', 'following' => null,
+             'followers' => null, 'likes' => null, 'video_count' => 1, 'verified' => false, 'avatar_url' => ''],
+            'vaultclips9', '', [['title' => 'Clip', 'views' => 100, 'posted_at' => '2026-11-18 14:55:00', 'duration_s' => 59, 'saves' => 45]]);
+        $id = ProfileService::createFromReview($wid, $uid, $review);
+        ProfileService::setVideoSaved($wid, $id, 0, true);
+        $saved = ProfileService::find($wid, $id);
+        if ($saved === null || ($saved['videos'][0]['saved'] ?? null) !== true) return false;
+        ProfileService::setVideoSaved($wid, $id, 0, false);
+        $cleared = ProfileService::find($wid, $id);
+        return $cleared !== null && ($cleared['videos'][0]['saved'] ?? null) === false
+            && ($cleared['videos'][0]['title'] ?? '') === 'Clip'
+            && ($cleared['videos'][0]['saves'] ?? null) === 45;
+    })());
+// Grid render: overlay format "views · date" + duration pill; a tile
+// with no duration shows views + date only (never an invented one);
+// tiles carry the player meta blob; the player is the two-zone
+// layout (video 9:16 + black caption panel), rail WITHOUT a share
+// icon, progress bar with a dot knob, "More insights" hidden until a
+// board matches, spinner only while buffering.
+$p9GridProfile = $p1Fixed;
+$p9GridProfile['videos'] = [
+    ['title' => 'EVERY SINGLE TIME', 'cover_path' => '', 'cover_url' => '', 'views' => 14400,
+     'posted_at' => '2026-11-18 14:55:00', 'duration_s' => 59, 'region' => 'US',
+     'likes' => 120, 'comments' => 3, 'shares' => 14, 'saves' => 45, 'music' => 'DIENAMITE — xikers',
+     'play_urls' => ['https://cdn.example.com/play.mp4']],
+    ['title' => 'No duration clip', 'cover_path' => '', 'cover_url' => '', 'views' => 9916,
+     'posted_at' => '2026-11-05 11:40:00', 'duration_s' => null, 'region' => '',
+     'likes' => null, 'comments' => null, 'shares' => null, 'saves' => null, 'music' => ''],
+];
+$p9GridView = $renderProfile($p9GridProfile, 'view');
+check('p9corr: grid tile shows "views · date" + the duration pill (0:59) and carries the player meta blob',
+    str_contains($p9GridView, '14.4K · 18 Nov') && str_contains($p9GridView, '<span class="pf-tile-dur">0:59</span>')
+    && str_contains($p9GridView, 'data-pf-meta=') && str_contains($p9GridView, '&quot;region&quot;:&quot;US&quot;')
+    && str_contains($p9GridView, '&quot;music&quot;:&quot;DIENAMITE'));
+check('p9corr: a tile with no duration shows views + date only — no pill, no invented duration',
+    str_contains($p9GridView, '9,916 · 5 Nov')
+    && substr_count($p9GridView, '<span class="pf-tile-dur">') === 1);
+check('p9corr: player is the two-zone layout (back arrow, search pill, rail, black caption panel, progress + knob, insights + load hidden)',
+    str_contains($p9GridView, 'id="pf-player"') && str_contains($p9GridView, 'pf-player-back')
+    && str_contains($p9GridView, 'Find related content') && str_contains($p9GridView, 'pf-player-rail')
+    && str_contains($p9GridView, 'pf-player-rail-likes') && str_contains($p9GridView, 'pf-player-rail-comments')
+    && str_contains($p9GridView, 'pf-player-rail-saves') && str_contains($p9GridView, 'pf-player-panel')
+    && str_contains($p9GridView, 'pf-player-progress-knob') && str_contains($p9GridView, 'id="pf-player-insights"')
+    && str_contains($p9GridView, 'id="pf-player-load"') && str_contains($p9GridView, 'id="pf-player-spinner"'));
+check('p9corr: the player rail has NO share button (the recording rail is avatar / heart / comment / bookmark / ⋯)',
+    substr_count($p9GridView, 'pf-player-rail-item') === 3
+    && !str_contains($p9GridView, 'pf-player-rail-share'));
+check('p9corr: player JS wires swipe (touch) + keyboard nav + tap-to-pause + spinner-only-while-buffering + on-demand download',
+    str_contains($p9GridView, "touchstart") && str_contains($p9GridView, "touchend")
+    && str_contains($p9GridView, "ArrowUp") && str_contains($p9GridView, "ArrowDown")
+    && str_contains($p9GridView, "'waiting'") && str_contains($p9GridView, "/videos/' + videoIdx + '/download")
+    && str_contains($p9GridView, 'pf-player-progress-fill'));
+// Verified check: renders only when verified=1.
+$p9VerifiedProfile = $p1Fixed;
+$p9VerifiedProfile['verified'] = 1;
+$p9VerifiedView = $renderProfile($p9VerifiedProfile, 'view');
+$p9UnverifiedView = $renderProfile($p1Fixed, 'view');
+check('p9corr: the blue verified check renders only when verified=1 (vaultclips9 is unverified — none shows)',
+    str_contains($p9VerifiedView, 'pf-verified') && !str_contains($p9UnverifiedView, 'pf-verified'));
+// Measured CSS (own measurements vs the real screenshot, 2026-12-06):
+// top icons 30px + right gap 12px; username 12px; counts 14px, gap
+// 27px; plus 27px; Studio 12px/29px; tabs 40px, icons 28px, active
+// underline; grid gap 1px, tiles 3:4; nav 49px, labels 11px/600,
+// create 42x23, badge 11px.
+$p9Css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+check('p9corr: measured CSS — top icons 30px, username 12px, counts 14px/27px gap, plus 27px, Studio 12px/29px',
+    str_contains($p9Css, '.pf-ic-btn svg{width:30px;height:30px')
+    && str_contains($p9Css, '.pf-user{font-size:12px')
+    && str_contains($p9Css, '.pf-count-num{display:block;font-size:14px')
+    && str_contains($p9Css, '.pf-counts{display:flex;gap:27px')
+    && str_contains($p9Css, '.pf-plus{position:absolute;right:-2px;bottom:-2px;width:27px;height:27px')
+    && str_contains($p9Css, '.pf-studio{display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 10px')
+    && str_contains($p9Css, 'font-size:12px;font-weight:600;text-decoration:none}'));
+check('p9corr: measured CSS — tabs 40px, icons 28px, active underline, grid gap 1px + 3:4 tiles, nav 49px, labels 11px/600',
+    str_contains($p9Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:center;height:40px;margin-top:12px}')
+    && str_contains($p9Css, '.pf-tab svg{width:28px;height:28px')
+    && str_contains($p9Css, '.pf-tab.on::after{content:"";position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:38px;height:2px;background:#111')
+    && str_contains($p9Css, '.pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}')
+    && str_contains($p9Css, 'aspect-ratio:3/4')
+    && str_contains($p9Css, '.pf-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px')
+    && str_contains($p9Css, '.pf-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600')
+    && str_contains($p9Css, '.pf-create{position:relative;width:42px;height:23px')
+    && str_contains($p9Css, '.pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px'));
+check('p9corr: player CSS — two-zone (video 9:16 + black panel), rail avatar 50px, disc STATIC (spec 2 §11 — no spin), progress knob is a white dot',
+    str_contains($p9Css, '.pf-player-video{position:relative;width:100%;aspect-ratio:9/16')
+    && str_contains($p9Css, '.pf-player-panel{position:relative;flex:1;min-height:165px;background:#000;color:#fff')
+    && str_contains($p9Css, '.pf-player-rail-avatar{width:50px;height:50px;border-radius:50%;background:#8a8a8a')
+    && !str_contains($p9Css, 'pf-disc-spin')
+    && str_contains($p9Css, '.pf-player-disc{position:absolute;right:0;top:50%;margin-top:-21px;width:42px;height:42px')
+    && str_contains($p9Css, '.pf-player-progress-knob{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:10px;height:10px;border-radius:50%;background:#fff}'));
+check('p9corr spec2: pause triangle is a 32x38 SVG, SOLID white (spec 3 §12.5 directs solid — spec 2 read it semi-transparent, spec 3 says build the solid one)',
+    str_contains($p9GridView, 'viewBox="0 0 32 38"')
+    && str_contains($p9Css, '.pf-player-play svg{width:32px;height:38px;display:block;fill:#fff}'));
+check('p9corr spec2: bookmark is a toggle button — yellow #efd31a saved fill (measured from the recording rail crop), count+1, no toast',
+    str_contains($p9GridView, 'id="pf-player-bookmark"')
+    && str_contains($p9GridView, 'pf-player-bookmark-saved')
+    && str_contains($p9Css, '.pf-player-bookmark-saved svg{fill:#efd31a;stroke:#efd31a}')
+    && str_contains($p9GridView, "/videos/' + videoIdx + '/saved")
+    && !str_contains($p9GridView, 'Removed from favourites'));
+check('p9corr spec2: player JS wires the loop (ended → 0.7 s black gap → restart from frame 0, no spinner) + bookmark toggle + touchmove guard',
+    str_contains($p9GridView, "'ended'") && str_contains($p9GridView, '700')
+    && str_contains($p9GridView, "video.style.opacity = '0'")
+    && str_contains($p9GridView, "video.currentTime = 0")
+    && str_contains($p9GridView, 'pf-player-bookmark')
+    && str_contains($p9GridView, 'touchmove') && str_contains($p9GridView, 'preventDefault'));
+check('p9corr spec2: tile meta carries savesRaw + saved for the bookmark toggle (count = saves + 1 when saved)',
+    str_contains($p9GridView, '&quot;savesRaw&quot;:45') && str_contains($p9GridView, '&quot;saved&quot;:false'));
+check('p9corr spec2: the download route reads find() videos as an array — the json_decode-on-array bug 404d every on-demand download',
+    !str_contains($idxSrc, 'json_decode((string)($p[' . "'videos']"));
+// Spec 3 §4 (like toggle): setVideoLiked stores the liked flag + the
+// repost-pill flag on the video row without touching the other fields.
+check('p9corr spec3: setVideoLiked stores liked + repostPill (double-tap like persistence)',
+    (function () use ($wid, $uid): bool {
+        $review = ProfileService::reviewFromFetch(
+            ['username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'bio' => '', 'following' => null,
+             'followers' => null, 'likes' => null, 'video_count' => 1, 'verified' => false, 'avatar_url' => ''],
+            'vaultclips9', '', [['title' => 'Clip', 'views' => 100, 'posted_at' => '2026-11-18 14:55:00', 'duration_s' => 59, 'likes' => 116]]);
+        $id = ProfileService::createFromReview($wid, $uid, $review);
+        ProfileService::setVideoLiked($wid, $id, 0, true, true);
+        $liked = ProfileService::find($wid, $id);
+        if ($liked === null || ($liked['videos'][0]['liked'] ?? null) !== true || ($liked['videos'][0]['repostPill'] ?? null) !== true) return false;
+        ProfileService::setVideoLiked($wid, $id, 0, false, false);
+        $cleared = ProfileService::find($wid, $id);
+        return $cleared !== null && ($cleared['videos'][0]['liked'] ?? null) === false
+            && ($cleared['videos'][0]['repostPill'] ?? null) === false
+            && ($cleared['videos'][0]['title'] ?? '') === 'Clip'
+            && ($cleared['videos'][0]['likes'] ?? null) === 116;
+    })());
+check('p9corr spec3: tile meta carries likesRaw + liked + repostPill for the heart toggle (count = likes + 1 when liked)',
+    str_contains($p9GridView, '&quot;likesRaw&quot;:120') && str_contains($p9GridView, '&quot;liked&quot;:false')
+    && str_contains($p9GridView, '&quot;repostPill&quot;:false'));
+check('p9corr spec3: heart is a toggle button (red #fe2c55 liked fill, count+1, NO big-heart animation on a single tap)',
+    str_contains($p9GridView, 'id="pf-player-heart"')
+    && str_contains($p9GridView, 'pf-player-heart-liked')
+    && str_contains($p9Css, '.pf-player-heart-liked svg{fill:#fe2c55;stroke:#fe2c55}')
+    && str_contains($p9GridView, "/videos/' + videoIdx + '/liked"));
+check('p9corr spec3: double-tap wires the big red heart (light-pink behind + solid red front, ~1.5 s) + the persistent repost pill',
+    str_contains($p9GridView, 'id="pf-player-big-heart"')
+    && str_contains($p9GridView, 'pf-player-big-heart-front')
+    && str_contains($p9GridView, 'pf-player-big-heart-back')
+    && str_contains($p9GridView, 'id="pf-player-repost"')
+    && str_contains($p9GridView, '🔁 Repost to followers')
+    && str_contains($p9Css, '.pf-player-big-heart-front{width:110px;height:110px;margin:-55px 0 0 -55px;fill:#fe2c55}')
+    && str_contains($p9Css, '.pf-player-repost{display:block;margin:0 0 8px;background:#1c1c1c'));
+check('p9corr spec3: bookmark save shows the dark "✓ Saved" toast + blue "View ›" (~1 s); unsave shows no toast',
+    str_contains($p9GridView, 'id="pf-player-toast"')
+    && str_contains($p9GridView, '✓ Saved')
+    && str_contains($p9GridView, 'id="pf-player-toast-view"')
+    && str_contains($p9GridView, 'View ›')
+    && str_contains($p9Css, '.pf-player-toast{position:absolute;left:50%;bottom:12px'));
+check('p9corr spec3: long-press heart shows the 7-emoji reaction bar (👀 🥰 ❤️ 😁 😂 😳 😉), auto-dismiss ~11.5 s',
+    str_contains($p9GridView, 'id="pf-player-reactions"')
+    && str_contains($p9GridView, '👀</span><span>🥰</span><span>❤️</span><span>😁</span><span>😂</span><span>😳</span><span>😉</span>')
+    && str_contains($p9GridView, 'pointerdown')
+    && str_contains($p9GridView, '11500')
+    && str_contains($p9Css, '.pf-player-reactions{position:absolute;left:50%;bottom:12px'));
+check('p9corr spec3: single-tap pause waits out the ~250 ms double-tap window, so a double-tap likes without pausing',
+    str_contains($p9GridView, 'setTimeout(function () { tapTimer = null; toggle(); }, 250)')
+    && str_contains($p9GridView, 'doubleTapLike'));
+check('p9corr spec3: opening a tile with no playable source pauses + clears the previous video (no stale video playing under "Tap to load video")',
+    str_contains($p9GridView, "video.pause(); video.removeAttribute('src'); video.load();\n      loadBtn.hidden = false;"));
+check('p9corr spec3: the three sheets are NOT built here (comment sheet, likes list, share sheet are a separate round — no sheet markup in the player)',
+    !str_contains($p9GridView, 'pf-comment-sheet') && !str_contains($p9GridView, 'pf-likes-list')
+    && !str_contains($p9GridView, 'pf-share-sheet'));
+check('p9corr: download route + profile-videos storage route exist (on-demand tap-to-play download, outside uploads/ so the backup never snapshots videos)',
+    str_contains($idxSrc, "preg_match('#^/profiles/(\\d+)/videos/(\\d+)/download\$#'")
+    && str_contains($idxSrc, "storage/profile-videos")
+    && str_contains($idxSrc, 'YtDlpDownload::download'));
+
 // --- PWA installability (2026-12-04: live install proven broken) ---
 // ROOT CAUSE: the manifest icons lived under /icons/, which Apache's
 // built-in /icons/ Alias (Debian default -> /usr/share/apache2/icons/)
@@ -3820,7 +4272,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v60')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v63')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4098,6 +4550,22 @@ $shellHashes = [
     // PHP (no shell change). v59 is already live with different
     // app.css content, so the merged shell goes to v60.
     'insight-studio-v60' => ['app.js' => '4ffca124b89df771278647a8b4eecf51', 'app.css' => 'daaac3515931040f0756bcc871fce4bb'],
+    // p9corr (2026-12-06): app.css only (profile header/tab/nav measured
+    // fixes + two-zone tap-to-play player CSS; app.js content unchanged
+    // except the SHELL_VERSION bump) — v61 + new hashes. The fetch
+    // layer, backfill, player markup/JS are PHP (no shell change).
+    'insight-studio-v61' => ['app.js' => 'edc3bc279f58ea24c7989386b2fec9ab', 'app.css' => '41ce457414ceed256db4f84dde791e12'],
+    // p9corr spec 2 (2026-12-06): app.css only (pause triangle 32x38
+    // semi-transparent SVG, bookmark yellow #efd31a, disc static —
+    // spin removed; app.js content unchanged except the SHELL_VERSION
+    // bump) — v62 + new hashes. Player JS/bookmark endpoint are PHP.
+    'insight-studio-v62' => ['app.js' => '14ea883e630f2794cd2870e3ae06287c', 'app.css' => 'ec7e3483711a23f17efe744d4b5aa93f'],
+    // p9corr spec 3 (2026-12-06): app.css only (triangle solid #fff,
+    // heart liked #fe2c55, big-heart animation, repost pill, saved
+    // toast, reaction bar; app.js content unchanged except the
+    // SHELL_VERSION bump) — v63 + new hashes. Player JS/like endpoint
+    // are PHP.
+    'insight-studio-v63' => ['app.js' => 'c53996b11476904f39d1e19637ebafa1', 'app.css' => 'cc5ca302df237e6a668ef72bad969c1b'],
     // Profile Step 7 (2026-12-06): app.css only (new .pa-content-edit-*
     // rules for the Content tab's Editor Mode — one block per sort,
     // rank + title + value + posted date rows) + app.js SHELL_VERSION
@@ -5025,7 +5493,7 @@ check('p3: update hooks the backup', $p3WriteHasBackup('update'));
 check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
 check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
 check('p7: updateContent hooks the backup', $p3WriteHasBackup('updateContent'));
-check('p5: exactly seven profile write hooks (Step 7 adds updateContent; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 7);
+check('p5: exactly ten profile write hooks (Step 7 adds updateContent; p9corr adds setVideoLocalPath + setVideoSaved + setVideoLiked; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 10);
 
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);

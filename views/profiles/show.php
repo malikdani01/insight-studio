@@ -3,23 +3,40 @@
 // f_0456–f_0467) + the user's 05:04 screenshot correction
 // (2026-12-06 ~15:06 PKT). Layout is measured from the recording
 // frames + the 05:04 screenshot, not guessed: name 26px/800, badge
-// 27x17px #FE2C55, avatar ~84px, counts 16px/700 + 12px labels, bio
-// 12px (both references agree ~11.5px, was 14px), Studio pill 30px,
-// plus badge 23px (both references agree ~23px, was 28px), tab icons
-// 22px, grid tiles 3 cols, aspect 3:4, gap 0, bottom nav 56px fixed.
-// GRID TILES (user correction 15:06 PKT): the overlay shows ONLY the
-// play triangle + view count ("▷ 14.4K", bottom-left) — NO posting
-// date, NO duration. The recording's tiles showed "▷ 14.4K · 18 Nov
-// 0:59", but the user's 05:04 screenshot shows views-only, and the
-// user is explicit: date + duration are OUT. The triangle is a HOLLOW
+// 27x17px #FE2C55, avatar ~84px, counts 14px/700 + 12px labels, bio
+// 12px (both references agree ~11.5px, was 14px), Studio pill 29px,
+// plus badge 27px (measured ~23.6px cyan disc, was 23px), tab icons
+// 28px, grid tiles 3 cols, aspect 3:4, gap 1px (tap-to-play spec §3.2:
+// 358×478 @1080w, 3px gutters), bottom nav 49px fixed.
+// GRID TILES (user reversal 2026-12-06 ~21:01 PKT, p9corr): the overlay
+// shows "▷ 14.4K · 18 Nov" bottom-left + the duration pill ("0:59")
+// bottom-right, exactly like real TikTok. The 15:06 "views only"
+// instruction is superseded by this reversal. The triangle is a HOLLOW
 // outline (▷, rounded joins), not the filled ▶ — drawn as an inline
-// SVG so it renders identically in every font. The date/duration data
-// STAYS stored in the videos JSON (Step 3 Content tab needs the post
-// date); only the tile overlay rendering changed.
+// SVG so it renders identically in every font. A tile with no duration
+// shows views + date only, never an invented duration. The duration
+// pill may cover the tail of the date on narrow tiles — that is real
+// TikTok behaviour (tap-to-play spec §3.2), not a bug.
+// TAP-TO-PLAY (p9corr, tap-to-play spec §2): tap a tile → the TWO-ZONE
+// player: video 9:16 on top + BLACK caption panel below ("Vault Clips
+// · 11-18 · 🇺🇸 US", 2-line caption + "…more", music row + spinning
+// disc, thin display-only progress bar with a dot knob, bottom row
+// "▶ views ↗ shares" + "More insights" pill). Back arrow + "Find
+// related content" search pill overlay the video top; right rail =
+// avatar / heart / comment / bookmark / "⋯" (NO share button). The
+// <video> plays the stored CDN URL directly; when every candidate has
+// expired, "Tap to load video" downloads that ONE video on demand.
+// Swipe up/down = next/previous video in grid order, autoplaying.
+// "More insights" opens the video's Video analysis board — only when
+// a board matches the video's title (see boardUrlForVideo); the pill
+// is hidden otherwise. Pause-on-tap is standard (NOT evidenced in the
+// recording). The Boost banner is an owner promo — NOT built.
 // The "Whisper, whisper" tooltip above the avatar is a transient
 // TikTok tip — deliberately NOT built. The red badge next to the name
 // is DYNAMIC (9+ in the recording, 4 in a later screenshot) — it
-// renders from the stored badge_count, never hardcoded.
+// renders from the stored badge_count, never hardcoded. A blue check
+// renders next to the name only when the account is verified
+// (TikWM/Novi fetch); vaultclips9 is unverified, so none shows.
 // Edit Mode (?mode=edit, editors only): pencil (top-left) and the
 // hamburger (top-right) both open it; in edit mode the hamburger
 // becomes a Save button and the pencil becomes Cancel (✕). The grid
@@ -101,7 +118,7 @@ $tempCls = function (string $field) use ($tempFields): string {
           </div>
           <div class="pf-user-in"><span>@</span><input class="pf-in<?= $tempCls('username') ?>" type="text" name="username" value="<?= e($f['username']) ?>" placeholder="username" aria-label="Username"></div>
         <?php else: ?>
-          <h1 class="pf-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></h1>
+          <h1 class="pf-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if (!empty($p['verified'])): ?> <svg class="pf-verified" viewBox="0 0 24 24" aria-label="Verified account" role="img"><path d="M12 1.8l2.4 2.1 3.1-.5 1 3 3 1-1.5 2.8 1.5 2.8-3 1-1 3-3.1-.5L12 18.6l-2.4-2.1-3.1.5-1-3-3-1L4 10.2 2.5 7.4l3-1 1-3 3.1.5L12 1.8z" fill="#20d5ec"/><path d="M10.9 14.6l-2.5-2.5 1.1-1.1 1.4 1.4 3.9-3.9 1.1 1.1-5 5z" fill="#fff"/></svg><?php endif; ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></h1>
           <p class="pf-user">@<?= e($f['username']) ?></p>
         <?php endif; ?>
         <div class="pf-counts">
@@ -133,31 +150,118 @@ $tempCls = function (string $field) use ($tempFields): string {
   <?php if ($edit): ?></form><?php endif; ?>
 
   <nav class="pf-tabs" aria-label="Profile tabs">
-    <span class="pf-tab on" aria-current="true" title="Videos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/><path d="M18.5 19.8l1.8 1.8 1.8-1.8" stroke-width="1.6"/></svg></span>
-    <span class="pf-tab" title="Private videos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span>
-    <span class="pf-tab" title="Reposts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2.5l3.5 3.5L17 9.5"/><path d="M3.5 11.5v-1a4 4 0 0 1 4-4h12"/><path d="M7 21.5L3.5 18 7 14.5"/><path d="M20.5 12.5v1a4 4 0 0 1-4 4H4.5"/></svg></span>
-    <span class="pf-tab" title="Saved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h11V21L12 16.5 6.5 21V3.5z"/></svg></span>
-    <span class="pf-tab" title="Liked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5C7 16.5 3.5 13.6 3.5 9.9 3.5 7 5.7 5 8.2 5c1.6 0 3 .8 3.8 2 .8-1.2 2.2-2 3.8-2 2.5 0 4.7 2 4.7 4.9 0 3.7-3.5 6.6-8.5 10.6z"/></svg></span>
+    <span class="pf-tab on" aria-current="true" title="Videos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg><svg class="pf-tab-drop" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4z" fill="currentColor"/></svg></span>
+    <span class="pf-tab" title="Private videos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8.5a3.5 3.5 0 0 1 7 0V10.5"/></svg></span>
+    <span class="pf-tab" title="Reposts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17V12a4 4 0 0 1 4-4H15.5L19.5 5"/><path d="M16 5L19.5 5L19.5 8.5"/><path d="M20.5 7v5a4 4 0 0 1-4 4H8.5L4.5 19"/><path d="M8 19L4.5 19L4.5 15.5"/></svg></span>
+    <span class="pf-tab" title="Saved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h14V19.5L12 15.8 5 19.5Z"/></svg></span>
+    <span class="pf-tab" title="Liked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg></span>
   </nav>
 
   <div class="pf-grid">
-    <?php foreach ($videos as $v): ?>
+    <?php foreach ($videos as $ti => $v): ?>
       <?php $cover = pf_cover_src(is_array($v) ? $v : []); ?>
-      <div class="pf-tile">
+      <?php $tileDate = ProfileService::fmtTileDate(is_array($v) ? ($v['posted_at'] ?? null) : null); ?>
+      <?php $tileDur = ProfileService::fmtTileDuration(is_array($v) ? ($v['duration_s'] ?? null) : null); ?>
+      <?php $playUrls = is_array($v) && !empty($v['play_urls']) && is_array($v['play_urls']) ? array_values(array_filter(array_map('strval', $v['play_urls']))) : []; ?>
+      <?php /* p9corr tap-to-play: one JSON blob per tile — everything the
+         two-zone player needs (caption panel + right rail + "More
+         insights"). Values are the stored fetched fields; anything a
+         source did not return is ''/null and the player hides that row
+         (never an invented value). 'board' is the "More insights" URL
+         when a board matches this video's title, else ''. */ ?>
+      <?php $pfMeta = [
+          'title' => (string)($v['title'] ?? ''),
+          'date' => ProfileService::fmtPlayerDate(is_array($v) ? ($v['posted_at'] ?? null) : null),
+          'region' => (string)($v['region'] ?? ''),
+          'views' => ProfileService::fmtCount($v['views'] ?? null),
+          'shares' => ProfileService::fmtCount($v['shares'] ?? null),
+          'likes' => ProfileService::fmtCount($v['likes'] ?? null),
+          'likesRaw' => (int)($v['likes'] ?? 0),
+          'liked' => !empty($v['liked']),
+          'repostPill' => !empty($v['repostPill']),
+          'comments' => ProfileService::fmtCount($v['comments'] ?? null),
+          'saves' => ProfileService::fmtCount($v['saves'] ?? null),
+          'savesRaw' => (int)($v['saves'] ?? 0),
+          'saved' => !empty($v['saved']),
+          'music' => (string)($v['music'] ?? ''),
+          'musicCover' => (string)($v['music_cover'] ?? ''),
+          'board' => (string)(($boardUrls ?? [])[(int)$ti] ?? ''),
+      ]; ?>
+      <div class="pf-tile" data-pf-index="<?= (int)$ti ?>" data-pf-meta="<?= e(json_encode($pfMeta)) ?>"<?php if ($playUrls !== []): ?> data-pf-play="<?= e(json_encode($playUrls)) ?>"<?php endif; ?><?php if (!empty($v['local_path'])): ?> data-pf-local="<?= e((string)$v['local_path']) ?>"<?php endif; ?>>
         <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" loading="lazy"><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
         <?php if (!empty($v['pinned'])): ?><span class="pf-pinned">Pinned</span><?php endif; ?>
-        <span class="pf-tile-meta"><span class="pf-tile-views"><svg class="pf-tile-play" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 1.5 L14.5 8 L2 14.5 Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg> <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?></span></span>
+        <span class="pf-tile-meta"><span class="pf-tile-views"><svg class="pf-tile-play" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 1.5 L14.5 8 L2 14.5 Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg> <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?><?php if ($tileDate !== ''): ?> · <?= e($tileDate) ?><?php endif; ?></span><?php if ($tileDur !== ''): ?><span class="pf-tile-dur"><?= e($tileDur) ?></span><?php endif; ?></span>
       </div>
     <?php endforeach; ?>
   </div>
 
   <nav class="pf-bottomnav" aria-label="TikTok navigation">
-    <span class="pf-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5L12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/></svg><span>Home</span></span>
+    <span class="pf-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5L12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M12 14v4"/></svg><span>Home</span></span>
     <span class="pf-nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19.5c.5-3 2.8-4.8 5.5-4.8s5 1.8 5.5 4.8"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.5 14.6c2.3.2 4.2 1.7 4.7 4.1"/></svg><span>Friends</span></span>
     <span class="pf-nav-item pf-nav-create" aria-hidden="true"><span class="pf-create"><span class="pf-create-edge pf-create-cyan"></span><span class="pf-create-edge pf-create-pink"></span><span class="pf-create-main">+</span></span></span>
     <span class="pf-nav-item"><span class="pf-nav-ic-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H9l-4.5 3.5v-3.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5z"/></svg><span class="pf-nav-badge">99+</span></span><span>Inbox</span></span>
     <span class="pf-nav-item on"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><span>Profile</span></span>
   </nav>
+  <?php /* p9corr tap-to-play — TWO-ZONE player, built from the
+     tap-to-play recording spec (~/workspace/profile-analytics/analysis/
+     tap-to-play-spec.md §2.2, measured device px ÷ 2.62):
+     video area 9:16 on top (letterboxed for landscape) + BLACK caption
+     panel below — NOT a fullscreen overlay and NOT the board's analytics
+     scrubber. Back arrow + "Find related content" search pill overlay
+     the video top; right rail = avatar / heart / comment / bookmark /
+     "⋯" (NO share button — the recording's rail has none); caption
+     panel = "Name · 11-18 · 🇺🇸 US", 2-line caption + "…more", music row
+     + spinning disc, thin progress bar with a dot knob (display-only —
+     the recording never shows it dragged), bottom row "▶ views ↗
+     shares" + "More insights" pill (only when a board matches the
+     video). The bottom nav is covered while the player is open (the
+     overlay sits above it). Open is instant: the overlay appears with
+     a black video area (the recording's one dark frame) and the video
+     plays as soon as it can; a spinner shows ONLY while the video
+     actually buffers ('waiting'). Swipe up/down = next/previous video
+     in grid order; back arrow returns to the grid at the same scroll
+     position. Pause-on-tap is the standard behaviour (NOT evidenced in
+     the recording — the user never tapped to pause there). The Boost
+     banner is an owner promo — deliberately NOT built. The rail avatar
+     starts as a grey placeholder and swaps in the photo when it loads
+     (the recording's avatar loads ~2–3 s late). */ ?>
+  <div class="pf-player" id="pf-player" hidden data-pf-avatar="<?= e($avatarSrc) ?>">
+    <div class="pf-player-card" id="pf-player-card">
+      <div class="pf-player-video" id="pf-player-video-wrap">
+        <video id="pf-player-video" playsinline preload="metadata"></video>
+        <button type="button" class="pf-player-back" id="pf-player-back" aria-label="Back to profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" class="pf-player-search" id="pf-player-search" aria-label="Find related content"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span class="pf-player-search-text">Find related content</span><span class="pf-player-search-div"></span><span class="pf-player-search-go">Search</span></button>
+        <div class="pf-player-rail">
+          <span class="pf-player-rail-avatar" id="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><img id="pf-player-rail-avatar-img" alt="" hidden></span>
+          <button type="button" class="pf-player-rail-item pf-player-heart" id="pf-player-heart" aria-label="Like video"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg><span id="pf-player-rail-likes"></span></button>
+          <span class="pf-player-rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/></svg><span id="pf-player-rail-comments"></span></span>
+          <button type="button" class="pf-player-rail-item pf-player-bookmark" id="pf-player-bookmark" aria-label="Save video"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12V20.5L12 16.8 6 20.5Z"/></svg><span id="pf-player-rail-saves"></span></button>
+          <button type="button" class="pf-player-rail-more" aria-label="More options">⋯</button>
+        </div>
+        <button type="button" class="pf-player-play" id="pf-player-play" aria-label="Play video" hidden><svg viewBox="0 0 32 38" aria-hidden="true"><path d="M3 2 L29 19 L3 36 Z"/></svg></button>
+        <span class="pf-player-spinner" id="pf-player-spinner" hidden></span>
+        <span class="pf-player-big-heart" id="pf-player-big-heart" hidden><svg class="pf-player-big-heart-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg><svg class="pf-player-big-heart-front" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg></span>
+        <div class="pf-player-toast" id="pf-player-toast" hidden><span>✓ Saved</span><button type="button" id="pf-player-toast-view">View ›</button></div>
+        <div class="pf-player-reactions" id="pf-player-reactions" hidden><span>👀</span><span>🥰</span><span>❤️</span><span>😁</span><span>😂</span><span>😳</span><span>😉</span></div>
+      </div>
+      <div class="pf-player-panel">
+        <button type="button" class="pf-player-repost" id="pf-player-repost" hidden>🔁 Repost to followers</button>
+        <button type="button" class="pf-player-panel-more" aria-label="More options">⋯</button>
+        <p class="pf-player-who"><b id="pf-player-name"></b><span class="pf-player-who-dim" id="pf-player-who-dim"></span></p>
+        <p class="pf-player-caption" id="pf-player-caption"></p>
+        <button type="button" class="pf-player-more" id="pf-player-more" hidden>…more</button>
+        <div class="pf-player-music" id="pf-player-music" hidden><span class="pf-player-music-note">♫</span><span class="pf-player-music-title" id="pf-player-music-title"></span><span class="pf-player-disc" id="pf-player-disc"></span></div>
+        <div class="pf-player-progress" id="pf-player-progress"><div class="pf-player-progress-fill" id="pf-player-progress-fill"></div><span class="pf-player-progress-knob" id="pf-player-progress-knob"></span></div>
+        <div class="pf-player-bottom">
+          <span class="pf-player-stats"><span class="pf-player-stat">▶ <b id="pf-player-views"></b></span><span class="pf-player-stat">↗ <b id="pf-player-shares"></b></span></span>
+          <a class="pf-player-insights" id="pf-player-insights" href="#" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg> More insights</a>
+        </div>
+        <p class="pf-player-status" id="pf-player-status" hidden></p>
+        <button type="button" class="pf-player-load" id="pf-player-load" hidden>Tap to load video</button>
+        <input type="hidden" id="pf-player-csrf" value="<?= e(Csrf::token()) ?>">
+      </div>
+    </div>
+  </div>
 </div>
 <script>
 /* Profile Step 1 — sticky header only (profile page, no shared JS).
@@ -194,5 +298,445 @@ $tempCls = function (string $field) use ($tempFields): string {
     }
     img.style.display = 'none';
   }, true);
+})();
+/* p9corr tap-to-play — TWO-ZONE player (tap-to-play spec §2):
+   video 9:16 on top + black caption panel below. Tap a tile → the
+   overlay opens instantly (black video area = the recording's one dark
+   frame) and the video autoplays. Swipe up/down (touch, or ArrowUp /
+   ArrowDown on a keyboard) = next/previous video in grid order, each
+   autoplaying. Back arrow / Escape returns to the grid at the same
+   scroll position (the page never scrolled under the overlay).
+   Play URLs are the stored CDN candidates (Apify + TikWM); they
+   expire, so a failed candidate falls through to the next, and when
+   every one fails the "Tap to load video" button downloads that ONE
+   video on demand (never all 25 at fetch time). The progress bar is
+   DISPLAY-ONLY (the recording never shows it dragged — the board's
+   analytics scrubber is a different feature). It was seen in recording
+   1 but is ABSENT throughout recording 2 — do not assume it is always
+   visible; seek behaviour is entirely unproven. The spinner shows ONLY
+   while the video actually buffers ('waiting'). Tap the video toggles
+   pause + the white triangle (PROVEN in spec 2: triangle ~32×38 CSS px,
+   SOLID white per spec 3 §12.5 — build the solid one; centred in the
+   9:16 area, appears instantly on pause, vanishes within 0.125 s of
+   resume; resume continues from the exact frozen frame). A single tap
+   pauses only after a ~250 ms double-tap window, so a double-tap can
+   like WITHOUT pausing (spec 3 §4). At the end the video LOOPS (spec 2
+   §2): the video area goes black ~0.7 s, then restarts from frame 0 —
+   chrome stays visible, no spinner, no replay button, no end card. The
+   bookmark is a TOGGLE (spec 2 §3): saved = yellow filled (#efd31a,
+   measured) + count+1, unsaved = white outline + count−1, instant; a
+   SAVE shows a dark "✓ Saved" toast + blue "View ›" for ~1 s (spec 3
+   §8), an unsave shows no toast. The heart is a TOGGLE too (spec 3 §4):
+   single-tap heart likes/unlikes (red filled #fe2c55 / white outline,
+   count ±1, NO big-heart animation); DOUBLE-TAP on the video likes +
+   shows a big red heart animation (~1.5 s, light-pink behind + solid
+   red front) + a black "🔁 Repost to followers" pill at the top of the
+   caption panel that PERSISTS. LONG-PRESS the rail heart shows a white
+   pill with 7 emojis (👀 🥰 ❤️ 😁 😂 😳 😉, spec 3 §5), auto-dismissed
+   ~11.5 s; tapping an emoji only dismisses it (the reaction effect was
+   never observed). The music row shows a STATIC round cover (spec 2 §11)
+   and ONLY when the video has an attributed sound (spec 3 §2 — this
+   video's panel has none). The "⋯" buttons open the SHARE sheet (spec 3
+   §9 — NOT a menu); the sheet itself is a SEPARATE round, so they stay
+   inert here and no ⋯ menu is built. The comment icon stays display-only
+   (the comment sheet + likes list are the separate round). Floating
+   reaction pills + avatar+heart like chips are LIVE-activity UI (spec 3
+   §3) — not built: no live source, inventing them would be fabrication.
+   Disabled in Edit Mode. The "Find related content" pill is inert: the
+   recording never opens it, so its destination is unknown. */
+(function () {
+  var page = document.querySelector('.pf-page');
+  var grid = document.querySelector('.pf-grid');
+  var player = document.getElementById('pf-player');
+  if (!grid || !player || (page && page.classList.contains('pf-edit'))) return;
+  var profileId = <?= (int)$p['id'] ?>;
+  var displayName = <?= json_encode($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?>;
+  var video = document.getElementById('pf-player-video');
+  var videoWrap = document.getElementById('pf-player-video-wrap');
+  var playBtn = document.getElementById('pf-player-play');
+  var spinner = document.getElementById('pf-player-spinner');
+  var status = document.getElementById('pf-player-status');
+  var loadBtn = document.getElementById('pf-player-load');
+  var csrfInput = document.getElementById('pf-player-csrf');
+  var backBtn = document.getElementById('pf-player-back');
+  var nameEl = document.getElementById('pf-player-name');
+  var whoDim = document.getElementById('pf-player-who-dim');
+  var captionEl = document.getElementById('pf-player-caption');
+  var moreBtn = document.getElementById('pf-player-more');
+  var musicRow = document.getElementById('pf-player-music');
+  var musicTitle = document.getElementById('pf-player-music-title');
+  var disc = document.getElementById('pf-player-disc');
+  var progFill = document.getElementById('pf-player-progress-fill');
+  var progKnob = document.getElementById('pf-player-progress-knob');
+  var viewsEl = document.getElementById('pf-player-views');
+  var sharesEl = document.getElementById('pf-player-shares');
+  var likesEl = document.getElementById('pf-player-rail-likes');
+  var commentsEl = document.getElementById('pf-player-rail-comments');
+  var savesEl = document.getElementById('pf-player-rail-saves');
+  var insightsEl = document.getElementById('pf-player-insights');
+  var bookmarkBtn = document.getElementById('pf-player-bookmark');
+  var heartBtn = document.getElementById('pf-player-heart');
+  var bigHeart = document.getElementById('pf-player-big-heart');
+  var repostPill = document.getElementById('pf-player-repost');
+  var toast = document.getElementById('pf-player-toast');
+  var toastView = document.getElementById('pf-player-toast-view');
+  var reactions = document.getElementById('pf-player-reactions');
+  var railAvatarImg = document.getElementById('pf-player-rail-avatar-img');
+  var railAvatar = document.getElementById('pf-player-rail-avatar');
+  var urls = [], urlIdx = 0, videoIdx = -1, swiped = false;
+  var savesBase = 0, bookmarkSaved = false, loopTimer = null, looping = false;
+  var likesBase = 0, videoLiked = false, repostShown = false;
+  var lastTap = 0, tapTimer = null, longPressTimer = null, longPressed = false;
+  var suppressHeartClick = false, reactionTimer = null, bigHeartTimer = null, toastTimer = null;
+  // fmtCount mirrors ProfileService::fmtCount (1.4M / 14.4K / 9,916).
+  function fmtCount(v) {
+    v = Math.round(Number(v) || 0);
+    if (v >= 1000000) { var m = v / 1000000; return (m % 1 === 0 ? String(m) : String(Math.round(m * 10) / 10)) + 'M'; }
+    if (v >= 10000) { var k = v / 1000; return (k % 1 === 0 ? String(k) : String(Math.round(k * 10) / 10)) + 'K'; }
+    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function renderBookmark() {
+    if (!bookmarkBtn) return;
+    bookmarkBtn.classList.toggle('pf-player-bookmark-saved', bookmarkSaved);
+    setText(savesEl, fmtCount(savesBase + (bookmarkSaved ? 1 : 0)));
+  }
+  function renderHeart() {
+    if (!heartBtn) return;
+    heartBtn.classList.toggle('pf-player-heart-liked', videoLiked);
+    setText(likesEl, fmtCount(likesBase + (videoLiked ? 1 : 0)));
+  }
+  // Write a toggle back into the tile's own meta blob, so reopening the
+  // video in the same session (swipe away + back) restores it — the
+  // server persist (below) covers a page reload.
+  function updateTileMeta(patch) {
+    if (videoIdx < 0) return;
+    var tiles = grid.querySelectorAll('.pf-tile');
+    var tile = tiles[videoIdx];
+    if (!tile) return;
+    var m = metaOf(tile);
+    for (var k in patch) { if (Object.prototype.hasOwnProperty.call(patch, k)) m[k] = patch[k]; }
+    tile.setAttribute('data-pf-meta', JSON.stringify(m));
+  }
+  function persistToggle(path, body) {
+    fetch('/profiles/' + profileId + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
+    }).catch(function () {});
+  }
+  function showStatus(msg) { status.textContent = msg; status.hidden = false; }
+  function hideStatus() { status.hidden = true; }
+  function safePlay() { try { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+  function tryUrl() {
+    if (urlIdx >= urls.length) {
+      loadBtn.hidden = false;
+      showStatus('This video needs a moment to load.');
+      return;
+    }
+    video.src = urls[urlIdx];
+    video.load();
+  }
+  function metaOf(tile) {
+    try { var m = JSON.parse(tile.getAttribute('data-pf-meta') || '{}'); return (m && typeof m === 'object') ? m : {}; }
+    catch (e) { return {}; }
+  }
+  function setText(el, v) { if (el) el.textContent = (v === null || v === undefined) ? '' : String(v); }
+  function fillPanel(tile) {
+    var m = metaOf(tile);
+    nameEl.textContent = displayName;
+    // "Vault Clips · 11-18 · 🇺🇸 US" — name bold, date + region grey.
+    // The flag is rendered server-side text here: the region code is
+    // stored on the tile, and the flag emoji is two regional-indicator
+    // code points (U+1F1E6 + letter). No region → no flag, no country.
+    var dim = '';
+    if (m.date) dim += ' · ' + m.date;
+    if (m.region) {
+      var code = String(m.region).toUpperCase();
+      if (/^[A-Z]{2}$/.test(code)) {
+        var flag = String.fromCodePoint(0x1F1E6 + code.charCodeAt(0) - 65) +
+          String.fromCodePoint(0x1F1E6 + code.charCodeAt(1) - 65);
+        dim += ' · ' + flag + ' ' + code;
+      }
+    }
+    whoDim.textContent = dim;
+    captionEl.textContent = m.title || '';
+    captionEl.classList.remove('pf-player-caption-full');
+    moreBtn.hidden = true;
+    // The "…more" button appears only when the caption actually
+    // overflows its 2 lines (measured after layout, not by length).
+    requestAnimationFrame(function () {
+      if (captionEl.scrollHeight > captionEl.clientHeight + 2) moreBtn.hidden = false;
+    });
+    if (m.music) {
+      musicRow.hidden = false;
+      musicTitle.textContent = m.music;
+      if (m.musicCover) { disc.style.backgroundImage = 'url("' + m.musicCover.replace(/"/g, '') + '")'; disc.classList.add('pf-player-disc-img'); }
+      else { disc.style.backgroundImage = ''; disc.classList.remove('pf-player-disc-img'); }
+    } else { musicRow.hidden = true; }
+    progFill.style.width = '0%';
+    progKnob.style.left = '0%';
+    setText(viewsEl, m.views || '—');
+    setText(sharesEl, m.shares || '—');
+    // Heart: the stored likes count is the fetched count; a liked video
+    // shows +1 (spec 3 §4: 116↔117 on a single tap).
+    likesBase = parseInt(m.likesRaw, 10) || 0;
+    videoLiked = !!m.liked;
+    renderHeart();
+    setText(commentsEl, m.comments || '');
+    // Bookmark: the stored saves count is the fetched count; a saved
+    // video shows +1 (spec 2 §3: 8 → 7 when the user un-bookmarked).
+    savesBase = parseInt(m.savesRaw, 10) || 0;
+    bookmarkSaved = !!m.saved;
+    renderBookmark();
+    // Repost pill: shown only after a double-tap like on this video
+    // (spec 3 §4) — it persists across swipe-away + swipe-back.
+    repostShown = !!m.repostPill;
+    if (repostPill) repostPill.hidden = !repostShown;
+    if (m.board) { insightsEl.href = m.board; insightsEl.hidden = false; }
+    else { insightsEl.hidden = true; insightsEl.removeAttribute('href'); }
+  }
+  function open(idx) {
+    var tiles = grid.querySelectorAll('.pf-tile');
+    if (idx < 0 || idx >= tiles.length) return false;
+    var tile = tiles[idx];
+    var local = tile.getAttribute('data-pf-local') || '';
+    var list = [];
+    try { list = JSON.parse(tile.getAttribute('data-pf-play') || '[]'); } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+    if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
+    looping = false; video.style.opacity = '';
+    videoIdx = idx; urls = list.slice(); urlIdx = 0;
+    loadBtn.hidden = true; hideStatus();
+    fillPanel(tile);
+    player.hidden = false; document.body.style.overflow = 'hidden';
+    if (local !== '') { video.src = local; video.load(); safePlay(); }
+    else if (urls.length > 0) { tryUrl(); safePlay(); }
+    else {
+      // No playable source yet: stop the PREVIOUS video and clear its
+      // src, so the video area is black (not the previous tile's video
+      // still playing under this tile's caption + "Tap to load video").
+      video.pause(); video.removeAttribute('src'); video.load();
+      loadBtn.hidden = false; showStatus('This video needs a moment to load.');
+    }
+    return true;
+  }
+  function close() {
+    if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
+    looping = false; video.style.opacity = '';
+    video.pause(); video.removeAttribute('src'); video.load();
+    player.hidden = true; document.body.style.overflow = '';
+    videoIdx = -1;
+  }
+  video.addEventListener('error', function () { urlIdx++; tryUrl(); });
+  video.addEventListener('loadedmetadata', function () { hideStatus(); });
+  video.addEventListener('waiting', function () { if (!looping) spinner.hidden = false; });
+  video.addEventListener('playing', function () { spinner.hidden = true; looping = false; });
+  video.addEventListener('canplay', function () { spinner.hidden = true; });
+  video.addEventListener('timeupdate', function () {
+    if (!video.duration) return;
+    var pct = Math.max(0, Math.min(100, video.currentTime / video.duration * 100));
+    progFill.style.width = pct + '%';
+    progKnob.style.left = pct + '%';
+  });
+  video.addEventListener('play', function () { playBtn.hidden = true; });
+  // At the loop point the video is ended, not paused — the triangle
+  // must NOT appear during the black gap (spec 2 §2).
+  video.addEventListener('pause', function () { if (!video.ended) playBtn.hidden = false; });
+  // LOOP (spec 2 §2, PROVEN twice): at the end the video area goes
+  // BLACK for ~0.7 s, then restarts from frame 0. Chrome stays visible,
+  // no spinner, no replay button, no end card. The video wrap already
+  // has a black background, so hiding the <video> is the black gap.
+  video.addEventListener('ended', function () {
+    if (looping) return;
+    looping = true; playBtn.hidden = true; spinner.hidden = true;
+    video.style.opacity = '0';
+    loopTimer = setTimeout(function () {
+      loopTimer = null;
+      video.currentTime = 0;
+      video.style.opacity = '';
+      // looping stays true until 'playing' fires, so a 'waiting'
+      // during the restart never shows the spinner (spec 2 §2).
+      safePlay();
+    }, 700);
+  });
+  function toggle() { if (video.paused) { safePlay(); } else { video.pause(); } }
+  // DOUBLE-TAP TO LIKE (spec 3 §4): a big red heart animation (~1.5 s,
+  // light-pink behind + solid red front) + the rail heart turns red with
+  // count+1 + the black "🔁 Repost to followers" pill appears at the top
+  // of the caption panel and PERSISTS. A double-tap on an already-liked
+  // video shows the animation only (no second +1, no new pill).
+  function showBigHeart() {
+    if (!bigHeart) return;
+    if (bigHeartTimer) { clearTimeout(bigHeartTimer); bigHeartTimer = null; }
+    bigHeart.hidden = false;
+    bigHeart.classList.remove('pf-player-big-heart-anim');
+    void bigHeart.offsetWidth;
+    bigHeart.classList.add('pf-player-big-heart-anim');
+    bigHeartTimer = setTimeout(function () { bigHeart.hidden = true; bigHeartTimer = null; }, 1500);
+  }
+  function doubleTapLike() {
+    showBigHeart();
+    if (videoLiked) return;
+    videoLiked = true;
+    repostShown = true;
+    renderHeart();
+    if (repostPill) repostPill.hidden = false;
+    updateTileMeta({ liked: true, repostPill: true });
+    persistToggle('/videos/' + videoIdx + '/liked',
+      'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '') + '&liked=1&repost=1');
+  }
+  // Tap on the video: a single tap pauses/resumes, a double-tap likes.
+  // The single tap waits ~250 ms for a possible second tap, so a
+  // double-tap likes WITHOUT pausing (spec 3 §4: no pause flash at
+  // ~92 s). The triangle button itself resumes immediately (it is only
+  // visible while paused, so no double-tap ambiguity there).
+  video.addEventListener('click', function () {
+    if (swiped) return;
+    hideReactions();
+    var now = Date.now();
+    if (now - lastTap < 300) {
+      if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; }
+      lastTap = 0;
+      doubleTapLike();
+    } else {
+      lastTap = now;
+      tapTimer = setTimeout(function () { tapTimer = null; toggle(); }, 250);
+    }
+  });
+  playBtn.addEventListener('click', function (ev) { ev.stopPropagation(); toggle(); });
+  // HEART TOGGLE (spec 3 §4): single-tap the rail heart likes/unlikes —
+  // red filled #fe2c55 + count+1 / white outline + count−1. NO big-heart
+  // animation on a single tap (that is double-tap-only).
+  if (heartBtn) heartBtn.addEventListener('click', function () {
+    if (suppressHeartClick) { suppressHeartClick = false; return; }
+    if (videoIdx < 0) return;
+    videoLiked = !videoLiked;
+    renderHeart();
+    updateTileMeta({ liked: videoLiked });
+    persistToggle('/videos/' + videoIdx + '/liked',
+      'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '') +
+      '&liked=' + (videoLiked ? '1' : '0') + '&repost=' + (repostShown ? '1' : '0'));
+  });
+  // LONG-PRESS the rail heart → the 7-emoji reaction bar (spec 3 §5):
+  // white pill, bottom-centre just above the caption panel, auto-dismiss
+  // ~11.5 s. Tapping an emoji only dismisses it — the reaction effect
+  // was never observed, so none is invented.
+  function hideReactions() {
+    if (!reactions) return;
+    reactions.hidden = true;
+    if (reactionTimer) { clearTimeout(reactionTimer); reactionTimer = null; }
+  }
+  function showReactions() {
+    if (!reactions) return;
+    reactions.hidden = false;
+    if (reactionTimer) clearTimeout(reactionTimer);
+    reactionTimer = setTimeout(hideReactions, 11500);
+  }
+  if (heartBtn) {
+    heartBtn.addEventListener('pointerdown', function () {
+      longPressed = false;
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(function () {
+        longPressed = true; suppressHeartClick = true;
+        showReactions();
+      }, 500);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (t) {
+      heartBtn.addEventListener(t, function () {
+        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+      });
+    });
+  }
+  if (reactions) reactions.addEventListener('click', function (ev) {
+    if (ev.target && ev.target.tagName === 'SPAN') hideReactions();
+  });
+  // BOOKMARK TOGGLE (spec 2 §3, PROVEN both directions): tap flips the
+  // icon instantly — saved = yellow filled + count+1, unsaved = white
+  // outline + count−1. A SAVE shows the dark "✓ Saved" toast + blue
+  // "View ›" for ~1 s (spec 3 §8); an unsave shows no toast. The UI
+  // updates immediately; the state is persisted fire-and-forget (a
+  // failed save keeps the session-only toggle, never blocks the tap).
+  function hideToast() {
+    if (!toast) return;
+    toast.hidden = true;
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  }
+  function showToast() {
+    if (!toast) return;
+    toast.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 1200);
+  }
+  if (toastView) toastView.addEventListener('click', hideToast);
+  if (bookmarkBtn) bookmarkBtn.addEventListener('click', function () {
+    if (videoIdx < 0) return;
+    bookmarkSaved = !bookmarkSaved;
+    renderBookmark();
+    updateTileMeta({ saved: bookmarkSaved });
+    if (bookmarkSaved) showToast(); else hideToast();
+    persistToggle('/videos/' + videoIdx + '/saved',
+      'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '') +
+      '&saved=' + (bookmarkSaved ? '1' : '0'));
+  });
+  moreBtn.addEventListener('click', function () {
+    captionEl.classList.add('pf-player-caption-full');
+    moreBtn.hidden = true;
+  });
+  loadBtn.addEventListener('click', function () {
+    loadBtn.hidden = true;
+    showStatus('Loading video…');
+    var body = 'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '');
+    fetch('/profiles/' + profileId + '/videos/' + videoIdx + '/download', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
+    }).then(function (res) { return res.json(); }).then(function (data) {
+      if (data && data.ok && data.url) { video.src = data.url; video.load(); safePlay(); hideStatus(); }
+      else { showStatus('Could not load this video.'); }
+    }).catch(function () { showStatus('Could not load this video.'); });
+  });
+  backBtn.addEventListener('click', close);
+  document.addEventListener('keydown', function (ev) {
+    if (player.hidden) return;
+    if (ev.key === 'Escape') { close(); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (open(videoIdx + 1)) { swiped = true; setTimeout(function () { swiped = false; }, 300); } }
+    else if (ev.key === 'ArrowDown') { ev.preventDefault(); if (open(videoIdx - 1)) { swiped = true; setTimeout(function () { swiped = false; }, 300); } }
+  });
+  // Swipe up/down on the video area = next/previous video in grid
+  // order (spec §2.3, proven 5 times). A tap (no real movement) must
+  // NOT navigate — the threshold below keeps taps as play/pause.
+  var touchY = null, touchX = null;
+  videoWrap.addEventListener('touchstart', function (ev) {
+    if (!ev.touches || ev.touches.length !== 1) return;
+    touchY = ev.touches[0].clientY; touchX = ev.touches[0].clientX;
+  }, { passive: true });
+  // A drag on the video area is a swipe (navigate), never a scroll:
+  // without this the page/overlay can drift under a synthetic drag
+  // (CDP saw the page reach max scroll during a swipe step).
+  videoWrap.addEventListener('touchmove', function (ev) { ev.preventDefault(); }, { passive: false });
+  videoWrap.addEventListener('touchend', function (ev) {
+    if (touchY === null || !ev.changedTouches || ev.changedTouches.length !== 1) { touchY = null; touchX = null; return; }
+    var dy = ev.changedTouches[0].clientY - touchY;
+    var dx = ev.changedTouches[0].clientX - (touchX || 0);
+    touchY = null; touchX = null;
+    if (Math.abs(dy) < 60 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+    var ok = dy < 0 ? open(videoIdx + 1) : open(videoIdx - 1);
+    if (ok) { swiped = true; setTimeout(function () { swiped = false; }, 300); }
+  }, { passive: true });
+  // Rail avatar: grey placeholder first, photo swaps in when it loads
+  // (the recording's avatar loads ~2–3 s late — reproduce that, do not
+  // fake it with a delay: the image simply arrives when it arrives).
+  (function () {
+    var src = player.getAttribute('data-pf-avatar') || '';
+    if (!src || !railAvatarImg) return;
+    railAvatarImg.addEventListener('load', function () {
+      railAvatarImg.hidden = false;
+      var ph = railAvatar.querySelector('svg');
+      if (ph) ph.style.display = 'none';
+    });
+    railAvatarImg.src = src;
+  })();
+  grid.addEventListener('click', function (ev) {
+    var tile = ev.target.closest('.pf-tile');
+    if (!tile) return;
+    var idx = parseInt(tile.getAttribute('data-pf-index') || '-1', 10);
+    open(idx);
+  });
 })();
 </script>

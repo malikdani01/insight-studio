@@ -150,6 +150,86 @@ final class ApifyClient {
     }
 
     /**
+     * p9corr — profile header fields via the NOVI actor
+     * (novi/tiktok-user-info-api), the BACKUP second source. Used ONLY
+     * when TikWM fails for a fetch (see ProfileService::
+     * enrichFromSecondSources): same Apify key, ~$0.0056/profile from
+     * the existing $5/month free credit, fallback-only so credits last.
+     * Input (per Novi's docs/tutorial): {"usernames": ["<handle>"]}
+     * ("uniqueId" is the official key; "usernames" is accepted for
+     * backward compatibility and is what the tutorial runs use).
+     * The run is capped at 10 polls (~30s) — a slow Novi run must not
+     * block the fetch for minutes; the caller finishes with what it has
+     * (Apify + TikWM) and the missing fields stay Temporary.
+     * Returns ['ok'=>bool,'error'?(string),'data'?=>array] with data
+     * keys only for fields the actor actually returned.
+     */
+    public static function fetchProfileViaNovi(string $usernameOrUrl): array {
+        if (self::apiKey() === '') {
+            return ['ok' => false, 'error' => 'not_configured'];
+        }
+        $username = self::profileUsername($usernameOrUrl);
+        if ($username === '') {
+            return ['ok' => false, 'error' => 'invalid_profile'];
+        }
+        $run = self::runActorInput('novi/tiktok-user-info-api',
+            ['usernames' => [$username]], 10);
+        if (!$run['ok']) return ['ok' => false, 'error' => $run['error']];
+        $item = $run['items'][0] ?? null;
+        if (!is_array($item)) return ['ok' => false, 'error' => 'apify_no_data'];
+        $mapped = self::mapNoviItem($item);
+        if ($mapped === []) return ['ok' => false, 'error' => 'apify_no_data'];
+        return ['ok' => true, 'data' => $mapped];
+    }
+
+    /**
+     * Map one Novi actor row to our profile-header shape. Field names
+     * are accepted in both spellings the docs show (snake_case
+     * follower_count / camelCase followerCount) — the row carries ~70
+     * fields; only the ones the profile page can use are mapped.
+     * Category / bio link / social handles are returned by the actor
+     * but have no profile-page field yet — listed in the fetch audit,
+     * not mapped.
+     */
+    public static function mapNoviItem(array $item): array {
+        $firstStr = function (array $cands): string {
+            foreach ($cands as $c) {
+                if (is_string($c) && trim($c) !== '') return trim($c);
+            }
+            return '';
+        };
+        $firstInt = function (array $cands): ?int {
+            foreach ($cands as $c) {
+                if (is_numeric($c)) return (int)$c;
+            }
+            return null;
+        };
+        $out = [];
+        $u = $firstStr([$item['unique_id'] ?? null, $item['uniqueId'] ?? null]);
+        if ($u !== '') $out['username'] = $u;
+        $n = $firstStr([$item['nickname'] ?? null, $item['nickName'] ?? null]);
+        if ($n !== '') $out['display_name'] = $n;
+        $b = $firstStr([$item['signature'] ?? null, $item['bio'] ?? null]);
+        if ($b !== '') $out['bio'] = $b;
+        // Avatar: largest first (up to 1080x1080 per Novi's docs).
+        $av = $firstStr([$item['avatarLarger'] ?? null, $item['avatar_larger'] ?? null,
+            $item['avatarMedium'] ?? null, $item['avatarThumb'] ?? null, $item['avatar'] ?? null]);
+        if ($av !== '') $out['avatar_url'] = $av;
+        $v = $firstInt([$item['follower_count'] ?? null, $item['followerCount'] ?? null]);
+        if ($v !== null) $out['followers'] = $v;
+        $v = $firstInt([$item['following_count'] ?? null, $item['followingCount'] ?? null]);
+        if ($v !== null) $out['following'] = $v;
+        $v = $firstInt([$item['total_favorited'] ?? null, $item['heartCount'] ?? null, $item['heart_count'] ?? null]);
+        if ($v !== null) $out['likes'] = $v;
+        $v = $firstInt([$item['aweme_count'] ?? null, $item['videoCount'] ?? null, $item['video_count'] ?? null]);
+        if ($v !== null) $out['video_count'] = $v;
+        $ver = $item['verified'] ?? null;
+        if (is_bool($ver)) $out['verified'] = $ver;
+        elseif ($ver === 1 || $ver === 0) $out['verified'] = (bool)$ver;
+        return $out;
+    }
+
+    /**
      * Normalise a profile input to a bare TikTok username: a profile
      * URL (https://www.tiktok.com/@name, with or without trailing
      * path/query) yields its @handle; a bare handle yields itself
@@ -254,6 +334,23 @@ final class ApifyClient {
                 'duration_s' => $mv['duration_s'] ?? null,
                 'video_url' => (string)($mv['video_url'] ?? ''),
                 'pinned' => !empty($v['pinned']) || !empty($v['isPinned']),
+                // p9corr: the actor's play-URL candidates were dropped
+                // here before — the grid player needs them (tap-to-play
+                // plays the CDN URL directly; they expire, so the
+                // player falls back to an on-demand download when every
+                // candidate fails). Per-video engagement + id + music
+                // are stored too: they are real fetched fields, and the
+                // Content tab may use the likes later (it currently
+                // uses its own per-range seed — no behaviour change).
+                'play_urls' => array_values(array_filter(array_map('strval', (array)($mv['video_preview_urls'] ?? [])))),
+                'video_id' => $mv['video_id'] ?? null,
+                'music' => (string)($mv['music'] ?? ''),
+                'music_cover' => (string)($mv['music_cover'] ?? ''),
+                'region' => $mv['region'] ?? null,
+                'likes' => $mv['likes'] ?? null,
+                'comments' => $mv['comments'] ?? null,
+                'shares' => $mv['shares'] ?? null,
+                'saves' => $mv['saves'] ?? null,
             ];
         }
         if ($videoCount === null && $videos !== []) $videoCount = count($videos);
@@ -679,10 +776,45 @@ final class ApifyClient {
         // return (see previewUrl) — nested under video / videoMeta and
         // at the top level, strings, lists and {urlList:[...]} alike.
         $preview = self::previewUrl($item);
+        // p9corr fetch-layer extension (shared by the video AND profile
+        // fetches — the same fields help both): the video's numeric id
+        // (lets TikWM /user/posts rows be matched by id, not by list
+        // position), the music/sound, and the author's avatar +
+        // verification (the profile fetch reads them from authorMeta
+        // when the actor carries them; the board fetch ignores them).
+        $musicMeta = is_array($item['musicMeta'] ?? null) ? $item['musicMeta'] : (is_array($item['music'] ?? null) ? $item['music'] : []);
+        $mt = is_string($musicMeta['musicName'] ?? null) ? trim((string)$musicMeta['musicName']) : '';
+        if ($mt === '' && is_string($musicMeta['title'] ?? null)) $mt = trim((string)$musicMeta['title']);
+        $ma = is_string($musicMeta['musicAuthor'] ?? null) ? trim((string)$musicMeta['musicAuthor']) : '';
+        if ($ma === '' && is_string($musicMeta['author'] ?? null)) $ma = trim((string)$musicMeta['author']);
+        $music = $mt !== '' ? ($ma !== '' ? $mt . ' — ' . $ma : $mt) : '';
+        // Music cover (the player's spinning disc) — the actor returns
+        // it under cover/coverUrl when it returns one at all; the disc
+        // falls back to a plain spinning disc when it does not.
+        $mCover = $musicMeta['cover'] ?? $musicMeta['coverUrl'] ?? $musicMeta['musicCover'] ?? '';
+        if (!is_string($mCover)) $mCover = '';
+        // Region (2-letter code, e.g. "US") — the player caption panel
+        // shows it as "🇺🇸 US" next to the post date (tap-to-play spec
+        // §2.2). The video row carries it; the author's region is the
+        // fallback. Anything that is not a 2-letter code is dropped.
+        $region = $item['region'] ?? $authorMeta['region'] ?? $author['region'] ?? '';
+        if (!is_string($region)) $region = '';
+        $region = strtoupper(trim($region));
+        if (!preg_match('/^[A-Z]{2}$/', $region)) $region = '';
+        $aAvatar = $authorMeta['avatar'] ?? $author['avatar'] ?? $authorMeta['avatarMedium'] ?? '';
+        if (!is_string($aAvatar)) $aAvatar = '';
+        $aVerified = $authorMeta['verified'] ?? $author['verified'] ?? null;
+        $vid = $item['id'] ?? $item['awemeId'] ?? $item['aweme_id'] ?? null;
         return [
             'title' => $item['text'] ?? $item['desc'] ?? '',
             'author' => trim($authorName),
             'video_url' => $url,
+            'video_id' => ($vid !== null && $vid !== '') ? (string)$vid : null,
+            'music' => $music,
+            'music_cover' => trim($mCover),
+            'region' => $region !== '' ? $region : null,
+            'author_avatar' => trim($aAvatar),
+            'author_verified' => is_bool($aVerified) ? $aVerified : null,
             // Cover image: the board hero renders this instead of the grey
             // placeholder (stored locally by the fetch route — never
             // hotlinked, and never invented when the actor gives none).
