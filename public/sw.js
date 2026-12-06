@@ -160,11 +160,15 @@
    // bit smaller, gap 3px + translateY(-1px) untouched) + app.js
    // SHELL_VERSION bump — v46 + new app.css hash; app.js content
    // unchanged except the version string.
-const CACHE = 'insight-studio-v46';
+// Round 70 (2026-12-06): app.css only ("Video analysis" title
+   // .bp-title 600->650, user phone-checked live v46: slightly less bold
+   // than real TikTok's) + app.js SHELL_VERSION bump — v47 + new app.css
+   // hash; app.js content unchanged except the version string.
+const CACHE = 'insight-studio-v47';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=46',
-  '/assets/js/app.js?v=46',
+  '/assets/css/app.css?v=47',
+  '/assets/js/app.js?v=47',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

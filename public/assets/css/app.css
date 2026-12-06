@@ -432,7 +432,7 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .board-page a.bp-back{width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
   text-decoration:none; color:var(--text)}
 .bp-back svg{width:24px; height:24px; display:block}
-.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:600; color:var(--text); min-width:0; overflow-wrap:anywhere; position:relative; top:1px}
+.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:650; color:var(--text); min-width:0; overflow-wrap:anywhere; position:relative; top:1px} /* Round 70: 600->650 — user 2026-12-06 ~11:05 PKT phone-checked live v46 (11:04 pair, left real / right ours): title slightly LESS bold than real TikTok's. Screenshot ink real 0.302 vs ours 0.243 (1.243x denser, stable across thresholds 100-180); canvas TikTok Sans 600->650 = 1.044x, 600->700 = 1.097x, 600->800 = 1.165x — no weight fully closes the 1.24x gap, and the user said "little bit, zyada nahi", so the smallest step (650, already in the font URL). R54 lowered 700->600 in the Inter era because 700 was too bold; 650 is the midpoint. If the phone check finds it still light, next step is 700 (one line, already loaded). Back arrow + pill untouched. */
 /* Round 39 (2026-12-05): the title's clamp max was 18px, which only
    engaged on viewports >=409px — on the user's 412px phone the title
    rendered 18px/127px wide vs real TikTok's 17.3px/121px (same cap

@@ -2397,7 +2397,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v46')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v47')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2600,6 +2600,10 @@ $shellHashes = [
     // bit smaller, gap 3px + translateY(-1px) untouched); app.js
     // content unchanged except the SHELL_VERSION bump.
     'insight-studio-v46' => ['app.js' => '426ed5f14f47acf746277fe140968fee', 'app.css' => '229f66a7755be3cfbd79c8f37cc97ebc'],
+    // Round 70: app.css only ("Video analysis" title .bp-title 600->650)
+    // + app.js SHELL_VERSION bump — v47 + new app.css hash; app.js
+    // content unchanged except the version string.
+    'insight-studio-v47' => ['app.js' => 'c909f8180ef1913a0a21a0dc7ae42b9f', 'app.css' => '6c503cacf8c4c11ba3a90bd0878c5775'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -3164,11 +3168,11 @@ check('r69: share arrow is the USER-DESIGNED arrow traced from his image 95739 (
 // visible); pill gap 5px -> 1px (glyph gap 20px -> 8px = real 8px);
 // pill vertical padding 4px -> 5px (pill 25px -> 29px vs real 29.4px).
 // Back arrow untouched (54w vs 56w — same within noise, stroke 2.5).
-check('r39: title clamp max is 17.3px (not 18px — 18px only engaged on >=409px viewports, i.e. the user phone)',
-    str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,17.3px); font-weight:600;')
-    && !str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,18px); font-weight:600;'));
-check('r54: title weight is 600 (R39 pinned 700; R54 lowered one step — title ink density 0.343 vs real 0.312, user: bolder than real)',
-    str_contains($cssSrc, '.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:600;'));
+check('r39: title clamp max is 17.3px (not 18px — 18px only engaged on >=409px viewports, i.e. the user phone) — weight is 650 per Round 70 (supersedes the 600 pinned here and in r54)',
+    str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,17.3px); font-weight:650;')
+    && !str_contains($cssSrc, 'font-size:clamp(16px,4.4vw,18px); font-weight:650;'));
+check('r70: title weight is 650 (R54 lowered 700->600 in the Inter era because 700 was too bold; user 2026-12-06 ~11:05 PKT phone-checked live v46: title slightly LESS bold than real TikTok\'s — screenshot ink real 0.302 vs ours 0.243, 1.243x; canvas TikTok Sans 600->650 = 1.044x, the smallest step toward real\'s, "little bit, zyada nahi"; if the phone check finds it still light, next step is 700, already loaded)',
+    str_contains($cssSrc, '.bp-title{margin:0; text-align:center; font-size:clamp(16px,4.4vw,17.3px); font-weight:650;'));
 check('r55: section headings one step bolder (user 2026-12-05: real slightly bolder) — Viewers headings 600->700, Traffic/Search 700->800; Key metrics + Retention stay 700 (explicitly excluded) — Round 63 SUPERSEDES: Viewers 700->800, Retention + Key metrics 700->750 (user overrode the exclusion 09:41/09:42 PKT), Traffic/Search stay 800',
     str_contains($cssSrc, '.bp-tv-card h2,.bp-vt-card h2,.bp-gender-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
     && str_contains($cssSrc, '.bp-age-card h2{font-size:clamp(15px,4.1vw,16.5px); font-weight:800}')
