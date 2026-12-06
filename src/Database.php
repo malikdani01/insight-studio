@@ -75,6 +75,16 @@ final class Database {
                 self::pdo()->exec("ALTER TABLE analytics_boards ADD COLUMN {$col} {$type}");
             }
         }
+        // Profile Step 2 — Overview JSON per range (idempotent).
+        $pcols = [];
+        foreach (self::pdo()->query('PRAGMA table_info(profiles)')->fetchAll() as $r) $pcols[] = $r['name'];
+        $padd = ['overview_7d' => 'TEXT', 'overview_28d' => 'TEXT',
+            'overview_60d' => 'TEXT', 'overview_365d' => 'TEXT'];
+        foreach ($padd as $col => $type) {
+            if (!in_array($col, $pcols, true)) {
+                self::pdo()->exec("ALTER TABLE profiles ADD COLUMN {$col} {$type}");
+            }
+        }
     }
 
     public static function reset(): void {

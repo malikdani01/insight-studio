@@ -329,4 +329,196 @@ final class ProfileService {
             ]);
         return [];
     }
+
+    // --- Profile Step 2 — Analytics Overview (spec §3) ---
+    // The Overview numbers are TEMPORARY seed data from the recording's
+    // values ledger (the user's own real vaultclips9 numbers, so they
+    // are the correct seed) until the user corrects them in Editor
+    // Mode. Per-day chart series are pixel-extracted from the recording
+    // frames (see ../p2/extract_chart.py + proof); other metrics reuse
+    // the Post-views curve shape scaled to their ledger totals. The
+    // 365d deltas are NOT in the recording (the frames show blank delta
+    // areas — TikTok shows no previous-period comparison at 365 days),
+    // so 365d tiles render with NO delta line, and Est. rewards at 365d
+    // is "-" (no data), both as the frames show.
+    public const OVERVIEW_RANGES = ['7d', '28d', '60d', '365d'];
+    public const OVERVIEW_KEYS = ['post_views', 'profile_views', 'likes', 'comments', 'shares', 'rewards'];
+
+    private static ?array $overviewSeedCache = null;
+
+    /** The static Overview seed (src/overview_seed.php, generated). */
+    public static function overviewSeed(): array {
+        if (self::$overviewSeedCache === null) {
+            self::$overviewSeedCache = require __DIR__ . '/overview_seed.php';
+        }
+        return self::$overviewSeedCache;
+    }
+
+    /** Normalise a range key ('7d' default). */
+    public static function overviewRange(string $range): string {
+        return in_array($range, self::OVERVIEW_RANGES, true) ? $range : '7d';
+    }
+
+    /** Analytics tab keys (exactly 5 — NO Live tab, user rule). */
+    public const ANALYTICS_TABS = ['inspiration', 'overview', 'content', 'viewers', 'followers'];
+
+    /** Normalise an Analytics tab key ('overview' default). */
+    public static function analyticsTab(string $tab): string {
+        return in_array($tab, self::ANALYTICS_TABS, true) ? $tab : 'overview';
+    }
+
+    public static function overviewColumn(string $range): string {
+        return 'overview_' . self::overviewRange($range);
+    }
+
+    /**
+     * Overview data for one range: the stored JSON when the user saved
+     * edits in Editor Mode, otherwise the seed. The returned array
+     * carries 'is_temp' (true = seed, still to be corrected).
+     */
+    public static function overviewFor(array $profile, string $range): array {
+        $range = self::overviewRange($range);
+        $seed = self::overviewSeed()[$range];
+        $raw = $profile[self::overviewColumn($range)] ?? '';
+        if (is_string($raw) && trim($raw) !== '') {
+            $d = json_decode($raw, true);
+            if (is_array($d) && isset($d['tiles'], $d['traffic'], $d['series'], $d['days'])) {
+                $d['is_temp'] = !($d['_edited'] ?? false);
+                return $d;
+            }
+        }
+        $seed['is_temp'] = true;
+        return $seed;
+    }
+
+    /** Nearest standard range for a custom date span (by day count). */
+    public static function customBaseRange(string $start, string $end): string {
+        $days = (int)((strtotime($end) - strtotime($start)) / 86400) + 1;
+        if ($days < 1) $days = 1;
+        $best = '7d';
+        $bestDiff = PHP_INT_MAX;
+        foreach (self::overviewSeed() as $key => $r) {
+            $diff = abs((int)$r['days'] - $days);
+            if ($diff < $bestDiff) {
+                $bestDiff = $diff;
+                $best = $key;
+            }
+        }
+        return $best;
+    }
+
+    /** "Dec 6 – Dec 5 (365 days)" style label for an applied custom range. */
+    public static function customLabel(string $start, string $end): string {
+        $days = (int)((strtotime($end) - strtotime($start)) / 86400) + 1;
+        if ($days < 1) $days = 1;
+        return date('M j', strtotime($start)) . ' – ' . date('M j', strtotime($end)) . ' (' . $days . ' days)';
+    }
+
+    /** Display value for an Overview tile (counts via fmtCount; rewards are dollars). */
+    public static function overviewTileDisplay(string $key, $raw): string {
+        if ($raw === null || $raw === '') return '—';
+        if ($key === 'rewards') return '$' . number_format((float)$raw, 2);
+        return self::fmtCount($raw);
+    }
+
+    /** Per-day dates for a range's chart series (chart_start + days). */
+    public static function overviewDates(array $rangeData): array {
+        $out = [];
+        $ts = strtotime((string)($rangeData['chart_start'] ?? ''));
+        if ($ts === false) return $out;
+        for ($i = 0; $i < (int)$rangeData['days']; $i++) {
+            $out[] = date('Y-m-d', $ts + $i * 86400);
+        }
+        return $out;
+    }
+
+    /**
+     * Validate + save one range's Overview edits (Editor Mode). Input:
+     * tiles[i][raw|delta_abs|delta_pct] (6 tiles, seed order),
+     * traffic[i][label|pct] (5 rows), series[metric] = comma-separated
+     * per-day numbers (exactly `days` values, each >= 0). Rewards raw
+     * may be empty (renders "-"). Returns errors (empty = saved).
+     */
+    public static function updateOverview(int $id, string $range, array $input): array {
+        $range = self::overviewRange($range);
+        $seed = self::overviewSeed()[$range];
+        $errs = [];
+        $tilesIn = $input['tiles'] ?? [];
+        $tiles = [];
+        foreach ($seed['tiles'] as $i => $t) {
+            $rawIn = trim((string)($tilesIn[$i]['raw'] ?? ''));
+            $key = self::OVERVIEW_KEYS[$i];
+            if ($rawIn === '' && $key === 'rewards') {
+                $raw = null;
+            } elseif ($rawIn === '' || !is_numeric($rawIn) || (float)$rawIn < 0) {
+                $errs[] = $t['label'] . ' must be a number ≥ 0.';
+                continue;
+            } else {
+                $raw = $key === 'rewards' ? (float)$rawIn : (int)$rawIn;
+            }
+            $dAbs = trim((string)($tilesIn[$i]['delta_abs'] ?? ''));
+            $dPct = trim((string)($tilesIn[$i]['delta_pct'] ?? ''));
+            $dir = null;
+            if ($dAbs !== '') $dir = str_starts_with($dAbs, '-') ? 'down' : 'up';
+            $tiles[] = [
+                'label' => $t['label'],
+                'display' => self::overviewTileDisplay($key, $raw),
+                'raw' => $raw,
+                'delta_abs' => $dAbs === '' ? null : $dAbs,
+                'delta_pct' => $dPct === '' ? null : $dPct,
+                'dir' => $dir,
+            ];
+        }
+        $trafficIn = $input['traffic'] ?? [];
+        $traffic = [];
+        foreach ($seed['traffic'] as $i => $row) {
+            $label = trim((string)($trafficIn[$i]['label'] ?? ''));
+            $pctIn = trim((string)($trafficIn[$i]['pct'] ?? ''));
+            if ($label === '') $errs[] = 'Traffic row ' . ($i + 1) . ' needs a label.';
+            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
+                $errs[] = 'Traffic "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
+                continue;
+            }
+            $traffic[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
+        }
+        $seriesIn = $input['series'] ?? [];
+        $series = [];
+        foreach (self::OVERVIEW_KEYS as $key) {
+            $text = trim((string)($seriesIn[$key] ?? ''));
+            if ($text === '') {
+                // Empty series keeps the current one (seed or saved).
+                $series[$key] = $seed['series'][$key];
+                continue;
+            }
+            $parts = array_map('trim', explode(',', $text));
+            $vals = [];
+            $bad = false;
+            foreach ($parts as $p) {
+                if ($p === '' || !is_numeric($p) || (float)$p < 0) {
+                    $bad = true;
+                    break;
+                }
+                $vals[] = (float)$p;
+            }
+            if ($bad || count($vals) !== (int)$seed['days']) {
+                $errs[] = 'The ' . $key . ' chart series must have exactly ' . $seed['days'] . ' numbers (one per day), each ≥ 0.';
+                continue;
+            }
+            $series[$key] = $vals;
+        }
+        if ($errs) return $errs;
+        if (count($tiles) !== 6 || count($traffic) !== 5) return ['Overview data is incomplete — please fill every field.'];
+        $row = Database::pdo()->prepare('SELECT id FROM profiles WHERE id=?');
+        $row->execute([$id]);
+        if (!$row->fetch()) return ['Profile not found.'];
+        $data = $seed;
+        $data['tiles'] = $tiles;
+        $data['traffic'] = $traffic;
+        $data['series'] = $series;
+        $data['_edited'] = true;
+        $col = self::overviewColumn($range);
+        Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
+            ->execute([json_encode($data), $id]);
+        return [];
+    }
 }

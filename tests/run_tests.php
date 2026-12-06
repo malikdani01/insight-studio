@@ -370,6 +370,24 @@ check('p1: mapProfileItems on empty input keeps the requested username, everythi
     ApifyClient::mapProfileItems([], 'vaultclips9') === ['username' => 'vaultclips9', 'display_name' => '', 'bio' => '',
         'avatar_url' => '', 'following' => null, 'followers' => null, 'likes' => null, 'video_count' => null,
         'badge_count' => null, 'videos' => []]);
+// P2 fetch maximisation (2026-12-06): the actor's author block varies
+// by run — counts may arrive under an `author` object instead of
+// `authorMeta`. The mapping must accept both spellings.
+check('p2: mapProfileItems reads profile counts from an author object when authorMeta has none',
+    (function () use ($p1Rows): bool {
+        $rows = [[
+            'text' => 'EVERY SINGLE TIM…',
+            'author' => ['uniqueId' => 'vaultclips9', 'nickname' => 'Vault Clips', 'signature' => 'alpha-2DRT',
+                'fans' => 5229, 'following' => 15, 'heart' => 83700, 'video' => 25,
+                'avatar' => 'https://cdn.example.com/avatar.jpg'],
+            'videoMeta' => ['duration' => 59, 'coverUrl' => 'https://cdn.example.com/c3.jpg'],
+            'createTime' => strtotime('2026-11-18 12:00:00'), 'playCount' => 14400, 'diggCount' => 300]];
+        $m = ApifyClient::mapProfileItems($rows, 'vaultclips9');
+        return ($m['display_name'] ?? '') === 'Vault Clips' && ($m['bio'] ?? '') === 'alpha-2DRT'
+            && ($m['following'] ?? null) === 15 && ($m['followers'] ?? null) === 5229
+            && ($m['likes'] ?? null) === 83700 && ($m['video_count'] ?? null) === 25
+            && ($m['avatar_url'] ?? '') === 'https://cdn.example.com/avatar.jpg';
+    })());
 // fetchProfile end-to-end via the injected transport: the run input must
 // be the actor's documented `profiles` shape (verified live against the
 // public actor page: exampleRunInput {"profiles":["nasa"],
@@ -535,6 +553,169 @@ check('p1: Studio Edit Mode renders the three number inputs + Save',
     && str_contains($p1StudioEdit, 'name="studio_net_followers"')
     && str_contains($p1StudioEdit, 'name="studio_likes"')
     && str_contains($p1StudioEdit, '>Save</button>'));
+
+// --- Profile Analytics Step 2: Analytics shell + Overview tab ---
+// Overview seed (recording values ledger) + service methods.
+$p2Seed = ProfileService::overviewSeed();
+check('p2: Overview seed has all 4 ranges with 6 tiles, 5 traffic rows, 6 series',
+    count($p2Seed) === 4 && isset($p2Seed['7d'], $p2Seed['28d'], $p2Seed['60d'], $p2Seed['365d'])
+    && count($p2Seed['7d']['tiles']) === 6 && count($p2Seed['7d']['traffic']) === 5
+    && count($p2Seed['7d']['series']) === 6);
+check('p2: Overview 7d seed matches the recording ledger (11.9K / 45 / 51 / 2 / 28 / $0.00, Nov 28 - Dec 4)',
+    ($p2Seed['7d']['tiles'][0]['raw'] ?? null) === 11900 && ($p2Seed['7d']['tiles'][1]['raw'] ?? null) === 45
+    && ($p2Seed['7d']['tiles'][2]['raw'] ?? null) === 51 && ($p2Seed['7d']['tiles'][3]['raw'] ?? null) === 2
+    && ($p2Seed['7d']['tiles'][4]['raw'] ?? null) === 28 && ($p2Seed['7d']['tiles'][5]['raw'] ?? null) === 0
+    && ($p2Seed['7d']['date_label'] ?? '') === 'Nov 28 - Dec 4'
+    && ($p2Seed['7d']['traffic'][0]['label'] ?? '') === 'Search'
+    && abs((float)($p2Seed['7d']['traffic'][0]['pct'] ?? 0) - 98.6) < 0.01
+    && array_sum($p2Seed['7d']['series']['post_views']) === 11900);
+check('p2: Overview 365d tiles carry no deltas (recording shows blank delta lines at 365d)',
+    $p2Seed['365d']['tiles'][0]['delta_abs'] === null
+    && $p2Seed['365d']['tiles'][0]['delta_pct'] === null
+    && $p2Seed['365d']['tiles'][5]['raw'] === null);
+check('p2: overviewRange defaults unknown keys to 7d; customBaseRange picks the nearest range',
+    ProfileService::overviewRange('bogus') === '7d' && ProfileService::overviewRange('60d') === '60d'
+    && ProfileService::customBaseRange('2026-12-01', '2026-12-07') === '7d'
+    && ProfileService::customBaseRange('2025-12-05', '2026-12-04') === '365d'
+    && ProfileService::customLabel('2025-12-05', '2026-12-04') === 'Dec 5 – Dec 4 (365 days)');
+check('p2: overviewTileDisplay formats rewards as dollars and null as —',
+    ProfileService::overviewTileDisplay('rewards', 0) === '$0.00'
+    && ProfileService::overviewTileDisplay('rewards', null) === '—'
+    && ProfileService::overviewTileDisplay('post_views', 11900) === '11.9K');
+check('p2: overviewFor returns the seed (is_temp) when nothing is saved',
+    (function () use ($p1Fixed): bool {
+        $ov = ProfileService::overviewFor($p1Fixed, '7d');
+        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 11900
+            && ($ov['date_label'] ?? '') === 'Nov 28 - Dec 4';
+    })());
+// Overview Editor Mode save: a valid 7d edit persists and clears Temporary for that range only.
+$p2Input = ['tiles' => [], 'traffic' => [], 'series' => []];
+foreach ($p2Seed['7d']['tiles'] as $i => $t) {
+    $p2Input['tiles'][$i] = ['raw' => (string)($t['raw'] ?? ''), 'delta_abs' => (string)($t['delta_abs'] ?? ''), 'delta_pct' => (string)($t['delta_pct'] ?? '')];
+}
+foreach ($p2Seed['7d']['traffic'] as $i => $r) {
+    $p2Input['traffic'][$i] = ['label' => $r['label'], 'pct' => (string)$r['pct']];
+}
+foreach (ProfileService::OVERVIEW_KEYS as $k) {
+    $p2Input['series'][$k] = implode(', ', $p2Seed['7d']['series'][$k]);
+}
+$p2SaveErrs = ProfileService::updateOverview($p1Id, '7d', $p2Input);
+check('p2: updateOverview saves a valid 7d edit with no errors',
+    $p2SaveErrs === []);
+$p2Saved = ProfileService::find($wid, $p1Id);
+check('p2: a saved 7d Overview is no longer Temporary, but 28d still is (per-range)',
+    (function () use ($p2Saved): bool {
+        if ($p2Saved === null) return false;
+        $ov7 = ProfileService::overviewFor($p2Saved, '7d');
+        $ov28 = ProfileService::overviewFor($p2Saved, '28d');
+        return ($ov7['is_temp'] ?? true) === false && ($ov28['is_temp'] ?? false) === true;
+    })());
+check('p2: updateOverview rejects a series with the wrong day count and a pct over 100',
+    (function () use ($p1Id, $p2Input): bool {
+        $bad = $p2Input;
+        $bad['series']['post_views'] = '1, 2, 3';
+        $errs = ProfileService::updateOverview($p1Id, '7d', $bad);
+        if ($errs === []) return false;
+        $bad2 = $p2Input;
+        $bad2['traffic'][0]['pct'] = '150';
+        return ProfileService::updateOverview($p1Id, '7d', $bad2) !== [];
+    })());
+// Analytics routes exist; the video fetch route is untouched.
+check('p2: analytics routes exist (GET + POST + custom) and the studio route is untouched',
+    str_contains($idxSrc, "preg_match('#^/profiles/(\\d+)/analytics$#'")
+    && str_contains($idxSrc, "preg_match('#^/profiles/(\\d+)/analytics/custom$#'")
+    && str_contains($idxSrc, "preg_match('#^/profiles/(\\d+)/studio$#'")
+    && str_contains($idxSrc, "(new TikTokApifyProvider())->fetchPost(\$url)"));
+// Studio card links to the Analytics page (Step 2).
+check('p2: Studio Analytics card is a link to /profiles/{id}/analytics',
+    str_contains($p1StudioView, '/analytics') && str_contains($p1StudioView, 'pf-analytics-card'));
+// Analytics view render (view + edit) with the seed Overview.
+$renderAnalytics = function (array $profile, string $range, string $mode, string $tab = 'overview'): string {
+    $overview = ProfileService::overviewFor($profile, $range);
+    $baseRange = $range;
+    $custom = null;
+    $editErrors = [];
+    $editOld = null;
+    ob_start();
+    include __DIR__ . '/../views/profiles/analytics.php';
+    return (string)ob_get_clean();
+};
+$p2AnView = $renderAnalytics($p1Fixed, '7d', 'view');
+check('p2: analyticsTab defaults a missing/invalid tab to overview and passes the 5 real tabs through',
+    ProfileService::analyticsTab('') === 'overview' && ProfileService::analyticsTab('bogus') === 'overview'
+    && ProfileService::analyticsTab('overview') === 'overview' && ProfileService::analyticsTab('content') === 'content'
+    && ProfileService::analyticsTab('inspiration') === 'inspiration' && ProfileService::analyticsTab('viewers') === 'viewers'
+    && ProfileService::analyticsTab('followers') === 'followers');
+check('p2: Analytics page has exactly 5 tabs (Inspiration/Overview/Content/Viewers/Followers) and NO Live tab',
+    str_contains($p2AnView, 'Inspiration') && str_contains($p2AnView, 'Overview')
+    && str_contains($p2AnView, 'Content') && str_contains($p2AnView, 'Viewers')
+    && str_contains($p2AnView, 'Followers') && !str_contains($p2AnView, '>Live<')
+    && !str_contains($p2AnView, 'data-pa-tab="live"'));
+// CDP-caught (2026-12-06): the route's tab ternary re-read $_GET['tab']
+// instead of the 'overview' default, so a plain /analytics load rendered
+// $tab = '' — no active tab and the Overview panel hidden. The route now
+// uses analyticsTab(); this renders the no-param case and proves the
+// Overview tab is active and its panel visible.
+$p2AnNoTab = $renderAnalytics($p1Fixed, '7d', 'view', ProfileService::analyticsTab(''));
+check('p2: a plain /analytics load (no tab param) shows Overview active with its panel visible',
+    str_contains($p2AnNoTab, 'class="pa-tab on" data-pa-tab="overview"')
+    && str_contains($p2AnNoTab, '<div class="pa-panel" data-pa-panel="overview">'));
+check('p2: Overview renders date pills, 6 Key-metrics tiles, chart, Traffic, Search empty state, Want card',
+    str_contains($p2AnView, '7 days') && str_contains($p2AnView, '28 days')
+    && str_contains($p2AnView, '60 days') && str_contains($p2AnView, '365 days')
+    && str_contains($p2AnView, 'Custom') && str_contains($p2AnView, 'Key metrics')
+    && str_contains($p2AnView, '11.9K') && str_contains($p2AnView, 'Nov 28 - Dec 4')
+    && str_contains($p2AnView, 'pa-chart-svg') && str_contains($p2AnView, 'Traffic source')
+    && str_contains($p2AnView, '98.6%') && str_contains($p2AnView, 'Search queries')
+    && str_contains($p2AnView, 'Each search query has low traffic at the moment')
+    && str_contains($p2AnView, 'Want more traffic?')
+    && !str_contains($p2AnView, 'Article link metrics'));
+check('p2: Overview shows the Temporary pill for seed data and the Custom calendar sheet',
+    str_contains($p2AnView, 'pa-temp-pill') && str_contains($p2AnView, 'Temporary')
+    && str_contains($p2AnView, 'pa-custom-sheet') && str_contains($p2AnView, 'Update'));
+check('p2: Analytics title links to Editor Mode; edit mode shows Save + per-day series editors',
+    str_contains($p2AnView, 'mode=edit') && str_contains($p2AnView, 'Analytics')
+    && str_contains($renderAnalytics($p1Fixed, '7d', 'edit'), '>Save</button>')
+    && str_contains($renderAnalytics($p1Fixed, '7d', 'edit'), 'name="series[post_views]"')
+    && str_contains($renderAnalytics($p1Fixed, '7d', 'edit'), 'name="tiles[0][raw]"'));
+// Grid tile correction (user 2026-12-06 ~15:06 PKT, 05:04 screenshot):
+// tiles show ONLY the hollow play triangle + view count — no date, no duration.
+check('p2: profile grid tiles show views-only (hollow-triangle SVG, no date, no duration span)',
+    str_contains($p1View, 'pf-tile-play') && str_contains($p1View, '14.4K')
+    && !str_contains($p1View, 'pf-tile-dur') && !str_contains($p1View, '4 Aug')
+    && !str_contains($p1View, '· 18 Nov'));
+// Profile-page measurement fixes from the 05:04 screenshot (bio 12px, plus 23px).
+$cssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+check('p2: profile bio is 12px and the avatar plus badge is 23px (05:04 screenshot, both references agree)',
+    str_contains($cssSrc, '.pf-bio{font-size:12px') && str_contains($cssSrc, '.pf-plus{position:absolute;right:-2px;bottom:-2px;width:23px;height:23px'));
+check('p2: Analytics CSS (.pa-*) exists for the shell, tiles, chart, traffic, sheet',
+    str_contains($cssSrc, '.pa-page{') && str_contains($cssSrc, '.pa-tabs{')
+    && str_contains($cssSrc, '.pa-tile{') && str_contains($cssSrc, '.pa-chart')
+    && str_contains($cssSrc, '.pa-traffic-bar') && str_contains($cssSrc, '.pa-sheet{')
+    && str_contains($cssSrc, '.pa-update-btn{'));
+// CDP-caught (2026-12-06): the shared .pa-axis-label rule set
+// text-anchor:end in CSS, which overrides the X labels' text-anchor
+// attributes — the first X label ("Nov 28") rendered end-anchored at
+// x=8, so only its tail ("28") showed inside the SVG. The anchor must
+// live on the elements: Y labels end (attribute), X labels start/end
+// (attribute), never in the shared CSS rule.
+$anSrc = file_get_contents(__DIR__ . '/../views/profiles/analytics.php');
+check('p2: chart axis anchors are element attributes, not a shared CSS text-anchor (Nov 28 was clipped)',
+    !str_contains($cssSrc, '.pa-axis-label{font-size:11px;fill:#8e8e93;text-anchor:end')
+    && str_contains($anSrc, "tx.setAttribute('text-anchor', 'end')")
+    && str_contains($anSrc, "tx.setAttribute('text-anchor', pair[2])"));
+// CDP-caught (2026-12-06): real chart dots are HOLLOW rings (white
+// centre, blue outline, ~9 CSS px across — f_0030 dot2 8x crop), not
+// solid blue 4.3px dots; and the point tooltip abbreviates at 1K
+// ("Dec 4 / 1.5K" for 1500, spec §2 f_0040), not at 10K like the tiles.
+check('p2: chart dots are hollow rings (white fill, blue stroke, r=7)',
+    str_contains($cssSrc, '.pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2}')
+    && str_contains($anSrc, "c.setAttribute('r', 7)"));
+check('p2: chart tooltip abbreviates at 1K (1.5K) and shows rewards as dollars',
+    str_contains($anSrc, 'function fmtTooltip(key, v)')
+    && str_contains($anSrc, "if (v >= 1000) return trimNum(v / 1000) + 'K';")
+    && str_contains($anSrc, "if (key === 'rewards') return '$' + Number(v || 0).toFixed(2);")
+    && str_contains($anSrc, 'fmtTooltip(currentMetric, v)'));
 
 // --- Gemini: key resolution, prompt, response validation, fallback ---
 // No real Gemini key exists; tests use fake values only, and the HTTP
@@ -2653,7 +2834,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v52')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v53')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -2883,6 +3064,13 @@ $shellHashes = [
     // Studio page / bottom nav rules + avatar margin-top + edit-mode
     // counts fix) + app.js SHELL_VERSION bump — v52 + new hashes.
     'insight-studio-v52' => ['app.js' => '6fa48426699f7f4c75d61a1aa2c8f86d', 'app.css' => '962dd28d532270beeaf424d29ff24518'],
+    // Profile Step 2 (2026-12-06): app.css (.pa-* Analytics shell +
+    // Overview rules; tile-overlay fix: views-only + hollow-triangle
+    // SVG; bio 14->12px; plus badge 28->23px; axis text-anchor moved
+    // from shared CSS to element attributes — Nov 28 was clipped;
+    // chart dots hollow rings r=7; tooltip abbreviates at 1K)
+    // + app.js SHELL_VERSION bump — v53 + new hashes.
+    'insight-studio-v53' => ['app.js' => 'b8599dd8badfd65dea402ea67ebca99e', 'app.css' => 'daea13c59af02b79a60d5a2267503be9'],
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)

@@ -1,10 +1,21 @@
 <?php
 // Profile Step 1 — whole-profile page (spec §1, frames f_0001–f_0004 +
-// f_0456–f_0467). Chrome-free like the video boards (the route passes
-// hideChrome). Layout is measured from the recording frames, not
-// guessed: name 26px/800, badge 27x17px #FE2C55, avatar ~84px, counts
-// 16px/700 + 12px labels, bio 14px, Studio pill 30px, tab icons 22px,
-// grid tiles 3 cols, aspect 3:4, gap 0, bottom nav 56px fixed.
+// f_0456–f_0467) + the user's 05:04 screenshot correction
+// (2026-12-06 ~15:06 PKT). Layout is measured from the recording
+// frames + the 05:04 screenshot, not guessed: name 26px/800, badge
+// 27x17px #FE2C55, avatar ~84px, counts 16px/700 + 12px labels, bio
+// 12px (both references agree ~11.5px, was 14px), Studio pill 30px,
+// plus badge 23px (both references agree ~23px, was 28px), tab icons
+// 22px, grid tiles 3 cols, aspect 3:4, gap 0, bottom nav 56px fixed.
+// GRID TILES (user correction 15:06 PKT): the overlay shows ONLY the
+// play triangle + view count ("▷ 14.4K", bottom-left) — NO posting
+// date, NO duration. The recording's tiles showed "▷ 14.4K · 18 Nov
+// 0:59", but the user's 05:04 screenshot shows views-only, and the
+// user is explicit: date + duration are OUT. The triangle is a HOLLOW
+// outline (▷, rounded joins), not the filled ▶ — drawn as an inline
+// SVG so it renders identically in every font. The date/duration data
+// STAYS stored in the videos JSON (Step 3 Content tab needs the post
+// date); only the tile overlay rendering changed.
 // The "Whisper, whisper" tooltip above the avatar is a transient
 // TikTok tip — deliberately NOT built. The red badge next to the name
 // is DYNAMIC (9+ in the recording, 4 in a later screenshot) — it
@@ -128,7 +139,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <div class="pf-tile">
         <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" loading="lazy"><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
         <?php if (!empty($v['pinned'])): ?><span class="pf-pinned">Pinned</span><?php endif; ?>
-        <span class="pf-tile-meta"><span class="pf-tile-views">▶ <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?> · <?= e(ProfileService::fmtTileDate($v['posted_at'] ?? null)) ?></span><span class="pf-tile-dur"><?= e(ProfileService::fmtTileDuration($v['duration_s'] ?? null)) ?></span></span>
+        <span class="pf-tile-meta"><span class="pf-tile-views"><svg class="pf-tile-play" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 1.5 L14.5 8 L2 14.5 Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg> <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?></span></span>
       </div>
     <?php endforeach; ?>
   </div>

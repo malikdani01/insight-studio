@@ -174,8 +174,11 @@ final class ApifyClient {
      * sibling video rows); (c) a single item with a `videos` array.
      * Field names are accepted in native AND clockworks styles
      * (authorMeta.fans / followerCount, authorMeta.heart / heartCount,
-     * authorMeta.signature / bio, authorMeta.avatar / avatarUrl).
-     * Anything the actor does not give stays null — never invented.
+     * authorMeta.signature / bio, authorMeta.avatar / avatarUrl) AND
+     * under an `author` object (author.fans / author.heart / ...) —
+     * the actor's author block varies by run, so every spelling is
+     * tried before a field is left null. Anything the actor does not
+     * give stays null — never invented.
      * Videos are mapped through mapItem (same video shape) so titles,
      * covers, views, durations and posted dates follow the video
      * fetch's rules; `pinned` is read from the item when present.
@@ -221,13 +224,17 @@ final class ApifyClient {
             return is_numeric($v) ? (int)$v : null;
         };
         $following = $num($first([$src['followingCount'] ?? null, $src['following'] ?? null,
-            $authorMeta['following'] ?? null, $authorMeta['followingCount'] ?? null]));
+            $authorMeta['following'] ?? null, $authorMeta['followingCount'] ?? null,
+            $author['following'] ?? null, $author['followingCount'] ?? null]));
         $followers = $num($first([$src['followerCount'] ?? null, $src['followers'] ?? null,
-            $authorMeta['fans'] ?? null, $authorMeta['followerCount'] ?? null]));
+            $authorMeta['fans'] ?? null, $authorMeta['followerCount'] ?? null,
+            $author['fans'] ?? null, $author['followerCount'] ?? null]));
         $likes = $num($first([$src['heartCount'] ?? null, $src['totalLikes'] ?? null, $src['likes'] ?? null,
-            $authorMeta['heart'] ?? null, $authorMeta['heartCount'] ?? null]));
+            $authorMeta['heart'] ?? null, $authorMeta['heartCount'] ?? null,
+            $author['heart'] ?? null, $author['heartCount'] ?? null]));
         $videoCount = $num($first([$src['videoCount'] ?? null, $src['videos'] ?? null,
-            $authorMeta['video'] ?? null, $authorMeta['videoCount'] ?? null]));
+            $authorMeta['video'] ?? null, $authorMeta['videoCount'] ?? null,
+            $author['video'] ?? null, $author['videoCount'] ?? null]));
         // Videos: the profile row's own array first, else every video
         // row in run order (the actor returns the timeline newest-first,
         // which is the profile grid's order).

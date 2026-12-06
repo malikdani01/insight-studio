@@ -639,6 +639,86 @@ if (preg_match('#^/profiles/(\d+)/studio$#', $path, $m) && $method === 'POST') {
     redirect('/profiles/' . $id . '/studio');
 }
 
+// ---------- Profile Analytics — Step 2: Analytics shell + Overview ----------
+// Tab bar: Inspiration | Overview | Content | Viewers | Followers —
+// exactly 5 tabs, NO Live tab (user rule; real TikTok HAS a Live tab,
+// never built). Overview is the default tab; Content/Viewers/Followers/
+// Inspiration arrive in later steps and render an honest placeholder
+// until then. The Overview numbers are the spec's values-ledger seed
+// (temporary until corrected in Editor Mode).
+if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'GET') {
+    $p = ProfileService::find($wid, (int)$m[1]);
+    if (!$p) not_found();
+    $range = trim((string)($_GET['range'] ?? '7d'));
+    $custom = null;
+    if ($range === 'custom') {
+        $custom = $_SESSION['profile_custom'][(int)$m[1]] ?? null;
+        if (!$custom || empty($custom['start']) || empty($custom['end'])) {
+            $range = '7d';
+        }
+    }
+    $range = $range === 'custom' ? 'custom' : ProfileService::overviewRange($range);
+    $baseRange = $range === 'custom'
+        ? ProfileService::customBaseRange((string)$custom['start'], (string)$custom['end'])
+        : $range;
+    $ov = ProfileService::overviewFor($p, $baseRange);
+    if ($range === 'custom') {
+        $ov['date_label'] = ProfileService::customLabel((string)$custom['start'], (string)$custom['end']);
+    }
+    $tab = ProfileService::analyticsTab((string)($_GET['tab'] ?? 'overview'));
+    $ovErrs = $_SESSION['profile_analytics_errors'] ?? [];
+    $ovOld = $_SESSION['profile_analytics_old'] ?? null;
+    unset($_SESSION['profile_analytics_errors'], $_SESSION['profile_analytics_old']);
+    View::render('profiles/analytics', ['active' => 'analytics', 'profile' => $p,
+        'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
+        'range' => $range, 'baseRange' => $baseRange, 'overview' => $ov,
+        'custom' => $custom, 'tab' => $tab,
+        'editErrors' => $ovErrs, 'editOld' => $ovOld, 'hideChrome' => true],
+        'Analytics — ' . ($p['display_name'] ?: '@' . $p['username']));
+    exit;
+}
+
+if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $id = (int)$m[1];
+    $p = ProfileService::find($wid, $id);
+    if (!$p) not_found();
+    $range = ProfileService::overviewRange(trim((string)($_POST['range'] ?? '7d')));
+    $errs = ProfileService::updateOverview($id, $range, $_POST);
+    if ($errs) {
+        $_SESSION['profile_analytics_errors'] = $errs;
+        $_SESSION['profile_analytics_old'] = $_POST;
+        redirect('/profiles/' . $id . '/analytics?range=' . $range . '&mode=edit');
+    }
+    Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Overview ' . $range . ' edit save');
+    flash('ok', 'Overview numbers updated.');
+    redirect('/profiles/' . $id . '/analytics?range=' . $range);
+}
+
+// Custom date range (calendar bottom sheet): pick a start + end date;
+// the Overview shows the nearest standard range's data under the
+// custom label (e.g. "Dec 6 – Dec 5 (365 days)" — the recording's own
+// applied label). Dates after today are disabled in the sheet.
+if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    $id = (int)$m[1];
+    $p = ProfileService::find($wid, $id);
+    if (!$p) not_found();
+    $start = trim((string)($_POST['custom_start'] ?? ''));
+    $end = trim((string)($_POST['custom_end'] ?? ''));
+    $today = date('Y-m-d');
+    $ok = $start !== '' && $end !== '' && strtotime($start) !== false && strtotime($end) !== false
+        && $start <= $end && $end <= $today;
+    if (!$ok) {
+        flash('err', 'Pick a start and an end date (end date no later than today).');
+        redirect('/profiles/' . $id . '/analytics?range=7d');
+    }
+    $_SESSION['profile_custom'][$id] = ['start' => $start, 'end' => $end];
+    redirect('/profiles/' . $id . '/analytics?range=custom');
+}
+
 if ($path === '/boards/demo' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();

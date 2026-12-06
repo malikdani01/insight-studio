@@ -9,9 +9,9 @@
 // Net followers. Values are temporary until the user enters real ones
 // in Editor Mode (gear → edit → Save); the delta "▲/▼" direction comes
 // from the sign of the delta text ("+" = up blue, anything else = down
-// grey). The Analytics card itself is NOT a link in this step — the
-// Analytics pages (Overview/Content/Viewers/Followers/Inspiration)
-// are later steps.
+// grey). The Analytics card IS a link — tapping it opens the Analytics
+// page (Step 2: Overview tab; Content/Viewers/Followers/Inspiration
+// arrive in later steps).
 $p = $profile;
 $edit = ($mode ?? 'view') === 'edit' && Auth::canEdit();
 $errors = $studioErrors ?? [];
@@ -51,7 +51,7 @@ $deltaNum = function ($d): string {
     <span class="pf-studio-tab on" aria-current="true">Posts</span>
     <span class="pf-studio-tab">LIVE</span>
   </div>
-  <section class="pf-analytics-card">
+  <a class="pf-analytics-card" href="/profiles/<?= (int)$p['id'] ?>/analytics">
     <div class="pf-card-head">
       <h2>Analytics</h2>
       <span class="pf-card-chevron" aria-hidden="true">›</span>
@@ -71,7 +71,7 @@ $deltaNum = function ($d): string {
         </div>
       <?php endforeach; ?>
     </div>
-  </section>
+  </a>
   <?php if ($edit): ?></form><?php endif; ?>
   <p class="pf-studio-note">More Studio sections (Monetisation, Scheduled Posts, Inspiration, More Tools, Activities, Creator Academy) arrive in later steps — this step builds the Analytics card only.</p>
   <?php if (ProfileService::isTemp($p)): ?><p class="pf-studio-note">Temporary — the Studio numbers above are placeholders until you enter your real TikTok Studio record in Editor Mode (gear, top right).</p><?php endif; ?>
