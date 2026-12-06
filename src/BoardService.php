@@ -1255,7 +1255,13 @@ final class BoardService {
      * available until the user enters them from their own TikTok Studio
      * record (form / Editor Mode). Returns the new board id.
      */
-    public static function createFromReview(int $wsId, int $userId, array $review, float $avgWatch, $newFollowers): int {
+    public static function createFromReview(int $wsId, int $userId, array $review, ?float $avgWatch = null, $newFollowers = null): int {
+        // Step 10: $avgWatch is NULL when the fetch cannot provide it
+        // (a profile grid video has no average watch time — the Generate
+        // flow requires the user to enter one, so it always passes a
+        // float there). NULL flows through to saveMetrics as NULL, so
+        // the board shows "Not available" and the field stays Temporary
+        // instead of a 0.0s average watch presented as fetched data.
         $posted = $review['posted_at'] ?? null;
         $id = self::create($wsId, $userId, [
             'title' => ($review['title'] ?? '') !== '' ? (string)$review['title'] : 'TikTok video',

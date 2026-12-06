@@ -27,9 +27,12 @@
 // <video> plays the stored CDN URL directly; when every candidate has
 // expired, "Tap to load video" downloads that ONE video on demand.
 // Swipe up/down = next/previous video in grid order, autoplaying.
-// "More insights" opens the video's Video analysis board — only when
-// a board matches the video's title (see boardUrlForVideo); the pill
-// is hidden otherwise. Pause-on-tap is standard (NOT evidenced in the
+// "More insights" opens the video's Video analysis board — Step 10:
+// EVERY real video resolves (see ProfileService::resolveVideoBoard);
+// the first tap lazily creates that video's board from the fetched
+// data, so the pill shows for every real video. Temporary
+// placeholder videos get no URL and the pill stays hidden for them.
+// Pause-on-tap is standard (NOT evidenced in the
 // recording). The Boost banner is an owner promo — NOT built.
 // The "Whisper, whisper" tooltip above the avatar is a transient
 // TikTok tip — deliberately NOT built. The red badge next to the name
@@ -167,8 +170,10 @@ $tempCls = function (string $field) use ($tempFields): string {
          two-zone player needs (caption panel + right rail + "More
          insights"). Values are the stored fetched fields; anything a
          source did not return is ''/null and the player hides that row
-         (never an invented value). 'board' is the "More insights" URL
-         when a board matches this video's title, else ''. */ ?>
+         (never an invented value). 'board' is the "More insights"
+         resolver URL (Step 10: /profiles/{id}/videos/{i}/insights —
+         the first tap lazily creates that video's board) for every
+         real video, else ''. */ ?>
       <?php $pfMeta = [
           'title' => (string)($v['title'] ?? ''),
           'date' => ProfileService::fmtPlayerDate(is_array($v) ? ($v['posted_at'] ?? null) : null),
@@ -213,9 +218,10 @@ $tempCls = function (string $field) use ($tempFields): string {
      panel = "Name · 11-18 · 🇺🇸 US", 2-line caption + "…more", music row
      + spinning disc, thin progress bar with a dot knob (display-only —
      the recording never shows it dragged), bottom row "▶ views ↗
-     shares" + "More insights" pill (only when a board matches the
-     video). The bottom nav is covered while the player is open (the
-     overlay sits above it). Open is instant: the overlay appears with
+     shares" + "More insights" pill (Step 10: shown for every real
+     video — the resolver creates the board on first tap). The bottom
+     nav is covered while the player is open (the overlay sits above
+     it). Open is instant: the overlay appears with
      a black video area (the recording's one dark frame) and the video
      plays as soon as it can; a spinner shows ONLY while the video
      actually buffers ('waiting'). Swipe up/down = next/previous video

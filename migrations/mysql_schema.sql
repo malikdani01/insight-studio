@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS analytics_boards (
   video_preview_url VARCHAR(512) NOT NULL DEFAULT '',
   video_width INT NULL,
   video_height INT NULL,
+  profile_video_ref VARCHAR(64) NOT NULL DEFAULT '',
   status ENUM('draft','published') NOT NULL DEFAULT 'draft',
   period_start DATE NULL,
   period_end DATE NULL,

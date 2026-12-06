@@ -78,6 +78,12 @@ CREATE TABLE IF NOT EXISTS analytics_boards (
   -- thumbnail) and stored as JSON, fixed per board (never re-picked
   -- per page load). Backfilled on first view for older boards.
   other_posts_thumbs TEXT DEFAULT '',
+  -- Step 10: exact link from a board to the fetched profile video it
+  -- analyses — "profile:<profile_id>:<video_index>". Set when a board
+  -- is created (or first resolved) for a grid video, so "More
+  -- insights" never depends on fuzzy title matching again. Empty for
+  -- boards created any other way (link fetch, manual, CSV, demo).
+  profile_video_ref TEXT DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   deleted_at TEXT

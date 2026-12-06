@@ -5515,7 +5515,7 @@ check('p3: update hooks the backup', $p3WriteHasBackup('update'));
 check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
 check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
 check('p7: updateContent hooks the backup', $p3WriteHasBackup('updateContent'));
-check('p5: exactly ten profile write hooks (Step 7 adds updateContent; p9corr adds setVideoLocalPath + setVideoSaved + setVideoLiked; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 10);
+check('p5: exactly twelve profile write hooks (Step 7 adds updateContent; p9corr adds setVideoLocalPath + setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 12);
 
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);
@@ -5999,6 +5999,90 @@ check('navfix: Profile nav goes to /profiles/{id} when profileId is set, fetch f
     })());
 check('navfix: the /home, /friends and /inbox routes pass profileId (own profile id) to the views',
     substr_count(file_get_contents(__DIR__ . '/../public/index.php'), "'profileId' =>") === 3);
+
+// --- Step 10: per-video analytics from the profile player (2026-12-07) ---
+// Every fetched grid video resolves to a board via "More insights":
+// lazily created from the fetched data on first tap (same Generate
+// defaults — fetched counts real, the rest Temporary), linked by an
+// exact profile_video_ref, never by fuzzy title matching. Reuses the
+// Step 9 fixtures ($s9Wid / $s9OwnId: vaultclips9, 3 real videos).
+$s10Cols = [];
+foreach ($pdo->query('PRAGMA table_info(analytics_boards)')->fetchAll() as $r) $s10Cols[] = $r['name'];
+check('s10: migrate adds the profile_video_ref column (exact video link)', in_array('profile_video_ref', $s10Cols, true));
+$s10Board0 = ProfileService::resolveVideoBoard($s9Wid, $uid, $s9OwnId, 0);
+check('s10: resolveVideoBoard lazily creates the video\'s board from fetched data (counts real, avg watch NULL, Draft on)',
+    (function () use ($s9Wid, $s9OwnId, $s10Board0): bool {
+        if ($s10Board0 === null) return false;
+        $b = BoardService::find($s9Wid, $s10Board0);
+        if ($b === null) return false;
+        $m = $b['metrics'] ?? [];
+        $c = [
+            'title' => (string)($b['title'] ?? '') === 'In a sea of people, my eyes will always search for you',
+            'views' => (int)($m['views'] ?? 0) === 14400,
+            'likes' => (int)($m['likes'] ?? 0) === 116,
+            'comments' => (int)($m['comments'] ?? 0) === 66,
+            'saves' => (int)($m['saves'] ?? 0) === 739,
+            'shares' => (int)($m['shares'] ?? 0) === 1238,
+            'dur' => (float)($m['video_duration_s'] ?? 0) === 59.0,
+            'avgKey' => array_key_exists('avg_watch_time_s', $m),
+            'avgNull' => array_key_exists('avg_watch_time_s', $m) && $m['avg_watch_time_s'] === null,
+            'avgProv' => (($b['field_sources']['metrics.avg_watch_time_s'] ?? null) !== 'fetched'),
+            'ref' => (string)($b['profile_video_ref'] ?? '') === ProfileService::videoBoardRef($s9OwnId, 0),
+            'src' => (string)($b['source_type'] ?? '') === 'integration',
+            'hasTemp' => BoardService::hasTemporary($b),
+        ];
+        // NOTE: ($m['avg_watch_time_s'] ?? 'x') === null is ALWAYS
+        // false — ?? treats a null value as missing. The 'avgNull'
+        // conjunct above uses array_key_exists to assert the stored NULL.
+        return $c['title'] && $c['views'] && $c['likes'] && $c['comments'] && $c['saves'] && $c['shares']
+            && $c['dur'] && $c['avgNull'] && $c['avgProv'] && $c['ref'] && $c['src'] && $c['hasTemp'];
+    })());
+check('s10: a second resolve returns the same board (no duplicate is created)',
+    (function () use ($s9Wid, $uid, $s9OwnId, $s10Board0, $pdo): bool {
+        $n0 = (int)$pdo->query("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id={$s9Wid} AND deleted_at IS NULL")->fetchColumn();
+        $again = ProfileService::resolveVideoBoard($s9Wid, $uid, $s9OwnId, 0);
+        $n1 = (int)$pdo->query("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id={$s9Wid} AND deleted_at IS NULL")->fetchColumn();
+        return $again === $s10Board0 && $n1 === $n0;
+    })());
+check('s10: title fallback returns a pre-Step-10 board and stamps the ref (never reuses a board claimed by another video)',
+    (function () use ($s9Wid, $uid, $s9OwnId, $pdo): bool {
+        // A link-fetch board for video 2, created before Step 10 (no ref).
+        $old = BoardService::createFromReview($s9Wid, $uid, [
+            'title' => 'Every single time', 'author' => 'vaultclips9', 'video_url' => 'https://www.tiktok.com/@vaultclips9/video/9',
+            'thumbnail_path' => '', 'video_path' => '', 'video_preview_url' => '',
+            'views' => 14300, 'likes' => 98, 'comments' => 12, 'shares' => 21, 'saves' => 40,
+            'duration_s' => 47, 'posted_at' => '2026-11-16 20:00:00',
+        ], 9.5, null);
+        $got = ProfileService::resolveVideoBoard($s9Wid, $uid, $s9OwnId, 2);
+        if ($got !== $old) return false;
+        $b = BoardService::find($s9Wid, $old);
+        if ((string)($b['profile_video_ref'] ?? '') !== ProfileService::videoBoardRef($s9OwnId, 2)) return false;
+        // And video 0's board is untouched by the fallback (its ref stays).
+        $b0 = BoardService::find($s9Wid, ProfileService::resolveVideoBoard($s9Wid, $uid, $s9OwnId, 0));
+        return (string)($b0['profile_video_ref'] ?? '') === ProfileService::videoBoardRef($s9OwnId, 0);
+    })());
+check('s10: a Temporary placeholder video resolves to null (no board is ever built from placeholder data)',
+    (function () use ($s9Wid, $uid, $s9Cols, $s9Qs, $pdo): bool {
+        $n0 = (int)$pdo->query("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id={$s9Wid} AND deleted_at IS NULL")->fetchColumn();
+        $tmpVideos = [['title' => 'Random temp clip', 'views' => 12345, 'likes' => 10, 'comments' => 0, 'saves' => 0, 'shares' => 0, 'duration_s' => 30, 'posted_at' => '2026-11-10 12:00:00', 'cover_url' => '', 'temp' => true]];
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$s9Wid, $uid, 'tempacct', 'Temp Account', '', 0, 0, 0, 1, null, json_encode($tmpVideos), 1, json_encode(['bio']), 0, '', 0, '', 0, '', 'integration', 'test']);
+        $tmpId = (int)$pdo->lastInsertId();
+        $got = ProfileService::resolveVideoBoard($s9Wid, $uid, $tmpId, 0);
+        $n1 = (int)$pdo->query("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id={$s9Wid} AND deleted_at IS NULL")->fetchColumn();
+        return $got === null && $n1 === $n0;
+    })());
+check('s10: insightsUrlsForVideos gives every real video a resolver URL and temp videos none',
+    (function () use ($s9Wid, $s9OwnId): bool {
+        $p = ProfileService::find($s9Wid, $s9OwnId);
+        if ($p === null) return false;
+        $urls = ProfileService::insightsUrlsForVideos($s9OwnId, is_array($p['videos'] ?? null) ? $p['videos'] : []);
+        if (count($urls) !== 3) return false;
+        foreach ([0, 1, 2] as $i) {
+            if (($urls[$i] ?? '') !== '/profiles/' . $s9OwnId . '/videos/' . $i . '/insights') return false;
+        }
+        $tmp = ProfileService::insightsUrlsForVideos($s9OwnId, [['title' => 'x', 'temp' => true]]);
+        return $tmp === [];
+    })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

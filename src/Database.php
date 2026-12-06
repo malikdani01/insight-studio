@@ -69,7 +69,12 @@ final class Database {
             // Round 61: "View data for other posts" — 3 random
             // thumbnails stored as JSON (see schema.sql); old boards
             // are backfilled on first view, never re-picked per load.
-            'other_posts_thumbs' => "TEXT DEFAULT ''"];
+            'other_posts_thumbs' => "TEXT DEFAULT ''",
+            // Step 10: exact link from a board to the fetched profile
+            // video it analyses ("profile:<id>:<index>") — see
+            // ProfileService::videoBoardRef. Empty for boards created
+            // any other way.
+            'profile_video_ref' => "TEXT DEFAULT ''"];
         foreach ($badd as $col => $type) {
             if (!in_array($col, $bcols, true)) {
                 self::pdo()->exec("ALTER TABLE analytics_boards ADD COLUMN {$col} {$type}");

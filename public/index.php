@@ -642,6 +642,19 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/download$#', $path, $m) && $metho
     exit;
 }
 
+// Step 10 — "More insights": resolve (or lazily create) the grid
+// video's analytics board and redirect to it. GET is a navigation
+// (the player's pill is a plain link); the creation is idempotent —
+// the same video always resolves to the same board — so a refresh or
+// double-tap is harmless. Role-gated because the first tap WRITES
+// (creates the board); no CSRF token rides on a plain link tap.
+if (preg_match('#^/profiles/(\d+)/videos/(\d+)/insights$#', $path, $m) && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    $id = ProfileService::resolveVideoBoard($wid, (int)$user['id'], (int)$m[1], (int)$m[2]);
+    if ($id === null) not_found();
+    redirect('/boards/' . $id);
+}
+
 // p9corr (spec 2 §3): bookmark toggle — persists the saved flag on the
 // video row (videos JSON). The player updates its UI instantly and
 // fires this fire-and-forget; a failed save keeps the session-only
@@ -685,9 +698,12 @@ if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     $editErrs = $_SESSION['profile_edit_errors'] ?? [];
     $editOld = $_SESSION['profile_edit_old'] ?? null;
     unset($_SESSION['profile_edit_errors'], $_SESSION['profile_edit_old']);
-    // p9corr tap-to-play: "More insights" board links, one query for
-    // the whole grid (title-prefix match — see boardUrlForVideo).
-    $boardUrls = ProfileService::boardUrlsForVideos($wid, is_array($p['videos'] ?? null) ? $p['videos'] : []);
+    // Step 10 tap-to-play: "More insights" board links, one resolver
+    // URL per real video (see ProfileService::insightsUrlsForVideos) —
+    // the first tap lazily creates that video's board from the fetched
+    // data; the pill shows for every real video, not only title
+    // matches. Temporary placeholder videos get no URL.
+    $boardUrls = ProfileService::insightsUrlsForVideos((int)$m[1], is_array($p['videos'] ?? null) ? $p['videos'] : []);
     View::render('profiles/show', ['active' => 'analytics', 'profile' => $p,
         'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
         'editErrors' => $editErrs, 'editOld' => $editOld, 'hideChrome' => true,

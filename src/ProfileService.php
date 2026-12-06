@@ -167,6 +167,132 @@ final class ProfileService {
     }
 
     /**
+     * Step 10 — per-video analytics from the profile player.
+     *
+     * The exact link between a board and the fetched grid video it
+     * analyses: "profile:<profile_id>:<video_index>", stored on the
+     * board's profile_video_ref column. The profile is fetched ONCE;
+     * every video's board is resolved (or lazily created) on the first
+     * "More insights" tap — NO per-video link pasting, NO per-video
+     * Fetch, NO per-video Generate (user-corrected workflow,
+     * 2026-12-06). The board page itself is reused as-is (the same
+     * Generate flow's board, same 4 tabs, no Content tab).
+     */
+    public static function videoBoardRef(int $profileId, int $index): string {
+        return 'profile:' . (int)$profileId . ':' . (int)$index;
+    }
+
+    /** "More insights" destination for one grid video (the resolver route). */
+    public static function insightsUrl(int $profileId, int $index): string {
+        return '/profiles/' . (int)$profileId . '/videos/' . (int)$index . '/insights';
+    }
+
+    /**
+     * One resolver URL per REAL video, in grid order — the tile meta's
+     * 'board' value, so the player shows "More insights" for EVERY
+     * video. Temporary placeholder videos get NO url (no board is ever
+     * built from placeholder data) and the pill stays hidden for them,
+     * exactly as before.
+     */
+    public static function insightsUrlsForVideos(int $profileId, array $videos): array {
+        $out = [];
+        foreach ($videos as $i => $v) {
+            if (!is_array($v) || !empty($v['temp'])) continue;
+            $out[(int)$i] = self::insightsUrl($profileId, (int)$i);
+        }
+        return $out;
+    }
+
+    /**
+     * Resolve (or lazily create) the analytics board for one fetched
+     * grid video. Returns the board id, or null when the video does
+     * not exist / is a Temporary placeholder (never build a board from
+     * placeholder data).
+     *
+     * Order: (1) exact profile_video_ref match; (2) the old title
+     * match, for boards created before Step 10 (e.g. a link-fetch
+     * board for the same video) — the ref is stamped on it ONLY when
+     * the stamp actually claims it (rowCount > 0); a board already
+     * claimed by another video is never reused, the flow falls
+     * through to creation; (3) lazy creation from the fetched video's
+     * stored fields, via the SAME creation path as the Generate flow
+     * (BoardService::createFromReview + addPlaceholders): fetched
+     * counts are real, everything the fetch cannot provide starts
+     * Temporary with the Draft pill, exactly like a freshly Generated
+     * board. Average watch time is unknown for a grid video, so it
+     * stays NULL ("Not available"), never a 0.0s presented as real.
+     * The creation is idempotent: a concurrent second tap finds the
+     * ref stamped by the first (the stamp refuses to overwrite a ref
+     * already claimed by another board, so the earlier board wins).
+     */
+    public static function resolveVideoBoard(int $wsId, int $userId, int $profileId, int $index): ?int {
+        $p = self::find($wsId, $profileId);
+        if ($p === null) return null;
+        $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+        $v = $videos[$index] ?? null;
+        if (!is_array($v) || !empty($v['temp'])) return null;
+        $pdo = Database::pdo();
+        $ref = self::videoBoardRef($profileId, $index);
+        // (1) Exact ref — the normal path after the first tap.
+        $st = $pdo->prepare('SELECT id FROM analytics_boards WHERE workspace_id=? AND profile_video_ref=? AND deleted_at IS NULL ORDER BY id ASC LIMIT 1');
+        $st->execute([$wsId, $ref]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row) return (int)$row['id'];
+        // (2) Title fallback for pre-Step-10 boards — claim it only
+        // when the stamp succeeds (the board has no ref yet).
+        $url = self::boardUrlForVideo($wsId, $v);
+        if ($url !== null && preg_match('#^/boards/(\d+)$#', $url, $m)) {
+            $id = (int)$m[1];
+            $st = $pdo->prepare("UPDATE analytics_boards SET profile_video_ref=? WHERE id=? AND workspace_id=? AND deleted_at IS NULL AND (profile_video_ref IS NULL OR profile_video_ref='')");
+            $st->execute([$ref, $id, $wsId]);
+            if ($st->rowCount() > 0) {
+                Backup::requestBackup();
+                return $id;
+            }
+        }
+        // (3) Lazy creation from the fetched video's stored fields.
+        // The thumbnail is the stored cover (cover_path is the local
+        // storage path from the fetch; thumb_src only accepts that
+        // shape). The playable preview is the first CDN play URL when
+        // the video was never downloaded on demand — createFromReview
+        // stores it only when there is no local video file, and the
+        // board falls back to the thumbnail still if it expires.
+        // video_path is deliberately NOT passed: the on-demand file
+        // lives in storage/profile-videos/, which the board's
+        // upload_src() cannot serve (uploads/ only).
+        $playUrls = is_array($v['play_urls'] ?? null) ? array_values(array_filter(array_map('strval', $v['play_urls']))) : [];
+        $review = [
+            'title' => (string)($v['title'] ?? ''),
+            'author' => (string)($p['username'] ?? ''),
+            'video_url' => (string)($v['video_url'] ?? ''),
+            'thumbnail_path' => (string)($v['cover_path'] ?? ''),
+            'video_path' => '',
+            'video_preview_url' => $playUrls[0] ?? '',
+            'views' => $v['views'] ?? null,
+            'likes' => $v['likes'] ?? null,
+            'comments' => $v['comments'] ?? null,
+            'shares' => $v['shares'] ?? null,
+            'saves' => $v['saves'] ?? null,
+            'duration_s' => $v['duration_s'] ?? null,
+            'posted_at' => $v['posted_at'] ?? null,
+        ];
+        $id = BoardService::createFromReview($wsId, $userId, $review, null, null);
+        // Stamp the ref — but never overwrite a ref another board (a
+        // concurrent tap's board) claimed first; the earlier board wins
+        // and this tap returns it instead.
+        $st = $pdo->prepare('UPDATE analytics_boards SET profile_video_ref=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM analytics_boards WHERE profile_video_ref=? AND id<>?)');
+        $st->execute([$ref, $id, $ref, $id]);
+        if ($st->rowCount() === 0) {
+            $st = $pdo->prepare('SELECT id FROM analytics_boards WHERE workspace_id=? AND profile_video_ref=? AND deleted_at IS NULL ORDER BY id ASC LIMIT 1');
+            $st->execute([$wsId, $ref]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            if ($row) return (int)$row['id'];
+        }
+        Backup::requestBackup();
+        return $id;
+    }
+
+    /**
      * Random temporary videos (used when a fetch returns no videos, or
      * fewer than the grid needs). Covers come from the app's local
      * Inspiration thumbs; titles/views/dates/durations are random.
