@@ -233,6 +233,14 @@ final class ProfileService {
             $fields['studio_likes'] ?? null, (string)($fields['studio_likes_delta'] ?? ''),
             'integration', 'Apify fetch — TikTok Profile Link',
         ]);
+        // Step 3: a profile was created — back it up (fire-and-forget;
+        // no-op when backup is not configured). Without this, a profile
+        // created live is lost on the next deploy/restart: the boot
+        // restore overwrites the DB with the last backup snapshot,
+        // which predates the profile (proven live 2026-12-06: profile
+        // 1 was gone after deploy #5 because no profile write ever
+        // triggered a backup).
+        Backup::requestBackup();
         return (int)$pdo->lastInsertId();
     }
 
@@ -295,6 +303,8 @@ final class ProfileService {
         $set[] = "updated_at=datetime('now')";
         $vals[] = $id;
         Database::pdo()->prepare('UPDATE profiles SET ' . implode(', ', $set) . ' WHERE id=?')->execute($vals);
+        // Step 3: the profile was edited — back it up (see createFromReview).
+        Backup::requestBackup();
         return [];
     }
 
@@ -327,6 +337,8 @@ final class ProfileService {
                 $nums['studio_likes'], trim((string)($input['studio_likes_delta'] ?? '')),
                 $temp === [] ? 0 : 1, json_encode($temp), $id,
             ]);
+        // Step 3: the Studio numbers changed — back it up (see createFromReview).
+        Backup::requestBackup();
         return [];
     }
 
@@ -519,6 +531,8 @@ final class ProfileService {
         $col = self::overviewColumn($range);
         Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
             ->execute([json_encode($data), $id]);
+        // Step 3: the Overview numbers changed — back it up (see createFromReview).
+        Backup::requestBackup();
         return [];
     }
 }

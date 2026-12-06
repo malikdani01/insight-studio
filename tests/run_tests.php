@@ -3977,6 +3977,29 @@ check('r26: Chart::area gradient ids are per-trend (no duplicate id="ag" across 
 // remote needs no network and no token. BACKUP_SYNC=1 makes the
 // write hooks run inline so the test can assert deterministically
 // (in production the backup spawns in the background instead).
+
+// ---- P3: every profile write must hook the backup (proven live
+// 2026-12-06: profile 1 was lost on the deploy #5 restart because
+// ProfileService had ZERO Backup::requestBackup() calls). Static
+// check: each of the four write methods calls requestBackup() inside
+// its own body (before the next method starts).
+$p3ProfileSrc = (string)file_get_contents(__DIR__ . '/../src/ProfileService.php');
+$p3WriteHasBackup = function (string $method) use ($p3ProfileSrc): bool {
+    $start = strpos($p3ProfileSrc, 'function ' . $method . '(');
+    if ($start === false) return false;
+    $call = strpos($p3ProfileSrc, 'Backup::requestBackup()', $start);
+    if ($call === false) return false;
+    $nextPub = strpos($p3ProfileSrc, "\n    public static function ", $start + 1);
+    $nextPriv = strpos($p3ProfileSrc, "\n    private static function ", $start + 1);
+    $next = $nextPub === false ? $nextPriv : ($nextPriv === false ? $nextPub : min($nextPub, $nextPriv));
+    return $next === false || $call < $next;
+};
+check('p3: createFromReview hooks the backup', $p3WriteHasBackup('createFromReview'));
+check('p3: update hooks the backup', $p3WriteHasBackup('update'));
+check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
+check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
+check('p3: exactly four profile write hooks (no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 4);
+
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);
 check('s3: runRestore without config fails cleanly (no crash)', Backup::runRestore()['ok'] === false);
@@ -4022,9 +4045,68 @@ $bkDb = new PDO('sqlite:' . $bkCheck . '/app.sqlite');
 check('s3: snapshot holds the edited board title',
     $bkDb->query("SELECT COUNT(*) FROM analytics_boards WHERE title='Backup test board (edited)' AND deleted_at IS NULL")->fetchColumn() == 1);
 
+// ---- P3: a profile created + edited survives backup -> wipe -> restore. ----
+// The profile's avatar + grid covers live in the test uploads dir
+// ($bkUp = BACKUP_UPLOADS_DIR), exactly like production
+// (ThumbnailStore::fetchToStorage + store_upload write to
+// storage/uploads/). Each profile write hooks the backup inline
+// (BACKUP_SYNC=1), so a follow-up runBackup must be a no-op.
+file_put_contents($bkUp . '/profile_avatar_test.jpg', str_repeat('a', 3000));
+file_put_contents($bkUp . '/profile_cover_test.jpg', str_repeat('p', 2000));
+$p3Review = [
+    'username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'bio' => 'alpha-2DRT',
+    'avatar_path' => 'storage/uploads/profile_avatar_test.jpg',
+    'following' => 15, 'followers' => 5229, 'likes' => 83700, 'video_count' => 2,
+    'videos' => [
+        ['title' => 'P3 test video one', 'cover_url' => '', 'cover_path' => 'storage/uploads/profile_cover_test.jpg',
+         'views' => 14400, 'posted_at' => '2026-11-18 12:00:00', 'duration_s' => 59, 'video_url' => '', 'pinned' => true, 'temp' => false],
+        ['title' => 'P3 test video two', 'cover_url' => '', 'cover_path' => '',
+         'views' => 13800, 'posted_at' => '2026-11-18 13:00:00', 'duration_s' => 45, 'video_url' => '', 'pinned' => false, 'temp' => false],
+    ],
+];
+$p3Id = ProfileService::createFromReview($wid, $uid, $p3Review);
+check('p3: profile create hook already backed up (next run is a no-op)', Backup::runBackup()['committed'] === false);
+$p3EditErrs = ProfileService::update($p3Id, ['username' => 'vaultclips9', 'display_name' => 'Vault Clips',
+    'bio' => 'Edited bio test', 'following' => '15', 'followers' => '6000', 'likes' => '83700', 'badge_count' => '4']);
+check('p3: profile edit saves', $p3EditErrs === []);
+check('p3: profile edit hook already backed up (next run is a no-op)', Backup::runBackup()['committed'] === false);
+$p3StudioErrs = ProfileService::updateStudio($p3Id, ['studio_post_views' => '12000', 'studio_post_views_delta' => '+109%',
+    'studio_net_followers' => '-4', 'studio_net_followers_delta' => '0%', 'studio_likes' => '51', 'studio_likes_delta' => '-47%']);
+check('p3: studio edit saves', $p3StudioErrs === []);
+check('p3: studio edit hook already backed up (next run is a no-op)', Backup::runBackup()['committed'] === false);
+$p3Seed7 = ProfileService::overviewSeed()['7d'];
+$p3OvIn = ['tiles' => [], 'traffic' => [], 'series' => []];
+foreach ($p3Seed7['tiles'] as $i => $t) {
+    $p3OvIn['tiles'][$i] = ['raw' => (string)$t['raw'], 'delta_abs' => (string)($t['delta_abs'] ?? ''), 'delta_pct' => (string)($t['delta_pct'] ?? '')];
+}
+$p3OvIn['tiles'][0]['raw'] = '424242';
+foreach ($p3Seed7['traffic'] as $i => $r) {
+    $p3OvIn['traffic'][$i] = ['label' => $r['label'], 'pct' => (string)$r['pct']];
+}
+foreach (ProfileService::OVERVIEW_KEYS as $k) {
+    $p3OvIn['series'][$k] = implode(',', $p3Seed7['series'][$k]);
+}
+$p3OvErrs = ProfileService::updateOverview($p3Id, '7d', $p3OvIn);
+check('p3: overview edit saves', $p3OvErrs === []);
+check('p3: overview edit hook already backed up (next run is a no-op)', Backup::runBackup()['committed'] === false);
+// The repo snapshot itself holds the edited profile + its media.
+$p3RepoDb = new PDO('sqlite:' . $bkWork . '/.backup-repo/app.sqlite');
+// Scope by id, not username: the P1 section earlier in this suite
+// already created a 'vaultclips9' profile, so a username lookup would
+// return that older row instead of this one.
+$p3Snap = $p3RepoDb->query("SELECT bio, followers, studio_post_views, overview_7d FROM profiles WHERE id={$p3Id}")->fetch(PDO::FETCH_ASSOC);
+$p3SnapOv = is_array($p3Snap) ? json_decode((string)($p3Snap['overview_7d'] ?? ''), true) : null;
+check('p3: snapshot holds the edited profile (bio + followers + studio)',
+    is_array($p3Snap) && $p3Snap['bio'] === 'Edited bio test' && (int)$p3Snap['followers'] === 6000 && (int)$p3Snap['studio_post_views'] === 12000);
+check('p3: snapshot holds the edited overview range (424242 + _edited)',
+    is_array($p3SnapOv) && ($p3SnapOv['tiles'][0]['raw'] ?? null) === 424242 && ($p3SnapOv['_edited'] ?? false) === true);
+check('p3: snapshot holds the profile avatar + cover',
+    is_file($bkWork . '/.backup-repo/uploads/profile_avatar_test.jpg') && is_file($bkWork . '/.backup-repo/uploads/profile_cover_test.jpg'));
+
 // ---- WIPE SIMULATION: delete the DB + uploads, then restore. ----
 unlink($tmp . '/app.sqlite');
 @unlink($bkUp . '/thumb_test.jpg'); @unlink($bkUp . '/video_test.mp4');
+@unlink($bkUp . '/profile_avatar_test.jpg'); @unlink($bkUp . '/profile_cover_test.jpg');
 Database::reset();
 check('s3: wipe leaves the local DB unusable', !Backup::isLocalDbUsable());
 $rr = Backup::runRestore();
@@ -4035,6 +4117,22 @@ check('s3: restored board keeps its values', ($rb['metrics']['views'] ?? null) =
 check('s3: restored uploads are back', is_file($bkUp . '/thumb_test.jpg') && filesize($bkUp . '/thumb_test.jpg') === 1000
     && is_file($bkUp . '/video_test.mp4') && filesize($bkUp . '/video_test.mp4') === 5000);
 check('s3: restored key still signs in', Auth::loginByKey($bkKey['key']) === null);
+$p3Restored = ProfileService::find($wid, $p3Id);
+$p3RestoredOv = $p3Restored !== null ? ProfileService::overviewFor($p3Restored, '7d') : null;
+$p3RestoredCols = [];
+foreach (Database::pdo()->query('PRAGMA table_info(profiles)')->fetchAll() as $r) $p3RestoredCols[] = $r['name'];
+check('p3: restored profile keeps its edited values (bio + followers + studio + badge)',
+    $p3Restored !== null && $p3Restored['bio'] === 'Edited bio test' && (int)$p3Restored['followers'] === 6000
+    && (int)$p3Restored['studio_post_views'] === 12000 && (string)$p3Restored['badge_count'] === '4');
+check('p3: restored profile keeps its edited overview range',
+    is_array($p3RestoredOv) && ($p3RestoredOv['tiles'][0]['raw'] ?? null) === 424242 && ($p3RestoredOv['is_temp'] ?? true) === false);
+check('p3: restored DB keeps the profiles table + overview columns',
+    in_array('overview_7d', $p3RestoredCols, true) && in_array('overview_28d', $p3RestoredCols, true)
+    && in_array('overview_60d', $p3RestoredCols, true) && in_array('overview_365d', $p3RestoredCols, true)
+    && in_array('badge_count', $p3RestoredCols, true));
+check('p3: restored profile avatar + cover are back',
+    is_file($bkUp . '/profile_avatar_test.jpg') && filesize($bkUp . '/profile_avatar_test.jpg') === 3000
+    && is_file($bkUp . '/profile_cover_test.jpg') && filesize($bkUp . '/profile_cover_test.jpg') === 2000);
 check('s3: restore is a no-op when local data is present', Backup::runRestore()['restored'] === false);
 $st = Backup::status();
 check('s3: status reports configured + usable + last backup',
