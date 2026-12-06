@@ -557,19 +557,38 @@ final class ProfileService {
         return null;
     }
 
+    public static function contentColumn(string $range): string {
+        return 'content_' . self::overviewRange($range);
+    }
+
     /**
-     * Content data for one range: the seed's four ranked lists, each row
-     * enriched with its metric/date lines and a cover. Always Temporary
-     * (is_temp = true) — the seed is the recording's Dec 4, 2026 ledger,
-     * not live data, and Content has no Editor Mode.
+     * Content data for one range: the seed's four ranked lists (or the
+     * saved lists when this range was corrected in Editor Mode), each
+     * row enriched with its metric/date lines and a cover. Temporary
+     * (is_temp = true) until corrected in Editor Mode (per range) —
+     * Step 7 closed the Step 3 open item: the seed is the recording's
+     * Dec 4, 2026 ledger, not live data.
      */
     public static function contentFor(array $profile, string $range): array {
         $range = self::overviewRange($range);
         $seed = self::contentSeed()[$range] ?? [];
+        // A saved range stores the edited lists (seed shape + _edited).
+        $isTemp = true;
+        $raw = $profile[self::contentColumn($range)] ?? '';
+        if (is_string($raw) && trim($raw) !== '') {
+            $dec = json_decode($raw, true);
+            if (is_array($dec) && !empty($dec['_edited'])) {
+                $ok = true;
+                foreach (self::CONTENT_SORTS as $sort) {
+                    if (!isset($dec[$sort]) || !is_array($dec[$sort])) { $ok = false; break; }
+                }
+                if ($ok) { $seed = $dec; $isTemp = false; }
+            }
+        }
         $videos = self::decodeVideos($profile);
         $pool = self::tempCoverPool();
         if ($pool === []) $pool = ['assets/img/insp/thumb1.jpg'];
-        $out = ['is_temp' => true, 'sorts' => []];
+        $out = ['is_temp' => $isTemp, 'sorts' => []];
         foreach (self::CONTENT_SORTS as $sort) {
             $rows = [];
             foreach ($seed[$sort] ?? [] as $row) {
@@ -602,6 +621,72 @@ final class ProfileService {
             $out['sorts'][$sort] = $rows;
         }
         return $out;
+    }
+
+    /**
+     * Step 7 — correct the Content tab's ranked lists in Editor Mode
+     * (closes the Step 3 open item: seeded Content values could not be
+     * corrected, unlike Overview/Viewers/Followers). Input names are
+     * crows[sort][i][title|value|posted] — the c- prefix keeps them
+     * apart from every other tab's inputs in the shared edit form (P5
+     * collision lesson). Ranks are NOT editable: they are the
+     * recording's true ranks, fixed per row; rows keep the seed's
+     * order and count (an empty seed list stays empty — the recording
+     * simply shows nothing there). Titles are stored verbatim ('' =
+     * no title shown, one row); values are integers ≥ 0; posted is
+     * '' (unknown) or a strict YYYY-MM-DD date. Saves per range and
+     * clears Temporary for that range only, like the other tabs.
+     */
+    public static function updateContent(int $id, string $range, array $input): array {
+        $range = self::overviewRange($range);
+        $seed = self::contentSeed()[$range] ?? [];
+        $errs = [];
+        $rowsIn = $input['crows'] ?? [];
+        $data = [];
+        foreach (self::CONTENT_SORTS as $sort) {
+            $seedRows = $seed[$sort] ?? [];
+            $sortRows = [];
+            foreach ($seedRows as $i => $seedRow) {
+                $title = trim((string)($rowsIn[$sort][$i]['title'] ?? ''));
+                $valIn = trim((string)($rowsIn[$sort][$i]['value'] ?? ''));
+                $posted = trim((string)($rowsIn[$sort][$i]['posted'] ?? ''));
+                if ($valIn === '' || !ctype_digit($valIn)) {
+                    $errs[] = '“' . self::CONTENT_SORT_LABELS[$sort] . '” rank ' . ($seedRow['r'] ?? ($i + 1)) . ' needs a whole number ≥ 0 for its value.';
+                    continue;
+                }
+                if ($posted !== '') {
+                    $parts = explode('-', $posted);
+                    if (count($parts) !== 3 || !checkdate((int)$parts[1], (int)$parts[2], (int)$parts[0])) {
+                        $errs[] = '“' . self::CONTENT_SORT_LABELS[$sort] . '” rank ' . ($seedRow['r'] ?? ($i + 1)) . ' needs a valid posted date (YYYY-MM-DD) or an empty date.';
+                        continue;
+                    }
+                }
+                $sortRows[] = [
+                    'r' => (int)($seedRow['r'] ?? ($i + 1)),
+                    't' => $title,
+                    'd' => $posted,
+                    'v' => (int)$valIn,
+                ];
+            }
+            $data[$sort] = $sortRows;
+        }
+        if ($errs) return $errs;
+        foreach (self::CONTENT_SORTS as $sort) {
+            if (count($data[$sort]) !== count($seed[$sort] ?? [])) {
+                return ['Content data is incomplete — please fill every row.'];
+            }
+        }
+        $row = Database::pdo()->prepare('SELECT id FROM profiles WHERE id=?');
+        $row->execute([$id]);
+        if (!$row->fetch()) return ['Profile not found.'];
+        $data['_edited'] = true;
+        $col = self::contentColumn($range);
+        Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
+            ->execute([json_encode($data), $id]);
+        // Step 7: the Content top posts changed — back it up (P3 rule:
+        // every profile write triggers a backup).
+        Backup::requestBackup();
+        return [];
     }
 
     private static ?array $inspirationSeedCache = null;

@@ -1493,6 +1493,17 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-content-title{font-size:15px;font-weight:700;line-height:20px;color:#111;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:20px}
 .pa-content-metric{font-size:14px;font-weight:400;color:#111;margin-top:4px}
 .pa-content-date{font-size:14px;font-weight:400;color:#8e8e93;margin-top:auto;min-height:20px}
+/* Step 7 — Content Editor Mode: one block per sort (all four lists,
+   so one Save persists the whole range); each row is rank + title +
+   value + posted date. Ranks are static text (not editable). */
+.pa-content-edit-block{margin-top:14px}
+.pa-content-edit-block h3{font-size:14px;font-weight:700;margin:16px 0 8px}
+.pa-content-edit-block h3:first-child{margin-top:0}
+.pa-content-edit-row{display:flex;gap:8px;align-items:center;margin:8px 0}
+.pa-content-edit-rank{flex:none;width:26px;text-align:left;font-size:15px;font-weight:400;color:#8e8e93}
+.pa-content-edit-title{flex:1;min-width:0}
+.pa-content-edit-value{flex:none;width:76px;text-align:right}
+.pa-content-edit-date{flex:none;width:132px}
 .pa-in{font-family:inherit;border:1px solid #e5e5e5;border-radius:6px;padding:4px 8px;font-size:14px;background:#fff;color:#111}
 .pa-tile-input{font-size:22px;font-weight:700;width:100%;box-sizing:border-box}
 .pa-tile-delta-edit{display:flex;gap:6px}
@@ -1753,6 +1764,7 @@ html[data-theme="dark"] .pa-followers-see-more{background:#2c2c2e}
 html[data-theme="dark"] .pa-followers-sheet-card{background:#1c1c1e}
 html[data-theme="dark"] .pa-followers-sheet-head h2,html[data-theme="dark"] .pa-followers-sheet-x,html[data-theme="dark"] .pa-followers-sheet-back,html[data-theme="dark"] .pa-followers-sheet-text{color:#fff}
 html[data-theme="dark"] .pa-insp{background:#1c1c1e}
+html[data-theme="dark"] .pa-content-edit-date{color-scheme:dark}
 html[data-theme="dark"] .pa-insp-head,html[data-theme="dark"] .pa-insp-title{color:#fff}
 html[data-theme="dark"] .pa-insp-pill{background:#2c2c2e;color:#fff}
 html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}

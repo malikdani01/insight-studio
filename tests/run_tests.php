@@ -815,15 +815,17 @@ check('p3: Content tab has NO editing — its panel contains no inputs, textarea
         $panel = $end === false ? substr($p3AnView, $start) : substr($p3AnView, $start, $end - $start);
         return !str_contains($panel, '<input') && !str_contains($panel, '<textarea') && !str_contains($panel, '<select');
     })());
-check('p3: Editor Mode on the Content tab still shows Save and the Content rows (no edit inputs there)',
+check('p3: Editor Mode on the Content tab still shows Save and the Content rows — Step 7 ADDS edit inputs there (this P3 check was superseded: see the p7 checks below)',
     (function () use ($p1Fixed, $renderAnalytics): bool {
         $html = $renderAnalytics($p1Fixed, '7d', 'edit', 'content');
-        if (!str_contains($html, '>Save</button>') || !str_contains($html, '9,036 views in the last 7 days')) return false;
+        if (!str_contains($html, '>Save</button>')) return false;
         $start = strpos($html, 'data-pa-panel="content"');
         if ($start === false) return false;
         $end = strpos($html, 'data-pa-panel="viewers"', $start);
         $panel = $end === false ? substr($html, $start) : substr($html, $start, $end - $start);
-        return !str_contains($panel, '<input') && !str_contains($panel, '<textarea') && !str_contains($panel, 'name="content');
+        return str_contains($panel, 'name="crows[views][0][title]"')
+            && str_contains($panel, 'name="crows[views][0][value]"')
+            && str_contains($panel, 'name="crows[views][0][posted]"');
     })());
 check('p3: Content tab keeps working after an Overview edit/save (seed rows, still Temporary)',
     (function () use ($p2Saved): bool {
@@ -1398,6 +1400,131 @@ check('p6: Inspiration JS exists (INSPIRATION data, sub-tab handler scoped to th
 check('p6: Inspiration clicks leave Content rows intact (sub-tab handler scoped to the Inspiration panel, Step-4-bug-1 class)',
     str_contains($anSrc, "$$('[data-pa-panel=\"inspiration\"] [data-pa-insp-subpanel]')")
     && str_contains($anSrc, "var contentSortPills = $$('[data-pa-panel=\"content\"] .pa-sort-pill')"));
+
+// --- Profile Step 7 — Editor Modes polish: Content editing (closes
+// the Step 3 open item) + the Content temp-row fix + the tab-bar
+// measurement (documented, no change — see the proof).
+// Content values are now correctable in Editor Mode, per range, like
+// Overview/Viewers/Followers: crows[sort][i][title|value|posted],
+// ranks fixed, values integers >= 0, posted '' or YYYY-MM-DD.
+// A saved range stores the edited lists in content_{7d,28d,60d,365d}
+// and clears Temporary for that range only.
+$p7Seed = ProfileService::contentSeed();
+check('p7: contentColumn maps ranges to content_7d/28d/60d/365d',
+    ProfileService::contentColumn('7d') === 'content_7d' && ProfileService::contentColumn('28d') === 'content_28d'
+    && ProfileService::contentColumn('60d') === 'content_60d' && ProfileService::contentColumn('365d') === 'content_365d'
+    && ProfileService::contentColumn('bogus') === 'content_7d');
+// A second profile for the Content save tests (kept apart from the
+// P1/P2/P3/P4/P5 profiles so the other suites' expectations are untouched).
+$p7Id = ProfileService::createFromReview($wid, $uid, $p1Review);
+$p7Input = ['crows' => []];
+foreach (ProfileService::CONTENT_SORTS as $sort) {
+    foreach ($p7Seed['7d'][$sort] as $i => $row) {
+        $p7Input['crows'][$sort][$i] = ['title' => (string)($row['t'] ?? ''), 'value' => (string)((int)($row['v'] ?? 0) + 1), 'posted' => (string)($row['d'] ?? '')];
+    }
+}
+// Distinctive markers on the first Most-views row: a new title, value
+// and posted date, so the round trip is unmistakable.
+$p7Input['crows']['views'][0]['title'] = 'Edited top post title';
+$p7Input['crows']['views'][0]['value'] = '9999';
+$p7Input['crows']['views'][0]['posted'] = '2026-08-05';
+$p7SaveErrs = ProfileService::updateContent($p7Id, '7d', $p7Input);
+check('p7: updateContent saves a valid 7d edit with no errors', $p7SaveErrs === []);
+$p7Saved = ProfileService::find($wid, $p7Id);
+check('p7: a saved 7d Content is no longer Temporary, but 28d still is (per-range)',
+    (function () use ($p7Saved): bool {
+        if ($p7Saved === null) return false;
+        $c7 = ProfileService::contentFor($p7Saved, '7d');
+        $c28 = ProfileService::contentFor($p7Saved, '28d');
+        return ($c7['is_temp'] ?? true) === false && ($c28['is_temp'] ?? false) === true;
+    })());
+check('p7: the saved Content round-trips (edited title/value/date + derived metric/date lines; ranks fixed; empty 60d new-viewers list stays empty)',
+    (function () use ($p7Saved): bool {
+        if ($p7Saved === null) return false;
+        $c7 = ProfileService::contentFor($p7Saved, '7d');
+        $first = $c7['sorts']['views'][0] ?? null;
+        if ($first === null || ($first['title'] ?? '') !== 'Edited top post title'
+            || ($first['value'] ?? null) !== 9999 || ($first['posted'] ?? '') !== '2026-08-05'
+            || ($first['rank'] ?? null) !== 1
+            || ($first['metric'] ?? '') !== '9,999 views in the last 7 days'
+            || ($first['date'] ?? '') !== 'Posted on Aug 5') return false;
+        $second = $c7['sorts']['views'][1] ?? null;
+        if ($second === null || ($second['value'] ?? null) !== 147) return false;
+        $c60 = ProfileService::contentFor($p7Saved, '60d');
+        return $c60['sorts']['new_viewers'] === [];
+    })());
+check('p7: updateContent rejects a non-numeric value, a negative value, and a bad posted date',
+    (function () use ($p7Id, $p7Input): bool {
+        $bad = $p7Input; $bad['crows']['views'][0]['value'] = 'abc';
+        if (ProfileService::updateContent($p7Id, '7d', $bad) === []) return false;
+        $bad2 = $p7Input; $bad2['crows']['likes'][0]['value'] = '-5';
+        if (ProfileService::updateContent($p7Id, '7d', $bad2) === []) return false;
+        $bad3 = $p7Input; $bad3['crows']['followers'][0]['posted'] = '2026-13-40';
+        if (ProfileService::updateContent($p7Id, '7d', $bad3) === []) return false;
+        $bad4 = $p7Input; $bad4['crows']['views'][0]['value'] = '';
+        return ProfileService::updateContent($p7Id, '7d', $bad4) !== [];
+    })());
+check('p7: updateContent ignores foreign input keys (tiles/vtiles/ftiles present — P5 collision class)',
+    (function () use ($wid, $uid, $p1Review, $p7Input): bool {
+        $pxId = ProfileService::createFromReview($wid, $uid, $p1Review);
+        $in = $p7Input;
+        $in['tiles'] = [['raw' => '11900']]; $in['vtiles'] = [['raw' => '8700']]; $in['ftiles'] = [['raw' => '5229']];
+        if (ProfileService::updateContent($pxId, '7d', $in) !== []) return false;
+        $p = ProfileService::find($wid, $pxId);
+        if ($p === null) return false;
+        $c = ProfileService::contentFor($p, '7d');
+        return ($c['sorts']['views'][0]['value'] ?? null) === 9999;
+    })());
+// Content Editor Mode render (edit mode, Content tab, 7d).
+check('p7: Content Editor Mode shows all four sort sections with crows title/value/posted inputs + Save + the tab input',
+    (function () use ($p1Fixed, $renderAnalytics): bool {
+        $html = $renderAnalytics($p1Fixed, '7d', 'edit', 'content');
+        if (!str_contains($html, '>Save</button>') || !str_contains($html, 'name="tab"')) return false;
+        return str_contains($html, 'id="pa-content-edit"')
+            && str_contains($html, 'name="crows[views][0][title]"') && str_contains($html, 'name="crows[views][0][value]"')
+            && str_contains($html, 'name="crows[views][0][posted]"')
+            && str_contains($html, 'name="crows[new_viewers][0][title]"')
+            && str_contains($html, 'name="crows[likes][0][title]"')
+            && str_contains($html, 'name="crows[followers][0][title]"')
+            && str_contains($html, 'Most views') && str_contains($html, 'Most new viewers')
+            && str_contains($html, 'Most likes') && str_contains($html, 'New followers');
+    })());
+check('p7: Content VIEW mode still has no editing (no inputs in the Content panel) and keeps the sort pills',
+    (function () use ($p1Fixed, $renderAnalytics): bool {
+        $html = $renderAnalytics($p1Fixed, '7d', 'view', 'content');
+        $start = strpos($html, 'data-pa-panel="content"');
+        if ($start === false) return false;
+        $end = strpos($html, 'data-pa-panel="viewers"', $start);
+        $panel = $end === false ? substr($html, $start) : substr($html, $start, $end - $start);
+        return !str_contains($panel, '<input') && !str_contains($panel, '<textarea')
+            && str_contains($panel, 'data-pa-sort="views"') && str_contains($panel, 'data-pa-sort="likes"');
+    })());
+check('p7: Content temp-row shows the Content note (not the Overview text) and the in-card note toggles with is_temp',
+    str_contains($renderAnalytics($p1Fixed, '7d', 'view', 'content'), 'id="pa-temp-note">Top posts are placeholders — tap “Analytics” above to correct them in Editor Mode.')
+    && str_contains($renderAnalytics($p1Fixed, '7d', 'view', 'content'), 'id="pa-content-note"')
+    && !str_contains($renderAnalytics($p1Fixed, '7d', 'view', 'content'), 'id="pa-temp-note">Overview numbers are placeholders'));
+check('p7: Content CSS exists (one block per sort, rank + title + value + date rows)',
+    str_contains($cssSrc, '.pa-content-edit-block{') && str_contains($cssSrc, '.pa-content-edit-row{')
+    && str_contains($cssSrc, '.pa-content-edit-rank{') && str_contains($cssSrc, '.pa-content-edit-title{')
+    && str_contains($cssSrc, '.pa-content-edit-value{') && str_contains($cssSrc, '.pa-content-edit-date{'));
+check('p7: Content JS exists (updateTempRow reads CONTENT is_temp + toggles the in-card note; renderContent never runs while the edit form is present)',
+    str_contains($anSrc, "var cd = CONTENT[currentRange];")
+    && str_contains($anSrc, "var cNote = $('#pa-content-note');")
+    && str_contains($anSrc, "if (document.querySelector('#pa-content-edit')) return;"));
+check('p7: analytics POST dispatches by tab (Content -> updateContent, Overview unchanged)',
+    str_contains($idxSrc, "ProfileService::updateContent(\$id, \$range, \$_POST)")
+    && str_contains($idxSrc, "if (\$tab === 'content')")
+    && str_contains($idxSrc, "redirect('/profiles/' . \$id . '/analytics?range=' . \$range . '&tab=content')"));
+check('p7: Overview + Viewers + Followers still work after a Content save (seed rows, still Temporary)',
+    (function () use ($p7Saved): bool {
+        if ($p7Saved === null) return false;
+        $ov = ProfileService::overviewFor($p7Saved, '7d');
+        $v = ProfileService::viewersFor($p7Saved, '7d');
+        $f = ProfileService::followersFor($p7Saved, '7d');
+        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 11900
+            && ($v['is_temp'] ?? false) === true && ($v['tiles'][0]['raw'] ?? null) === 8700
+            && ($f['is_temp'] ?? false) === true && ($f['tiles'][0]['raw'] ?? null) === 5229;
+    })());
 
 // --- Gemini: key resolution, prompt, response validation, fallback ---
 // No real Gemini key exists; tests use fake values only, and the HTTP
@@ -3516,7 +3643,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v58')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v59')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -3785,6 +3912,12 @@ $shellHashes = [
     // thumbs, flame + sparkline views line) + app.js SHELL_VERSION
     // bump — v58 + new hashes. The view/seed/service are PHP (no
     // shell change).
+    'insight-studio-v59' => ['app.js' => '91bc0c659accc95822ba7016284d3250', 'app.css' => '95248059a2a8114382a51ba2d56d1069'],
+    // Profile Step 7 (2026-12-06): app.css only (new .pa-content-edit-*
+    // rules for the Content tab's Editor Mode — one block per sort,
+    // rank + title + value + posted date rows) + app.js SHELL_VERSION
+    // bump — v59 + new hashes. The view/service are PHP (no shell
+    // change).
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)
@@ -4706,7 +4839,8 @@ check('p3: createFromReview hooks the backup', $p3WriteHasBackup('createFromRevi
 check('p3: update hooks the backup', $p3WriteHasBackup('update'));
 check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
 check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
-check('p5: exactly six profile write hooks (Step 5 adds updateFollowers; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 6);
+check('p7: updateContent hooks the backup', $p3WriteHasBackup('updateContent'));
+check('p5: exactly seven profile write hooks (Step 7 adds updateContent; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 7);
 
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);

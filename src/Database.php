@@ -101,6 +101,17 @@ final class Database {
                 self::pdo()->exec("ALTER TABLE profiles ADD COLUMN {$col} {$type}");
             }
         }
+        // Profile Step 7 — Content JSON per range (idempotent). The
+        // Content tab's ranked lists become correctable in Editor Mode
+        // (Step 3 open item); a saved range stores the edited lists
+        // here, per range, like Overview/Viewers/Followers.
+        $cadd = ['content_7d' => 'TEXT', 'content_28d' => 'TEXT',
+            'content_60d' => 'TEXT', 'content_365d' => 'TEXT'];
+        foreach ($cadd as $col => $type) {
+            if (!in_array($col, $pcols, true)) {
+                self::pdo()->exec("ALTER TABLE profiles ADD COLUMN {$col} {$type}");
+            }
+        }
     }
 
     public static function reset(): void {

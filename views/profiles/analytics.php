@@ -18,8 +18,9 @@
 // Profile Step 3 — Content tab (spec §4, frames f_0121–f_0202):
 // "Your top posts" — ranked lists per range and sort (Most views /
 // Most new viewers / Most likes / New followers), from the recording's
-// ledger (src/content_seed.php). NO editing on this tab (user brief);
-// rows the recording does not show are omitted, never invented.
+// ledger (src/content_seed.php). NO editing in view mode (user brief);
+// editing happens in Editor Mode (Step 7); rows the recording does
+// not show are omitted, never invented.
 $p = $profile;
 $ov = $overview;
 $range = $range ?? '7d';
@@ -47,6 +48,19 @@ foreach (ProfileService::CONTENT_SORTS as $s) {
 }
 $contentRangeKey = ($range === 'custom') ? $baseRange : $range;
 $contentRows = $contentRanges[$contentRangeKey]['sorts']['views'] ?? [];
+$content = $contentRanges[$contentRangeKey];
+// Step 7 — Content edit-mode values: repost the failed POST when
+// present, else the stored range (same pattern as the other tabs).
+// Input names are crows[sort][i][title|value|posted] — the c- prefix
+// keeps them apart from every other tab's inputs in the shared edit
+// form (P5 collision lesson: never reuse an existing input name).
+$oldC = ($old && isset($old['crows'])) ? $old : null;
+$cRowVal = function (string $sort, int $i, string $field) use ($content, $oldC) {
+    if ($oldC !== null && isset($oldC['crows'][$sort][$i][$field])) return (string)$oldC['crows'][$sort][$i][$field];
+    $row = $content['sorts'][$sort][$i] ?? null;
+    if ($row === null) return '';
+    return (string)($row[$field] ?? '');
+};
 // Step 4 — Viewers data for every range (seed ledger; Temporary until
 // corrected in Editor Mode). Donut SVGs are server-rendered per range
 // (Chart::donut, same R72 separators as the video board) so range
@@ -269,9 +283,9 @@ $fmtDateShort = function (string $d): string {
   <?php if ($errors): ?>
     <div class="flash err" style="margin:8px 16px 0"><b>Could not save — please fix these:</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
   <?php endif; ?>
-  <?php $tempData = $tab === 'viewers' ? $viewers : ($tab === 'followers' ? $followers : ($tab === 'inspiration' ? $inspiration : $ov)); ?>
+  <?php $tempData = $tab === 'viewers' ? $viewers : ($tab === 'followers' ? $followers : ($tab === 'inspiration' ? $inspiration : ($tab === 'content' ? $contentRanges[$contentRangeKey] : $ov))); ?>
   <?php if (!$edit): ?>
-    <div class="pa-temp-row"<?= ($tempData['is_temp'] ?? true) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tab === 'viewers' ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'followers' ? 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'inspiration' ? 'Inspiration topics are placeholders from the recording’s values ledger (Dec 4, 2026).' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.')) ?></span></div>
+    <div class="pa-temp-row"<?= ($tempData['is_temp'] ?? true) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tab === 'viewers' ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'followers' ? 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'inspiration' ? 'Inspiration topics are placeholders from the recording’s values ledger (Dec 4, 2026).' : ($tab === 'content' ? 'Top posts are placeholders — tap “Analytics” above to correct them in Editor Mode.' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.'))) ?></span></div>
   <?php endif; ?>
   <nav class="pa-tabs" role="tablist" aria-label="Analytics sections">
     <?php foreach ($tabs as [$key, $label]): ?>
@@ -386,20 +400,44 @@ $fmtDateShort = function (string $d): string {
         <h2>Your top posts</h2>
         <span class="pa-info" title="Your top posts for the selected date range">i</span>
       </div>
-      <div class="pa-sort-pills" role="group" aria-label="Sort top posts">
-        <?php foreach ($contentSorts as [$skey, $slabel]): ?>
-          <button type="button" class="pa-sort-pill<?= $skey === 'views' ? ' on' : '' ?>" data-pa-sort="<?= e($skey) ?>"><?= e($slabel) ?></button>
-        <?php endforeach; ?>
-      </div>
-      <div class="pa-content-list" id="pa-content-list" aria-live="polite">
-        <?php if ($contentRows): ?>
-          <?php foreach ($contentRows as $row): ?><?= $contentRow($row) ?><?php endforeach; ?>
-        <?php else: ?>
-          <p class="pa-empty">No top posts recorded for this range yet.</p>
-        <?php endif; ?>
-      </div>
+      <?php if ($edit): ?>
+        <div id="pa-content-edit">
+          <p class="pa-series-hint">Correct each post's title, value and posted date — ranks stay as recorded. Save applies to this date range only.</p>
+          <?php foreach ($contentSorts as [$skey, $slabel]): ?>
+            <div class="pa-content-edit-block">
+              <h3><?= e($slabel) ?></h3>
+              <?php $cRows = $content['sorts'][$skey] ?? []; ?>
+              <?php if (!$cRows): ?>
+                <p class="pa-empty">No top posts recorded for this range yet.</p>
+              <?php else: ?>
+                <?php foreach ($cRows as $i => $row): ?>
+                  <div class="pa-content-edit-row">
+                    <span class="pa-content-edit-rank"><?= (int)$row['rank'] ?></span>
+                    <input class="pa-in pa-content-edit-title" type="text" name="crows[<?= e($skey) ?>][<?= $i ?>][title]" value="<?= e($cRowVal($skey, $i, 'title')) ?>" aria-label="<?= e($slabel) ?> rank <?= (int)$row['rank'] ?> title" placeholder="Title">
+                    <input class="pa-in pa-content-edit-value" type="text" inputmode="numeric" name="crows[<?= e($skey) ?>][<?= $i ?>][value]" value="<?= e($cRowVal($skey, $i, 'value')) ?>" aria-label="<?= e($slabel) ?> rank <?= (int)$row['rank'] ?> value" placeholder="0">
+                    <input class="pa-in pa-content-edit-date" type="date" name="crows[<?= e($skey) ?>][<?= $i ?>][posted]" value="<?= e($cRowVal($skey, $i, 'posted')) ?>" aria-label="<?= e($slabel) ?> rank <?= (int)$row['rank'] ?> posted date">
+                  </div>
+                <?php endforeach; ?>
+              <?php endif; ?>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php else: ?>
+        <div class="pa-sort-pills" role="group" aria-label="Sort top posts">
+          <?php foreach ($contentSorts as [$skey, $slabel]): ?>
+            <button type="button" class="pa-sort-pill<?= $skey === 'views' ? ' on' : '' ?>" data-pa-sort="<?= e($skey) ?>"><?= e($slabel) ?></button>
+          <?php endforeach; ?>
+        </div>
+        <div class="pa-content-list" id="pa-content-list" aria-live="polite">
+          <?php if ($contentRows): ?>
+            <?php foreach ($contentRows as $row): ?><?= $contentRow($row) ?><?php endforeach; ?>
+          <?php else: ?>
+            <p class="pa-empty">No top posts recorded for this range yet.</p>
+          <?php endif; ?>
+        </div>
+      <?php endif; ?>
     </section>
-    <p class="pa-note">Temporary — these top posts are placeholders from the recording's values ledger (Dec 4, 2026). Per-range values are TikTok Studio data the profile fetch does not return, so rows the recording didn't show are left out rather than guessed.</p>
+    <p class="pa-note" id="pa-content-note"<?= ($content['is_temp'] ?? true) ? '' : ' style="display:none"' ?>>Temporary — these top posts are placeholders from the recording's values ledger (Dec 4, 2026). Per-range values are TikTok Studio data the profile fetch does not return, so rows the recording didn't show are left out rather than guessed.</p>
   </div>
 
   <?php /* ---- Viewers panel (Step 4, spec §5, frames f_0203–f_0335) ----
@@ -1010,11 +1048,15 @@ $fmtDateShort = function (string $d): string {
   /* ---- Content tab ("Your top posts", Step 3) ---- */
   // Server-side initial render (default range + Most views) matches
   // this markup exactly; sort/range switches re-render from CONTENT.
-  // No editing here (user brief) — rows are the seed ledger's ranked
-  // lists, and an empty list renders the honest empty state.
+  // No editing in VIEW mode (user brief) — rows are the seed ledger's
+  // ranked lists, and an empty list renders the honest empty state.
+  // Editing happens in Editor Mode only (Step 7: server-rendered
+  // sections in #pa-content-edit), so renderContent() never runs
+  // while that form is on the page.
   var contentList = $('#pa-content-list');
   function renderContent() {
     if (!contentList) return;
+    if (document.querySelector('#pa-content-edit')) return;
     var range = CONTENT[currentRange];
     var rows = (range && range.sorts && range.sorts[currentSort]) || [];
     var html = '';
@@ -1280,6 +1322,7 @@ $fmtDateShort = function (string $d): string {
     var note = $('#pa-temp-note');
     var vNote = $('#pa-viewers-note');
     var fNote = $('#pa-followers-note');
+    var cNote = $('#pa-content-note');
     var ovNote = $('.pa-panel[data-pa-panel="overview"] .pa-note');
     var show = false, text = '';
     if (currentTab === 'followers') {
@@ -1298,8 +1341,10 @@ $fmtDateShort = function (string $d): string {
       text = 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.';
       if (ovNote) ovNote.style.display = show ? '' : 'none';
     } else if (currentTab === 'content') {
-      show = true;
-      text = 'Top posts are placeholders from the recording’s values ledger (Dec 4, 2026).';
+      var cd = CONTENT[currentRange];
+      show = !!(cd && cd.is_temp);
+      text = 'Top posts are placeholders — tap “Analytics” above to correct them in Editor Mode.';
+      if (cNote) cNote.style.display = show ? '' : 'none';
     } else if (currentTab === 'inspiration') {
       show = true;
       text = 'Inspiration topics are placeholders from the recording’s values ledger (Dec 4, 2026).';
