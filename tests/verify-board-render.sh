@@ -773,7 +773,7 @@ fails += not check('r26: no tap highlight anywhere (real TikTok shows no blue fl
 # (The app.js switcher behaviour itself is pinned by the PHP suite
 # (r26: tab/tile strings) and the node suite (r26-js: 7 checks).)
 fails += not check('sm1: board theme-color matches the page bg (no white status-bar band)', 'content="#f5f5f5"' in ov)
-fails += not check('sm1: title screen-centred (equal 1fr side columns) + 17.3px/650 (R70: was 600; R54 lowered 700->600 in the Inter era)', 'grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)' in css and 'font-size:clamp(16px,4.4vw,17.3px); font-weight:650' in css)
+fails += not check('sm1: title screen-centred (equal 1fr side columns) + 17.3px/700 (R74: was 650 per R70; R70\'s documented next step — user phone-checked live v47, title STILL slightly less bold than real; canvas 650->700 = 1.051x ink)', 'grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)' in css and 'font-size:clamp(16px,4.4vw,17.3px); font-weight:700' in css)
 fails += not check('sm1: pill 12px/500, 5px/7px padding, 17px icon, 1.3x bigger 5-point star (r39)', 'padding:5px 7px' in css and 'font-size:clamp(11px,3.05vw,12px)' in css and 'M19 1.43 L20.04 4.16 L22.9 4.29' in ov)
 fails += not check('sm1: hero thumbnail 3:4, 20.5vw, 8px corners', 'width:clamp(64px,20.5vw,92px); aspect-ratio:3/4' in css and 'border-radius:8px' in css)
 fails += not check('sm1: duration badge 15px, bottom 7px, no horizontal squash', 'bottom:7px; transform:translateX(-50%)' in css and 'font-size:clamp(13px,3.8vw,15px)' in css)
@@ -1079,7 +1079,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v49' in load('/tmp/app-sw-check.js') and 'insight-studio-v48' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v50' in load('/tmp/app-sw-check.js') and 'insight-studio-v49' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
