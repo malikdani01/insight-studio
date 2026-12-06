@@ -1334,6 +1334,71 @@ check('p5fix: updateViewers ignores a foreign tiles[] and stores its own vtiles[
         return ($v['tiles'][0]['raw'] ?? null) === 8800 && ($v['tiles'][1]['raw'] ?? null) === 8300;
     })());
 
+// --- Profile Step 6 — Inspiration tab (spec §7, frames f_0436–f_0440) ---
+// "Creation Inspiration": Trending topics (7 ranked rows from the
+// recording's ledger, Temporary) + Similar posts + "Followers view…"
+// (never tapped in the recording — honest empty states, never guessed
+// rows). No Editor Mode, no profile write path, no Backup hook (this
+// step writes nothing). Randomisation rules come in Step 8.
+$p6Seed = ProfileService::inspirationSeed();
+check('p6: Inspiration seed is the recording\'s 7 Trending topics in rank order (Hunger Games 225.5M first, Pterodactyl 114.4M last)',
+    count($p6Seed['topics'] ?? []) === 7
+    && ($p6Seed['topics'][0]['t'] ?? '') === 'Hunger Games Premieres in NYC' && ($p6Seed['topics'][0]['v'] ?? '') === '225.5M'
+    && ($p6Seed['topics'][1]['t'] ?? '') === 'Hunger Games Sunrise on the Reaping scenes' && ($p6Seed['topics'][1]['v'] ?? '') === '218.3M'
+    && ($p6Seed['topics'][2]['t'] ?? '') === 'Robert Pattinson Becomes Bond Actor' && ($p6Seed['topics'][2]['v'] ?? '') === '174.8M'
+    && ($p6Seed['topics'][3]['t'] ?? '') === 'Portugal Honors Ronaldo With Number 7 Tribute' && ($p6Seed['topics'][3]['v'] ?? '') === '152.7M'
+    && ($p6Seed['topics'][4]['t'] ?? '') === "IShowSpeed's Tour Wins Best Streamed Series" && ($p6Seed['topics'][4]['v'] ?? '') === '126.1M'
+    && ($p6Seed['topics'][5]['t'] ?? '') === 'SpaceX Launches Starship, Booster Explodes' && ($p6Seed['topics'][5]['v'] ?? '') === '119.2M'
+    && ($p6Seed['topics'][6]['t'] ?? '') === 'Videos Claim Pterodactyl Over Ciudad Juárez' && ($p6Seed['topics'][6]['v'] ?? '') === '114.4M');
+check('p6: inspirationFor is always Temporary, with deterministic temp-pool covers by rank (cover_temp true)',
+    (function () use ($p1Fixed): bool {
+        $in = ProfileService::inspirationFor($p1Fixed);
+        if (($in['is_temp'] ?? false) !== true || count($in['topics'] ?? []) !== 7) return false;
+        $pool = ProfileService::tempCoverPool();
+        if ($pool === []) return false;
+        foreach ($in['topics'] as $i => $t) {
+            if (($t['cover'] ?? '') !== '/' . $pool[$i % count($pool)]) return false;
+            if (($t['cover_temp'] ?? false) !== true) return false;
+        }
+        return true;
+    })());
+// Inspiration tab render (view mode, Inspiration tab).
+$p6AnView = $renderAnalytics($p1Fixed, '7d', 'view', 'inspiration');
+check('p6: Inspiration tab renders the heading, subtitle, three sub-tab pills (Trending topics selected), and the virality line',
+    str_contains($p6AnView, 'data-pa-panel="inspiration"') && str_contains($p6AnView, 'Creation Inspiration')
+    && str_contains($p6AnView, 'Discover your next big idea!') && str_contains($p6AnView, 'Post on these topics for possible virality.')
+    && str_contains($p6AnView, 'data-pa-insp-sub="trending"') && str_contains($p6AnView, 'data-pa-insp-sub="similar"')
+    && str_contains($p6AnView, 'data-pa-insp-sub="followers"') && str_contains($p6AnView, 'Followers view…')
+    && str_contains($p6AnView, 'pa-insp-pill on'));
+check('p6: Inspiration tab renders all 7 ranked rows (titles + 🔥 views + rank badges + thumbs)',
+    str_contains($p6AnView, 'Hunger Games Premieres in NYC') && str_contains($p6AnView, '225.5M')
+    && str_contains($p6AnView, 'Robert Pattinson Becomes Bond Actor') && str_contains($p6AnView, '174.8M')
+    && str_contains($p6AnView, 'Videos Claim Pterodactyl Over Ciudad Juárez') && str_contains($p6AnView, '114.4M')
+    && str_contains($p6AnView, 'pa-insp-badge rank-1') && str_contains($p6AnView, 'pa-insp-badge rank-2')
+    && str_contains($p6AnView, 'pa-insp-badge rank-3') && str_contains($p6AnView, 'pa-insp-badge rank-rest')
+    && str_contains($p6AnView, 'pa-insp-flame') && str_contains($p6AnView, 'pa-insp-spark')
+    && substr_count($p6AnView, '<div class="pa-insp-row">') === 7);
+check('p6: Similar posts + Followers view… are honest empty states (never tapped in the recording — nothing guessed)',
+    str_contains($p6AnView, 'No similar posts recorded for this profile yet.')
+    && str_contains($p6AnView, 'No follower-view topics recorded for this profile yet.')
+    && str_contains($p6AnView, 'data-pa-insp-subpanel="similar"') && str_contains($p6AnView, 'data-pa-insp-subpanel="followers"'));
+check('p6: Inspiration tab has NO placeholder any more and carries the Temporary note (seed ledger, no Editor Mode)',
+    !str_contains($p6AnView, 'Inspiration tab — coming in Step 6')
+    && str_contains($p6AnView, 'Temporary — these Inspiration topics are placeholders'));
+check('p6: Inspiration tab adds NO edit inputs to the shared form (no collision risk — P5 lesson)',
+    !str_contains($renderAnalytics($p1Fixed, '7d', 'edit', 'inspiration'), 'name="insp'));
+check('p6: Inspiration CSS exists (white full-bleed panel, pills, badges, 48x67 thumb, flame + sparkline)',
+    str_contains($cssSrc, '.pa-insp{') && str_contains($cssSrc, '.pa-insp-pill{')
+    && str_contains($cssSrc, '.pa-insp-badge{') && str_contains($cssSrc, '.pa-insp-thumb{')
+    && str_contains($cssSrc, '.pa-insp-flame{') && str_contains($cssSrc, '.pa-insp-spark{'));
+check('p6: Inspiration JS exists (INSPIRATION data, sub-tab handler scoped to the Inspiration panel, temp-row branch)',
+    str_contains($anSrc, 'var INSPIRATION = ') && str_contains($anSrc, 'currentInspSub')
+    && str_contains($anSrc, "$$('[data-pa-panel=\"inspiration\"] .pa-insp-pill')")
+    && str_contains($anSrc, "currentTab === 'inspiration'"));
+check('p6: Inspiration clicks leave Content rows intact (sub-tab handler scoped to the Inspiration panel, Step-4-bug-1 class)',
+    str_contains($anSrc, "$$('[data-pa-panel=\"inspiration\"] [data-pa-insp-subpanel]')")
+    && str_contains($anSrc, "var contentSortPills = $$('[data-pa-panel=\"content\"] .pa-sort-pill')"));
+
 // --- Gemini: key resolution, prompt, response validation, fallback ---
 // No real Gemini key exists; tests use fake values only, and the HTTP
 // transport is injected (no network is ever called).
@@ -3451,7 +3516,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v57')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v58')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -3713,6 +3778,13 @@ $shellHashes = [
     // bump — v57 + new hashes. The view/seed/service are PHP (no
     // shell change).
     'insight-studio-v57' => ['app.js' => '736271742a8423bc8542fe21b5d5a6b6', 'app.css' => 'c129aece9b084ca5de9a6b6027f253f5'],
+    'insight-studio-v58' => ['app.js' => '3a826d4d87ab4df10132f88983e0a159', 'app.css' => 'fb3444af5fb64dc24df04040921f03a2'],
+    // Profile Step 6 (2026-12-06): app.css only (new .pa-insp-*
+    // rules for the Inspiration tab — white full-bleed panel, heading
+    // + subtitle, black-selected sub-tab pills, rank badges, 48x67
+    // thumbs, flame + sparkline views line) + app.js SHELL_VERSION
+    // bump — v58 + new hashes. The view/seed/service are PHP (no
+    // shell change).
     // Round 56: app.css only (sticky tab gap — tabs margin-top 15px ->
     // 2px + hero margin-bottom 6px -> 15px so the unscrolled collapsed
     // gap stays 15px; the phone's sticky offset counts the margin-top)

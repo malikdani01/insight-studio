@@ -1684,6 +1684,45 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-followers-edit-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .pa-followers-edit-hour{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#737373}
 .pa-followers-edit-hour input{width:100%;box-sizing:border-box;font-size:13px}
+/* Step 6 — Inspiration tab (spec §7, frames f_0436–f_0440).
+   Geometry (frame px × 0.77 = CSS px): the list area is WHITE,
+   full-bleed, starting ~24px below the tab bar (the #f5f5f5 strip
+   above it is the page background); heading 18px/700, subtitle
+   15px grey; sub-tab pills 33px tall, 14px/500, selected black
+   (the .pa-pill pattern, unselected label dark #111 per the frame);
+   virality subtitle 15px grey; rows: thumb 48x67 (5px radius)
+   right, rank badge 19x19 rounded square (1 gold #f2c230,
+   2 silver #d9dee4, 3 bronze #d69a5f, 4+ grey — the R37 pattern),
+   title 16px/700 lh 21px (2-line clamp), 🔥 views 14px grey +
+   18x12 sparkline; row pitch 92px (25px gap); the badge sits on
+   the TITLE line (centred on the title block) and the views line
+   starts under the title, not under the badge. The pills row bleeds
+   to the right edge (the third pill is cut there, as in the frame). */
+.pa-insp{background:#fff;margin-top:24px;padding:26px 26px 8px}
+.pa-insp-head{font-size:18px;font-weight:700;color:#111;margin:0}
+.pa-insp-sub{font-size:15px;color:#8e8e93;margin:4px 0 0}
+.pa-insp-pills{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:16px -26px 0;padding-left:26px}
+.pa-insp-pills::-webkit-scrollbar{display:none}
+.pa-insp-pill{flex:none;height:33px;padding:0 18px;border:0;border-radius:999px;background:#ededed;color:#111;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.pa-insp-pill.on{background:#000;color:#fff;font-weight:600}
+.pa-insp-viral{font-size:15px;color:#8e8e93;margin:14px 0 0}
+.pa-insp-list{margin-top:16px;display:flex;flex-direction:column;gap:25px}
+.pa-insp-row{display:flex;align-items:center}
+.pa-insp-main{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.pa-insp-titleline{display:flex;align-items:center;gap:10px}
+.pa-insp-badge{flex:none;width:19px;height:19px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;line-height:1}
+.pa-insp-badge.rank-1{background:#f2c230;color:#231f00}
+.pa-insp-badge.rank-2{background:#d9dee4;color:#222}
+.pa-insp-badge.rank-3{background:#d69a5f;color:#2a1a08}
+.pa-insp-badge.rank-rest{background:#ededed;border:1px solid #e0e0e0;color:#737373}
+.pa-insp-title{flex:1;min-width:0;font-size:16px;font-weight:700;line-height:21px;color:#111;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pa-insp-views{display:flex;align-items:center;gap:6px;margin:4px 0 0 29px;font-size:14px;font-weight:400;color:#8e8e93}
+.pa-insp-flame{width:17px;height:17px;flex:none}
+.pa-insp-spark{width:18px;height:12px;flex:none;margin-left:20px}
+.pa-insp-thumb{flex:none;width:48px;height:67px;border-radius:5px;overflow:hidden;background:#f0f0f0;margin-left:10px}
+.pa-insp-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.pa-insp-empty{margin-top:16px}
+.pa-insp .pa-note{margin-left:0;margin-right:0}
 /* Dark theme — mirrors the board's dark palette (recording is light-only). */
 html[data-theme="dark"] .pa-page{background:#000}
 html[data-theme="dark"] .pa-tabs{background:#000}
@@ -1713,3 +1752,7 @@ html[data-theme="dark"] .pa-followers-loc-track{background:rgba(255,255,255,.12)
 html[data-theme="dark"] .pa-followers-see-more{background:#2c2c2e}
 html[data-theme="dark"] .pa-followers-sheet-card{background:#1c1c1e}
 html[data-theme="dark"] .pa-followers-sheet-head h2,html[data-theme="dark"] .pa-followers-sheet-x,html[data-theme="dark"] .pa-followers-sheet-back,html[data-theme="dark"] .pa-followers-sheet-text{color:#fff}
+html[data-theme="dark"] .pa-insp{background:#1c1c1e}
+html[data-theme="dark"] .pa-insp-head,html[data-theme="dark"] .pa-insp-title{color:#fff}
+html[data-theme="dark"] .pa-insp-pill{background:#2c2c2e;color:#fff}
+html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}

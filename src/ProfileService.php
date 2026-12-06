@@ -604,6 +604,46 @@ final class ProfileService {
         return $out;
     }
 
+    private static ?array $inspirationSeedCache = null;
+
+    /** The static Inspiration seed (src/inspiration_seed.php). */
+    public static function inspirationSeed(): array {
+        if (self::$inspirationSeedCache === null) {
+            self::$inspirationSeedCache = require __DIR__ . '/inspiration_seed.php';
+        }
+        return self::$inspirationSeedCache;
+    }
+
+    /**
+     * Inspiration data: the seed's Trending topics list, each row with
+     * a cover from the deterministic temp pool (by rank — the recording
+     * shows real TikTok thumbnails we cannot fetch, so the pool stands
+     * in, exactly like the Content tab's unmatched rows). Always
+     * Temporary (is_temp = true) — the seed is the recording's Dec 4,
+     * 2026 ledger, not live data, and Inspiration has no Editor Mode
+     * (user brief: the tab is auto/random; randomisation rules come in
+     * Step 8). No profile write path is added here, so no Backup hook
+     * is needed (P3 rule: every profile WRITE hooks backup — this step
+     * writes nothing).
+     */
+    public static function inspirationFor(array $profile): array {
+        $seed = self::inspirationSeed();
+        $pool = self::tempCoverPool();
+        if ($pool === []) $pool = ['assets/img/insp/thumb1.jpg'];
+        $rows = [];
+        foreach ($seed['topics'] ?? [] as $row) {
+            $rank = (int)($row['r'] ?? 0);
+            $rows[] = [
+                'rank' => $rank,
+                'title' => (string)($row['t'] ?? ''),
+                'views' => (string)($row['v'] ?? ''),
+                'cover' => '/' . $pool[($rank - 1) % count($pool)],
+                'cover_temp' => true,
+            ];
+        }
+        return ['is_temp' => true, 'topics' => $rows];
+    }
+
     /**
      * Validate + save one range's Overview edits (Editor Mode). Input:
      * tiles[i][raw|delta_abs|delta_pct] (6 tiles, seed order),

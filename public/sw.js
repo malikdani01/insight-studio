@@ -164,11 +164,11 @@
    // .bp-title 600->650, user phone-checked live v46: slightly less bold
    // than real TikTok's) + app.js SHELL_VERSION bump — v47 + new app.css
    // hash; app.js content unchanged except the version string.
-const CACHE = 'insight-studio-v57';
+const CACHE = 'insight-studio-v58';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=57',
-  '/assets/js/app.js?v=57',
+  '/assets/css/app.css?v=58',
+  '/assets/js/app.js?v=58',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

@@ -71,6 +71,10 @@ foreach (ProfileService::OVERVIEW_RANGES as $r) {
 }
 $followers = $followersRanges[$contentRangeKey];
 $followersRangeKey = $contentRangeKey;
+// Step 6 — Inspiration data (seed ledger; always Temporary, no
+// Editor Mode — the tab is auto/random per the brief, and the
+// randomisation rules come in Step 8).
+$inspiration = ProfileService::inspirationFor($p);
 // One Content row (server-side initial render; the JS renderContent()
 // below builds the identical markup for sort/range switches).
 $contentRow = function (array $row): string {
@@ -85,6 +89,31 @@ $contentRow = function (array $row): string {
         . '<span class="pa-content-metric">' . e($row['metric']) . '</span>'
         . '<span class="pa-content-date">' . e($row['date']) . '</span>'
         . '</span></div>';
+};
+// Step 6 — One Inspiration row (server-side initial render; the JS
+// below rebuilds the identical markup for sub-tab switches). Rank
+// badge (1 gold, 2 silver, 3 bronze, 4+ grey — the R37 pattern) +
+// title (bold, up to 2 lines) + 🔥 views + tiny sparkline, thumbnail
+// right. The badge sits on the TITLE line (centred on the title
+// block), and the views line starts under the title, not under the
+// badge — exactly as frames f_0437–f_0440 show.
+$inspFlame = '<svg class="pa-insp-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>';
+$inspSpark = '<svg class="pa-insp-spark" viewBox="0 0 18 12" fill="none" stroke="#d4d4d4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="0,8 4,8.5 7,10 11,6 14,3.5 18,1"/></svg>';
+$inspRow = function (array $row) use ($inspFlame, $inspSpark): string {
+    $rankClass = $row['rank'] === 1 ? 'rank-1' : ($row['rank'] === 2 ? 'rank-2' : ($row['rank'] === 3 ? 'rank-3' : 'rank-rest'));
+    $thumb = $row['cover'] !== ''
+        ? '<img src="' . e($row['cover']) . '" alt="" loading="lazy">'
+        : '';
+    return '<div class="pa-insp-row">'
+        . '<div class="pa-insp-main">'
+        . '<div class="pa-insp-titleline">'
+        . '<span class="pa-insp-badge ' . $rankClass . '">' . (int)$row['rank'] . '</span>'
+        . '<span class="pa-insp-title">' . e($row['title']) . '</span>'
+        . '</div>'
+        . '<div class="pa-insp-views">' . $inspFlame . '<span>' . e($row['views']) . '</span>' . $inspSpark . '</div>'
+        . '</div>'
+        . '<span class="pa-insp-thumb">' . $thumb . '</span>'
+        . '</div>';
 };
 // Edit-mode form values: repost the failed POST when present, else the stored range.
 $oldTiles = ($old && isset($old['tiles'])) ? $old['tiles'] : null;
@@ -240,9 +269,9 @@ $fmtDateShort = function (string $d): string {
   <?php if ($errors): ?>
     <div class="flash err" style="margin:8px 16px 0"><b>Could not save — please fix these:</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
   <?php endif; ?>
-  <?php $tempData = $tab === 'viewers' ? $viewers : ($tab === 'followers' ? $followers : $ov); ?>
+  <?php $tempData = $tab === 'viewers' ? $viewers : ($tab === 'followers' ? $followers : ($tab === 'inspiration' ? $inspiration : $ov)); ?>
   <?php if (!$edit): ?>
-    <div class="pa-temp-row"<?= ($tempData['is_temp'] ?? true) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tab === 'viewers' ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'followers' ? 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.') ?></span></div>
+    <div class="pa-temp-row"<?= ($tempData['is_temp'] ?? true) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tab === 'viewers' ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'followers' ? 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'inspiration' ? 'Inspiration topics are placeholders from the recording’s values ledger (Dec 4, 2026).' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.')) ?></span></div>
   <?php endif; ?>
   <nav class="pa-tabs" role="tablist" aria-label="Analytics sections">
     <?php foreach ($tabs as [$key, $label]): ?>
@@ -813,12 +842,35 @@ $fmtDateShort = function (string $d): string {
     <p class="pa-note" id="pa-followers-note"<?= ($followers['is_temp'] ?? true) ? '' : ' style="display:none"' ?>>Temporary — these Followers numbers are placeholders from the recording’s values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once a range is saved.</p>
   </div>
 
-  <?php /* ---- Later-step tabs: honest placeholders, never faked ---- */ ?>
-  <?php foreach ([['inspiration', 'Inspiration', 'Step 6']] as [$key, $label, $step]): ?>
-    <div class="pa-panel" data-pa-panel="<?= e($key) ?>"<?= $tab === $key ? '' : ' hidden' ?>>
-      <p class="pa-coming"><?= e($label) ?> tab — coming in <?= e($step) ?>. Nothing is shown here yet rather than a guessed version.</p>
+  <?php /* ---- Inspiration panel (Step 6, spec §7, frames f_0436–f_0440) ----
+    "Creation Inspiration" — Trending topics (7 ranked rows from the
+    recording's ledger, Temporary) + Similar posts + "Followers view…"
+    (never tapped in the recording — honest empty states, never guessed
+    rows). NO editing on this tab (user brief: auto/random;
+    randomisation rules come in Step 8). The panel is WHITE, full-bleed
+    (the recording shows a white list area under the #f5f5f5 tab bar),
+    with the heading/subtitle/list inset 26px and the pills row bleeding
+    to the right edge (the third pill is cut there, as in the frame). */ ?>
+  <div class="pa-panel pa-insp" data-pa-panel="inspiration"<?= $tab === 'inspiration' ? '' : ' hidden' ?>>
+    <h2 class="pa-insp-head">Creation Inspiration</h2>
+    <p class="pa-insp-sub">Discover your next big idea!</p>
+    <div class="pa-insp-pills" role="group" aria-label="Inspiration lists">
+      <button type="button" class="pa-insp-pill on" data-pa-insp-sub="trending">Trending topics</button>
+      <button type="button" class="pa-insp-pill" data-pa-insp-sub="similar">Similar posts</button>
+      <button type="button" class="pa-insp-pill" data-pa-insp-sub="followers">Followers view…</button>
     </div>
-  <?php endforeach; ?>
+    <p class="pa-insp-viral">Post on these topics for possible virality.</p>
+    <div class="pa-insp-list" id="pa-insp-list" data-pa-insp-subpanel="trending">
+      <?php foreach ($inspiration['topics'] as $row): ?><?= $inspRow($row) ?><?php endforeach; ?>
+    </div>
+    <div class="pa-insp-empty" data-pa-insp-subpanel="similar" hidden>
+      <p class="pa-empty">No similar posts recorded for this profile yet.</p>
+    </div>
+    <div class="pa-insp-empty" data-pa-insp-subpanel="followers" hidden>
+      <p class="pa-empty">No follower-view topics recorded for this profile yet.</p>
+    </div>
+    <p class="pa-note">Temporary — these Inspiration topics are placeholders from the recording's values ledger (Dec 4, 2026). Similar posts and the third sub-tab were never opened in the recording, so they show an honest empty state rather than guessed data. Randomisation rules come in Step 8.</p>
+  </div>
   <?php if ($edit): ?></form><?php endif; ?>
 
   <?php /* ---- Custom date-range bottom sheet (spec §3.4) ---- */ ?>
@@ -871,6 +923,10 @@ $fmtDateShort = function (string $d): string {
   // range is saved in Editor Mode) + server-rendered Gender donuts.
   var FOLLOWERS = <?= json_encode($followersRanges, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   var FOLLOWERS_DONUT = <?= json_encode($followersDonuts, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  // Step 6 — Inspiration data (seed ledger; always Temporary, no
+  // Editor Mode — the tab is auto/random per the brief).
+  var INSPIRATION = <?= json_encode($inspiration, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var currentInspSub = 'trending';
   var currentFollowersMetric = 'total';
   var currentFollowersSub = 'gender';
   var currentFollowersMa = 'hours';
@@ -989,6 +1045,23 @@ $fmtDateShort = function (string $d): string {
       btn.classList.add('on');
       currentSort = btn.getAttribute('data-pa-sort');
       renderContent();
+    });
+  });
+
+  /* ---- Inspiration tab (Step 6) — sub-tabs: Trending topics (the
+    seed's 7 ranked rows, server-rendered) + Similar posts + "Followers
+    view…" (never opened in the recording — honest empty states).
+    Scoped to the Inspiration panel ONLY (Step-4-bug-1 class): these
+    pills reuse the pill styling, and an unscoped handler would treat
+    them as Content sorts and empty the Content list. */
+  var inspPills = $$('[data-pa-panel="inspiration"] .pa-insp-pill');
+  var inspPanels = $$('[data-pa-panel="inspiration"] [data-pa-insp-subpanel]');
+  inspPills.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      inspPills.forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      currentInspSub = btn.getAttribute('data-pa-insp-sub');
+      inspPanels.forEach(function (p) { p.hidden = p.getAttribute('data-pa-insp-subpanel') !== currentInspSub; });
     });
   });
 
@@ -1227,6 +1300,9 @@ $fmtDateShort = function (string $d): string {
     } else if (currentTab === 'content') {
       show = true;
       text = 'Top posts are placeholders from the recording’s values ledger (Dec 4, 2026).';
+    } else if (currentTab === 'inspiration') {
+      show = true;
+      text = 'Inspiration topics are placeholders from the recording’s values ledger (Dec 4, 2026).';
     } else {
       show = false;
     }
