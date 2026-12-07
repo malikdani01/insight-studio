@@ -4200,13 +4200,13 @@ check('p9corr: measured CSS — tabs 40px, icons 28px, active underline, grid ga
     && str_contains($p9Css, 'aspect-ratio:3/4')
     && str_contains($p9Css, '.pf-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px')
     && str_contains($p9Css, '.pf-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600')
-    && str_contains($p9Css, '.pf-create{position:relative;width:45px;height:28px')
+    && str_contains($p9Css, '.pf-create{position:relative;width:40px;height:25.3px')
     // s9corr (2026-12-07): .pf-create renders ONLY on the dark feed
     // nav (Home/Friends — _nav.php $navDark=true; the profile page
     // uses .tk-create-dark). Real TikTok's dark-nav + button is
-    // 45×28 WHITE fill + black + (measured from the real Home/Friends
-    // shots); the old 42×23 black pin was the pre-s9corr CSS, not a
-    // real measurement.
+    // 40×25.3 WHITE fill + black + (navhome 2026-12-07: measured from
+    // the user's clean nav strips 95866/95850 — body 32.3×25.3,
+    // total 40.0 incl. cyan/pink edges).
     && str_contains($p9Css, '.pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px'));
 check('p9corr: player CSS — two-zone (video 9:16 + black panel), rail avatar 46px (h10: matches feed + real ~44–46), disc 40px spinning ONLY while playing (h10), progress knob is a white dot',
     str_contains($p9Css, '.pf-player-video{position:relative;width:100%;aspect-ratio:9/16')
@@ -4338,7 +4338,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v71')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v73')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4660,6 +4660,15 @@ $shellHashes = [
     // (v70 was a tree-only intermediate, never deployed, so the map
     // goes v69 → v71.)
     'insight-studio-v71' => ['app.js' => '035ee5ea67a1ef5ccc1c5c05769c5434', 'app.css' => 'e9c8b45b5106e37387538aa70e19b239'],
+    // navhome (2026-12-07): nav icons traced from the user's PNGs
+    // (Home/Friends/Inbox/Profile) + measured sizes (18/21/19/17 CSS),
+    // icon-label gap 2→4px, + button rebuilt at 40×25.3 from the strips.
+    'insight-studio-v72' => ['app.js' => '5c71c4f239cb0a150363eb1049e4f7e3', 'app.css' => '2577e0ec18af7d8cafa0a5b6f2e59325'],
+    // navfix (2026-12-07): nav icon viewBoxes hug the artwork, CSS
+    // sizes are the strip values (Home 18×19, Friends 21×17.5,
+    // Inbox 19×19.3, Profile 17.3×19.3), flex gap 3.2px + label
+    // line-height:1 (artwork-to-glyph gap ~4 CSS px).
+    'insight-studio-v73' => ['app.js' => '06225a103638482e6714ca492ea3c447', 'app.css' => '18d64f4378a6fd5802276e8fbcdfc227'],
     // cmpdec7 (2026-12-07): app.css (360px tab row, player inline
     // "…more", Studio Monetization/Inspiration/More Tools sections)
     // + app.js SHELL_VERSION bump — v69 + new hashes.
@@ -5969,20 +5978,21 @@ check('s9: profile page nav links to the working sections (shared partial, real 
     && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), '<span class="pf-nav-badge">99+</span>'));
 $s9Css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
 $s9CssBlock = strstr($s9Css, '/* Step 9');
-check('s9: CSS measurements match the spec (nav 49px, rail avatar 46px, inbox avatar 56px, shared card 172×244, disc 40px, create-dark 45×28, pf-create 45×28 white)',
+check('s9: CSS measurements match the spec (nav 49px, rail avatar 46px, inbox avatar 56px, shared card 172×244, disc 40px, create-dark 40×25.3, pf-create 40×25.3 white)',
     // s9corr (2026-12-07): rail 48→46, inbox avatar 58→56, disc
-    // 42→40, both + buttons 45×28 (dark-page .pf-create WHITE fill +
-    // black +, light-page .tk-create-dark BLACK fill + white +).
+    // 42→40, both + buttons 40×25.3 (dark-page .pf-create WHITE fill +
+    // black +, light-page .tk-create-dark BLACK fill + white +;
+    // navhome 2026-12-07: measured from the user's clean nav strips).
     str_contains($s9Css, '.tk-bottomnav{') && str_contains($s9Css, 'height:49px')
     && str_contains($s9Css, '.tk-rail-avatar{') && str_contains($s9Css, 'width:46px;height:46px')
     && str_contains($s9Css, '.tk-av{') && str_contains($s9Css, 'width:56px;height:56px')
     && str_contains($s9Css, '.tk-msg-shared{width:172px')
     && str_contains($s9Css, '.tk-shared-media{') && str_contains($s9Css, 'width:172px;height:244px')
     && str_contains($s9Css, '.tk-disc{width:40px;height:40px')
-    && str_contains($s9Css, '.tk-create-dark{') && str_contains($s9Css, 'width:45px;height:28px')
-    && str_contains($s9Css, '.tk-create-dark-main{') && str_contains($s9Css, 'height:28px;background:#000;border-radius:10px')
-    && str_contains($s9Css, '.pf-create{') && str_contains($s9Css, 'width:45px;height:28px')
-    && str_contains($s9Css, '.pf-create-main{') && str_contains($s9Css, 'height:28px;background:#fff;border-radius:8px'));
+    && str_contains($s9Css, '.tk-create-dark{') && str_contains($s9Css, 'width:40px;height:25.3px')
+    && str_contains($s9Css, '.tk-create-dark-main{') && str_contains($s9Css, 'height:25.3px;background:#000;border-radius:6.5px')
+    && str_contains($s9Css, '.pf-create{') && str_contains($s9Css, 'width:40px;height:25.3px')
+    && str_contains($s9Css, '.pf-create-main{') && str_contains($s9Css, 'height:25.3px;background:#fff;border-radius:6.5px'));
 check('s9: the Step 9 CSS block adds 0 .bp- rules (board files untouched)',
     $s9CssBlock !== false && !str_contains($s9CssBlock, '.bp-'));
 
@@ -6172,6 +6182,92 @@ check('navfix: Profile nav goes to /profiles/{id} when profileId is set, fetch f
     })());
 check('navfix: the /home, /friends and /inbox routes pass profileId (own profile id) to the views',
     substr_count(file_get_contents(__DIR__ . '/../public/index.php'), "'profileId' =>") === 3);
+
+// --- navhome: bottom-nav icons traced from the user's PNGs (2026-12-07) ---
+// Home 95859_2_b2sc.png (house + slit), Friends 95862_4_cor2.png (two
+// people), Inbox 95870_7_xmqe.png (bubble + dash + tail), Profile
+// 95874_9_njg2.png (person), + button 95875_11_4z1n.png. Rendered
+// sizes measured from the user's clean nav strips (95866/95850):
+// Home 18×19, Friends 21×17.5, Inbox 19×19.3, Profile 17.3×19.3, + body
+// 32.3×25.3 (total 40.0). Outline stroke renders ~2.0 CSS px.
+// navfix 2026-12-07: each icon's viewBox hugs its artwork (no empty
+// padding below it) + preserveAspectRatio="none" so the CSS box IS the
+// artwork; flex gap 3.2px + label line-height:1 gives an artwork-to-glyph
+// gap of ~4 CSS px (was ~11.3). Inbox/Profile heights are the strip
+// values (19.3), not the PNG aspect (21.0/20.3). ON = filled, OFF = outline.
+$navHomePhp = file_get_contents(__DIR__ . '/../views/feed/_nav.php');
+check('navhome: Home ON is a filled house with the slit as a true hole (evenodd), OFF is the same outline + slit line',
+    str_contains($navHomePhp, 'fill-rule="evenodd"')
+    && str_contains($navHomePhp, 'M10.57 4.02Q12 1.86 13.43 4.02')
+    && str_contains($navHomePhp, 'M11.09 12.57v4.62a.91.91')
+    && str_contains($navHomePhp, '<path d="M12 12.66v4.44" stroke-width="2"/>'));
+check('navhome: Friends ON is filled (two head discs + two shoulder domes), OFF is the outline pair (small shoulder open, no close)',
+    str_contains($navHomePhp, '<circle cx="9.52" cy="8.15" r="3.27"/>')
+    && str_contains($navHomePhp, '<circle cx="16.4" cy="9.16" r="2.69"/>')
+    && str_contains($navHomePhp, '<circle cx="9.52" cy="8.15" r="2.62"/>')
+    && str_contains($navHomePhp, '<circle cx="16.4" cy="9.16" r="2.07"/>')
+    && substr_count($navHomePhp, 'C20.63 18.2 19.91 18.45 17.03 18.45') === 2
+    && substr_count($navHomePhp, 'C20.63 18.2 19.91 18.45 17.03 18.45Z') === 1);
+check('navhome: Inbox has the centre dash — ON as an evenodd hole, OFF as a stroke; bubble is the PNG rounded rect + tail',
+    str_contains($navHomePhp, 'M9.17 9.75H14.8A0.63 0.63')
+    && str_contains($navHomePhp, '<path d="M9.52 10.38H14.46" stroke-width="2"/>')
+    && str_contains($navHomePhp, 'M8.03 1.5H15.93A5.53 5.53')
+    && str_contains($navHomePhp, 'M6.32 18.85L6.95 22.48L15.93 18.85Z'));
+check('navhome: Profile OFF is the PNG outline (head ring + dome), ON is the same shape filled; OFF used when not active',
+    str_contains($navHomePhp, '<circle cx="12" cy="6.91" r="4.25"/>')
+    && str_contains($navHomePhp, '<circle cx="12" cy="6.91" r="5.12"/>')
+    && str_contains($navHomePhp, "M3.37 22.19L3.37 18.92C3.37 15.5 5.5 13.8 9.54 12.81")
+    && str_contains($navHomePhp, "\$navActive === 'profile' ? \$icProfileOn : \$icProfileOff")
+    && (function (): bool {
+        $renderNav = function (string $active): string {
+            $navActive = $active; $navDark = true; $profileId = 1; $unreadBadge = '';
+            ob_start();
+            include APP_ROOT . '/views/feed/_nav.php';
+            return (string)ob_get_clean();
+        };
+        $onProfile = $renderNav('profile');
+        $onHome = $renderNav('home');
+        return str_contains($onProfile, 'cy="6.91" r="5.12"')
+            && !str_contains($onProfile, 'cy="6.91" r="4.25"')
+            && str_contains($onHome, 'cy="6.91" r="4.25"')
+            && !str_contains($onHome, 'cy="6.91" r="5.12"');
+    })());
+check('navhome: nav icon sizes match the measured strips (Home 18×19 / Friends 21×17.5 / Inbox 19×19.3 / Profile 17.3×19.3 CSS) and the flex gap + label line-height give a ~4px artwork-to-glyph gap',
+    str_contains($s9Css, '.tk-nav-item:nth-child(1) svg{width:18px;height:19px}')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(2) svg{width:21px;height:17.5px}')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(4) svg{width:19px;height:19.3px}')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(5) svg{width:17.3px;height:19.3px}')
+    && str_contains($s9Css, 'gap:3.2px;font-size:11px')
+    && str_contains($s9Css, '.tk-nav-item>span:last-child{line-height:1}')
+    && str_contains($s9Css, '.tk-nav-item svg{width:24px;height:24px;display:block;overflow:visible}'));
+check('navhome: each nav icon viewBox hugs its artwork (bottom edge = artwork bottom, no padding below) and all 8 nav SVGs use preserveAspectRatio="none" so the CSS box is the artwork',
+    str_contains($navHomePhp, 'viewBox="3.22 2.94 17.56 18.12"')
+    && str_contains($navHomePhp, 'viewBox="3.37 4.88 17.26 14.33"')
+    && str_contains($navHomePhp, 'viewBox="2.5 1.5 18.96 20.98"')
+    && str_contains($navHomePhp, 'viewBox="3.37 1.79 17.26 20.4"')
+    && substr_count($navHomePhp, 'preserveAspectRatio="none"') === 8);
+check('navhome: outline stroke-widths render to ~2.0 CSS px at the new sizes (Home 2.26, Friends 1.83, Inbox 2.24, Profile 2.26 — the <g> inset transform scales them back to ~2.0; slit/dash stay at 2.0 unscaled)',
+    str_contains($navHomePhp, 'stroke-width="2.26"')
+    && str_contains($navHomePhp, 'stroke-width="1.83"')
+    && str_contains($navHomePhp, 'stroke-width="2.24"')
+    && substr_count($navHomePhp, 'stroke-width="2"') === 2
+    && substr_count($navHomePhp, 'translate(12 12) scale(') === 4);
+check('navhome: + button is 40×25.3 (body 32.3×25.3, radius 6.5, edges 4.0 each side) with an SVG plus 12.7×12.7, bars 2.7',
+    str_contains($s9Css, '.pf-create{position:relative;width:40px;height:25.3px')
+    && str_contains($s9Css, '.pf-create-edge{position:absolute;top:0;width:32.3px;height:25.3px;border-radius:6.5px}')
+    && str_contains($s9Css, '.tk-create-dark{position:relative;width:40px;height:25.3px')
+    && str_contains($s9Css, '.tk-create-dark-main{position:absolute;left:3.85px;right:3.85px;top:0;height:25.3px;background:#000;border-radius:6.5px')
+    && str_contains($s9Css, '.tk-nav-item.tk-nav-create svg{width:12.7px;height:12.7px}')
+    && str_contains($navHomePhp, 'viewBox="0 0 12.7 12.7"')
+    && str_contains($navHomePhp, '<rect x="5" y="0" width="2.7" height="12.7" rx="1.35"')
+    && str_contains($navHomePhp, '<rect x="0" y="5" width="12.7" height="2.7" rx="1.35"')
+    && !str_contains($navHomePhp, '<span class="pf-create-main">+</span>'));
+check('navhome: + button inverts by page (white body + black plus on dark, black body + white plus on light) and keeps cyan-left / pink-right',
+    str_contains($s9Css, '.pf-create-main{position:absolute;left:3.85px;right:3.85px;top:0;height:25.3px;background:#fff;border-radius:6.5px;color:#111')
+    && str_contains($s9Css, '.pf-create-cyan{left:0;background:#25f4ee}')
+    && str_contains($s9Css, '.pf-create-pink{right:0;background:#fe2c55}')
+    && str_contains($s9Css, '.tk-create-dark-cyan{left:0;background:#25f4ee}')
+    && str_contains($s9Css, '.tk-create-dark-pink{right:0;background:#fe2c55}'));
 
 // --- s9corr2: Step 9 real-comparison corrections (2026-12-07) ---
 // Home/Friends/Inbox vs the user's real TikTok screenshots

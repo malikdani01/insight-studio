@@ -1353,14 +1353,15 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-nav-ic-wrap{position:relative;display:flex}
 .pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;padding:1px 5px;border-radius:999px;line-height:1.4}
 .pf-nav-create{justify-content:center}
-.pf-create{position:relative;width:45px;height:28px;display:block}
-.pf-create-edge{position:absolute;top:0;width:34px;height:28px;border-radius:8px}
+.pf-create{position:relative;width:40px;height:25.3px;display:block}
+.pf-create-edge{position:absolute;top:0;width:32.3px;height:25.3px;border-radius:6.5px}
 .pf-create-cyan{left:0;background:#25f4ee}
 .pf-create-pink{right:0;background:#fe2c55}
 /* s9corr: .pf-create is the DARK-page nav button (see _nav.php) — on
-   the black feed nav it is WHITE fill + black +, always 45×28 (was
-   42×23 black). Cyan left / pink right edges stay. */
-.pf-create-main{position:absolute;left:4px;right:4px;top:0;height:28px;background:#fff;border-radius:8px;color:#111;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;line-height:1}
+   the black feed nav it is WHITE fill + black +, always 40×25.3
+   (navhome 2026-12-07: measured from the user's clean nav strips —
+   body 32.3×25.3, cyan left / pink right edges 4.0 CSS each). */
+.pf-create-main{position:absolute;left:3.85px;right:3.85px;top:0;height:25.3px;background:#fff;border-radius:6.5px;color:#111;display:flex;align-items:center;justify-content:center}
 /* p9corr tap-to-play — TWO-ZONE player (tap-to-play spec §2.2).
    Measurements are device px ÷ 2.62 (412 CSS px wide phone): video
    area 9:16 full-width on top; caption panel black below; back arrow
@@ -2158,23 +2159,27 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px;padding-bottom:env(safe-area-inset-bottom,0px);background:#fff;border-top:1px solid #efefef;display:flex;z-index:40;color:#111}
 @media (min-width:768px){.tk-bottomnav{max-width:720px}}
 .tk-bottomnav-dark{background:#000;border-top:0;color:#fff}
-.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:inherit;text-decoration:none}
-.tk-nav-item svg{width:28px;height:28px;display:block}
-.tk-nav-item:nth-child(1) svg{width:30px;height:30px}
-.tk-nav-item:nth-child(2) svg{width:32px;height:32px}
-.tk-nav-item:nth-child(5) svg{width:30px;height:30px}
+.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.2px;font-size:11px;font-weight:600;color:inherit;text-decoration:none}
+.tk-nav-item>span:last-child{line-height:1}
+.tk-nav-item svg{width:24px;height:24px;display:block;overflow:visible}
+.tk-nav-item:nth-child(1) svg{width:18px;height:19px}
+.tk-nav-item:nth-child(2) svg{width:21px;height:17.5px}
+.tk-nav-item:nth-child(4) svg{width:19px;height:19.3px}
+.tk-nav-item:nth-child(5) svg{width:17.3px;height:19.3px}
+.tk-nav-item.tk-nav-create svg{width:12.7px;height:12.7px}
 .tk-nav-item.on{font-weight:700}
 .tk-nav-ic-wrap{position:relative;display:flex}
 .tk-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;padding:1px 5px;border-radius:999px;line-height:1.4}
 .tk-nav-create{justify-content:center}
-.tk-create-dark{position:relative;width:45px;height:28px;display:block}
-.tk-create-dark-edge{position:absolute;top:0;width:34px;height:28px;border-radius:10px}
+.tk-create-dark{position:relative;width:40px;height:25.3px;display:block}
+.tk-create-dark-edge{position:absolute;top:0;width:32.3px;height:25.3px;border-radius:6.5px}
 .tk-create-dark-cyan{left:0;background:#25f4ee}
 .tk-create-dark-pink{right:0;background:#fe2c55}
 /* s9corr: .tk-create-dark is the LIGHT-page nav button (see _nav.php)
    — on the white Inbox/profile nav it is BLACK fill + white +, always
-   45×28 (was a 42×42 black square). Cyan left / pink right edges stay. */
-.tk-create-dark-main{position:absolute;left:4px;right:4px;top:0;height:28px;background:#000;border-radius:10px;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;line-height:1}
+   40×25.3 (navhome 2026-12-07: measured from the user's clean nav
+   strips — body 32.3×25.3, cyan left / pink right edges 4.0 CSS each). */
+.tk-create-dark-main{position:absolute;left:3.85px;right:3.85px;top:0;height:25.3px;background:#000;border-radius:6.5px;color:#fff;display:flex;align-items:center;justify-content:center}
 /* Inbox list (spec §3, s9corr 2026-12-07): white page, rows 72 CSS px
    pitch, avatar Ø 56px, name 15px/600, preview 13px grey, right side =
    red pill / grey camera / red dot / chevron. Rows are WHITE (the old

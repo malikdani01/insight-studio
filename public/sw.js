@@ -171,11 +171,15 @@
 // cmpdec7 (2026-12-07): app.css (360px tab row, player inline
 // "…more", Studio Monetization/Inspiration/More Tools sections) +
 // app.js SHELL_VERSION bump — v69 + new hashes.
-const CACHE = 'insight-studio-v71';
+// navfix (2026-12-07): nav icon viewBoxes hug the artwork, CSS sizes
+// are the strip values (Home 18×19, Friends 21×17.5, Inbox 19×19.3,
+// Profile 17.3×19.3), flex gap 3.2px + label line-height:1 (artwork-
+// to-glyph gap ~4 CSS px) + app.js SHELL_VERSION bump — v73 + new hashes.
+const CACHE = 'insight-studio-v73';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=71',
-  '/assets/js/app.js?v=71',
+  '/assets/css/app.css?v=73',
+  '/assets/js/app.js?v=73',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
