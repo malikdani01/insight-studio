@@ -28,7 +28,7 @@ $ownAvatar = $ownAvatar ?? '';
       <a href="/home?tab=following" class="<?= $tab === 'following' ? ' on' : '' ?>">Following</a>
       <a href="/home?tab=foryou" class="<?= $tab === 'foryou' ? ' on' : '' ?>">For You</a>
     </nav>
-    <button type="button" class="tk-top-search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L20 20"/></svg></button>
+    <a href="/search" class="tk-top-search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L20 20"/></svg></a>
   </header>
   <?php if ($tab === 'following'): ?><span class="tk-story-pill">Story ▾</span><?php endif; ?>
   <div class="tk-feed-list" id="tk-feed-list">

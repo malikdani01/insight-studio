@@ -18,7 +18,22 @@ declare(strict_types=1);
 // is escapeshellarg'd), and nothing but the host is ever logged.
 final class YtDlpDownload {
     public const MAX_BYTES = 25 * 1024 * 1024; // same cap as MediaDownload
-    public const TIMEOUT_S = 60;
+    // fix34 (2026-12-08): TIMEOUT_S 60 -> 90. Evidence, not a blind
+    // raise: live probe profile 4 idx 3 (video 7716592116574522646,
+    // @fanny.ooz8, 925,985 bytes, 14.67 s, H.264 576x1024) timed out
+    // at 60 s (exit 124) on Render, yet the SAME video downloads
+    // from the VM in 43.7 s on a stalled first run (only 2.2 s CPU —
+    // ~41 s network wait on the page-fetch phase, TikTok-side
+    // tarpit) and 5.1 s on retry. It is an intermittent stall, not a
+    // large/slow video and not a hard challenge — the retries are
+    // what make the stalled run succeed, so the flags stay
+    // (--socket-timeout 15, --retries 2). Render is ~1.5-2x slower
+    // than the VM, so the stalled run needs 65-87 s there; 90 matches
+    // the JS feed-activation abort (90 s) and the server
+    // set_time_limit(180) already allows it. Prewarm/background
+    // aborts stay 60 s (background; activation covers the user-visible
+    // path) and the server-side retry stays fast-failure-only (<15 s).
+    public const TIMEOUT_S = 90;
     private const DEFAULT_BINARY = '/usr/local/bin/yt-dlp';
     private const ALLOWED_HOSTS = ['vm.tiktok.com', 'www.tiktok.com', 'm.tiktok.com', 'tiktok.com'];
 

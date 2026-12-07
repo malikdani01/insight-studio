@@ -30,6 +30,7 @@ require __DIR__ . '/../src/BoardService.php';
 require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';
 require __DIR__ . '/../src/InboxService.php';
+require __DIR__ . '/../src/SearchService.php';
 require __DIR__ . '/../src/View.php';
 
 // The URI is parsed before the session starts: thumbnail requests
@@ -1119,19 +1120,19 @@ if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method ===
 // re-randomizes on every profile fetch — real TikTok DMs can never
 // be fetched by any API. Nothing here touches board code.
 if ($path === '/home' && $method === 'GET') {
-    // overlay/instant (2026-12-07): the sibling-page prefetch
-    // (_feedjs prefetchSibling) was DEAD — PHP's session cache
-    // limiter sends "Cache-Control: no-store", and a no-store
-    // response can never be reused from the prefetch cache, so every
-    // Home↔Friends tap re-fetched the full page (the "orange line" /
-    // slow navigation). These two feeds are a per-day pick for this
-    // user only, so a short PRIVATE cache is safe: the browser may
-    // reuse the prefetched document for 30 s (the tap happens within
-    // seconds), and a fetch that invalidates the feed is at most 30 s
-    // stale. This header replaces the session's no-store (sent later
-    // wins for the same name); Pragma: no-cache is removed with it.
-    header('Cache-Control: private, max-age=30');
-    header_remove('Pragma');
+    // fix34 (2026-12-08): the 30 s PRIVATE cache is REMOVED (it was
+    // the overlay/instant 2026-12-07 override). It existed ONLY to
+    // make the sibling prefetch reusable — and the prefetch is
+    // removed too (_feedjs.php): CDP proof (proof/cdp-fix34-friends.
+    // json + cdp-debug4/5/7/9) shows a feed page navigated to from
+    // its prefetched copy (transferSize 0) NEVER runs its inline
+    // script, so no video ever activates. With the prefetch gone the
+    // cache serves no purpose, and any cached reuse risks the same
+    // class of bug. The session default no-store applies again, so
+    // every Home/Friends navigation is a fresh fetch and the feed
+    // script always runs. Navigation is a full round-trip again
+    // (the "orange line" may flash) — a slow CORRECT navigation
+    // beats an instant DEAD page.
     $tab = (string)($_GET['tab'] ?? 'foryou');
     // cmpdec7 (2026-12-07): 5 tabs (STEM | Community | Nearby |
     // Following | For You) — the user's FINAL decision (~14:29 PKT):
@@ -1162,10 +1163,9 @@ if ($path === '/home' && $method === 'GET') {
 }
 
 if ($path === '/friends' && $method === 'GET') {
-    // Same private 30 s cache as /home (see above) — the sibling
-    // prefetch only works when the response is cacheable.
-    header('Cache-Control: private, max-age=30');
-    header_remove('Pragma');
+    // fix34 (2026-12-08): same 30 s private-cache removal as /home
+    // (see above) — the sibling prefetch is gone, so the cache that
+    // existed only to make it reusable is gone too.
     $own = FeedService::ownProfile($wid);
     View::render('feed/friends', ['hideChrome' => true,
         'themeColor' => '#000000',
@@ -1241,6 +1241,31 @@ if ($path === '/inbox' && $method === 'GET') {
         // nav sent the user to the profile-fetch form).
         'profileId' => $own !== null ? (int)$own['id'] : null,
         'unreadBadge' => InboxService::unreadTotal($wid)], 'Inbox');
+    exit;
+}
+
+// fix33 (2026-12-08): real search — the four search buttons were DEAD
+// (plain <button type="button"> with no handler since Step 9; live
+// verified on deploy #30: three taps on /home, nothing happened).
+// GET /search searches ONLY the workspace's real fetched profiles (by
+// display name / username) and real fetched videos (by title) — never
+// invented results. An empty query shows the real fetched-profile pool
+// as suggestions (the same pool the Inbox Find sheet lists); a query
+// with no match renders the honest empty state.
+if ($path === '/search' && $method === 'GET') {
+    $q = trim((string)($_GET['q'] ?? ''));
+    $res = SearchService::search($wid, $q);
+    $own = FeedService::ownProfile($wid);
+    View::render('feed/search', ['hideChrome' => true,
+        'themeColor' => '#000000',
+        'q' => $q,
+        'profiles' => $res['profiles'],
+        'videos' => $res['videos'],
+        'suggestions' => $q === '' ? SearchService::suggestions($wid) : [],
+        // navfix: the shared nav's Profile link is /profiles/{id} only
+        // when profileId is set (see /home).
+        'profileId' => $own !== null ? (int)$own['id'] : null,
+        'unreadBadge' => InboxService::unreadTotal($wid)], 'Search');
     exit;
 }
 

@@ -234,7 +234,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <div class="pf-player-video" id="pf-player-video-wrap">
         <video id="pf-player-video" playsinline muted preload="metadata"></video>
         <button type="button" class="pf-player-back" id="pf-player-back" aria-label="Back to profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <button type="button" class="pf-player-search" id="pf-player-search" aria-label="Find related content"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L20 20"/></svg><span class="pf-player-search-text">Find related content</span><span class="pf-player-search-div"></span><span class="pf-player-search-go">Search</span></button>
+        <a href="/search" class="pf-player-search" id="pf-player-search" aria-label="Find related content"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L20 20"/></svg><span class="pf-player-search-text">Find related content</span><span class="pf-player-search-div"></span><span class="pf-player-search-go">Search</span></a>
         <div class="pf-player-rail">
           <span class="pf-player-rail-avatar" id="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><img id="pf-player-rail-avatar-img" alt="" hidden></span>
           <button type="button" class="pf-player-rail-item pf-player-heart" id="pf-player-heart" aria-label="Like video"><span class="pf-player-rail-ico tk-ico-heart" aria-hidden="true"></span><span id="pf-player-rail-likes"></span></button>
@@ -903,5 +903,14 @@ $tempCls = function (string $field) use ($tempFields): string {
     var idx = parseInt(tile.getAttribute('data-pf-index') || '-1', 10);
     open(idx);
   });
+  // fix33 (2026-12-08): ?video=N deep-link — a video search result
+  // links to /profiles/{id}?video={index}; open that video's player
+  // on load. open() returns false for an out-of-range index, so a
+  // bad value just shows the grid. (Edit Mode returns before this
+  // IIFE runs, so the deep-link never fires there.)
+  try {
+    var vq = /[?&]video=(\d+)/.exec(window.location.search || '');
+    if (vq) open(parseInt(vq[1], 10));
+  } catch (e) {}
 })();
 </script>

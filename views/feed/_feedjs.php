@@ -37,28 +37,21 @@
   var items = Array.prototype.slice.call(list.querySelectorAll('.tk-item'));
   if (items.length === 0) return;
 
-  // instant (2026-12-07): prefetch the SIBLING feed page while the
-  // user watches this one, so tapping Home↔Friends serves from the
-  // browser cache instead of a full round-trip. The user's live
-  // report: page changes took too long and Chrome's own page-load
-  // indicator (the "orange line" at the top — there is NO app-level
-  // loading bar in the codebase; the only amber in the app is the
-  // Draft pill / Editor-Mode temp tint, never a top line) showed for
-  // the whole navigation. With the sibling prefetched, the tap is
-  // near-instant and the browser indicator barely flashes. Prefetch
-  // fetches only the HTML document (posters/videos are not
-  // prefetched); it is a hint, so a slow network still falls back
-  // to a normal load.
-  (function prefetchSibling() {
-    var path = location.pathname || '';
-    var sib = path.indexOf('/friends') === 0 ? '/home' : (path.indexOf('/home') === 0 ? '/friends' : null);
-    if (!sib) return;
-    try {
-      var l = document.createElement('link');
-      l.rel = 'prefetch'; l.href = sib;
-      document.head.appendChild(l);
-    } catch (e) {}
-  })();
+  // fix34 (2026-12-08): the sibling prefetch is REMOVED (it was the
+  // "instant" 2026-12-07 prefetch-sibling IIFE). CDP proof on the test
+  // server (proof/cdp-fix34-friends.json + cdp-debug4/5/7/9): when a
+  // feed page is navigated to from its prefetched copy (transferSize
+  // 0), this inline script NEVER RUNS — no syncFeedHeight, no
+  // IntersectionObserver, no activation, so NO video ever plays and
+  // the page renders as a 15000px+ stack of all 25 items with the nav
+  // below the fold. A fresh fetch (transferSize > 0, e.g. /home?x=1)
+  // runs the script and activates normally — clean A/B, reproduced
+  // 4x. The prefetch therefore breaks the very playback it was meant
+  // to speed up. Navigation Home<->Friends is a full round-trip
+  // again (the "orange line" may flash) — a slow CORRECT navigation
+  // beats an instant DEAD page. The 30s private cache in index.php
+  // (which existed only to make the prefetch reusable) is removed
+  // with it, restoring the session default no-store.
 
   // navfix (2026-12-07): anchor the feed to the VISIBLE viewport.
   // Chrome Android's dynamic toolbar makes 100dvh unreliable — on the

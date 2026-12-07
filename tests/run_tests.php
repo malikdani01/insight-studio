@@ -35,6 +35,7 @@ require __DIR__ . '/../src/BoardService.php';
 require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';
 require __DIR__ . '/../src/InboxService.php';
+require __DIR__ . '/../src/SearchService.php';
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION = [];
 
@@ -4341,7 +4342,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v77')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v78')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4689,7 +4690,7 @@ $shellHashes = [
     // fix29 (2026-12-08): full-page Home audit — rail/nav/top-nav
     // enlargement + search-icon correction + progress line — v77 +
     // new hashes.
-    'insight-studio-v77' => ['app.js' => 'ed11d12fee72aa79d7c1f313561365f6', 'app.css' => '9388d4d7c5cb22c07dfde8833569d09c'],
+    'insight-studio-v78' => ['app.js' => 'eee64eb5858f1dd30fca8f63f4792c44', 'app.css' => '9eec86bd47c9df8525321fb9ac3f99ac'],
     'insight-studio-v76' => ['app.js' => '63b61b75c1798ccac0a8141639c32efe', 'app.css' => 'eb69105ab7783a7f72e1386fd046565e'],
     'insight-studio-v75' => ['app.js' => 'ad4cd8c146895ace1ea2ebfbbd9ad280', 'app.css' => 'bce7669f36f851beedcc40ddbd2f07e1'],
     'insight-studio-v74' => ['app.js' => '123fef8ebede03b885bff0712f2a2102', 'app.css' => 'dcf2fe5abf554fd9443fe1571795d4bc'],
@@ -6221,8 +6222,8 @@ check('navfix: Profile nav goes to /profiles/{id} when profileId is set, fetch f
         return str_contains($with, 'href="/profiles/1"') && !str_contains($with, '/boards/new?tab=profile')
             && str_contains($without, 'href="/boards/new?tab=profile"');
     })());
-check('navfix: the /home, /friends and /inbox routes pass profileId (own profile id) to the views',
-    substr_count(file_get_contents(__DIR__ . '/../public/index.php'), "'profileId' =>") === 3);
+check('navfix: the /home, /friends and /inbox routes pass profileId (own profile id) to the views — fix33 (2026-12-08): the new /search route is the FOURTH feed-style route passing it (the search page has the same bottom nav, so its Profile link needs the same target)',
+    substr_count(file_get_contents(__DIR__ . '/../public/index.php'), "'profileId' =>") === 4);
 
 // --- navhome: bottom-nav icons traced from the user's PNGs (2026-12-07) ---
 // Home 95859_2_b2sc.png (house + slit), Friends 95862_4_cor2.png (two
@@ -6357,8 +6358,8 @@ check('instant: feed tries the LOCAL file FIRST (unshift, like the player) — a
     str_contains($feedJsSrc, 'urls.unshift(local)'));
 check('instant: the feed spinner only appears after 500 ms of waiting — an instant local start never flashes a spinner (the user\'s "first video shows loading" report, 2026-12-07 ~15:15 PKT)',
     str_contains($feedJsSrc, 'spinTimer = setTimeout') && str_contains($feedJsSrc, '}, 500)'));
-check('instant: the feed prefetches the SIBLING page (Home↔Friends) so a nav tap serves from cache — the "orange line" is Chrome\'s own page-load indicator on a slow full navigation (no app-level loading bar exists in the codebase), so the fix is navigation speed',
-    str_contains($feedJsSrc, "l.rel = 'prefetch'") && str_contains($feedJsSrc, "'/friends'") && str_contains($feedJsSrc, "'/home'"));
+check('fix34: the sibling prefetch is REMOVED — CDP proof (proof/cdp-fix34-friends.json + cdp-debug4/5/7/9): a feed page navigated to from its prefetched copy (transferSize 0) NEVER runs its inline script (no syncFeedHeight, no IntersectionObserver, no activation, so NO video ever plays; page renders as a 15000px+ stack of all 25 items with the nav below the fold), while a fresh fetch (transferSize > 0) runs it and activates — clean A/B, reproduced 4x. A slow CORRECT full round-trip beats an instant DEAD page',
+    !str_contains($feedJsSrc, 'prefetchSibling') && !str_contains($feedJsSrc, "l.rel = 'prefetch'"));
 check('instant: the FIRST feed item\'s cover loads eager with high priority (the rest stay lazy) — it is the poster at first paint, so it must never arrive after the video element paints black',
     str_contains($itemSrc, 'fetchpriority="high"') && str_contains($itemSrc, '$itemFirst'));
 check('instant: fonts.gstatic.com is preconnected (the font files come from there, not googleapis.com — the missing preconnect cost a DNS+TLS round-trip before the first glyph)',
@@ -6374,9 +6375,10 @@ check('overlay: feed item is the OVERLAY layout (video cover-fills the whole ite
 check('overlay: who-line is the NAME ONLY — no "· date" (real shows just "SoTa Brand"); the verified check and the region-flag logic stay',
     !str_contains($itemSrc, "posted_ago") && str_contains($itemSrc, 'tk-verified')
     && str_contains($itemSrc, "flagEmoji"));
-check('overlay: /home and /friends send a short PRIVATE cache so the sibling prefetch is reusable — the PHP session no-store made the prefetch dead (every tap re-fetched the full page)',
-    str_contains($idxSrc, "header('Cache-Control: private, max-age=30')")
-    && substr_count($idxSrc, "header('Cache-Control: private, max-age=30')") === 2);
+check('fix34: /home and /friends send NO 30 s private cache — the cache existed only to make the sibling prefetch reusable, and the prefetch is removed (CDP: a prefetched feed page never runs its inline script, so no video ever plays). The session default no-store applies again, so every navigation is a fresh fetch and the feed script always runs',
+    !str_contains($idxSrc, "header('Cache-Control: private, max-age=30')"));
+check('fix34: yt-dlp TIMEOUT_S is 90 — live probe profile 4 idx 3 (video 7716592116574522646, 0.9 MB, 14.67 s) timed out at 60 s on Render, yet the same video downloads from the VM in 43.7 s on a stalled first run (TikTok-side tarpit, ~41 s network wait) and 5.1 s on retry; Render is ~1.5-2x slower, so the stalled run needs 65-87 s there, and 90 matches the JS feed-activation abort',
+    str_contains(file_get_contents(__DIR__ . '/../src/YtDlpDownload.php'), 'public const TIMEOUT_S = 90;'));
 check('s9corr2: Home pools the FRESHEST own fetch (freshestOwnProfile/isOwnProfile) and a generate invalidates today\'s picks (route only, never createFromReview)',
     str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function freshestOwnProfile')
     && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function isOwnProfile')
@@ -6855,6 +6857,99 @@ check('fix29: rail gap + nav badge + nav labels (Steer 2 item 3, Steer 3 items 4
     && str_contains($s9Css, '.tk-nav-badge{position:absolute;top:-7px;right:-9px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;min-width:16px;height:16px;padding:0 3px;border-radius:999px;line-height:16px;text-align:center}')
     && str_contains($s9Css, '.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10px;font-weight:500')
     && str_contains($s9Css, '.tk-rail-count{font-size:12px;font-weight:600'));
+
+// --- fix33: real search (2026-12-08) ---
+// The four search buttons were DEAD (plain <button type="button"> with
+// no handler since Step 9; live verified on deploy #30: three taps on
+// /home, nothing happened). They are now links to GET /search, which
+// searches ONLY the system's real fetched profiles + videos.
+$idxSrc = file_get_contents(__DIR__ . '/../public/index.php');
+check('fix33: GET /search route exists, renders feed/search, searches real data via SearchService (empty query = real-profile suggestions, never invented)',
+    str_contains($idxSrc, "if (\$path === '/search' && \$method === 'GET')")
+    && str_contains($idxSrc, "View::render('feed/search'")
+    && str_contains($idxSrc, 'SearchService::search($wid, $q)')
+    && str_contains($idxSrc, 'SearchService::suggestions($wid)')
+    && str_contains($idxSrc, "require __DIR__ . '/../src/SearchService.php';"));
+$searchView = file_get_contents(__DIR__ . '/../views/feed/search.php');
+check('fix33: search view has the GET form (input name=q), results sections, honest empty state, suggestions, bottom nav, and back button',
+    str_contains($searchView, '<form class="tk-search-form" method="get" action="/search"')
+    && str_contains($searchView, 'name="q"')
+    && str_contains($searchView, 'tk-search-profile') && str_contains($searchView, 'tk-search-video')
+    && str_contains($searchView, 'No results found for')
+    && str_contains($searchView, 'Suggested')
+    && str_contains($searchView, "include APP_ROOT . '/views/feed/_nav.php'")
+    && str_contains($searchView, "history.back()"));
+check('fix33: ALL FOUR search buttons are now links to /search (same classes + corrected SVG r=6.7 / L20 20, positions untouched) — NO dead search button remains anywhere',
+    str_contains($s9HomeView, '<a href="/search" class="tk-top-search"')
+    && str_contains($s9FriendsView, '<a href="/search" class="tk-top-search tk-top-search-static"')
+    && str_contains($s9InboxView, '<a href="/search" class="tk-top-search tk-top-search-dark"')
+    && str_contains($h10PlayerView, '<a href="/search" class="pf-player-search"')
+    && !str_contains($s9HomeView, '<button type="button" class="tk-top-search"')
+    && !str_contains($s9FriendsView, '<button type="button" class="tk-top-search"')
+    && !str_contains($s9InboxView, '<button type="button" class="tk-top-search"')
+    && !str_contains($h10PlayerView, '<button type="button" class="pf-player-search"')
+    && str_contains($s9HomeView, 'r="6.7"') && str_contains($s9HomeView, 'M15.5 15.5L20 20')
+    && str_contains($s9FriendsView, 'r="6.7"') && str_contains($s9FriendsView, 'M15.5 15.5L20 20')
+    && str_contains($s9InboxView, 'r="6.7"') && str_contains($s9InboxView, 'M15.5 15.5L20 20')
+    && str_contains($h10PlayerView, 'r="6.7"') && str_contains($h10PlayerView, 'M15.5 15.5L20 20'));
+// Behavioural: the s9 fixture workspace ($s9Wid) holds real profiles
+// vaultclips9 "Vault Clips" (videos: "In a sea of people...", "Photo
+// set from the game night", "Every single time") and fadi_pindi
+// "Fadi Pindi" ("Fadi clip one", "Fadi clip two").
+$f33Vault = SearchService::search($s9Wid, 'vault');
+check('fix33: searching a real profile name returns it (display name + username match, case-insensitive, leading @ stripped)',
+    count($f33Vault['profiles']) === 1 && $f33Vault['profiles'][0]['username'] === 'vaultclips9'
+    && $f33Vault['profiles'][0]['display_name'] === 'Vault Clips'
+    && count(SearchService::search($s9Wid, 'VAULT')['profiles']) === 1
+    && count(SearchService::search($s9Wid, '@vaultclips9')['profiles']) === 1);
+$f33Fadi = SearchService::search($s9Wid, 'fadi');
+check('fix33: searching another real creator returns its profile AND its real videos (title match)',
+    count($f33Fadi['profiles']) === 1 && $f33Fadi['profiles'][0]['username'] === 'fadi_pindi'
+    && count($f33Fadi['videos']) === 2
+    && $f33Fadi['videos'][0]['title'] === 'Fadi clip one'
+    && $f33Fadi['videos'][0]['profile_id'] === $f33Fadi['profiles'][0]['id']);
+$f33Sea = SearchService::search($s9Wid, 'sea of people');
+check('fix33: searching a real video caption returns that video (with its real profile + index + counts)',
+    count($f33Sea['videos']) === 1
+    && $f33Sea['videos'][0]['title'] === 'In a sea of people, my eyes will always search for you'
+    && $f33Sea['videos'][0]['profile_username'] === 'vaultclips9'
+    && $f33Sea['videos'][0]['index'] === 0
+    && $f33Sea['videos'][0]['likes'] === '116');
+check('fix33: a nonsense query returns the HONEST empty state — no invented results, no fake profiles/videos',
+    SearchService::search($s9Wid, 'zzzzqqq')['profiles'] === []
+    && SearchService::search($s9Wid, 'zzzzqqq')['videos'] === []
+    && SearchService::search($s9Wid, '')['profiles'] === []
+    && SearchService::search($s9Wid, '')['videos'] === []);
+$f33Sugg = SearchService::suggestions($s9Wid);
+$f33SuggNames = array_column($f33Sugg, 'username');
+check('fix33: empty-query suggestions are the REAL fetched-profile pool (deduped by username, first row wins — same as the Inbox Find sheet), never invented',
+    in_array('vaultclips9', $f33SuggNames, true) && in_array('fadi_pindi', $f33SuggNames, true)
+    && count(array_keys($f33SuggNames, 'vaultclips9')) === 1);
+$f33SearchRender = $renderFeed('search', ['q' => 'fadi', 'profiles' => $f33Fadi['profiles'], 'videos' => $f33Fadi['videos'], 'suggestions' => [], 'profileId' => null, 'unreadBadge' => '']);
+check('fix33: search page renders real results as links (profile -> /profiles/{id}, video -> /profiles/{id}?video={index}) with the bottom nav',
+    str_contains($f33SearchRender, 'Fadi Pindi')
+    && str_contains($f33SearchRender, '/profiles/' . $f33Fadi['profiles'][0]['id'])
+    && str_contains($f33SearchRender, '?video=0')
+    && str_contains($f33SearchRender, 'tk-bottomnav'));
+$f33EmptyRender = $renderFeed('search', ['q' => 'zzzzqqq', 'profiles' => [], 'videos' => [], 'suggestions' => [], 'profileId' => null, 'unreadBadge' => '']);
+check('fix33: search page renders the honest empty state for no match (no result rows, no invented content)',
+    str_contains($f33EmptyRender, 'No results found for')
+    && !str_contains($f33EmptyRender, 'tk-search-profile')
+    && !str_contains($f33EmptyRender, 'tk-search-video'));
+check('fix33: broken avatar/cover URLs never show a broken-image icon — the silhouette (avatar) / dark tile (thumb) is always rendered underneath and a failed image is removed on error (same pattern as the profile grid + player rail avatar)',
+    str_contains($searchView, "document.querySelectorAll('.tk-search-av img, .tk-search-thumb img').forEach(watch);")
+    && str_contains($searchView, 'img.complete && img.naturalWidth === 0')
+    && str_contains($s9Css, '.tk-search-av img{position:absolute;inset:0;')
+    && str_contains($s9Css, '.tk-search-thumb img{position:absolute;inset:0;'));
+check('fix33: video search results deep-link into the player — /profiles/{id}?video={index} auto-opens that video (show.php reads ?video=N and calls open(N); out-of-range just shows the grid)',
+    str_contains($h10PlayerView, "var vq = /[?&]video=(\\d+)/.exec(window.location.search || '')")
+    && str_contains($h10PlayerView, 'if (vq) open(parseInt(vq[1], 10));'));
+check('fix33: search page styles exist in app.css (black page, pill input, profile/video rows, empty state) and the search links render without underlines',
+    str_contains($s9Css, '.tk-search-head{')
+    && str_contains($s9Css, '.tk-search-form{')
+    && str_contains($s9Css, '.tk-search-profile,.tk-search-video{')
+    && str_contains($s9Css, '.tk-search-empty{')
+    && str_contains($s9Css, 'text-decoration:none}'));
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
