@@ -6308,6 +6308,7 @@ check('navhome: + button inverts by page (white body + black plus on dark, black
 $idxSrc = file_get_contents(__DIR__ . '/../public/index.php');
 $feedJsSrc = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
 $itemSrc = file_get_contents(__DIR__ . '/../views/feed/_item.php');
+$pfShowSrc = file_get_contents(__DIR__ . '/../views/profiles/show.php');
 check('cmpdec7: Home has 5 tabs (STEM | Community | Nearby | Following | For You — user FINAL decision 2026-12-07 ~14:29, Dec 7 14:06 recording), left start x~17, 14.5px (fix26 Steer 13: user asked for a bit bigger), underline 23px, gap 10px; /home whitelists stem/nearby (tv/local gone)',
     str_contains($s9HomeView, '>STEM</a>') && str_contains($s9HomeView, '>Community</a>')
     && str_contains($s9HomeView, '>Nearby</a>') && str_contains($s9HomeView, '>Following</a>')
@@ -6639,10 +6640,11 @@ check('fix26: feed dedupes by video_id (keep freshest) in buildDay and on the st
         foreach ($out as $it) if (($it['video_id'] ?? '') === 'VID_A' && (int)$it['profile_id'] !== 21) return false;
         return true;
     })());
-check('fix27: playback retries 1× with backoff (1.5s) + 45s abort timeout, permanent 422/404 fails at once (no retry), and the play triangle stays hidden while the video is still loading (readyState < 2)',
+check('fix28: playback retries 1× with backoff (1.5s) + 90s abort timeout (was 45s in fix27 — deploy #27 LIVE proved 45s is shorter than a working download from Render: Home #1 took 15s+ and a lock-wait + 60s yt-dlp run can reach ~90s, so slow-but-working downloads were aborted and retried as duplicates), permanent 422/404 fails at once (no retry), 503 (per-video lock busy) retries after 3s, and the play triangle stays hidden while the video is still loading (readyState < 2)',
     str_contains($feedJsSrc, 'DL_MAX_ATTEMPT = 1')
     && str_contains($feedJsSrc, 'DL_BACKOFF = [1500]')
-    && str_contains($feedJsSrc, '45000')
+    && str_contains($feedJsSrc, '90000')
+    && str_contains($feedJsSrc, 'r.status === 503')
     && str_contains($feedJsSrc, 'r.status === 422 || r.status === 404')
     && str_contains($feedJsSrc, 'video.readyState >= 2'));
 check('fix26: native aspect ratio — applyAspect sizes the media by width/aspect and only for videos WIDER than 9:16 (tall videos keep the full-height cover); photos centre via tk-item-photo',
@@ -6681,12 +6683,26 @@ check('fix27: the download route and the profile-videos file route open the sess
     str_contains($idxSrc, "str_starts_with(\$uri, '/storage/profile-videos/')")
     && str_contains($idxSrc, "preg_match('#^/profiles/\\d+/videos/\\d+/download\$#'")
     && str_contains($idxSrc, 'Auth::startSession($readOnlySession)'));
-check('fix27: prewarm queue — the NEXT 3 items, one at a time, sequential, 30s abort each, no UI; refilled on every activation',
+check('fix28: prewarm queue — the NEXT 2 items (was 3 in fix27 — deploy #27 LIVE proved a prewarm download takes 15–30s+ from Render, so a 3-ahead queue is 45–90s behind the user), one at a time, sequential, 60s abort each (was 30s — it killed slow-but-working prewarm downloads), no UI; refilled on every activation',
     str_contains($feedJsSrc, 'function queuePrewarmNext')
     && str_contains($feedJsSrc, 'function prewarmOne')
-    && str_contains($feedJsSrc, 'queuePrewarmNext(item, 3)')
+    && str_contains($feedJsSrc, 'queuePrewarmNext(item, 2)')
     && str_contains($feedJsSrc, 'prewarmQueue')
-    && str_contains($feedJsSrc, '30000'));
+    && str_contains($feedJsSrc, '60000'));
+check('fix28: download route has a per-video lock (flock) + server-side retry — deploy #27 LIVE proved a burst of concurrent yt-dlp runs (prewarm + activation + retry) tripped TikTok\'s rate-limit on Render\'s shared IP, so videos #2/#3, Friends and the player never completed; at most one yt-dlp per (profile, index), a second request waits up to 30s for the first one\'s file or returns 503 (busy) instead of spawning a duplicate, and a FAST-failing yt-dlp (<15s, transient challenge) is retried once after 3s',
+    str_contains($idxSrc, ".dl-' . \$id . '-' . \$idx . '.lock'")
+    && str_contains($idxSrc, 'flock($lockFp, LOCK_EX | LOCK_NB)')
+    && str_contains($idxSrc, "json_encode(['ok' => false, 'error' => 'busy'])")
+    && str_contains($idxSrc, 'http_response_code(503)')
+    && str_contains($idxSrc, '(microtime(true) - $t0) < 15.0')
+    && str_contains($idxSrc, 'sleep(3);'));
+check('fix28: bg-download abort is 60s (was 45s — a slow-but-working download from Render takes 15–30s+; 45s could kill it and the loop would re-fetch a dead CDN URL)',
+    str_contains($feedJsSrc, 'function bgDownloadActive')
+    && str_contains($feedJsSrc, '}, 60000);'));
+check('fix28: profile player download has a 90s abort (it had NO timeout, so a hung server request could block the player up to the PHP 180s limit) and a 3s retry backoff (was 1200ms — a 503 means another request is downloading this video, so 3s lets it finish and the retry hits the cache)',
+    str_contains($pfShowSrc, 'function tryPlayerDownload')
+    && str_contains($pfShowSrc, '}, 90000);')
+    && str_contains($pfShowSrc, '}, 3000);'));
 check('fix27: the active video is background-downloaded while it plays from a CDN URL (once per item, never when the prewarm owns it), and the loop switches to the local file before seeking + has a 4s stall recovery',
     str_contains($feedJsSrc, 'function bgDownloadActive')
     && str_contains($feedJsSrc, 'function restartLoop')

@@ -496,9 +496,19 @@ $tempCls = function (string $field) use ($tempFields): string {
     var idx = videoIdx;
     function postDownload(attempt) {
       var body = 'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '');
-      fetch('/profiles/' + profileId + '/videos/' + idx + '/download', {
-        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
-      }).then(function (res) {
+      // fix28 (2026-12-08): 90s abort (this fetch had NO timeout, so
+      // a hung server request could block the player up to the PHP
+      // 180s limit; 90s covers a 30s lock-wait + a 60s yt-dlp run from
+      // Render — the same bound as the feed's activation download).
+      var pCtrl = null, pTimer = null;
+      try {
+        pCtrl = new AbortController();
+        pTimer = setTimeout(function () { try { pCtrl.abort(); } catch (e) {} }, 90000);
+      } catch (e) { pCtrl = null; }
+      var pOpts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
+      if (pCtrl) pOpts.signal = pCtrl.signal;
+      fetch('/profiles/' + profileId + '/videos/' + idx + '/download', pOpts).then(function (res) {
+        if (pTimer) clearTimeout(pTimer);
         return res.text().then(function (txt) {
           var data = null;
           if (res.ok) { try { data = JSON.parse(txt); } catch (e) { data = null; } }
@@ -514,15 +524,19 @@ $tempCls = function (string $field) use ($tempFields): string {
           if (r.status === 500) {
             refreshPlayerCsrf(function () { if (videoIdx === idx) postDownload(1); else { dlBusy = false; if (done) done(true); } });
           } else {
-            setTimeout(function () { if (videoIdx === idx) postDownload(1); else { dlBusy = false; if (done) done(true); } }, 1200);
+            // fix28: backoff 1200ms -> 3000ms (a 503 means another
+            // request is downloading this video; 3s lets it finish
+            // so the retry hits the cache instead of a duplicate).
+            setTimeout(function () { if (videoIdx === idx) postDownload(1); else { dlBusy = false; if (done) done(true); } }, 3000);
           }
           return;
         }
         dlBusy = false; if (done) done(false);
       }).catch(function () {
+        if (pTimer) clearTimeout(pTimer);
         if (videoIdx !== idx) { dlBusy = false; if (done) done(true); return; }
         if (attempt === 0) {
-          setTimeout(function () { if (videoIdx === idx) postDownload(1); else { dlBusy = false; if (done) done(true); } }, 1200);
+          setTimeout(function () { if (videoIdx === idx) postDownload(1); else { dlBusy = false; if (done) done(true); } }, 3000);
           return;
         }
         dlBusy = false; if (done) done(false);

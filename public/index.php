@@ -661,7 +661,87 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/download$#', $path, $m) && $metho
     if ($url === '') { http_response_code(422); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'no_video_url']); exit; }
     $dir = APP_ROOT . '/storage/profile-videos';
     if (!is_dir($dir)) mkdir($dir, 0770, true);
-    $stored = YtDlpDownload::download($url, $id, $dir);
+    // fix28 (2026-12-08): per-video download lock + server-side retry.
+    // LIVE root cause (deploy #27): TikTok intermittently challenges
+    // yt-dlp from Render's shared IP, and the app fired a BURST of
+    // concurrent yt-dlp runs (prewarm 3 + activation + retry +
+    // bg-download) that tripped the rate-limit — Home #2/#3, Friends
+    // and the player never completed, while Home #1 (first, alone)
+    // played after 15s+. A single yt-dlp WORKS from Render (Home #1)
+    // and from the VM (6–9s for BOTH yt-dlp 2026.11.23 and 2026.12.06
+    // — the Docker-pinned version is NOT the cause; concurrent runs
+    // from the VM also complete cleanly in 14s). The lock guarantees
+    // at most ONE yt-dlp per (profile, index): a second request for
+    // the SAME video waits (up to 30s) for the first one's file
+    // instead of spawning a duplicate, and returns 503 (busy) if it
+    // is still running — the client retries with backoff. The retry
+    // (a second yt-dlp only when the first failed FAST, <15s — a
+    // slow 60s timeout is NOT retried server-side, it would outrun
+    // the client's abort) rides out a transient challenge without
+    // the client re-POSTing. Lock files live in storage/profile-videos/
+    // (ephemeral, wiped on redeploy) so a stale lock can never wedge
+    // the route; flock is released automatically when PHP exits.
+    $stored = null;
+    $lockPath = $dir . '/.dl-' . $id . '-' . $idx . '.lock';
+    $lockFp = fopen($lockPath, 'c');
+    $haveLock = $lockFp !== false && flock($lockFp, LOCK_EX | LOCK_NB);
+    if (!$haveLock) {
+        // Another request is downloading this video. Wait for its file
+        // (poll local_path + disk, 1s apart, up to 30s); if the lock
+        // frees, fall through and download ourselves.
+        if ($lockFp !== false) fclose($lockFp);
+        $lockFreed = false;
+        for ($w = 0; $w < 30; $w++) {
+            sleep(1);
+            $p2 = ProfileService::find($wid, $id);
+            $vs2 = is_array($p2['videos'] ?? null) ? $p2['videos'] : [];
+            $v2 = $vs2[$idx] ?? null;
+            $loc2 = is_array($v2) ? (string)($v2['local_path'] ?? '') : '';
+            if ($loc2 !== '' && str_starts_with($loc2, '/storage/profile-videos/')) {
+                $f2 = substr($loc2, strlen('/storage/profile-videos/'));
+                if (preg_match('#^[A-Za-z0-9._-]+$#', $f2) && is_file($dir . '/' . $f2)) {
+                    header('Content-Type: application/json');
+                    echo json_encode(['ok' => true, 'url' => $loc2, 'cached' => true]);
+                    exit;
+                }
+            }
+            $probe = fopen($lockPath, 'c');
+            if ($probe !== false) {
+                $free = flock($probe, LOCK_EX | LOCK_NB);
+                if ($free) { flock($probe, LOCK_UN); fclose($probe); $lockFreed = true; break; }
+                fclose($probe);
+            }
+        }
+        if (!$lockFreed) {
+            // Still busy after 30s — do NOT spawn a duplicate yt-dlp.
+            http_response_code(503);
+            header('Content-Type: application/json');
+            echo json_encode(['ok' => false, 'error' => 'busy']);
+            exit;
+        }
+        // Lock freed inside the wait — acquire it and download below.
+        $lockFp = fopen($lockPath, 'c');
+        $haveLock = $lockFp !== false && flock($lockFp, LOCK_EX | LOCK_NB);
+        if (!$haveLock) {
+            if ($lockFp !== false) fclose($lockFp);
+            http_response_code(503);
+            header('Content-Type: application/json');
+            echo json_encode(['ok' => false, 'error' => 'busy']);
+            exit;
+        }
+    }
+    // We hold the per-video lock: run yt-dlp (a second attempt only
+    // when the first failed FAST — a transient TikTok challenge).
+    try {
+        $t0 = microtime(true);
+        $stored = YtDlpDownload::download($url, $id, $dir);
+        if ($stored === null && (microtime(true) - $t0) < 15.0) {
+            sleep(3);
+            $stored = YtDlpDownload::download($url, $id, $dir);
+        }
+    } finally {
+        if ($lockFp !== false) { flock($lockFp, LOCK_UN); fclose($lockFp); }
+    }
     if ($stored === null) { http_response_code(502); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'download_failed']); exit; }
     // download() returns the absolute path for a custom dir; the web
     // path is /storage/profile-videos/<name>.

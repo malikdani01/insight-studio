@@ -156,18 +156,25 @@
     // must surface the thumbnail-only state fast instead. A 422
     // (no_video_url) or 404 (not_found) is permanent — the row will
     // never gain a URL — so it fails at once, no retry (see below).
+    // fix28 (2026-12-08): abort 45s -> 90s. Deploy #27 LIVE proved
+    // the 45s abort is SHORTER than a working download from Render:
+    // Home #1 took 15s+ (Render's CPU is ~2x slower than the VM for
+    // yt-dlp) and a lock-wait (up to 30s, another request downloading
+    // this video) + a 60s yt-dlp run can reach ~90s — so a slow-but-
+    // working download was aborted at 45s, treated as a failure, and
+    // retried as a DUPLICATE yt-dlp, which competed for Render Free's
+    // tiny CPU and made everything slower (death spiral). A dead video
+    // fails FAST (502 in seconds, TikTok challenge), so a 90s abort
+    // does NOT delay the failure state — it only lets slow-but-working
+    // downloads finish instead of being killed and duplicated.
     var DL_BACKOFF = [1500]; // ms between attempt 0 and the single retry
     function postDownload(attempt) {
       var body = 'csrf=' + encodeURIComponent(csrf ? csrf.value : '');
-      // fix27: 45 s abort timeout — a hung download used to stall
-      // forever on "Loading video…"; a timeout turns it into a
-      // retryable failure instead. (fix26 had 75s; with prewarm the
-      // activation download is rare, so 45s fails a dead video faster
-      // while still covering a slow-but-working ~7s download.)
+      // fix28: 90 s abort timeout (was 45s — see above).
       var ctrl = null, dlTimer = null;
       try {
         ctrl = new AbortController();
-        dlTimer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 45000);
+        dlTimer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 90000);
       } catch (e) { ctrl = null; }
       var opts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
       if (ctrl) opts.signal = ctrl.signal;
@@ -198,9 +205,14 @@
         // form token went stale — re-fetch a fresh csrf from this
         // page and retry at once; anything else (incl. TikTok's
         // intermittent IP block) waits the backoff delay.
+        // fix28: a 503 means another request is downloading this
+        // video (per-video lock busy) — wait 3s (not 1.5s) so the
+        // other download can finish and the retry hits the cache.
         if (attempt < DL_MAX_ATTEMPT) {
           if (r.status === 500) {
             refreshCsrf(function () { if (active === item) postDownload(attempt + 1); else finish(true); });
+          } else if (r.status === 503) {
+            setTimeout(function () { if (active === item) postDownload(attempt + 1); else finish(true); }, 3000);
           } else {
             setTimeout(function () { if (active === item) postDownload(attempt + 1); else finish(true); }, DL_BACKOFF[attempt] || 5000);
           }
@@ -233,17 +245,23 @@
         else if (cb) cb(false);
       }).catch(function () { if (cb) cb(false); });
   }
-  // fix27: prewarm queue — the NEXT 3 items, one at a time, in the
+  // fix27: prewarm queue — the NEXT 2 items, one at a time, in the
   // background (no UI, no status text). The live failure was that
   // videos #2/#3 started cold: their CDN URLs are dead (403,
   // session-bound) and the on-demand download takes ~7s when it works
   // and up to 60s when TikTok tarpits the server IP — so the user
   // watched a spinner for 90s+. While the user watches one video
-  // (~48s), the next three are downloaded server-side (inbound to
+  // (~48s), the next two are downloaded server-side (inbound to
   // Render is free; the phone only fetches the local files it plays),
   // so swiping lands on a ready local file. Sequential (one yt-dlp at
-  // a time) + a 30s abort per item, so a hung prewarm never blocks the
+  // a time) + a 60s abort per item, so a hung prewarm never blocks the
   // queue. A failed prewarm is just skipped — activation retries it.
+  // fix28 (2026-12-08): 3 -> 2 ahead, abort 30s -> 60s. Deploy #27
+  // LIVE proved a prewarm download takes 15–30s+ from Render (vs 7s
+  // on the VM), so a 3-ahead queue is 45–90s behind the user and its
+  // 30s abort killed slow-but-working prewarm downloads before they
+  // finished; 2 ahead (30–60s) matches how long a video is watched,
+  // and 60s lets a slow prewarm complete.
   // (Replaces the cmpdec7 prewarmNext: 1 ahead, only after a
   // successful download — too little, too late.)
   var prewarmQueue = [], prewarmBusy = false;
@@ -269,7 +287,7 @@
     var ctrl = null, timer = null;
     try {
       ctrl = new AbortController();
-      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 30000);
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 60000);
     } catch (e) { ctrl = null; }
     var opts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
     if (ctrl) opts.signal = ctrl.signal;
@@ -301,10 +319,13 @@
   // The loop's seek re-fetches the media; on a dead CDN URL that
   // re-fetch 403s and the error cascade + download take 6–14s of
   // black (the live loop tail). A local file seeks instantly. Silent:
-  // no status text, no spinner, one attempt, 45s abort — it never
+  // no status text, no spinner, one attempt, 60s abort — it never
   // disturbs playback. Runs once per item, and never for an item the
   // prewarm queue already owns (tkPrewarm set) — the prewarm's
   // download is the same file, so a second yt-dlp would be wasted.
+  // fix28: abort 45s -> 60s (a slow-but-working download from Render
+  // takes 15–30s+; 45s could kill it and the loop would re-fetch a
+  // dead CDN URL instead).
   function bgDownloadActive(item) {
     if (!item || item.dataset.tkBgDl) return;
     if (item.dataset.tkPrewarm) return;
@@ -317,7 +338,7 @@
     var ctrl = null, timer = null;
     try {
       ctrl = new AbortController();
-      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 45000);
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 60000);
     } catch (e) { ctrl = null; }
     var opts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
     if (ctrl) opts.signal = ctrl.signal;
@@ -470,9 +491,9 @@
     delete item.dataset.tkAutoDl;
     tryUrls(item);
     armStall(item);
-    // fix27: fill the prewarm queue (next 3) on every activation so
+    // fix27: fill the prewarm queue (next 2) on every activation so
     // the queue refills as the user advances.
-    queuePrewarmNext(item, 3);
+    queuePrewarmNext(item, 2);
   }
 
   items.forEach(function (item) {
