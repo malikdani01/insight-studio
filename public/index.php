@@ -903,6 +903,19 @@ if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method ===
 // re-randomizes on every profile fetch — real TikTok DMs can never
 // be fetched by any API. Nothing here touches board code.
 if ($path === '/home' && $method === 'GET') {
+    // overlay/instant (2026-12-07): the sibling-page prefetch
+    // (_feedjs prefetchSibling) was DEAD — PHP's session cache
+    // limiter sends "Cache-Control: no-store", and a no-store
+    // response can never be reused from the prefetch cache, so every
+    // Home↔Friends tap re-fetched the full page (the "orange line" /
+    // slow navigation). These two feeds are a per-day pick for this
+    // user only, so a short PRIVATE cache is safe: the browser may
+    // reuse the prefetched document for 30 s (the tap happens within
+    // seconds), and a fetch that invalidates the feed is at most 30 s
+    // stale. This header replaces the session's no-store (sent later
+    // wins for the same name); Pragma: no-cache is removed with it.
+    header('Cache-Control: private, max-age=30');
+    header_remove('Pragma');
     $tab = (string)($_GET['tab'] ?? 'foryou');
     // cmpdec7 (2026-12-07): 5 tabs (STEM | Community | Nearby |
     // Following | For You) — the user's FINAL decision (~14:29 PKT):
@@ -933,6 +946,10 @@ if ($path === '/home' && $method === 'GET') {
 }
 
 if ($path === '/friends' && $method === 'GET') {
+    // Same private 30 s cache as /home (see above) — the sibling
+    // prefetch only works when the response is cacheable.
+    header('Cache-Control: private, max-age=30');
+    header_remove('Pragma');
     $own = FeedService::ownProfile($wid);
     View::render('feed/friends', ['hideChrome' => true,
         'themeColor' => '#000000',

@@ -26,8 +26,8 @@ $feedKind = 'friends';
         <p><a href="/boards/new?tab=profile">Fetch a profile →</a></p>
       </div>
     <?php else: ?>
-      <?php foreach ($items as $item): ?>
-        <?php include APP_ROOT . '/views/feed/_item.php'; ?>
+      <?php foreach ($items as $i => $item): ?>
+        <?php $itemFirst = ($i === 0); include APP_ROOT . '/views/feed/_item.php'; ?>
       <?php endforeach; ?>
     <?php endif; ?>
   </div>

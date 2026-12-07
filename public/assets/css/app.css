@@ -1994,16 +1994,18 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-feed-list{flex:1;min-height:0;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;position:relative}
 .tk-feed-list::-webkit-scrollbar{display:none}
 .tk-item{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;background:#000;display:flex;flex-direction:column}
-/* s9corr (2026-12-07): TWO-ZONE item, measured from the user's real
-   TikTok screenshots (1080×2400, DPR 2.62): a 9:16 video zone on top
-   (flex:1 — the video cover-fills it) + a 104 CSS black caption band
-   below it (y 762–866) holding username/caption/music/disc/progress.
-   The old layout cover-filled the whole item with the caption
-   overlaid on the video. The band is min-height so a Friends follow
-   row can grow it (the video zone shrinks a few px on those items);
-   on Home it is exactly 104. */
+/* overlay (2026-12-07, user decision ~15:32 PKT on the 15:21 real
+   screenshot): the video COVER-FILLS the whole item above the bottom
+   nav and the caption is OVERLAID at its bottom — exactly like real
+   TikTok. This SUPERSEDES the s9corr two-zone layout (9:16 video
+   zone + 104px black caption band, measured from the 01:46 real
+   shots). The media zone is the item's only flex child, so it fills
+   the item entirely; the video inside it is absolute inset:0 with
+   object-fit:cover. The caption (.tk-caption) is an absolute overlay
+   (bottom:10px), not a flex child. The rail sits at bottom:8px so
+   its disc lands just above the nav (real: disc bottom ~6–11px
+   above the nav, PIL on the 15:21 shot). */
 .tk-item-media{position:relative;flex:1;min-height:0;overflow:hidden;background:#000}
-.tk-caption-band{flex:none;min-height:104px;background:#000;display:flex;flex-direction:column;justify-content:flex-end;padding:0 12px 8px;position:relative;z-index:4}
 .tk-cover-blur{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(14px);transform:scale(1.08);transition:opacity .3s}
 .tk-cover-blur.tk-cover-hidden{opacity:0}
 .tk-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#000}
@@ -2029,10 +2031,33 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    tighten gaps + left padding + search position so the row clears
    the search icon even in headless; on the phone the gap lands a
    little wider than real's 27px (the phone is ground truth). */
-@media (max-width:380px){
-  .tk-feed-top{padding-left:13px}
-  .tk-top-tabs{gap:5px}
-  .tk-feed-top .tk-top-search{right:8px}
+/* instant (2026-12-07): the user's live report (deploy #22, his phone)
+   — "For You" STILL ran over the search button. The cmp-dec7
+   calibration (ratio 1.12, measured from the TV-icon set) was WRONG
+   for the STEM set: STEM is text (wider than the 28px TV icon), so
+   the row is wider. Do NOT trust calibration ratios. MEASURED ground
+   truth from his own phone screenshots (15:21 PKT, bright-pixel scan,
+   compare-dec7-home-real-vs-ours.md): OURS For You ends 317.6 CSS,
+   search starts 319.6 (gap 2.0, touching); REAL For You ends 301.7,
+   search starts 326.7 (gap 25.0). Fix target: For You ~302, search
+   ~327 (gap ~25 like real) — gain ~23px: row ~17px narrower (left
+   padding 13→10, gap 5→4, tab padding 2→1 — the FONT stays 14px,
+   matching real; a 13px font would overshoot the phone target by
+   ~19px) + search ~7px further right (24px wide, right 5px).
+   Verified by RAW headless measurement at 360 CSS (For You must end
+   ≥10px before the search icon starts, no ratio applied). Applies
+   ≤400px so 393 CSS phones get the same fit; 412+ keeps the
+   measured 14px row. */
+@media (max-width:400px){
+  .tk-feed-top{padding-left:10px}
+  .tk-top-tabs{gap:4px}
+  /* Qualified (.tk-feed-top ...) on purpose: the base .tk-top-tabs a
+     rule sits AFTER this block in the file, so the bare selector
+     loses at equal specificity and the 1px padding silently never
+     applied (CDP 360 showed the row only 7px narrower, not 17px). */
+  .tk-feed-top .tk-top-tabs a{padding-left:1px;padding-right:1px}
+  .tk-feed-top .tk-top-search{right:5px;width:24px;height:24px}
+  .tk-feed-top .tk-top-search svg{width:20px;height:20px}
 }
 /* s9corr2 correction (2026-12-07): the plan said 16px, but the real
    tab text measures 10.7–11.5 CSS cap height (PIL on the real Home
@@ -2057,7 +2082,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-friends-own{position:relative;width:42px;height:42px;flex:none;pointer-events:auto}
 .tk-friends-own img,.tk-friends-own svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-friends-own-plus{position:absolute;right:-2px;bottom:-2px;width:16px;height:16px;border-radius:50%;background:#25f4ee;color:#111;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #000;line-height:1}
-.tk-rail{position:absolute;right:8px;bottom:26px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}
+.tk-rail{position:absolute;right:8px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}
 .tk-rail-avatar{position:relative;width:46px;height:46px;display:block;flex:none}
 .tk-rail-avatar img,.tk-rail-avatar svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;box-shadow:0 0 0 1.5px #fff}
 .tk-rail-plus{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);width:18px;height:18px;border-radius:50%;background:#fe2c55;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1;border:2px solid #000}
@@ -2084,16 +2109,14 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 /* h10: the disc rotates ONLY while its video plays (real TikTok) —
    _feedjs toggles .tk-playing on the item on play/pause. */
 .tk-item.tk-playing .tk-disc{animation:tk-disc-spin 6s linear infinite}
-/* h10: sound toggle — muted autoplay by default (Chrome Android
-   rejects unmuted autoplay); tap flips the global sound preference
-   for every video. Bottom-left of the video area, clear of the rail
-   (right), the caption band (below) and the tabs (top). */
-.tk-sound{position:absolute;left:12px;bottom:12px;z-index:4;width:34px;height:34px;padding:0;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.35);border-radius:50%;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
-.tk-sound svg{width:20px;height:20px;display:block}
-.tk-sound .tk-sound-on{display:none}
-.tk-sound.tk-sound-unmuted .tk-sound-on{display:block}
-.tk-sound.tk-sound-unmuted .tk-sound-off{display:none}
-.tk-caption{color:#fff;padding-right:72px}
+/* overlay (2026-12-07): the caption is an ABSOLUTE overlay at the
+   bottom of the video, above the nav — left 12px, right 76px (the
+   text never runs under the rail/disc), bottom 10px (the music line
+   sits just above the nav, like real). Text-shadow on every row for
+   readability over the video. NO mute button and NO progress bar in
+   real TikTok Home — both are removed (the sound button + progress
+   rules are deleted, not hidden). */
+.tk-caption{position:absolute;left:12px;right:76px;bottom:10px;z-index:4;color:#fff}
 .tk-photo-dots{display:flex;gap:5px;margin:0 0 6px}
 .tk-photo-dots span{font-size:6px;color:rgba(255,255,255,.45);line-height:1}
 .tk-photo-dots span.on{color:#fff}
@@ -2110,15 +2133,12 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-cap-more{font-weight:600;cursor:pointer;white-space:nowrap}
 .tk-cap.tk-cap-full{display:block;-webkit-line-clamp:unset;overflow:visible}
 .tk-ai{font-size:12px;color:rgba(255,255,255,.8);margin:0 0 6px}
-.tk-music{display:flex;align-items:center;gap:6px;font-size:13px;margin:0;overflow:hidden;white-space:nowrap}
+.tk-music{display:flex;align-items:center;gap:6px;font-size:13px;margin:0;overflow:hidden;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.4)}
 .tk-music-note{flex:none}
 .tk-music-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tk-music-title.tk-marquee{display:inline-block;animation:tk-marquee 12s linear infinite}
 @keyframes tk-marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-.tk-progress{position:absolute;left:0;right:0;bottom:3px;height:2px;background:rgba(255,255,255,.25);z-index:4}
-.tk-progress-fill{height:100%;background:#fff;width:0}
-.tk-progress-knob{position:absolute;top:50%;left:0;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff}
-.tk-follow-row{display:flex;gap:10px;margin-top:8px}
+.tk-follow-row{display:flex;gap:10px;margin-bottom:8px}
 .tk-not-interested{flex:1;background:rgba(128,128,128,.65);color:#fff;border:0;border-radius:8px;height:38px;font-size:14px;font-weight:600;cursor:pointer}
 .tk-follow{flex:1;background:#fe2c55;color:#fff;border:0;border-radius:8px;height:38px;font-size:14px;font-weight:700;cursor:pointer}
 .tk-feed-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#fff}

@@ -18,11 +18,14 @@
      Not interested hides the creator's videos from tomorrow's feed
      and scrolls to the next item.
    - h10: muted autoplay by default (Chrome Android rejects unmuted
-     autoplay on real TikTok videos, which have audio) + a sound
-     toggle per item (speaker icon, bottom-left of the video area)
-     that flips the GLOBAL sound preference for the whole feed;
-     pause when the page hides (visibilitychange); the music disc
-     spins only while its video plays (.tk-playing on the item).
+     autoplay on real TikTok videos, which have audio). There is NO
+     visible sound button (real TikTok Home has none — overlay round,
+     2026-12-07): after the user's FIRST tap anywhere on the page,
+     sound turns ON globally (the closest the web gets to real
+     TikTok's sound-on behaviour); pause when the page hides
+     (visibilitychange); the music disc spins only while its video
+     plays (.tk-playing on the item). Real TikTok Home has NO progress
+     bar either — the progress element and its JS updates are removed.
    - Caption "…more": when the caption overflows its 2 lines, an
      inline "…more" span is appended at the truncation point; tap
      expands the full caption.
@@ -34,6 +37,29 @@
   var items = Array.prototype.slice.call(list.querySelectorAll('.tk-item'));
   if (items.length === 0) return;
 
+  // instant (2026-12-07): prefetch the SIBLING feed page while the
+  // user watches this one, so tapping Home↔Friends serves from the
+  // browser cache instead of a full round-trip. The user's live
+  // report: page changes took too long and Chrome's own page-load
+  // indicator (the "orange line" at the top — there is NO app-level
+  // loading bar in the codebase; the only amber in the app is the
+  // Draft pill / Editor-Mode temp tint, never a top line) showed for
+  // the whole navigation. With the sibling prefetched, the tap is
+  // near-instant and the browser indicator barely flashes. Prefetch
+  // fetches only the HTML document (posters/videos are not
+  // prefetched); it is a hint, so a slow network still falls back
+  // to a normal load.
+  (function prefetchSibling() {
+    var path = location.pathname || '';
+    var sib = path.indexOf('/friends') === 0 ? '/home' : (path.indexOf('/home') === 0 ? '/friends' : null);
+    if (!sib) return;
+    try {
+      var l = document.createElement('link');
+      l.rel = 'prefetch'; l.href = sib;
+      document.head.appendChild(l);
+    } catch (e) {}
+  })();
+
   // navfix (2026-12-07): anchor the feed to the VISIBLE viewport.
   // Chrome Android's dynamic toolbar makes 100dvh unreliable — on the
   // user's phone the 100dvh column resolved taller than the visible
@@ -42,7 +68,7 @@
   // showed. The nav is now position:fixed (CSS); this sizes the
   // column + list from visualViewport.height — the toolbar-aware
   // ground truth — minus the nav's measured height, so each item is
-  // exactly visible-height − nav and the caption, progress bar and
+  // exactly visible-height − nav and the caption overlay and
   // Follow/Not-interested row never hide behind the nav. Re-runs on
   // every viewport change (toolbar show/hide, rotation). No-JS
   // fallback is the 100dvh column (nav still fixed + visible).
@@ -65,10 +91,20 @@
   if (window.visualViewport) window.visualViewport.addEventListener('resize', syncFeedHeight);
   var active = null, loopTimer = null, looping = false;
   // h10: sound is OFF by default for the whole feed (muted autoplay);
-  // the speaker toggle on any item flips this preference globally —
-  // every video (current and next) follows it. The <video> tags
-  // carry the muted attribute and safePlay() also sets it in JS.
+  // the <video> tags carry the muted attribute and safePlay() also
+  // sets it in JS.
+  // overlay (2026-12-07): NO sound button (real TikTok Home has
+  // none). After the user's FIRST tap anywhere on the page, sound
+  // turns ON globally — the current video unmutes if playing, and
+  // every later video plays with sound (safePlay follows soundOn).
+  // A tap is a real user gesture, so unmuted playback is allowed.
   var soundOn = false;
+  function unmuteOnFirstTap() {
+    if (soundOn) return;
+    soundOn = true;
+    if (active) { var v = videoOf(active); if (v) v.muted = false; }
+  }
+  document.addEventListener('pointerdown', unmuteOnFirstTap);
 
   function fmtCount(v) {
     v = Math.round(Number(v) || 0);
@@ -211,7 +247,14 @@
     try { urls = JSON.parse(item.getAttribute('data-tk-play') || '[]'); } catch (e) { urls = []; }
     if (!Array.isArray(urls)) urls = [];
     var local = item.getAttribute('data-tk-local') || '';
-    if (local !== '') urls.push(local);
+    // instant (2026-12-07): the LOCAL file plays immediately (no CDN
+    // round-trips, no 15 s download), so try it FIRST — the player
+    // already does this (show.php open()), the feed had it LAST
+    // (pushed after every CDN candidate), so even a downloaded video
+    // waited for each CDN URL to fail first. A stale local_path (file
+    // wiped by a redeploy) just errors fast and falls through to the
+    // CDN candidates, same as before.
+    if (local !== '') urls.unshift(local);
     var video = videoOf(item);
     var idx = 0;
     function next() {
@@ -291,17 +334,19 @@
     var playBtn = playBtnOf(item);
     var spinner = spinnerOf(item);
     var cover = coverOf(item);
-    video.addEventListener('waiting', function () { if (!looping) spinner.hidden = false; });
-    video.addEventListener('playing', function () { spinner.hidden = true; looping = false; clearStall(); if (cover) cover.classList.add('tk-cover-hidden'); });
-    video.addEventListener('canplay', function () { spinner.hidden = true; clearStall(); if (cover) cover.classList.add('tk-cover-hidden'); });
-    video.addEventListener('timeupdate', function () {
-      if (!video.duration) return;
-      var pct = Math.max(0, Math.min(100, video.currentTime / video.duration * 100));
-      var fill = item.querySelector('.tk-progress-fill');
-      var knob = item.querySelector('.tk-progress-knob');
-      if (fill) fill.style.width = pct + '%';
-      if (knob) knob.style.left = pct + '%';
-    });
+    // instant (2026-12-07): the spinner only appears if the video is
+    // STILL waiting after 500 ms — an instant local start (playing
+    // within ~200 ms) never flashes a spinner, which is what made the
+    // first video look like it was "loading" on the user's phone.
+    // Real TikTok never shows a spinner on a fast start. The timer is
+    // guarded on the item still being active, so a swipe-away cannot
+    // show a spinner on a dead item.
+    var spinTimer = null;
+    video.addEventListener('waiting', function () { if (looping) return; if (spinTimer) return; spinTimer = setTimeout(function () { spinTimer = null; if (!looping && active === item) spinner.hidden = false; }, 500); });
+    video.addEventListener('playing', function () { if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; } spinner.hidden = true; looping = false; clearStall(); if (cover) cover.classList.add('tk-cover-hidden'); });
+    video.addEventListener('canplay', function () { if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; } spinner.hidden = true; clearStall(); if (cover) cover.classList.add('tk-cover-hidden'); });
+    // overlay (2026-12-07): NO progress bar in real TikTok Home —
+    // the timeupdate progress-fill/knob updates are deleted with it.
     video.addEventListener('play', function () { playBtn.hidden = true; item.classList.add('tk-playing'); });
     video.addEventListener('pause', function () { if (!video.ended) playBtn.hidden = false; item.classList.remove('tk-playing'); });
     video.addEventListener('ended', function () { item.classList.remove('tk-playing'); });
@@ -348,23 +393,6 @@
       } else {
         cover.style.display = 'none';
       }
-    });
-    // h10: sound toggle — flips the GLOBAL feed sound preference;
-    // the button swaps its speaker icon and every video follows.
-    var soundBtn = item.querySelector('.tk-sound');
-    if (soundBtn) soundBtn.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      soundOn = !soundOn;
-      items.forEach(function (it) {
-        var v = videoOf(it);
-        if (v) v.muted = !soundOn;
-        var b = it.querySelector('.tk-sound');
-        if (b) {
-          b.classList.toggle('tk-sound-unmuted', soundOn);
-          b.setAttribute('aria-label', soundOn ? 'Mute video' : 'Unmute video');
-          b.setAttribute('title', soundOn ? 'Sound on — tap to mute' : 'Sound off — tap to unmute');
-        }
-      });
     });
     // h10: caption "…more" — when the caption overflows its 2 lines,
     // append an inline "…more" span at the truncation point; tap

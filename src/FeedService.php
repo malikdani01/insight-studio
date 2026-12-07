@@ -237,7 +237,11 @@ final class FeedService {
             'INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)
              ON CONFLICT(workspace_id, day, kind) DO UPDATE SET payload=excluded.payload')
             ->execute([$wsId, $day, $kind, '', json_encode($items)]);
-        return $items;
+        // instant (2026-12-07): the fresh build must go through the
+        // same refresh — otherwise the FIRST visit after a regen shows
+        // a silhouette for an avatar-less re-fetch (profile 19) while
+        // the SECOND visit shows the photo (stored payload path).
+        return self::refreshAvatars($wsId, $items);
     }
 
     /** cmpdec7 (P0-3): the stored day payload bakes the author avatar
@@ -245,19 +249,39 @@ final class FeedService {
         7) left the Home/Friends rail a silhouette until the next
         regen. Refresh each item's avatar from its profile's CURRENT
         avatar at render time (a profile with no avatar keeps the
-        stored value, never wiped to empty). */
+        stored value, never wiped to empty).
+        instant (2026-12-07): a fresh fetch creates a NEW profile row
+        for the same username with NO avatar (TikWM returns no avatar
+        for vaultclips9 — profile 19, fetched after deploy #22, is
+        avatar-less while profile 18 carries the avatar the user
+        uploaded). Live Home showed 25/25 silhouettes even though the
+        avatar exists on the older row. Fall back to the avatar of the
+        LATEST profile with the SAME username (same account, same
+        photo — never invented data). The profile's own avatar still
+        wins when it has one. */
     private static function refreshAvatars(int $wsId, array $items): array {
         $avatars = [];
+        $byUsername = [];
+        $usernameById = [];
         foreach (self::allProfiles($wsId) as $p) {
+            $pid = (int)$p['id'];
+            $un = strtolower(trim((string)($p['username'] ?? '')));
+            if ($un !== '') $usernameById[$pid] = $un;
             $a = thumb_src((string)($p['avatar_path'] ?? ''));
             if ($a === '' && ($p['avatar_url'] ?? '') !== '') $a = (string)$p['avatar_url'];
-            if ($a !== '') $avatars[(int)$p['id']] = $a;
+            if ($a === '') continue;
+            $avatars[$pid] = $a;
+            // allProfiles is id ASC, so the latest row wins.
+            if ($un !== '') $byUsername[$un] = $a;
         }
         if ($avatars === []) return $items;
         foreach ($items as &$it) {
             if (!is_array($it)) continue;
             $pid = (int)($it['profile_id'] ?? 0);
-            if (isset($avatars[$pid])) $it['author_avatar'] = $avatars[$pid];
+            if (isset($avatars[$pid])) { $it['author_avatar'] = $avatars[$pid]; continue; }
+            $un = strtolower(trim((string)($it['author_username'] ?? '')));
+            if ($un === '') $un = $usernameById[$pid] ?? '';
+            if ($un !== '' && isset($byUsername[$un])) $it['author_avatar'] = $byUsername[$un];
         }
         unset($it);
         return $items;

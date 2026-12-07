@@ -4338,7 +4338,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v69')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v71')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4653,6 +4653,13 @@ $shellHashes = [
     // row pitch 72, avatar 56) + app.js SHELL_VERSION bump — v67 +
     // new hashes. The feed JS is inline in views/feed/_feedjs.php
     // (no shell change).
+    // instant + overlay (2026-12-07): app.css (tab row shifted LEFT +
+    // shrunk to clear the search icon at 360 CSS, caption overlay
+    // replaces the two-zone band, rail bottom 8px, no sound button /
+    // progress bar) + app.js SHELL_VERSION bump — v71 + new hashes.
+    // (v70 was a tree-only intermediate, never deployed, so the map
+    // goes v69 → v71.)
+    'insight-studio-v71' => ['app.js' => '035ee5ea67a1ef5ccc1c5c05769c5434', 'app.css' => 'e9c8b45b5106e37387538aa70e19b239'],
     // cmpdec7 (2026-12-07): app.css (360px tab row, player inline
     // "…more", Studio Monetization/Inspiration/More Tools sections)
     // + app.js SHELL_VERSION bump — v69 + new hashes.
@@ -5909,10 +5916,10 @@ $renderFeed = function (string $view, array $vars): string {
     return (string)ob_get_clean();
 };
 $s9HomeView = $renderFeed('home', ['tab' => 'foryou', 'items' => FeedService::feedItems($s9Wid, 'home'), 'ownAvatar' => '', 'unreadBadge' => InboxService::unreadTotal($s9Wid)]);
-check('s9: Home view renders the top bar, rail, caption, progress bar + dark bottom nav (Home active)',
+check('s9: Home view renders the top bar, rail, caption overlay + dark bottom nav (Home active) — no progress bar (real TikTok Home has none; overlay round 2026-12-07)',
     str_contains($s9HomeView, 'tk-feed') && str_contains($s9HomeView, 'tk-top-tabs')
     && str_contains($s9HomeView, 'For You') && str_contains($s9HomeView, 'tk-rail')
-    && str_contains($s9HomeView, 'tk-caption') && str_contains($s9HomeView, 'tk-progress')
+    && str_contains($s9HomeView, 'tk-caption') && !str_contains($s9HomeView, 'tk-progress')
     && str_contains($s9HomeView, 'tk-bottomnav-dark') && str_contains($s9HomeView, 'tk-nav-item on')
     && str_contains($s9HomeView, '99+') && str_contains($s9HomeView, 'Vault Clips'));
 $s9FollowingView = $renderFeed('home', ['tab' => 'following', 'items' => FeedService::feedItems($s9Wid, 'friends'), 'ownAvatar' => '', 'unreadBadge' => '']);
@@ -6188,12 +6195,43 @@ check('cmpdec7: Home has 5 tabs (STEM | Community | Nearby | Following | For You
     && str_contains($s9Css, 'white-space:nowrap;flex:none')
     && str_contains($s9Css, 'width:23px;height:2px')
     && str_contains($s9Css, 'padding:14px 12px 0 17px')
-    && str_contains($s9Css, '@media (max-width:380px)') && str_contains($s9Css, '.tk-top-tabs{gap:5px}'));
-check('s9corr2: feed item is two-zone (video zone + 104px black caption band, flex column); rail 46, disc 40, share shows the count or the word "Share"',
-    str_contains($itemSrc, 'tk-item-media') && str_contains($itemSrc, 'tk-caption-band')
+    && str_contains($s9Css, '@media (max-width:400px)') && str_contains($s9Css, '.tk-top-tabs{gap:4px}'));
+check('instant: tab row is shifted LEFT + shrunk at ≤400px (14px tabs KEPT to match real, 4px gaps, 10px left padding, 24px search at right 5px) so "For You" ends ~302 and the search starts ~327 at 360 CSS (gap ~25 like real) — sized from the user\'s phone-measured 317.6/319.6 (2026-12-07 15:21 PKT), NOT a calibration ratio; a 13px font would overshoot the phone target by ~19px',
+    str_contains($s9Css, '.tk-feed-top .tk-top-tabs a{padding-left:1px;padding-right:1px}')
+    && !str_contains($s9Css, '.tk-top-tabs a{font-size:13px')
+    && str_contains($s9Css, '.tk-feed-top{padding-left:10px}')
+    && str_contains($s9Css, '.tk-feed-top .tk-top-search{right:5px;width:24px;height:24px}')
+    && str_contains($s9Css, '.tk-feed-top .tk-top-search svg{width:20px;height:20px}'));
+check('instant: refreshAvatars falls back to the LATEST same-username avatar — a fresh fetch creates an avatar-less profile row (profile 19: TikWM returns no avatar for vaultclips9) while the older row (profile 18) carries the avatar the user uploaded; the rail must show the photo, not a silhouette (live Home showed 25/25 silhouettes, 2026-12-07 ~15:24 PKT)',
+    str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'byUsername')
+    && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), "author_username")
+    && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'usernameById'));
+check('instant: feedItems refreshes avatars on the FRESH build too, not only the stored payload — the first /home after a regen showed a silhouette while the second showed the photo (the fresh path returned the raw build); both visits must show the photo (2026-12-07 ~15:35 PKT)',
+    substr_count(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'return self::refreshAvatars($wsId, $items);') === 2);
+check('instant: feed tries the LOCAL file FIRST (unshift, like the player) — a downloaded video plays immediately instead of waiting for each CDN URL to fail first',
+    str_contains($feedJsSrc, 'urls.unshift(local)'));
+check('instant: the feed spinner only appears after 500 ms of waiting — an instant local start never flashes a spinner (the user\'s "first video shows loading" report, 2026-12-07 ~15:15 PKT)',
+    str_contains($feedJsSrc, 'spinTimer = setTimeout') && str_contains($feedJsSrc, '}, 500)'));
+check('instant: the feed prefetches the SIBLING page (Home↔Friends) so a nav tap serves from cache — the "orange line" is Chrome\'s own page-load indicator on a slow full navigation (no app-level loading bar exists in the codebase), so the fix is navigation speed',
+    str_contains($feedJsSrc, "l.rel = 'prefetch'") && str_contains($feedJsSrc, "'/friends'") && str_contains($feedJsSrc, "'/home'"));
+check('instant: the FIRST feed item\'s cover loads eager with high priority (the rest stay lazy) — it is the poster at first paint, so it must never arrive after the video element paints black',
+    str_contains($itemSrc, 'fetchpriority="high"') && str_contains($itemSrc, '$itemFirst'));
+check('instant: fonts.gstatic.com is preconnected (the font files come from there, not googleapis.com — the missing preconnect cost a DNS+TLS round-trip before the first glyph)',
+    str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'https://fonts.gstatic.com" crossorigin'));
+check('overlay: feed item is the OVERLAY layout (video cover-fills the whole item, caption is an absolute overlay at the bottom, NO black caption band, NO progress bar, NO sound button); rail 46, disc 40, share shows the count or the word "Share" (2026-12-07 user decision on the 15:21 real shot — supersedes the s9corr two-zone)',
+    str_contains($itemSrc, 'tk-item-media') && !str_contains($itemSrc, 'tk-caption-band')
+    && !str_contains($itemSrc, 'tk-progress') && !str_contains($itemSrc, 'tk-sound')
     && str_contains($s9Css, '.tk-item{') && str_contains($s9Css, 'display:flex;flex-direction:column')
-    && str_contains($s9Css, '.tk-caption-band{') && str_contains($s9Css, 'min-height:104px')
+    && !str_contains($s9Css, '.tk-caption-band{') && !str_contains($s9Css, 'min-height:104px')
+    && str_contains($s9Css, '.tk-caption{position:absolute;left:12px;right:76px;bottom:10px')
+    && str_contains($s9Css, '.tk-rail{position:absolute;right:8px;bottom:8px')
     && str_contains($itemSrc, "\$sharesLabel") && str_contains($itemSrc, "'Share'"));
+check('overlay: who-line is the NAME ONLY — no "· date" (real shows just "SoTa Brand"); the verified check and the region-flag logic stay',
+    !str_contains($itemSrc, "posted_ago") && str_contains($itemSrc, 'tk-verified')
+    && str_contains($itemSrc, "flagEmoji"));
+check('overlay: /home and /friends send a short PRIVATE cache so the sibling prefetch is reusable — the PHP session no-store made the prefetch dead (every tap re-fetched the full page)',
+    str_contains($idxSrc, "header('Cache-Control: private, max-age=30')")
+    && substr_count($idxSrc, "header('Cache-Control: private, max-age=30')") === 2);
 check('s9corr2: Home pools the FRESHEST own fetch (freshestOwnProfile/isOwnProfile) and a generate invalidates today\'s picks (route only, never createFromReview)',
     str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function freshestOwnProfile')
     && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function isOwnProfile')
@@ -6361,10 +6399,11 @@ check('h10: TikWM mapPost sets the canonical watch URL when video_id + author ar
 check('h10: download route falls back to the constructed watch URL for stored videos with video_id but no video_url',
     str_contains($idxSrc, "if (\$url === '' && !empty(\$v['video_id']))")
     && str_contains($idxSrc, "'https://www.tiktok.com/@' . (string)\$p['username'] . '/video/' . (string)\$v['video_id']"));
-check('h10: feed video is muted by default + sound toggle flips the global preference; pause on page hide; disc spins only while playing',
+check('h10: feed video is muted by default + sound turns ON after the FIRST tap anywhere (no visible sound button — real TikTok Home has none); pause on page hide; disc spins only while playing',
     str_contains($itemSrc, '<video class="tk-video" playsinline muted preload="none"')
-    && str_contains($itemSrc, 'class="tk-sound"') && str_contains($itemSrc, 'tk-sound-off') && str_contains($itemSrc, 'tk-sound-on')
+    && !str_contains($itemSrc, 'class="tk-sound"') && !str_contains($itemSrc, 'tk-sound-off') && !str_contains($itemSrc, 'tk-sound-on')
     && str_contains($feedJsSrc, 'var soundOn = false;') && str_contains($feedJsSrc, 'video.muted = !soundOn')
+    && str_contains($feedJsSrc, 'function unmuteOnFirstTap()') && str_contains($feedJsSrc, "document.addEventListener('pointerdown', unmuteOnFirstTap)")
     && str_contains($feedJsSrc, "document.addEventListener('visibilitychange'")
     && str_contains($feedJsSrc, "item.classList.add('tk-playing')") && str_contains($feedJsSrc, "item.classList.remove('tk-playing')")
     && str_contains($s9Css, '.tk-item.tk-playing .tk-disc{animation:tk-disc-spin'));

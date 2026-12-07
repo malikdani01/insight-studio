@@ -171,11 +171,11 @@
 // cmpdec7 (2026-12-07): app.css (360px tab row, player inline
 // "…more", Studio Monetization/Inspiration/More Tools sections) +
 // app.js SHELL_VERSION bump — v69 + new hashes.
-const CACHE = 'insight-studio-v69';
+const CACHE = 'insight-studio-v71';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=69',
-  '/assets/js/app.js?v=69',
+  '/assets/css/app.css?v=71',
+  '/assets/js/app.js?v=71',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
