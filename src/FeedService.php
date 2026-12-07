@@ -202,6 +202,7 @@ final class FeedService {
             'play_urls' => $playUrls,
             'local_path' => (string)($v['local_path'] ?? ''),
             'video_url' => (string)($v['video_url'] ?? ''),
+            'video_id' => (string)($v['video_id'] ?? ''),
             'is_followed' => $isFollowed,
             // Photo posts (spec §1.3) render in the same feed; the fetch
             // returns videos only, so real items are never photos — the
@@ -230,7 +231,7 @@ final class FeedService {
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if ($row && ($row['payload'] ?? '') !== '') {
             $items = json_decode((string)$row['payload'], true);
-            if (is_array($items)) return self::refreshAvatars($wsId, $items);
+            if (is_array($items)) return self::refreshAvatars($wsId, self::dedupeItems($items, false));
         }
         $items = self::buildDay($wsId, $kind, $day, '');
         $pdo->prepare(
@@ -356,9 +357,42 @@ final class FeedService {
                 $pool[] = self::itemFromVideo($p, $v, (int)$i, $followed);
             }
         }
+        // fix26 (P2): same video in several same-username fetches —
+        // dedupe by video_id, keeping the freshest (pool is
+        // oldest-first, so keepLast=true).
+        $pool = self::dedupeItems($pool, true);
         mt_srand(crc32($day . '|' . $kind . '|' . $salt));
         shuffle($pool);
         mt_srand(); // restore non-deterministic seeding for the rest of the request
         return array_slice($pool, 0, self::DAILY_COUNT);
+    }
+
+    /**
+     * fix26 (P2): dedupe feed items by video_id (keep the freshest).
+     * The same TikTok video can sit in several same-username profile
+     * fetches (profiles 18/19/21 all hold the same 25 videos) and a
+     * stored day payload can carry the same video twice — the live
+     * browser saw "Some love stories feel like magic" three times in
+     * Home. Key = video_id, else the canonical video_url. Items with
+     * neither key are kept (nothing to dedupe on). $keepLast=true
+     * (buildDay: pool is oldest-first, so the last occurrence is the
+     * freshest fetch); false keeps the first occurrence (stored
+     * payload: preserves the visible feed order).
+     */
+    public static function dedupeItems(array $items, bool $keepLast): array {
+        $seen = [];
+        $out = [];
+        $order = $keepLast ? array_reverse($items, true) : $items;
+        foreach ($order as $k => $it) {
+            if (!is_array($it)) continue;
+            $key = (string)($it['video_id'] ?? '');
+            if ($key === '') $key = (string)($it['video_url'] ?? '');
+            if ($key === '') { $out[$k] = $it; continue; }
+            if (isset($seen[$key])) continue;
+            $seen[$key] = true;
+            $out[$k] = $it;
+        }
+        ksort($out);
+        return array_values($out);
     }
 }

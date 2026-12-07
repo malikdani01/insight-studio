@@ -175,11 +175,19 @@
 // are the strip values (Home 18×19, Friends 21×17.5, Inbox 19×19.3,
 // Profile 17.3×19.3), flex gap 3.2px + label line-height:1 (artwork-
 // to-glyph gap ~4 CSS px) + app.js SHELL_VERSION bump — v73 + new hashes.
-const CACHE = 'insight-studio-v74';
+// fix26 (2026-12-07): Home + Friends + bottom nav — nav icon elements
+// are the real strip artwork sizes, disc 34→37, rail right 8→3, white
+// avatar ring removed, + badge 20px no black border, Inbox tail +
+// Profile shoulders retraced, tab row 14.5px/gap 7/left 16, search
+// 26px at right 12, Friends header (story avatar 26, title 17,
+// search 26, no rail +), rail count line-height 16, bookmark/share
+// PNGs refined, playback retries ×3 + aspect-ratio black band +
+// feed dedupe + avatar onerror — v75 + new hashes.
+const CACHE = 'insight-studio-v75';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=74',
-  '/assets/js/app.js?v=74',
+  '/assets/css/app.css?v=75',
+  '/assets/js/app.js?v=75',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

@@ -4341,7 +4341,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v74')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v75')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4678,6 +4678,11 @@ $shellHashes = [
     // 56→49 + banner + bubble, Profile spacing + avatar/badge +
     // tabs 40→28, Studio rebuild (no tabs, sched logo, monet scroll,
     // tools 2×2, Activities, Academy, Start creating).
+    // fix26 (2026-12-07): Home + Friends + bottom nav — nav sizes,
+    // disc 37, rail right 3, tab row 14.5px, search 26, Friends
+    // header, rail count line-height 16, bookmark/share PNGs,
+    // playback retries + aspect band + dedupe + avatar onerror.
+    'insight-studio-v75' => ['app.js' => 'ad4cd8c146895ace1ea2ebfbbd9ad280', 'app.css' => 'bce7669f36f851beedcc40ddbd2f07e1'],
     'insight-studio-v74' => ['app.js' => '123fef8ebede03b885bff0712f2a2102', 'app.css' => 'dcf2fe5abf554fd9443fe1571795d4bc'],
     // cmpdec7 (2026-12-07): app.css (360px tab row, player inline
     // "…more", Studio Monetization/Inspiration/More Tools sections)
@@ -5949,8 +5954,8 @@ check('s9: Friends view renders the Friends header (no tab bar) + Follow/Not-int
     str_contains($s9FriendsView, '<h1>Friends</h1>') && !str_contains($s9FriendsView, 'tk-top-tabs')
     && str_contains($s9FriendsView, 'tk-friends-own') && str_contains($s9FriendsView, 'Not interested')
     && str_contains($s9FriendsView, '>Follow</button>') && str_contains($s9FriendsView, 'tk-rail-plus'));
-check('s9: followed creators show no + badge and no Follow row (own videos in Friends)',
-    substr_count($s9FriendsView, '<span class="tk-rail-plus">') === 2
+check('s9: followed creators show no + badge and no Follow row (own videos in Friends); fix26 Steer 15 (2026-12-07 ~22:40 PKT): NO + badge on ANY Friends rail avatar — the + lives ONLY on the top-left story avatar; the Follow row still shows for suggested accounts',
+    substr_count($s9FriendsView, '<span class="tk-rail-plus">') === 0
     && substr_count($s9FriendsView, '<div class="tk-follow-row">') === 2);
 $s9InboxView = $renderFeed('inbox', ['rows' => InboxService::list($s9Wid), 'ownAvatar' => '', 'unreadBadge' => InboxService::unreadTotal($s9Wid)]);
 check('s9: Inbox view renders the header, Create row, rows with pills/cameras/dots + light bottom nav (Inbox active)',
@@ -5988,7 +5993,7 @@ check('s9: profile page nav links to the working sections (shared partial, real 
     && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), '<span class="pf-nav-badge">99+</span>'));
 $s9Css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
 $s9CssBlock = strstr($s9Css, '/* Step 9');
-check('s9: CSS measurements match the spec (nav 49px, rail avatar 46px, inbox avatar 49px, shared card 172×244, disc 34px, create-dark 40×25.3, pf-create 40×25.3 white)',
+check('s9: CSS measurements match the spec (nav 49px, rail avatar 46px, inbox avatar 49px, shared card 172×244, disc 37px, create-dark 40×25.3, pf-create 40×25.3 white)',
     // s9corr (2026-12-07): rail 48→46, inbox avatar 58→56, disc
     // 42→40, both + buttons 40×25.3 (dark-page .pf-create WHITE fill +
     // black +, light-page .tk-create-dark BLACK fill + white +;
@@ -6002,7 +6007,7 @@ check('s9: CSS measurements match the spec (nav 49px, rail avatar 46px, inbox av
     && str_contains($s9Css, '.tk-av{') && str_contains($s9Css, 'width:49px;height:49px')
     && str_contains($s9Css, '.tk-msg-shared{width:172px')
     && str_contains($s9Css, '.tk-shared-media{') && str_contains($s9Css, 'width:172px;height:244px')
-    && str_contains($s9Css, '.tk-disc{width:34px;height:34px')
+    && str_contains($s9Css, '.tk-disc{width:37px;height:37px')
     && str_contains($s9Css, '.tk-create-dark{') && str_contains($s9Css, 'width:40px;height:25.3px')
     && str_contains($s9Css, '.tk-create-dark-main{') && str_contains($s9Css, 'height:25.3px;background:#000;border-radius:6.5px')
     && str_contains($s9Css, '.pf-create{') && str_contains($s9Css, 'width:40px;height:25.3px')
@@ -6226,11 +6231,11 @@ check('navhome: Inbox has the centre dash — ON as an evenodd hole, OFF as a st
     str_contains($navHomePhp, 'M9.17 9.75H14.8A0.63 0.63')
     && str_contains($navHomePhp, '<path d="M9.52 10.38H14.46" stroke-width="2"/>')
     && str_contains($navHomePhp, 'M8.03 1.5H15.93A5.53 5.53')
-    && str_contains($navHomePhp, 'M6.32 18.85L6.95 22.48L15.93 18.85Z'));
+    && str_contains($navHomePhp, 'M6.32 18.85L6.95 22.48L11.53 18.85Z'));
 check('navhome: Profile OFF is the PNG outline (head ring + dome), ON is the same shape filled; OFF used when not active',
     str_contains($navHomePhp, '<circle cx="12" cy="6.91" r="4.25"/>')
     && str_contains($navHomePhp, '<circle cx="12" cy="6.91" r="5.12"/>')
-    && str_contains($navHomePhp, "M3.37 22.19L3.37 18.92C3.37 15.5 5.5 13.8 9.54 12.81")
+    && str_contains($navHomePhp, "M3.37 19.39Q3.37 22.19 6.17 22.19L17.83 22.19Q20.63 22.19 20.63 19.39")
     && str_contains($navHomePhp, "\$navActive === 'profile' ? \$icProfileOn : \$icProfileOff")
     && (function (): bool {
         $renderNav = function (string $active): string {
@@ -6246,11 +6251,11 @@ check('navhome: Profile OFF is the PNG outline (head ring + dome), ON is the sam
             && str_contains($onHome, 'cy="6.91" r="4.25"')
             && !str_contains($onHome, 'cy="6.91" r="5.12"');
     })());
-check('navhome: nav icon sizes match the measured strips (Home 18×19 / Friends 21×17.5 / Inbox 19×19.3 / Profile 17.3×19.3 CSS) and the flex gap + label line-height give a ~4px artwork-to-glyph gap',
-    str_contains($s9Css, '.tk-nav-item:nth-child(1) svg{width:18px;height:19px}')
-    && str_contains($s9Css, '.tk-nav-item:nth-child(2) svg{width:21px;height:17.5px}')
-    && str_contains($s9Css, '.tk-nav-item:nth-child(4) svg{width:19px;height:19.3px}')
-    && str_contains($s9Css, '.tk-nav-item:nth-child(5) svg{width:17.3px;height:19.3px}')
+check('navhome: nav icon sizes match the measured strips (Home 18×15 / Friends 21×14.3 / Inbox 19.3×14.7 / Profile 17×15.3 CSS — fix26 Steer 8 re-measurement: the deploy #24 elements were taller than the real artwork, so the element IS the real artwork size now) and the flex gap + label line-height give a ~4px artwork-to-glyph gap',
+    str_contains($s9Css, '.tk-nav-item:nth-child(1) svg{width:18px;height:15px}')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(2) svg{width:21px;height:14.3px}')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(4) svg{width:19.3px;height:14.7px}')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(5) svg{width:17px;height:15.3px}')
     && str_contains($s9Css, 'gap:3.2px;font-size:11px')
     && str_contains($s9Css, '.tk-nav-item>span:last-child{line-height:1}')
     && str_contains($s9Css, '.tk-nav-item svg{width:24px;height:24px;display:block;overflow:visible}'));
@@ -6292,32 +6297,32 @@ check('navhome: + button inverts by page (white body + black plus on dark, black
 $idxSrc = file_get_contents(__DIR__ . '/../public/index.php');
 $feedJsSrc = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
 $itemSrc = file_get_contents(__DIR__ . '/../views/feed/_item.php');
-check('cmpdec7: Home has 5 tabs (STEM | Community | Nearby | Following | For You — user FINAL decision 2026-12-07 ~14:29, Dec 7 14:06 recording), left start x~17, 14px, underline 23px, gap 10px; /home whitelists stem/nearby (tv/local gone)',
+check('cmpdec7: Home has 5 tabs (STEM | Community | Nearby | Following | For You — user FINAL decision 2026-12-07 ~14:29, Dec 7 14:06 recording), left start x~17, 14.5px (fix26 Steer 13: user asked for a bit bigger), underline 23px, gap 10px; /home whitelists stem/nearby (tv/local gone)',
     str_contains($s9HomeView, '>STEM</a>') && str_contains($s9HomeView, '>Community</a>')
     && str_contains($s9HomeView, '>Nearby</a>') && str_contains($s9HomeView, '>Following</a>')
     && str_contains($s9HomeView, '>For You</a>') && !str_contains($s9HomeView, 'tk-tab-tv')
     && !str_contains($s9HomeView, '>Local</a>')
     && str_contains($idxSrc, "'foryou', 'following', 'nearby', 'community', 'stem'")
     && !str_contains($idxSrc, "'local', 'community', 'tv'")
-    && str_contains($s9Css, '.tk-top-tabs a{') && str_contains($s9Css, 'font-size:14px')
+    && str_contains($s9Css, '.tk-top-tabs a{') && str_contains($s9Css, 'font-size:14.5px')
     && str_contains($s9Css, '.tk-top-tabs{display:flex;gap:10px}')
     && !str_contains($s9Css, '.tk-tab-tv{margin-right:13px')
     && str_contains($s9Css, 'white-space:nowrap;flex:none')
     && str_contains($s9Css, 'width:23px;height:2px')
     && str_contains($s9Css, 'padding:14px 12px 0 17px')
-    && str_contains($s9Css, '@media (max-width:400px)') && str_contains($s9Css, '.tk-top-tabs{gap:4px}'));
-check('instant: tab row is shifted LEFT + shrunk at ≤400px (14px tabs KEPT to match real, 4px gaps, 10px left padding, 24px search at right 5px, 23px svg so the 18px magnifier artwork renders true) so "For You" ends ~302 and the search starts ~327 at 360 CSS (gap ~25 like real) — sized from the user\'s phone-measured 317.6/319.6 (2026-12-07 15:21 PKT), NOT a calibration ratio; a 13px font would overshoot the phone target by ~19px',
-    str_contains($s9Css, '.tk-feed-top .tk-top-tabs a{padding-left:1px;padding-right:1px}')
+    && str_contains($s9Css, '@media (max-width:400px)') && str_contains($s9Css, '.tk-top-tabs{gap:7px}'));
+check('instant: tab row at ≤400px (fix26 Steer 13: user asked for a bigger tab font, the row shifted right, and a bigger search moved left — 14.5px tabs, 7px gaps, 16px left padding, 26px search at right 12px so "For You" ends ~313 and the search starts ~322 at 360 CSS, gap ~9; at 393 the gap is ~42)',
+    str_contains($s9Css, '.tk-feed-top .tk-top-tabs a{padding-left:1px;padding-right:1px;letter-spacing:-1px}')
     && !str_contains($s9Css, '.tk-top-tabs a{font-size:13px')
-    && str_contains($s9Css, '.tk-feed-top{padding-left:10px}')
-    && str_contains($s9Css, '.tk-feed-top .tk-top-search{right:5px;width:24px;height:24px}')
-    && str_contains($s9Css, '.tk-feed-top .tk-top-search svg{width:23px;height:23px}'));
+    && str_contains($s9Css, '.tk-feed-top{padding-left:16px}')
+    && str_contains($s9Css, '.tk-feed-top .tk-top-search{right:12px;width:26px;height:26px}')
+    && str_contains($s9Css, '.tk-feed-top .tk-top-search svg{width:26px;height:26px}'));
 check('instant: refreshAvatars falls back to the LATEST same-username avatar — a fresh fetch creates an avatar-less profile row (profile 19: TikWM returns no avatar for vaultclips9) while the older row (profile 18) carries the avatar the user uploaded; the rail must show the photo, not a silhouette (live Home showed 25/25 silhouettes, 2026-12-07 ~15:24 PKT)',
     str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'byUsername')
     && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), "author_username")
     && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'usernameById'));
 check('instant: feedItems refreshes avatars on the FRESH build too, not only the stored payload — the first /home after a regen showed a silhouette while the second showed the photo (the fresh path returned the raw build); both visits must show the photo (2026-12-07 ~15:35 PKT)',
-    substr_count(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'return self::refreshAvatars($wsId, $items);') === 2);
+    substr_count(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'refreshAvatars($wsId,') === 2);
 check('instant: feed tries the LOCAL file FIRST (unshift, like the player) — a downloaded video plays immediately instead of waiting for each CDN URL to fail first',
     str_contains($feedJsSrc, 'urls.unshift(local)'));
 check('instant: the feed spinner only appears after 500 ms of waiting — an instant local start never flashes a spinner (the user\'s "first video shows loading" report, 2026-12-07 ~15:15 PKT)',
@@ -6328,13 +6333,13 @@ check('instant: the FIRST feed item\'s cover loads eager with high priority (the
     str_contains($itemSrc, 'fetchpriority="high"') && str_contains($itemSrc, '$itemFirst'));
 check('instant: fonts.gstatic.com is preconnected (the font files come from there, not googleapis.com — the missing preconnect cost a DNS+TLS round-trip before the first glyph)',
     str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'https://fonts.gstatic.com" crossorigin'));
-check('overlay: feed item is the OVERLAY layout (video cover-fills the whole item, caption is an absolute overlay at the bottom, NO black caption band, NO progress bar, NO sound button); rail 46, disc 40, share shows the count or the word "Share" (2026-12-07 user decision on the 15:21 real shot — supersedes the s9corr two-zone)',
+check('overlay: feed item is the OVERLAY layout (video cover-fills the whole item, caption is an absolute overlay at the bottom, NO black caption band, NO progress bar, NO sound button); rail 46, disc 37, rail right 3px, share shows the count or the word "Share" (2026-12-07 user decision on the 15:21 real shot — supersedes the s9corr two-zone); fix26 Steer 9: a video WIDER than 9:16 shows at its native aspect with a black band BELOW it (the video band, not a caption band) — the 9:16 cover behaviour is unchanged',
     str_contains($itemSrc, 'tk-item-media') && !str_contains($itemSrc, 'tk-caption-band')
     && !str_contains($itemSrc, 'tk-progress') && !str_contains($itemSrc, 'tk-sound')
     && str_contains($s9Css, '.tk-item{') && str_contains($s9Css, 'display:flex;flex-direction:column')
     && !str_contains($s9Css, '.tk-caption-band{') && !str_contains($s9Css, 'min-height:104px')
     && str_contains($s9Css, '.tk-caption{position:absolute;left:12px;right:76px;bottom:10px')
-    && str_contains($s9Css, '.tk-rail{position:absolute;right:8px;bottom:8px')
+    && str_contains($s9Css, '.tk-rail{position:absolute;right:3px;bottom:8px')
     && str_contains($itemSrc, "\$sharesLabel") && str_contains($itemSrc, "'Share'"));
 check('overlay: who-line is the NAME ONLY — no "· date" (real shows just "SoTa Brand"); the verified check and the region-flag logic stay',
     !str_contains($itemSrc, "posted_ago") && str_contains($itemSrc, 'tk-verified')
@@ -6402,8 +6407,8 @@ check('s9corr2: Inbox view has the Chat-with-contacts row + Find sheet of real p
         return str_contains($v, 'Vault Clips') && str_contains($v, '@vaultclips9')
             && str_contains($v, 'href="/inbox/5"') && str_contains($v, 'href="/profiles/2"');
     })());
-check('s9corr2: Friends title is 15px (real Dec 7 shot: glyphs h 11.3, ~15px — fivepage 2026-12-07; the 18px was a Step 9 guess) and Follow buttons are 38px',
-    str_contains($s9Css, '.tk-friends-head h1{font-size:15px')
+check('s9corr2: Friends title is 17px (fix26 Steer 15, 2026-12-07 ~22:40 PKT: user asked for a little bit bigger than the 15px real Dec 7 shot) and Follow buttons are 38px',
+    str_contains($s9Css, '.tk-friends-head h1{font-size:17px')
     && str_contains($s9Css, '.tk-not-interested{') && str_contains($s9Css, 'height:38px')
     && str_contains($s9Css, '.tk-follow{') && str_contains($s9Css, 'height:38px'));
 
@@ -6534,7 +6539,7 @@ check('h10: rail icons are the user PNGs through a mask at the measured sizes (n
             && !str_contains($itemSrc, 'tk-rail-item svg')
             && str_contains($s9Css, '.tk-ico-heart{width:31px;height:26.5px')
             && str_contains($s9Css, '.tk-ico-comment{width:30px;height:28px')
-            && str_contains($s9Css, '.tk-ico-bookmark{width:21.5px;height:27px')
+            && str_contains($s9Css, '.tk-ico-bookmark{width:21.5px;height:23.5px')
             && str_contains($s9Css, '.tk-ico-share{width:29.5px;height:22.5px')
             && str_contains($s9Css, '.tk-heart.tk-liked .tk-rail-ico{background-color:#fe2c55')
             && str_contains($s9Css, '.tk-bookmark.tk-saved .tk-rail-ico{background-color:#ffd93b');
@@ -6599,6 +6604,66 @@ check('h10: caption "…more" expands inline in the feed (JS appends the span on
     && str_contains($feedJsSrc, "cap.classList.add('tk-cap-full')")
     && str_contains($s9Css, '.tk-cap-more{font-weight:600;cursor:pointer')
     && str_contains($s9Css, '.tk-cap.tk-cap-full{display:block'));
+
+// --- fix26: Home + Friends + bottom nav (2026-12-07) ---
+// P1 playback: 3 retries with backoff + 75s abort + play button hidden
+// while loading; P2 dedupe by video_id (keep freshest); Steer 9
+// native aspect (black band only for videos wider than 9:16);
+// Steer 6/12/15 rail + Friends header; Steer 16 rail count rhythm.
+$fix26FeedService = file_get_contents(__DIR__ . '/../src/FeedService.php');
+check('fix26: feed dedupes by video_id (keep freshest) in buildDay and on the stored payload — the live browser saw "Some love stories feel like magic" 3× in Home (profiles 18/19/21 hold the same 25 videos)',
+    str_contains($fix26FeedService, 'function dedupeItems')
+    && str_contains($fix26FeedService, 'self::dedupeItems($pool, true)')
+    && str_contains($fix26FeedService, 'self::dedupeItems($items, false)')
+    && str_contains($fix26FeedService, "'video_id' => (string)(\$v['video_id'] ?? '')")
+    && (function (): bool {
+        $items = [
+            ['video_id' => 'VID_A', 'video_url' => '', 'profile_id' => 18, 'video_index' => 0],
+            ['video_id' => 'VID_A', 'video_url' => '', 'profile_id' => 19, 'video_index' => 0],
+            ['video_id' => 'VID_A', 'video_url' => '', 'profile_id' => 21, 'video_index' => 0],
+            ['video_id' => 'VID_B', 'video_url' => '', 'profile_id' => 18, 'video_index' => 1],
+        ];
+        $out = FeedService::dedupeItems($items, true);
+        if (count($out) !== 2) return false;
+        foreach ($out as $it) if (($it['video_id'] ?? '') === 'VID_A' && (int)$it['profile_id'] !== 21) return false;
+        return true;
+    })());
+check('fix26: playback retries 3× with backoff (1.2s/2.5s/5s) + 75s abort timeout, and the play triangle stays hidden while the video is still loading (readyState < 2)',
+    str_contains($feedJsSrc, 'DL_MAX_ATTEMPT = 3')
+    && str_contains($feedJsSrc, 'DL_BACKOFF = [1200, 2500, 5000]')
+    && str_contains($feedJsSrc, '75000')
+    && str_contains($feedJsSrc, 'video.readyState >= 2'));
+check('fix26: native aspect ratio — applyAspect sizes the media by width/aspect and only for videos WIDER than 9:16 (tall videos keep the full-height cover); photos centre via tk-item-photo',
+    str_contains($feedJsSrc, 'function applyAspect')
+    && str_contains($feedJsSrc, 'if (ar <= 9 / 16) return;')
+    && str_contains($feedJsSrc, "media.style.aspectRatio = w + ' / ' + h")
+    && str_contains($itemSrc, 'tk-item-photo')
+    && str_contains($s9Css, '.tk-item.tk-item-photo{justify-content:center}'));
+check('fix26: feed avatar has an onerror fallback to the silhouette (the live 22:03 shot showed an empty avatar circle when the photo 404d) and the cover keeps its retry-then-hide handler',
+    str_contains($itemSrc, 'onerror="this.remove()"')
+    && str_contains($feedJsSrc, "cover.addEventListener('error'"));
+check('fix26: rail — disc 37, rail right 3, white avatar ring removed, + badge 20px with no black border, count line-height 16 (Steer 16: real rail pitch ~60)',
+    str_contains($s9Css, '.tk-disc{width:37px;height:37px')
+    && str_contains($s9Css, '.tk-rail{position:absolute;right:3px;bottom:8px')
+    && !str_contains($s9Css, 'box-shadow:0 0 0 1.5px #fff')
+    && str_contains($s9Css, '.tk-rail-plus{') && str_contains($s9Css, 'width:20px;height:20px')
+    && str_contains($s9Css, '.tk-rail-count{font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);line-height:16px}'));
+check('fix26: Friends header — story avatar 26, blue + badge 12px white with no black border, search 26, title 17px shifted right to the real centre (Steer 15)',
+    str_contains($s9Css, '.tk-friends-own{position:relative;width:26px;height:26px')
+    && str_contains($s9Css, '.tk-friends-own-plus{position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#25f4ee;color:#fff;font-size:10px')
+    && str_contains($s9Css, '.tk-friends-head .tk-top-search{width:26px;height:26px}')
+    && str_contains($s9Css, '.tk-friends-head h1{font-size:17px;font-weight:700;color:#fff;margin:0 0 0 10px'));
+check('fix26: bookmark is shorter (23.5px, cropped ~15% off the top + tapered) and the share tail is the refined beak — the PNGs are still RGBA and the rail sizes match',
+    (function () use ($s9Css): bool {
+        $bm = __DIR__ . '/../public/assets/img/rail-bookmark.png';
+        $sh = __DIR__ . '/../public/assets/img/rail-share.png';
+        if (!is_file($bm) || !is_file($sh)) return false;
+        [$bw, $bh] = getimagesize($bm);
+        if ($bw !== 620 || $bh !== 675) return false; // was 620×793
+        [$sw, $sh2] = getimagesize($sh);
+        if ($sw !== 1049 || $sh2 !== 815) return false;
+        return str_contains($s9Css, '.tk-ico-bookmark{width:21.5px;height:23.5px');
+    })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

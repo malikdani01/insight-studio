@@ -149,11 +149,22 @@
       if (ok) hideStatus(item);
       if (done) done(ok);
     }
+    var DL_MAX_ATTEMPT = 3; // fix26 (P1): 3 retries after the first try
+    var DL_BACKOFF = [1200, 2500, 5000]; // ms between attempts 0->1, 1->2, 2->3
     function postDownload(attempt) {
       var body = 'csrf=' + encodeURIComponent(csrf ? csrf.value : '');
-      fetch('/profiles/' + item.getAttribute('data-tk-profile') + '/videos/' + item.getAttribute('data-tk-index') + '/download', {
-        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
-      }).then(function (res) {
+      // fix26 (P1): 75 s abort timeout — a hung download used to stall
+      // forever on "Loading video…"; a timeout turns it into a
+      // retryable failure instead.
+      var ctrl = null, dlTimer = null;
+      try {
+        ctrl = new AbortController();
+        dlTimer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 75000);
+      } catch (e) { ctrl = null; }
+      var opts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
+      if (ctrl) opts.signal = ctrl.signal;
+      fetch('/profiles/' + item.getAttribute('data-tk-profile') + '/videos/' + item.getAttribute('data-tk-index') + '/download', opts).then(function (res) {
+        if (dlTimer) clearTimeout(dlTimer);
         return res.text().then(function (txt) {
           var data = null;
           if (res.ok) { try { data = JSON.parse(txt); } catch (e) { data = null; } }
@@ -167,24 +178,25 @@
           prewarmNext(item);
           return;
         }
-        // Failure: one retry. A 500 means the form token went stale —
-        // re-fetch a fresh csrf from this page and retry at once;
-        // anything else (incl. TikTok's intermittent IP block) gets
-        // one retry after a short delay.
-        if (attempt === 0) {
+        // Failure: retry up to DL_MAX_ATTEMPT times. A 500 means the
+        // form token went stale — re-fetch a fresh csrf from this
+        // page and retry at once; anything else (incl. TikTok's
+        // intermittent IP block) waits the backoff delay.
+        if (attempt < DL_MAX_ATTEMPT) {
           if (r.status === 500) {
-            refreshCsrf(function () { if (active === item) postDownload(1); else finish(true); });
+            refreshCsrf(function () { if (active === item) postDownload(attempt + 1); else finish(true); });
           } else {
-            setTimeout(function () { if (active === item) postDownload(1); else finish(true); }, 1200);
+            setTimeout(function () { if (active === item) postDownload(attempt + 1); else finish(true); }, DL_BACKOFF[attempt] || 5000);
           }
           return;
         }
         showStatus(item, 'Could not load this video.');
         finish(false);
       }).catch(function () {
+        if (dlTimer) clearTimeout(dlTimer);
         if (active !== item) { finish(true); return; }
-        if (attempt === 0) {
-          setTimeout(function () { if (active === item) postDownload(1); else finish(true); }, 1200);
+        if (attempt < DL_MAX_ATTEMPT) {
+          setTimeout(function () { if (active === item) postDownload(attempt + 1); else finish(true); }, DL_BACKOFF[attempt] || 5000);
           return;
         }
         showStatus(item, 'Could not load this video.');
@@ -348,7 +360,11 @@
     // overlay (2026-12-07): NO progress bar in real TikTok Home —
     // the timeupdate progress-fill/knob updates are deleted with it.
     video.addEventListener('play', function () { playBtn.hidden = true; item.classList.add('tk-playing'); });
-    video.addEventListener('pause', function () { if (!video.ended) playBtn.hidden = false; item.classList.remove('tk-playing'); });
+    // fix26 (P1): only show the play triangle on a REAL pause (the
+    // video has data). While it is still loading (readyState < 2) it
+    // is technically paused, but showing the triangle there made it
+    // look like a stuck paused video instead of a loading one.
+    video.addEventListener('pause', function () { if (!video.ended && video.readyState >= 2) playBtn.hidden = false; item.classList.remove('tk-playing'); });
     video.addEventListener('ended', function () { item.classList.remove('tk-playing'); });
     video.addEventListener('ended', function () {
       if (looping) return;
@@ -392,6 +408,22 @@
         }, 800);
       } else {
         cover.style.display = 'none';
+      }
+    });
+    // fix26 (Steer 9): native aspect from the cover (early) and the
+    // video metadata (authoritative, on activation).
+    function aspectFromCover() {
+      if (cover && cover.naturalWidth > 0 && cover.naturalHeight > 0) {
+        applyAspect(item, cover.naturalWidth, cover.naturalHeight);
+      }
+    }
+    if (cover) {
+      if (cover.complete) aspectFromCover();
+      else cover.addEventListener('load', aspectFromCover);
+    }
+    video.addEventListener('loadedmetadata', function () {
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        applyAspect(item, video.videoWidth, video.videoHeight);
       }
     });
     // h10: caption "…more" — when the caption overflows its 2 lines,
@@ -477,6 +509,35 @@
       }).catch(function () {});
     });
   });
+
+  // fix26 (Steer 9): native aspect ratio. Real TikTok shows each
+  // video/photo at its NATIVE aspect, full width; the leftover
+  // vertical space is BLACK and the caption sits at the bottom of
+  // the feed area. The media container is sized by aspect-ratio
+  // (width / aspect) so a short video leaves a black band below it;
+  // a tall video (aspect <= 9:16) is capped at full height by
+  // max-height and cover-fills exactly like now. Photos centre
+  // (black above and below) via the tk-item-photo class on the item.
+  // Fallback when the aspect is unknown: no aspect set, flex:1 fills
+  // (the current 9:16 cover behaviour). The cover thumbnail is a
+  // proportional resize (ThumbnailStore preserves aspect), so its
+  // natural size is the video's aspect; the video's loadedmetadata
+  // is authoritative and corrects it once the video loads.
+  function applyAspect(item, w, h) {
+    if (!w || !h || w <= 0 || h <= 0) return;
+    var ar = w / h;
+    // Tall (9:16 or taller, ar <= 9/16): full-height cover, as now —
+    // a 9:16 video fills the screen with the caption on it (deploy
+    // #23). Only WIDER videos get the native-aspect black band.
+    if (ar <= 9 / 16) return;
+    var media = item.querySelector('.tk-item-media');
+    if (!media) return;
+    media.style.aspectRatio = w + ' / ' + h;
+    media.style.flex = 'none';
+    media.style.maxHeight = '100%';
+    media.style.width = '100%';
+    item.dataset.tkAr = ar.toFixed(3);
+  }
 
   // Music marquee: scroll the title only when it overflows its line.
   items.forEach(function (item) {

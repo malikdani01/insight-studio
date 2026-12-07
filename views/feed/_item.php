@@ -62,7 +62,7 @@ if ($sharesLabel === '' || $sharesLabel === '—' || $sharesLabel === '0') $shar
 $commentsLabel = $commentsRaw <= 0 ? 'Add 1st' : (string)($item['comments'] ?? '');
 $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
 ?>
-<section class="tk-item" data-tk-index="<?= (int)($item['video_index'] ?? 0) ?>" data-tk-profile="<?= (int)($item['profile_id'] ?? 0) ?>"
+<section class="tk-item<?= !empty($item['is_photo']) ? ' tk-item-photo' : '' ?>" data-tk-index="<?= (int)($item['video_index'] ?? 0) ?>" data-tk-profile="<?= (int)($item['profile_id'] ?? 0) ?>"
   data-tk-play="<?= e(json_encode($playUrls)) ?>" data-tk-local="<?= e((string)($item['local_path'] ?? '')) ?>"
   data-tk-liked="<?= !empty($item['liked']) ? '1' : '0' ?>" data-tk-saved="<?= !empty($item['saved']) ? '1' : '0' ?>"
   data-tk-likes-raw="<?= $likesRaw ?>" data-tk-saves-raw="<?= $savesRaw ?>">
@@ -102,7 +102,7 @@ $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
     <span class="tk-photo-pill"><?= (int)($item['photo_index'] ?? 1) ?> / <?= (int)$item['photo_count'] ?></span>
   <?php endif; ?>
   <div class="tk-rail">
-    <span class="tk-rail-avatar"><?php if (!empty($item['author_avatar'])): ?><img src="<?= e((string)$item['author_avatar']) ?>" alt="" loading="lazy"><?php else: ?><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php endif; ?><?php if (empty($item['is_followed'])): ?><span class="tk-rail-plus">+</span><?php endif; ?></span>
+    <span class="tk-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php if (!empty($item['author_avatar'])): ?><img src="<?= e((string)$item['author_avatar']) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?><?php if (empty($item['is_followed']) && ($feedKind ?? '') !== 'friends'): ?><span class="tk-rail-plus">+</span><?php endif; ?></span>
     <button type="button" class="tk-rail-item tk-heart<?= !empty($item['liked']) ? ' tk-liked' : '' ?>" aria-label="Like video"><span class="tk-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="tk-rail-count tk-likes-count"><?= e((string)($item['likes'] ?? '')) ?></span></button>
     <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-comment" aria-hidden="true"></span><span class="tk-rail-count"><?= e($commentsLabel) ?></span></span>
     <button type="button" class="tk-rail-item tk-bookmark<?= !empty($item['saved']) ? ' tk-saved' : '' ?>" aria-label="Save video"><span class="tk-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="tk-rail-count tk-saves-count"><?= e($savesLabel) ?></span></button>
