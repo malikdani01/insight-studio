@@ -183,11 +183,11 @@
 // search 26, no rail +), rail count line-height 16, bookmark/share
 // PNGs refined, playback retries ×3 + aspect-ratio black band +
 // feed dedupe + avatar onerror — v75 + new hashes.
-const CACHE = 'insight-studio-v75';
+const CACHE = 'insight-studio-v76';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=75',
-  '/assets/js/app.js?v=75',
+  '/assets/css/app.css?v=76',
+  '/assets/js/app.js?v=76',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

@@ -37,8 +37,24 @@ require __DIR__ . '/../src/View.php';
 // Auth::startSession) so they never queue behind the page request
 // that holds the session lock — that lock is why the hero thumbnail
 // painted blank white on first paint after each tab navigation.
+// fix27 (2026-12-07): the SAME lock serialised feed playback. The
+// on-demand download route (/profiles/{id}/videos/{i}/download) holds
+// the session lock for the whole yt-dlp run (up to 60s when TikTok
+// tarpits the server IP), and the /storage/profile-videos/ file route
+// holds it while streaming the video (tens of seconds on a slow
+// mobile connection). Every other same-session request — the next
+// item's download POST, the prewarm POST, even the video file request
+// itself — queued behind that lock, so videos #2/#3 never started
+// (proven: a second process waited 4.64s for a locked session vs
+// 0.00s for a read-and-close one). Both routes only READ the session
+// (Auth::user() → $_SESSION['uid']; Csrf::requireValid() compares
+// $_SESSION['csrf']) and never write it, so they are read-and-close
+// too — downloads and file streams no longer block each other.
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-Auth::startSession(str_starts_with($uri, '/storage/uploads/'));
+$readOnlySession = str_starts_with($uri, '/storage/uploads/')
+    || str_starts_with($uri, '/storage/profile-videos/')
+    || (bool)preg_match('#^/profiles/\d+/videos/\d+/download$#', $uri);
+Auth::startSession($readOnlySession);
 
 // Static files: let the built-in server serve them directly.
 if (PHP_SAPI === 'cli-server') {

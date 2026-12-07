@@ -149,17 +149,25 @@
       if (ok) hideStatus(item);
       if (done) done(ok);
     }
-    var DL_MAX_ATTEMPT = 3; // fix26 (P1): 3 retries after the first try
-    var DL_BACKOFF = [1200, 2500, 5000]; // ms between attempts 0->1, 1->2, 2->3
+    var DL_MAX_ATTEMPT = 1; // fix27: 1 retry after the first try (2
+    // attempts total) + a 45s abort. fix26's 3 retries x 75s could spin
+    // "Loading video…" for ~5 min before failing; with prewarm (below)
+    // the activation-time download is the exception, so a dead video
+    // must surface the thumbnail-only state fast instead. A 422
+    // (no_video_url) or 404 (not_found) is permanent — the row will
+    // never gain a URL — so it fails at once, no retry (see below).
+    var DL_BACKOFF = [1500]; // ms between attempt 0 and the single retry
     function postDownload(attempt) {
       var body = 'csrf=' + encodeURIComponent(csrf ? csrf.value : '');
-      // fix26 (P1): 75 s abort timeout — a hung download used to stall
+      // fix27: 45 s abort timeout — a hung download used to stall
       // forever on "Loading video…"; a timeout turns it into a
-      // retryable failure instead.
+      // retryable failure instead. (fix26 had 75s; with prewarm the
+      // activation download is rare, so 45s fails a dead video faster
+      // while still covering a slow-but-working ~7s download.)
       var ctrl = null, dlTimer = null;
       try {
         ctrl = new AbortController();
-        dlTimer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 75000);
+        dlTimer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 45000);
       } catch (e) { ctrl = null; }
       var opts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
       if (ctrl) opts.signal = ctrl.signal;
@@ -175,10 +183,18 @@
         if (r.ok && r.data && r.data.ok && r.data.url) {
           item.setAttribute('data-tk-local', r.data.url);
           video.src = r.data.url; video.load(); safePlay(video); finish(true);
-          prewarmNext(item);
           return;
         }
-        // Failure: retry up to DL_MAX_ATTEMPT times. A 500 means the
+        // fix27: permanent failures fail at once — no retry can help
+        // (a 422 means the video row has no URL to download; a 404
+        // means the row is gone). Retrying them only spun the
+        // spinner for ~9s on videos that can never load.
+        if (r.status === 422 || r.status === 404) {
+          showStatus(item, 'Could not load this video.');
+          finish(false);
+          return;
+        }
+        // Failure: retry once (DL_MAX_ATTEMPT). A 500 means the
         // form token went stale — re-fetch a fresh csrf from this
         // page and retry at once; anything else (incl. TikTok's
         // intermittent IP block) waits the backoff delay.
@@ -217,26 +233,104 @@
         else if (cb) cb(false);
       }).catch(function () { if (cb) cb(false); });
   }
-  // cmpdec7: pre-warm the NEXT item's download (1 ahead only, once
-  // per item) — only when the current item needed the download, which
-  // is the signal its CDN candidates are dead for this session. The
-  // returned URL is stored as the next item's data-tk-local, so its
-  // activation plays the cached file instead of POSTing again.
-  function prewarmNext(item) {
-    if (document.hidden) return;
+  // fix27: prewarm queue — the NEXT 3 items, one at a time, in the
+  // background (no UI, no status text). The live failure was that
+  // videos #2/#3 started cold: their CDN URLs are dead (403,
+  // session-bound) and the on-demand download takes ~7s when it works
+  // and up to 60s when TikTok tarpits the server IP — so the user
+  // watched a spinner for 90s+. While the user watches one video
+  // (~48s), the next three are downloaded server-side (inbound to
+  // Render is free; the phone only fetches the local files it plays),
+  // so swiping lands on a ready local file. Sequential (one yt-dlp at
+  // a time) + a 30s abort per item, so a hung prewarm never blocks the
+  // queue. A failed prewarm is just skipped — activation retries it.
+  // (Replaces the cmpdec7 prewarmNext: 1 ahead, only after a
+  // successful download — too little, too late.)
+  var prewarmQueue = [], prewarmBusy = false;
+  function queuePrewarm(item) {
+    if (!item || item.dataset.tkPrewarm) return;
+    if ((item.getAttribute('data-tk-local') || '') !== '') return;
+    item.dataset.tkPrewarm = '1';
+    prewarmQueue.push(item);
+    pumpPrewarm();
+  }
+  function queuePrewarmNext(item, n) {
     var i = items.indexOf(item);
-    var next = items[i + 1];
-    if (!next || next.dataset.tkPrewarm) return;
-    if ((next.getAttribute('data-tk-local') || '') !== '') return;
-    next.dataset.tkPrewarm = '1';
+    for (var k = 1; k <= (n || 3); k++) queuePrewarm(items[i + k]);
+  }
+  function pumpPrewarm() {
+    if (prewarmBusy || prewarmQueue.length === 0 || document.hidden) return;
+    prewarmBusy = true;
+    var next = prewarmQueue.shift();
+    prewarmOne(next, 0);
+  }
+  function prewarmOne(item, attempt) {
     var body = 'csrf=' + encodeURIComponent(csrf ? csrf.value : '');
-    fetch('/profiles/' + next.getAttribute('data-tk-profile') + '/videos/' + next.getAttribute('data-tk-index') + '/download', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
-    }).then(function (res) { return res.text(); }).then(function (txt) {
-      var data = null;
-      try { data = JSON.parse(txt); } catch (e) { data = null; }
-      if (data && data.ok && data.url) next.setAttribute('data-tk-local', data.url);
-    }).catch(function () {});
+    var ctrl = null, timer = null;
+    try {
+      ctrl = new AbortController();
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 30000);
+    } catch (e) { ctrl = null; }
+    var opts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
+    if (ctrl) opts.signal = ctrl.signal;
+    fetch('/profiles/' + item.getAttribute('data-tk-profile') + '/videos/' + item.getAttribute('data-tk-index') + '/download', opts).then(function (res) {
+      if (timer) clearTimeout(timer);
+      return res.text().then(function (txt) {
+        var data = null;
+        if (res.ok) { try { data = JSON.parse(txt); } catch (e) { data = null; } }
+        return { status: res.status, ok: res.ok, data: data };
+      });
+    }).then(function (r) {
+      if (r.ok && r.data && r.data.ok && r.data.url) {
+        item.setAttribute('data-tk-local', r.data.url);
+      } else if (r.status === 500 && attempt === 0) {
+        refreshCsrf(function () { prewarmOne(item, 1); });
+        return;
+      }
+      prewarmBusy = false;
+      pumpPrewarm();
+    }).catch(function () {
+      if (timer) clearTimeout(timer);
+      prewarmBusy = false;
+      pumpPrewarm();
+    });
+  }
+
+  // fix27: background-download the ACTIVE video while it plays from a
+  // CDN URL, so the LOOP (and any re-activation) has a local file.
+  // The loop's seek re-fetches the media; on a dead CDN URL that
+  // re-fetch 403s and the error cascade + download take 6–14s of
+  // black (the live loop tail). A local file seeks instantly. Silent:
+  // no status text, no spinner, one attempt, 45s abort — it never
+  // disturbs playback. Runs once per item, and never for an item the
+  // prewarm queue already owns (tkPrewarm set) — the prewarm's
+  // download is the same file, so a second yt-dlp would be wasted.
+  function bgDownloadActive(item) {
+    if (!item || item.dataset.tkBgDl) return;
+    if (item.dataset.tkPrewarm) return;
+    var video = videoOf(item);
+    var src = video ? (video.currentSrc || '') : '';
+    if (src === '' || src.indexOf('/storage/profile-videos/') !== -1) return;
+    if ((item.getAttribute('data-tk-local') || '') !== '') return;
+    item.dataset.tkBgDl = '1';
+    var body = 'csrf=' + encodeURIComponent(csrf ? csrf.value : '');
+    var ctrl = null, timer = null;
+    try {
+      ctrl = new AbortController();
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 45000);
+    } catch (e) { ctrl = null; }
+    var opts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
+    if (ctrl) opts.signal = ctrl.signal;
+    fetch('/profiles/' + item.getAttribute('data-tk-profile') + '/videos/' + item.getAttribute('data-tk-index') + '/download', opts).then(function (res) {
+      if (timer) clearTimeout(timer);
+      return res.text().then(function (txt) {
+        var data = null;
+        if (res.ok) { try { data = JSON.parse(txt); } catch (e) { data = null; } }
+        return { ok: res.ok, data: data };
+      });
+    }).then(function (r) {
+      if (r.ok && r.data && r.data.ok && r.data.url) item.setAttribute('data-tk-local', r.data.url);
+    }).catch(function () { if (timer) clearTimeout(timer); });
   }
   function showLoadFallback(item) {
     var loadBtn = loadBtnOf(item);
@@ -313,6 +407,42 @@
     }, 8000);
   }
   function clearStall() { if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; } }
+  // fix27: loop restart + loop-stall recovery. The live loop tail
+  // (6–14s black) was the seek re-fetching from a dead CDN URL: the
+  // re-fetch 403s, the error cascade runs, and the download takes
+  // seconds. If a local file is ready by loop time (prewarm, or the
+  // background download of the active video), switch to it first — a
+  // local seek is instant. The 700ms timer keeps the ~0.7s gap from
+  // the profile player. A loop-stall timer (4s) bounds any remaining
+  // stall: if the video still has not resumed, it re-runs the
+  // download path instead of sitting black.
+  var loopStallTimer = null;
+  function clearLoopStall() { if (loopStallTimer) { clearTimeout(loopStallTimer); loopStallTimer = null; } }
+  function restartLoop(item) {
+    var video = videoOf(item);
+    var local = item.getAttribute('data-tk-local') || '';
+    if (local !== '' && (video.currentSrc || '').indexOf(local) === -1) {
+      video.src = local; video.load();
+    }
+    video.currentTime = 0;
+    video.style.opacity = '';
+    safePlay(video);
+    clearLoopStall();
+    loopStallTimer = setTimeout(function () {
+      loopStallTimer = null;
+      if (active !== item) return;
+      var v = videoOf(item);
+      if (!v || v.readyState >= 2) return;
+      if (item.dataset.tkDlBusy) { return; }
+      var loc = item.getAttribute('data-tk-local') || '';
+      if (loc !== '' && (v.currentSrc || '').indexOf(loc) === -1) {
+        v.src = loc; v.load(); safePlay(v);
+        return;
+      }
+      delete item.dataset.tkAutoDl;
+      goDownload(item);
+    }, 4000);
+  }
 
   function activate(item) {
     if (active === item) return;
@@ -327,6 +457,7 @@
     if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
     looping = false;
     clearStall();
+    clearLoopStall();
     active = item;
     var video = videoOf(item);
     video.style.opacity = '';
@@ -339,6 +470,9 @@
     delete item.dataset.tkAutoDl;
     tryUrls(item);
     armStall(item);
+    // fix27: fill the prewarm queue (next 3) on every activation so
+    // the queue refills as the user advances.
+    queuePrewarmNext(item, 3);
   }
 
   items.forEach(function (item) {
@@ -355,7 +489,7 @@
     // show a spinner on a dead item.
     var spinTimer = null;
     video.addEventListener('waiting', function () { if (looping) return; if (spinTimer) return; spinTimer = setTimeout(function () { spinTimer = null; if (!looping && active === item) spinner.hidden = false; }, 500); });
-    video.addEventListener('playing', function () { if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; } spinner.hidden = true; looping = false; clearStall(); if (cover) cover.classList.add('tk-cover-hidden'); });
+    video.addEventListener('playing', function () { if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; } spinner.hidden = true; looping = false; clearStall(); clearLoopStall(); bgDownloadActive(item); if (cover) cover.classList.add('tk-cover-hidden'); });
     video.addEventListener('canplay', function () { if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; } spinner.hidden = true; clearStall(); if (cover) cover.classList.add('tk-cover-hidden'); });
     // overlay (2026-12-07): NO progress bar in real TikTok Home —
     // the timeupdate progress-fill/knob updates are deleted with it.
@@ -372,9 +506,7 @@
       video.style.opacity = '0';
       loopTimer = setTimeout(function () {
         loopTimer = null;
-        video.currentTime = 0;
-        video.style.opacity = '';
-        safePlay(video);
+        restartLoop(item);
       }, 700);
     });
     video.addEventListener('click', function () {

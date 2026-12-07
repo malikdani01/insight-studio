@@ -1385,8 +1385,8 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-search-div{width:1px;height:18px;background:rgba(255,255,255,.6);flex:none}
 .pf-player-search-go{flex:none;font-weight:600}
 .pf-player-rail{position:absolute;right:8px;bottom:16px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:14px}
-.pf-player-rail-avatar{width:46px;height:46px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
-.pf-player-rail-avatar svg{width:34px;height:34px;display:block}
+.pf-player-rail-avatar{width:35px;height:35px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+.pf-player-rail-avatar svg{width:26px;height:26px;display:block}
 .pf-player-rail-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .pf-player-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 /* h10: player rail icons are the same user PNGs as the feed rail
@@ -1395,10 +1395,20 @@ details.card[open] summary::after{content:" ⌄"}
    and the colour follows state. NO share slot and NO rail "⋯" here:
    the real player rail ends at the bookmark — the single "···" lives
    in the caption panel (.pf-player-panel-more below). The old
-   .pf-player-rail-more button is removed from show.php. */
+   .pf-player-rail-more button is removed from show.php.
+   fix27 Steer 18+19+21: SAME sizes as the feed rail (Steer 18's
+   shrink applies identically here — avatar 35, heart 28×24,
+   comment 28×26; bookmark 21.5×23.5 and share N/A stay as
+   in the feed — see the feed-rail note on why the bookmark/share
+   boxes are NOT narrowed. The player DISC is 35px (was 40): the
+   real player disc measures 105px in the new PLAYER shot (9.72% of
+   width = 35.0 CSS), and the player disc renders at its box size
+   (radial-gradient background, no mask), so 35px matches exactly.
+   The player has NO +
+   badge on its avatar (Steer 20 check: nothing to fix there). */
 .pf-player-rail-ico{display:block;background-color:#fff;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
-.pf-player-rail-ico.tk-ico-heart{width:31px;height:26.5px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
-.pf-player-rail-ico.tk-ico-comment{width:30px;height:28px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
+.pf-player-rail-ico.tk-ico-heart{width:28px;height:24px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
+.pf-player-rail-ico.tk-ico-comment{width:28px;height:26px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
 .pf-player-rail-ico.tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
 /* Bookmark toggle (spec 2 §3): a button, not a label. Saved = yellow
    filled (#efd31a, measured from the recording's rail crop) + count+1;
@@ -1473,7 +1483,7 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-music[hidden]{display:none}
 .pf-player-music-note{flex:none}
 .pf-player-music-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pf-player-disc{position:absolute;right:0;top:50%;margin-top:-20px;width:40px;height:40px;flex:none;border-radius:50%;background:radial-gradient(circle,#111 0 22%,#555 23% 58%,#222 59% 100%);background-size:cover;background-position:center}
+.pf-player-disc{position:absolute;right:0;top:50%;margin-top:-17.5px;width:35px;height:35px;flex:none;border-radius:50%;background:radial-gradient(circle,#111 0 22%,#555 23% 58%,#222 59% 100%);background-size:cover;background-position:center}
 .pf-player-disc-img{background-color:#222}
 /* h10: the disc rotates ONLY while its video plays (real TikTok) —
    show.php toggles .pf-playing on #pf-player on play/pause. (The
@@ -2058,7 +2068,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-load{position:absolute;left:50%;top:58%;transform:translateX(-50%);z-index:3;background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer}
 .tk-status{position:absolute;left:0;right:0;top:64%;text-align:center;color:rgba(255,255,255,.85);font-size:13px;z-index:3;margin:0}
 .tk-photo-pill{position:absolute;top:14px;right:12px;z-index:3;background:rgba(0,0,0,.5);color:#fff;font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px}
-.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:14px 12px 0 17px;pointer-events:none}
+.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:10.5px 12px 0 17px;pointer-events:none}
 .tk-top-tabs{display:flex;gap:10px}
 /* cmpdec7 (2026-12-07): the tab set is STEM | Community | Nearby |
    Following | For You (user's FINAL decision ~14:29 PKT — the Dec 7
@@ -2092,14 +2102,23 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    measured 14px row. */
 @media (max-width:400px){
   .tk-feed-top{padding-left:16px}
-  .tk-top-tabs{gap:7px}
+  .tk-top-tabs{gap:8px}
+  /* fix27 Steer 23 (2026-12-07): gap 9.5px put the For You ink end at
+     322.4 CSS (360 headless) while the 28px search starts at 318 —
+     a 4.4px OVERLAP in headless (the phone font is narrower, so the
+     phone has clearance, but CDP must show gap > 0). Gap 8px moves
+     For You to ~316.4, leaving a 1.6px gap at 360 and 34.6px at 393.
+     The ink gaps become ~10px (real ~12–13); the 2px shortfall is the
+     headless-font-width cost of fitting the row — the alternative
+     (overlap) is worse. Do NOT widen it back without re-checking the
+     For You/search gap at 360 in CDP. */
   /* Qualified (.tk-feed-top ...) on purpose: the base .tk-top-tabs a
      rule sits AFTER this block in the file, so the bare selector
      loses at equal specificity and the 1px padding silently never
      applied (CDP 360 showed the row only 7px narrower, not 17px). */
   .tk-feed-top .tk-top-tabs a{padding-left:1px;padding-right:1px;letter-spacing:-1px}
-  .tk-feed-top .tk-top-search{right:12px;width:26px;height:26px}
-  .tk-feed-top .tk-top-search svg{width:26px;height:26px}
+  .tk-feed-top .tk-top-search{width:28px;height:28px}
+  .tk-feed-top .tk-top-search svg{width:28px;height:28px}
 }
 /* s9corr2 correction (2026-12-07): the plan said 16px, but the real
    tab text measures 10.7–11.5 CSS cap height (PIL on the real Home
@@ -2113,9 +2132,17 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    font-cut difference, not a size error. */
 .tk-top-tabs a{color:rgba(255,255,255,.75);font-size:14.5px;font-weight:600;text-decoration:none;padding:4px 2px 6px;position:relative;pointer-events:auto;white-space:nowrap;flex:none}
 .tk-top-tabs a.on{color:#fff;font-weight:700}
-.tk-top-tabs a.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:23px;height:2px;background:#fff;border-radius:2px}
+.tk-top-tabs a.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-3.5px;width:23px;height:2px;background:#fff;border-radius:2px}
 .tk-top-search{position:absolute;top:12px;right:12px;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer;pointer-events:auto}
 .tk-top-search svg{width:24px;height:24px;display:block}
+/* fix27 Steer 17+21 (HOME only): the search icon sits 3.5px higher
+   and 2px further left than the shared base (top 12→8.5, right
+   12→14), so it lines up with the raised tab text. The base
+   .tk-top-search top/right are NOT changed — Friends and Inbox share
+   them (Steer 21: Friends header stays as-is except its search
+   SIZE). The ≤400px media query above sets the Home search to
+   28px (Steer 19, user's direct instruction). */
+.tk-feed-top .tk-top-search{top:8.5px;right:14px}
 .tk-top-search-static{position:static;flex:none}
 .tk-top-search-dark{color:#111}
 .tk-story-pill{position:absolute;top:56px;right:12px;z-index:5;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:12px}
@@ -2124,14 +2151,21 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-friends-own{position:relative;width:26px;height:26px;flex:none;pointer-events:auto}
 .tk-friends-own img,.tk-friends-own svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-friends-own-plus{position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#25f4ee;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
-.tk-friends-head .tk-top-search{width:26px;height:26px}
-.tk-friends-head .tk-top-search svg{width:26px;height:26px}
+.tk-friends-head .tk-top-search{width:28px;height:28px}
+.tk-friends-head .tk-top-search svg{width:28px;height:28px}
 .tk-rail{position:absolute;right:3px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}
-.tk-rail-avatar{position:relative;width:46px;height:46px;display:block;flex:none}
+.tk-rail-avatar{position:relative;width:35px;height:35px;display:block;flex:none}
 .tk-rail-avatar img,.tk-rail-avatar svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-rail-avatar img{position:absolute;inset:0;z-index:1}
 .tk-item.tk-item-photo{justify-content:center}
-.tk-rail-plus{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:#fe2c55;color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
+/* fix27 Steer 20: z-index:2 — the avatar photo (.tk-rail-avatar img)
+   is z-index:1 and the badge had NO z-index (auto = 0), so the photo
+   stacked ABOVE the badge and hid its top 12px; only the bottom 8px
+   sliver below the avatar showed. With z-index:2 the full red circle
+   + white + renders ON TOP of the photo, overlapping the bottom edge.
+   Size stays 20px (Steer 20: the user's "chhota sa" size overrides
+   Steer 18's 13–14px measurement target for the badge only). */
+.tk-rail-plus{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);z-index:2;width:20px;height:20px;border-radius:50%;background:#fe2c55;color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
 .tk-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:0;color:#fff;cursor:pointer;text-decoration:none}
 /* h10 (2026-12-07): rail icons are the USER's exact PNGs
    (public/assets/img/rail-*.png — white artwork on a transparent
@@ -2141,10 +2175,32 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    Sizes measured from the real 899×2048 Home shot (scale 0.444, IoU
    0.90–0.95 against the artwork at its own ratio — never forced
    square): heart 31×26.5, comment 30×28, bookmark 21.5×27,
-   share 29.5×22.5. Counts stay 12px/600 TikTok Sans below. */
+   share 29.5×22.5. Counts stay 12px/600 TikTok Sans below.
+   fix27 Steer 18+22 (2026-12-07): the agent re-measured BOTH shots
+   itself (PIL, row-by-row neutral-bright ink boxes) and the rail was
+   TOO BIG — vertical position + pitches already matched real, so
+   only the SIZES shrink: avatar 46→35, heart 31×26.5→28×24, comment
+   30×28→28×26. The PNGs are unchanged — only the CSS boxes resize.
+   DISC stays 37px and BOOKMARK + SHARE stay at 21.5×23.5 /
+   29.5×22.5 (agent-measured, FIVE shots): the real disc is
+   9.35–9.72% of width in every shot (old 720: 70px; new 1080:
+   102–105px) and ours is 9.34% (84px) — it ALREADY matches, so the
+   Steer 18 shrink to 32px is not supported (it would land 14% small);
+   the real bookmark ink is 37px (5.14%, old) / 56px (5.19%, new)
+   vs ours 42px (4.67%) — ours is ALREADY slightly narrower, heights
+   match (2.62% vs 2.59%) — and the real share ink is 48×46 (6.67%)
+   / 73×70 (6.76%) vs ours 66×51 (7.34%), only ~9% wider. Narrowing
+   the bookmark/share boxes would ALSO shrink the rendered height,
+   because mask-size:contain scales the artwork to the limiting
+   dimension — the 17px bookmark would render 13.3×16.7 ink (28% too
+   narrow, 20% too short) and the 24px share 21.5×16.9 (27% too
+   short). The parent's 4.3% real-bookmark width and 8.3% real-disc
+   width were not reproducible by any threshold (bookmark stable 37px
+   at min>180/200/230; disc 70px vertical + horizontal in the old
+   shot, 102–105px in all three new shots). See proof. */
 .tk-rail-ico{display:block;background-color:#fff;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
-.tk-ico-heart{width:31px;height:26.5px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
-.tk-ico-comment{width:30px;height:28px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
+.tk-ico-heart{width:28px;height:24px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
+.tk-ico-comment{width:28px;height:26px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
 .tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
 .tk-ico-share{width:29.5px;height:22.5px;-webkit-mask-image:url(/assets/img/rail-share.png);mask-image:url(/assets/img/rail-share.png)}
 .tk-rail-count{font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);line-height:16px}

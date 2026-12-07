@@ -116,10 +116,18 @@ final class YtDlpDownload {
             // selector downloads h264_540p_487377 (H.264, 576x1024,
             // 2.9 MB) where the old one downloaded bytevc1_720p
             // (HEVC, 720x1280, 2.05 MB).
+            // fix27 (2026-12-07): a video with NO format at or below
+            // 1280 (high-res only) fell all the way to plain `best`,
+            // which picked HEVC 1080x2460 (5.5 MB, proven on
+            // vaultclips9 video 7707757218820640003) — HEVC does not
+            // decode in Chromium/Linux browsers, so the player fires
+            // MediaError 4 and the video never plays. The chain now
+            // prefers any H.264 (any height) before plain `best`, so
+            // a high-res-only video downloads H.264 instead of HEVC.
             $sizeArg = $maxBytes >= 1048576 ? (string)intdiv($maxBytes, 1048576) . 'M' : (string)$maxBytes;
             $cmd = 'timeout ' . self::TIMEOUT_S . ' ' . escapeshellarg($bin)
                 . ' --no-playlist --no-warnings --quiet --no-cache-dir --retries 2 --socket-timeout 15'
-                . ' --format ' . escapeshellarg('best[height<=1280][vcodec=h264][ext=mp4]/best[height<=1280][ext=mp4]/best[height<=1280]/best')
+                . ' --format ' . escapeshellarg('best[height<=1280][vcodec=h264][ext=mp4]/best[height<=1280][ext=mp4]/best[height<=1280]/best[vcodec=h264][ext=mp4]/best[vcodec=h264]/best')
                 . ' --max-filesize ' . escapeshellarg($sizeArg)
                 . ' --output ' . escapeshellarg($work . '/video.%(ext)s')
                 . ' ' . escapeshellarg($url);
