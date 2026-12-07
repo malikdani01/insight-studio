@@ -1,0 +1,342 @@
+<?php
+declare(strict_types=1);
+// fix36 (2026-12-08) — fetch + pool round: background profile fetch jobs.
+//
+// The old /profiles/fetch was a synchronous POST with set_time_limit
+// (300): the browser sat on a blank page for up to 5 minutes while
+// Apify polled and covers downloaded, and a 4–10 minute full fetch
+// (all 25 videos) would time out the request entirely. A job is now
+// created by the POST, run by a detached worker (bin/fetch-worker.php)
+// and polled by the UI: the page shows a VISIBLE rotating spinner +
+// progress ("Fetching @x… 12/25 videos") while the job runs, and the
+// Generate button appears ONLY when the job is complete.
+//
+// The worker keeps the PROVEN pipeline (Apify → TikWM/Novi
+// enrichment → avatar/covers via ThumbnailStore) and adds the
+// fix36 point: it downloads ALL 25 videos via yt-dlp into
+// storage/profile-videos/ BEFORE Generate, so playback after Generate
+// is instant (the feed/player read the stored local_path instead of
+// downloading on demand). Each video gets up to 3 attempts; the whole
+// job is bounded at 10 minutes — past the deadline, remaining videos
+// are recorded as failed-noted and the job completes with the rest
+// (never blocks forever on one blocked video). A video with no
+// downloadable URL (no video_id and no video_url) is counted failed
+// honestly, never faked. The review stored on the job carries
+// local_path per downloaded video, so createFromReview stores it and
+// the feed serves the file.
+//
+// A worker that dies (container restart) leaves a 'running' job with
+// a stale heartbeat; sweepStale() marks it failed so the UI can say
+// so instead of spinning forever. The job row is the single source of
+// truth — the old $_SESSION['profile_review'] path is kept only as a
+// fallback for the synchronous fallback below.
+final class FetchJobService {
+    /** Whole-job bound: 10 minutes (the plan's 4–10 min expectation). */
+    public const MAX_JOB_SECONDS = 600;
+    /** Attempts per video (yt-dlp itself retries 2x inside one call). */
+    public const VIDEO_ATTEMPTS = 3;
+    /** A 'running' job with no heartbeat for this long is dead. */
+    public const STALE_HEARTBEAT_SECONDS = 180;
+
+    /** Test seam: when set, video downloads run through this runner
+        instead of the real yt-dlp binary (same shape as
+        YtDlpDownload's $runner). Null = real downloads. */
+    public static $downloadRunner = null;
+
+    public static function videoDownloadDir(): string {
+        return APP_ROOT . '/storage/profile-videos';
+    }
+
+    /** Create a queued job. Returns the job id. */
+    public static function create(int $wsId, int $userId, string $username, string $input): int {
+        $st = Database::pdo()->prepare(
+            'INSERT INTO fetch_jobs (workspace_id, user_id, username, input, status, stage, created_at, updated_at, heartbeat_at)
+             VALUES (?,?,?,?,?,?,datetime(\'now\'),datetime(\'now\'),datetime(\'now\'))');
+        $st->execute([$wsId, $userId, $username, $input, 'queued', 'queued']);
+        return (int)Database::pdo()->lastInsertId();
+    }
+
+    /** One job in this workspace, review JSON decoded (or null). */
+    public static function find(int $wsId, int $id): ?array {
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM fetch_jobs WHERE id=? AND workspace_id=?');
+        $st->execute([$id, $wsId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        return $row === false ? null : self::decode($row);
+    }
+
+    /** One job by id (the CLI worker has no session/workspace). */
+    public static function findAny(int $id): ?array {
+        $st = Database::pdo()->prepare('SELECT * FROM fetch_jobs WHERE id=?');
+        $st->execute([$id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        return $row === false ? null : self::decode($row);
+    }
+
+    private static function decode(array $row): array {
+        $review = $row['review'] ?? '';
+        $row['review'] = ($review !== '' && is_string($review))
+            ? (json_decode($review, true) ?: null) : null;
+        $failed = $row['failed_titles'] ?? '';
+        $row['failed_titles'] = ($failed !== '' && is_string($failed))
+            ? (json_decode($failed, true) ?: []) : [];
+        return $row;
+    }
+
+    /** Queued jobs for a workspace, oldest first (the pool worker's list). */
+    public static function queuedJobs(int $wsId): array {
+        $st = Database::pdo()->prepare(
+            "SELECT * FROM fetch_jobs WHERE workspace_id=? AND status='queued' ORDER BY id ASC");
+        $st->execute([$wsId]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$r) $r = self::decode($r);
+        unset($r);
+        return $rows;
+    }
+
+    /** The UI-facing status shape (never exposes the review until the
+        job is complete — Generate is gated on review_ready). */
+    public static function publicStatus(array $job): array {
+        $status = (string)($job['status'] ?? '');
+        $total = (int)($job['videos_total'] ?? 0);
+        $done = (int)($job['videos_done'] ?? 0);
+        $failed = (int)($job['videos_failed'] ?? 0);
+        $stage = (string)($job['stage'] ?? '');
+        $text = self::stageText($status, $stage, $done, $total, $failed, (string)($job['username'] ?? ''));
+        return [
+            'id' => (int)($job['id'] ?? 0),
+            'username' => (string)($job['username'] ?? ''),
+            'status' => $status,
+            'stage' => $stage,
+            'videos_total' => $total,
+            'videos_done' => $done,
+            'videos_failed' => $failed,
+            'failed_titles' => is_array($job['failed_titles'] ?? null) ? $job['failed_titles'] : [],
+            'error' => self::errorMessage((string)($job['error'] ?? '')),
+            'error_code' => (string)($job['error'] ?? ''),
+            'review_ready' => $status === 'complete' && is_array($job['review'] ?? null),
+            'progress_text' => $text,
+        ];
+    }
+
+    private static function stageText(string $status, string $stage, int $done, int $total, int $failed, string $username): string {
+        $at = $username !== '' ? ' @' . $username : '';
+        if ($status === 'queued') return 'Starting the fetch' . $at . '…';
+        if ($status === 'failed') return 'Fetch failed.';
+        if ($status === 'complete') {
+            if ($failed > 0) return 'Fetch complete' . $at . ' — ' . $failed . ' video' . ($failed === 1 ? '' : 's') . ' could not be downloaded and ' . ($failed === 1 ? 'was' : 'were') . ' skipped.';
+            return 'Fetch complete' . $at . ' — all videos downloaded.';
+        }
+        if ($stage === 'fetching') return 'Fetching the profile' . $at . '…';
+        if ($stage === 'enriching') return 'Filling in the details' . $at . '…';
+        if ($stage === 'covers') return 'Downloading thumbnails' . $at . '…';
+        if ($stage === 'downloading') {
+            $t = $total > 0 ? 'Downloading videos' . $at . ' — ' . $done . ' of ' . $total : 'Downloading videos' . $at . '…';
+            if ($failed > 0) $t .= ' (' . $failed . ' skipped)';
+            return $t;
+        }
+        return 'Fetching' . $at . '…';
+    }
+
+    /** User-facing message for a stored error code (the raw code is
+        never shown — it names internals like 'not_configured'). */
+    public static function errorMessage(string $code): string {
+        if ($code === '') return '';
+        if ($code === 'not_configured') {
+            return 'Profile fetch is not configured. Set the key in Admin Panel → Apify settings, or as APIFY_API_KEY / APIFY_ACTOR_ID environment variables.';
+        }
+        if ($code === 'invalid_profile') {
+            return 'That does not look like a TikTok username or profile link — check it and try again.';
+        }
+        if ($code === 'worker_stopped') {
+            return 'The fetch worker stopped before finishing (the server may have restarted). Please try the fetch again.';
+        }
+        if ($code === 'worker_error') {
+            return 'The fetch stopped unexpectedly. Please try again.';
+        }
+        return 'Profile fetch failed: ' . $code;
+    }
+
+    /** Atomic claim: queued -> running. Only one worker ever wins. */
+    public static function claim(int $id): bool {
+        $st = Database::pdo()->prepare(
+            "UPDATE fetch_jobs SET status='running', heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=? AND status='queued'");
+        $st->execute([$id]);
+        return $st->rowCount() === 1;
+    }
+
+    public static function heartbeat(int $id): void {
+        Database::pdo()->prepare(
+            "UPDATE fetch_jobs SET heartbeat_at=datetime('now') WHERE id=?")
+            ->execute([$id]);
+    }
+
+    public static function progress(int $id, string $stage, int $done, int $total, int $failed): void {
+        Database::pdo()->prepare(
+            "UPDATE fetch_jobs SET stage=?, videos_total=?, videos_done=?, videos_failed=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
+            ->execute([$stage, $total, $done, $failed, $id]);
+    }
+
+    public static function complete(int $id, array $review, array $failedTitles): void {
+        Database::pdo()->prepare(
+            "UPDATE fetch_jobs SET status='complete', stage='complete', failed_titles=?, review=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
+            ->execute([json_encode(array_values($failedTitles)), json_encode($review), $id]);
+    }
+
+    public static function fail(int $id, string $error): void {
+        Database::pdo()->prepare(
+            "UPDATE fetch_jobs SET status='failed', stage='failed', error=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
+            ->execute([$error, $id]);
+    }
+
+    /** Delete a consumed job (after Generate). */
+    public static function delete(int $id): void {
+        Database::pdo()->prepare('DELETE FROM fetch_jobs WHERE id=?')->execute([$id]);
+    }
+
+    /** Mark 'running' jobs whose worker has not heartbeated for
+        STALE_HEARTBEAT_SECONDS as failed — a dead worker must never
+        leave the UI spinning forever. */
+    public static function sweepStale(int $wsId): void {
+        Database::pdo()->prepare(
+            "UPDATE fetch_jobs SET status='failed', stage='failed', error='worker_stopped', updated_at=datetime('now')
+             WHERE workspace_id=? AND status='running'
+             AND (heartbeat_at IS NULL OR heartbeat_at < datetime('now', '-" . self::STALE_HEARTBEAT_SECONDS . " seconds'))")
+            ->execute([$wsId]);
+    }
+
+    /** Spawn the detached worker for one job. Returns false only
+        when exec() itself is unavailable — the caller falls back to
+        running the job synchronously in the request (the old
+        behaviour). A true return means the spawn was attempted, not
+        that the worker finished. */
+    public static function spawnWorker(int $jobId): bool {
+        $php = (PHP_BINARY !== '' ? PHP_BINARY : 'php');
+        $log = APP_ROOT . '/storage/fetch-jobs.log';
+        $cmd = escapeshellarg($php) . ' ' . escapeshellarg(APP_ROOT . '/bin/fetch-worker.php')
+            . ' ' . escapeshellarg((string)$jobId)
+            . ' >> ' . escapeshellarg($log) . ' 2>&1 &';
+        try {
+            @exec($cmd, $out, $code);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /** Spawn the detached pool worker (runs queued jobs for the
+        workspace SEQUENTIALLY — one yt-dlp stream at a time). */
+    public static function spawnPoolWorker(int $wsId): bool {
+        $php = (PHP_BINARY !== '' ? PHP_BINARY : 'php');
+        $log = APP_ROOT . '/storage/fetch-jobs.log';
+        $cmd = escapeshellarg($php) . ' ' . escapeshellarg(APP_ROOT . '/bin/pool-fetch.php')
+            . ' ' . escapeshellarg((string)$wsId)
+            . ' >> ' . escapeshellarg($log) . ' 2>&1 &';
+        try {
+            @exec($cmd, $out, $code);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Run one job to completion in THIS process (the detached worker
+     * calls this; tests call it with stubbed transports). Never
+     * throws — every failure lands on the job row as status=failed.
+     */
+    public static function runJob(int $jobId): void {
+        $job = self::findAny($jobId);
+        if ($job === null) return;
+        if (!self::claim($jobId)) return; // another worker owns it (or it is done)
+        set_time_limit(0);
+        $deadline = time() + self::MAX_JOB_SECONDS;
+        try {
+            $wsId = (int)$job['workspace_id'];
+            $input = (string)($job['input'] !== '' ? $job['input'] : $job['username']);
+            $username = ApifyClient::profileUsername($input);
+            if (!ApifyClient::configured()) { self::fail($jobId, 'not_configured'); return; }
+            self::progress($jobId, 'fetching', 0, 0, 0);
+            $res = ApifyClient::fetchProfile($input);
+            if (!($res['ok'] ?? false)) {
+                self::fail($jobId, (string)($res['error'] ?? 'fetch_failed'));
+                return;
+            }
+            $d = $res['data'];
+            // p9corr second sources (same as the old synchronous
+            // route): TikWM fills what Apify did not return; Novi
+            // backs it up when TikWM fails. Never throws.
+            self::progress($jobId, 'enriching', 0, 0, 0);
+            $d = ProfileService::enrichFromSecondSources($d, $username);
+            // Avatar + grid covers (same pattern as the old route).
+            self::progress($jobId, 'covers', 0, 0, 0);
+            $avatarPath = '';
+            if (!empty($d['avatar_url'])) {
+                $avatarPath = ThumbnailStore::fetchToStorage((string)$d['avatar_url'], 0) ?? '';
+            }
+            $videos = $d['videos'] ?? [];
+            $dlOk = 0;
+            foreach ($videos as &$v) {
+                $v['cover_path'] = '';
+                if (!empty($v['cover_url'])) {
+                    $p = ThumbnailStore::fetchToStorage((string)$v['cover_url'], 0);
+                    if ($p !== null) { $v['cover_path'] = $p; $dlOk++; }
+                }
+            }
+            unset($v);
+            error_log('Insight Studio fetch job ' . $jobId . ': @' . $username . ' — ' . count($videos) . ' videos, ' . $dlOk . ' covers stored, avatar ' . ($avatarPath !== '' ? 'stored' : 'kept as URL'));
+            // Download ALL videos now (the fix36 point): Generate
+            // only appears when every video is on disk, so playback
+            // after Generate is instant.
+            $dir = self::videoDownloadDir();
+            if (!is_dir($dir)) mkdir($dir, 0770, true);
+            $total = count($videos);
+            $done = 0; $failed = 0; $failedTitles = [];
+            foreach ($videos as $i => &$v) {
+                if (!is_array($v)) { $failed++; $done++; continue; }
+                $title = (string)($v['title'] ?? ('video ' . ((int)$i + 1)));
+                $url = (string)($v['video_url'] ?? '');
+                $vid = (string)($v['video_id'] ?? '');
+                if ($url === '' && $vid !== '') {
+                    $url = 'https://www.tiktok.com/@' . $username . '/video/' . $vid;
+                }
+                if ($url === '' || !YtDlpDownload::isTikTokUrl($url)) {
+                    // No downloadable URL — counted failed honestly,
+                    // never faked, never blocking the job.
+                    $failed++;
+                    $failedTitles[] = $title;
+                    $v['local_path'] = '';
+                    $done++;
+                    self::progress($jobId, 'downloading', $done, $total, $failed);
+                    continue;
+                }
+                $stored = null;
+                for ($attempt = 1; $attempt <= self::VIDEO_ATTEMPTS; $attempt++) {
+                    if (time() >= $deadline) break; // bound the job at 10 min
+                    $stored = YtDlpDownload::download($url, 0, $dir, YtDlpDownload::MAX_BYTES, self::$downloadRunner);
+                    if ($stored !== null) break;
+                }
+                if ($stored !== null) {
+                    // download() returns the absolute path for a
+                    // custom dir; the web path is /storage/profile-videos/<name>
+                    // (same conversion as the on-demand download route).
+                    $v['local_path'] = '/storage/profile-videos/' . basename($stored);
+                } else {
+                    $failed++;
+                    $failedTitles[] = $title;
+                    $v['local_path'] = '';
+                }
+                $done++;
+                self::progress($jobId, 'downloading', $done, $total, $failed);
+                self::heartbeat($jobId);
+            }
+            unset($v);
+            $review = ProfileService::reviewFromFetch($d, $username, $avatarPath, $videos);
+            self::complete($jobId, $review, $failedTitles);
+            error_log('Insight Studio fetch job ' . $jobId . ': complete @' . $username . ' — ' . $done . '/' . $total . ' videos downloaded, ' . $failed . ' failed.');
+        } catch (Throwable $e) {
+            error_log('Insight Studio fetch job ' . $jobId . ' failed: ' . $e->getMessage());
+            self::fail($jobId, 'worker_error');
+        }
+    }
+}

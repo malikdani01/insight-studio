@@ -30,6 +30,8 @@ require __DIR__ . '/../src/BoardService.php';
 require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';
 require __DIR__ . '/../src/InboxService.php';
+require __DIR__ . '/../src/PoolService.php';
+require __DIR__ . '/../src/FetchJobService.php';
 require __DIR__ . '/../src/SearchService.php';
 require __DIR__ . '/../src/View.php';
 
@@ -300,12 +302,41 @@ if ($path === '/boards/new' && $method === 'GET') {
     // shown with the review and then cleared.
     $reviewErrs = $_SESSION['fetch_review_errors'] ?? [];
     unset($_SESSION['fetch_review_errors']);
+    // fix36: the background fetch job (if any) — the view polls its
+    // status and shows the spinner + progress; the review card +
+    // Generate button render ONLY when the job is complete. The job
+    // id comes from ?job= (the fetch POST redirects there) or the
+    // session (a refresh keeps the same job). A stale 'running' job
+    // is swept first so a dead worker shows failed, not a spinner.
+    $jobId = (int)($_GET['job'] ?? $_SESSION['profile_job_id'] ?? 0);
+    $jobStatus = null;
+    $profileReview = $_SESSION['profile_review'] ?? null;
+    if ($jobId > 0) {
+        FetchJobService::sweepStale($wid);
+        $job = FetchJobService::find($wid, $jobId);
+        if ($job !== null) {
+            $jobStatus = FetchJobService::publicStatus($job);
+            if ($job['status'] === 'complete' && is_array($job['review'] ?? null)) {
+                $profileReview = $job['review'];
+            } elseif (in_array($job['status'], ['queued', 'running'], true)) {
+                // The job is not done — its review (if any) must not
+                // render, or Generate would appear before the videos
+                // are downloaded.
+                $profileReview = null;
+            }
+        } else {
+            $jobId = 0;
+            unset($_SESSION['profile_job_id']);
+        }
+    }
     View::render('boards/new', ['active' => 'analytics', 'review' => $_SESSION['fetch_review'] ?? null,
         'reviewErrors' => $reviewErrs,
         // Profile Step 1 (additive): the profile fetch leaves its review
         // in a SEPARATE session key so the video review is untouched.
-        'profileReview' => $_SESSION['profile_review'] ?? null,
-        'profileTab' => ($_GET['tab'] ?? '') === 'profile' || isset($_SESSION['profile_review'])], 'Generate TikTok analytics');
+        'profileReview' => $profileReview,
+        'profileJobId' => $jobId,
+        'profileJobStatus' => $jobStatus,
+        'profileTab' => ($_GET['tab'] ?? '') === 'profile' || isset($_SESSION['profile_review']) || $jobId > 0], 'Generate TikTok analytics');
     exit;
 }
 
@@ -537,16 +568,22 @@ if ($path === '/boards/fetch/generate' && $method === 'POST') {
 
 // ---------- Profile Analytics — Step 1 (NEW, additive) ----------
 // Whole-profile system, separate from the single-video boards. The
-// video routes above are untouched; the profile fetch uses its own
-// session key (profile_review), its own table (profiles) and its own
-// views (profiles/*). Nothing here reads or writes board data.
+// fix36 (2026-12-08): background fetch job with visible progress.
+// The old handler fetched synchronously (set_time_limit 300, up to
+// 5 min on a blank page) and Generate appeared with NO videos
+// downloaded — first playback then downloaded on demand (slow). Now:
+// the POST creates a job, spawns a detached worker
+// (bin/fetch-worker.php) that downloads ALL 25 videos before
+// Generate, and redirects to /boards/new?tab=profile&job=<id> where
+// the UI polls GET /profiles/fetch/status?job=<id> (spinner +
+// progress) and shows Generate ONLY when the job is complete. If the
+// worker cannot be spawned (exec unavailable), the job runs
+// synchronously in this request — the old behaviour — and the review
+// lands in the job row (never in $_SESSION['profile_review'] anymore,
+// so a half-fetched session cannot produce a Generate button).
 if ($path === '/profiles/fetch' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
-    // A profile timeline run is slower than a video run (up to ~120s
-    // of actor polling) — the 300s limit covers the run + the cover
-    // downloads below.
-    set_time_limit(300);
     $input = trim($_POST['profile_url'] ?? '') !== '' ? trim((string)$_POST['profile_url']) : trim((string)($_POST['profile_username'] ?? ''));
     if ($input === '') {
         unset($_SESSION['profile_review']);
@@ -554,47 +591,41 @@ if ($path === '/profiles/fetch' && $method === 'POST') {
         redirect('/boards/new?tab=profile');
     }
     $username = ApifyClient::profileUsername($input);
-    $res = ApifyClient::fetchProfile($input);
-    if (!$res['ok']) {
-        unset($_SESSION['profile_review']);
-        $msg = $res['error'] === 'not_configured'
-            ? 'Profile fetch is not configured. Set the key in Admin Panel → Apify settings, or as APIFY_API_KEY / APIFY_ACTOR_ID environment variables.'
-            : ($res['error'] === 'invalid_profile'
-                ? 'That does not look like a TikTok username or profile link — check it and try again.'
-                : 'Profile fetch failed: ' . $res['error']);
-        flash('err', $msg);
+    if (!ApifyClient::configured()) {
+        // Fail fast and HONESTLY — a job that would fail in the
+        // worker anyway, but the user sees the reason now instead of
+        // watching a spinner die.
+        flash('err', FetchJobService::errorMessage('not_configured'));
         redirect('/boards/new?tab=profile');
     }
-    $d = $res['data'];
-    // p9corr second sources: Apify is primary (videos + name). TikWM
-    // (free, no key) fills what Apify did not return — bio, avatar,
-    // counts, verified, per-video durations/covers/play URLs — and the
-    // Novi Apify actor backs it up when TikWM fails. Apify wins on
-    // conflict; a field filled here is real fetched data (tempFill()
-    // will not mark it Temporary). Never throws; a failed source just
-    // leaves its fields for tempFill().
-    $d = ProfileService::enrichFromSecondSources($d, $username);
-    // Avatar + grid covers are downloaded into storage now (same
-    // pattern as the video fetch's thumbnail download, board id 0 =
-    // no profile exists yet). A failed download keeps the CDN URL as
-    // the tile fallback — never a broken tile.
-    $avatarPath = '';
-    if (!empty($d['avatar_url'])) {
-        $avatarPath = ThumbnailStore::fetchToStorage((string)$d['avatar_url'], 0) ?? '';
+    $jobId = FetchJobService::create($wid, (int)$user['id'], $username, $input);
+    $_SESSION['profile_job_id'] = $jobId;
+    if (!FetchJobService::spawnWorker($jobId)) {
+        // exec() unavailable: run in this request (the old
+        // synchronous behaviour). The job row still carries the
+        // review, so the UI path is identical.
+        FetchJobService::runJob($jobId);
     }
-    $videos = $d['videos'] ?? [];
-    $dlOk = 0;
-    foreach ($videos as &$v) {
-        $v['cover_path'] = '';
-        if (!empty($v['cover_url'])) {
-            $p = ThumbnailStore::fetchToStorage((string)$v['cover_url'], 0);
-            if ($p !== null) { $v['cover_path'] = $p; $dlOk++; }
-        }
+    redirect('/boards/new?tab=profile&job=' . $jobId);
+}
+
+// fix36: the fetch-job status the new.php spinner polls (every ~3s).
+// Sweeps stale jobs first so a dead worker reports failed instead of
+// spinning forever. The review is never exposed here — Generate is
+// gated on the job row itself.
+if ($path === '/profiles/fetch/status' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    FetchJobService::sweepStale($wid);
+    $job = FetchJobService::find($wid, (int)($_GET['job'] ?? 0));
+    if ($job === null) {
+        http_response_code(404);
+        header('Content-Type: application/json');
+        echo json_encode(['ok' => false, 'error' => 'not_found']);
+        exit;
     }
-    unset($v);
-    error_log('Insight Studio profile fetch: @' . $username . ' — ' . count($videos) . ' videos, ' . $dlOk . ' covers stored, avatar ' . ($avatarPath !== '' ? 'stored' : 'kept as URL'));
-    $_SESSION['profile_review'] = ProfileService::reviewFromFetch($d, $username, $avatarPath, $videos);
-    redirect('/boards/new?tab=profile');
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => true] + FetchJobService::publicStatus($job));
+    exit;
 }
 
 // Generate the profile from the reviewed fetch. Missing fields are
@@ -603,8 +634,32 @@ if ($path === '/profiles/fetch' && $method === 'POST') {
 if ($path === '/profiles/generate' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
-    $review = $_SESSION['profile_review'] ?? null;
-    if (!$review) { flash('err', 'No fetched profile to generate from — fetch a TikTok profile first.'); redirect('/boards/new?tab=profile'); }
+    // fix36: Generate reads the COMPLETED job's review first — the
+    // review only exists on the job row when the job is complete, so
+    // Generate cannot run before all 25 videos are downloaded. The
+    // old session review is kept only as a fallback for fetches
+    // started before this change. The job is deleted after Generate
+    // (it is consumed).
+    $review = null;
+    $job = null;
+    $jobId = (int)($_POST['job'] ?? $_SESSION['profile_job_id'] ?? 0);
+    if ($jobId > 0) {
+        $job = FetchJobService::find($wid, $jobId);
+        if ($job !== null && $job['status'] === 'complete' && is_array($job['review'] ?? null)) {
+            $review = $job['review'];
+            FetchJobService::delete($jobId);
+            unset($_SESSION['profile_job_id']);
+        }
+    }
+    if ($review === null) $review = $_SESSION['profile_review'] ?? null;
+    if (!$review) {
+        if ($job !== null && in_array($job['status'], ['queued', 'running'], true)) {
+            flash('err', 'The fetch is still running — the Generate button appears when it finishes downloading all videos.');
+        } else {
+            flash('err', 'No fetched profile to generate from — fetch a TikTok profile first.');
+        }
+        redirect('/boards/new?tab=profile');
+    }
     $id = ProfileService::createFromReview($wid, (int)$user['id'], $review);
     unset($_SESSION['profile_review']);
     // s9corr: a fresh fetch must reach the feeds — drop today's
@@ -1606,8 +1661,13 @@ if ($path === '/admin/backup/restore' && $method === 'POST') {
 if ($path === '/admin/feed' && $method === 'GET') {
     Auth::requireRole(['owner', 'admin']);
     $profiles = FeedService::allProfiles($wid);
+    // fix36: the feed pool (29 accounts, rotation, refresh) — the
+    // view renders the Pool section from these.
     View::render('admin/feed', ['profiles' => $profiles, 'settings' => FeedService::profileSettings($wid),
         'home' => FeedService::dayInfo($wid, 'home'), 'friends' => FeedService::dayInfo($wid, 'friends'),
+        'poolAccounts' => PoolService::allAccounts($wid),
+        'poolRefresh' => PoolService::refreshInfo(),
+        'poolMissing' => PoolService::missingProfileAccounts($wid),
         'active' => 'settings'], 'Feed settings');
     exit;
 }
@@ -1621,6 +1681,49 @@ if ($path === '/admin/feed' && $method === 'POST') {
     } elseif ($action === 'regen_friends') {
         FeedService::regenerateDay($wid, 'friends');
         flash('ok', "Today's Friends feed was re-shuffled.");
+    } elseif ($action === 'pool_refresh_interval') {
+        // fix36: how often the pool rotates to fresh accounts. The
+        // interval is UNSETTLED with the user (1–2 weeks or monthly)
+        // — the admin can set it here; the default is 14 days and
+        // must be confirmed before it is treated as agreed. (The
+        // interval is a single app-wide setting, not per workspace.)
+        $days = (int)($_POST['pool_refresh_interval_days'] ?? 0);
+        if ($days < PoolService::REFRESH_INTERVAL_MIN_DAYS || $days > PoolService::REFRESH_INTERVAL_MAX_DAYS) {
+            flash('err', 'Refresh interval must be between ' . PoolService::REFRESH_INTERVAL_MIN_DAYS . ' and ' . PoolService::REFRESH_INTERVAL_MAX_DAYS . ' days.');
+        } else {
+            PoolService::setRefreshInterval($days);
+            flash('ok', 'Pool refresh interval set to ' . $days . ' days. (Interval not yet confirmed with the user — treat as provisional.)');
+        }
+    } elseif ($action === 'pool_refresh') {
+        // fix36: retire the old pool, activate the supplied fresh
+        // accounts (one username or link per line). Discovery of the
+        // fresh accounts is a HUMAN step — the admin pastes the
+        // links the user sent; the app never invents accounts.
+        // refresh() also invalidates today's feeds.
+        $parsed = PoolService::parseUsernames((string)($_POST['pool_usernames'] ?? ''));
+        $bad = $parsed['invalid'];
+        $names = $parsed['usernames'];
+        if ($names === []) {
+            flash('err', 'No valid usernames — paste one TikTok username or profile link per line.');
+        } else {
+            PoolService::refresh($wid, $names);
+            $msg = 'Pool refreshed: ' . count($names) . ' fresh account(s) activated, the old pool retired. Fetch the new accounts below, then re-shuffle today’s feeds.';
+            if ($bad !== []) $msg .= ' Skipped invalid lines: ' . implode(', ', array_slice($bad, 0, 5)) . (count($bad) > 5 ? '…' : '');
+            flash('ok', $msg);
+        }
+    } elseif ($action === 'pool_fetch_missing') {
+        // fix36: enqueue a background fetch job for every pool
+        // account with no stored profile yet; one worker runs them
+        // SEQUENTIALLY (bin/pool-fetch.php) so TikTok never sees a
+        // concurrent yt-dlp burst.
+        $ids = PoolService::enqueueMissingFetches($wid, (int)$user['id']);
+        $n = count($ids);
+        if ($n === 0) {
+            flash('ok', 'Every pool account already has a fetched profile.');
+        } else {
+            FetchJobService::spawnPoolWorker($wid);
+            flash('ok', $n . ' pool fetch job(s) queued — they run one at a time in the background (a full 25-account fetch takes a while). Check the Inbox/Home feeds after they finish.');
+        }
     } elseif ($action === 'backfill_profile') {
         // h10: backfill one profile's avatar URL + per-video
         // engagement from the freshest fetch of the SAME username

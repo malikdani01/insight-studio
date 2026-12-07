@@ -1,7 +1,7 @@
 <?php // Admin Panel — Home / Friends feed settings (Step 9). Owner/admin only (route-enforced). ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Feed <span class="grad">settings</span></h1>
-<p class="lede">Which fetched profiles feed the Home and Friends feeds, and whether each counts as followed or suggested in Friends. Both feeds pick 25 reels a day from the system's own fetched videos, shuffled fresh each morning — a different shuffle in each feed.</p>
+<p class="lede">Each day, one video is picked from each account in the feed pool below (25 accounts → 25 reels, no repeats), split Home 15 + Friends 10. Until the pool accounts are fetched, the feeds fall back to the profiles above. The pool re-picks a new video per account every day and cycles back only after every video has been shown.</p>
 
 <p><a href="/admin/keys">← Back to Access keys</a> · <a href="/admin/backup">Backup →</a> · <a href="/dashboard">← Back to Dashboard</a></p>
 
@@ -14,6 +14,62 @@
     <button type="submit" name="action" value="regen_friends">Re-shuffle today's Friends feed</button>
   </form>
   <p class="small">Re-shuffling picks a new random set for today. The feeds re-shuffle on their own every morning.</p>
+</div>
+
+<?php /* fix36 — Feed pool: the 29 persistent pool accounts, rotation
+   state, refresh interval + refresh, and the fetch-missing button.
+   All data comes from PoolService (route-passed); nothing here is
+   invented — an account shows "not fetched" until a real profile
+   fetch stores it. */ ?>
+<?php $poolAccounts = $poolAccounts ?? []; $poolRefresh = $poolRefresh ?? ['interval_days' => 14, 'last_at' => '', 'next_at' => '', 'due' => false]; $poolMissing = $poolMissing ?? []; ?>
+<div class="card">
+  <h3>Feed pool (rotation) — <?= count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? '') === 'active')) ?> active accounts</h3>
+  <p class="small">One video per pool account per day, newest unshown first — no repeats. Home takes the first 15, Friends the last 10. When an account runs out of unshown videos, the next pick cycles to its oldest shown video (re-fetch it from Create → TikTok Profile Link for fresh videos). Accounts below with no fetched profile yet do not feed the pool — the legacy profiles above fill in until they are fetched.</p>
+  <p class="small">Last refresh: <b><?= e((string)($poolRefresh['last_at'] ?? '') !== '' ? (string)$poolRefresh['last_at'] : 'never') ?></b> · Next refresh due: <b><?= e((string)($poolRefresh['next_at'] ?? '') !== '' ? (string)$poolRefresh['next_at'] : '—') ?></b>
+  <?php if (!empty($poolRefresh['due'])): ?> <b style="color:#b91c1c">— refresh is due.</b><?php endif; ?></p>
+  <form method="post" action="/admin/feed" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+    <input type="hidden" name="csrf" value="<?= e(Csrf::token()) ?>">
+    <label for="pool_refresh_interval_days">Refresh every</label>
+    <input type="number" id="pool_refresh_interval_days" name="pool_refresh_interval_days" min="1" max="60" value="<?= (int)($poolRefresh['interval_days'] ?? 14) ?>" style="width:70px">
+    <span>days</span>
+    <button type="submit" name="action" value="pool_refresh_interval">Save interval</button>
+  </form>
+  <p class="small">The refresh interval is provisional — the user has not confirmed 1–2 weeks vs monthly yet (default 14 days).</p>
+  <form method="post" action="/admin/feed" style="margin-bottom:12px">
+    <input type="hidden" name="csrf" value="<?= e(Csrf::token()) ?>">
+    <label for="pool_usernames"><b>Refresh the pool (retire the old accounts, activate fresh ones)</b></label><br>
+    <textarea id="pool_usernames" name="pool_usernames" rows="4" style="width:100%;margin-top:6px" placeholder="One TikTok username or profile link per line, e.g.&#10;@bbcnews&#10;https://www.tiktok.com/@skynews"></textarea>
+    <p class="small">Paste the fresh accounts the user sent (one per line). The old pool is retired and the new accounts are activated — then fetch them with the button below. The app never invents accounts.</p>
+    <button type="submit" name="action" value="pool_refresh">Refresh pool with these accounts</button>
+  </form>
+  <?php if ($poolMissing !== []): ?>
+  <form method="post" action="/admin/feed" style="margin-bottom:12px">
+    <input type="hidden" name="csrf" value="<?= e(Csrf::token()) ?>">
+    <p class="small"><b><?= count($poolMissing) ?> pool account(s) have no fetched profile yet:</b> <?= e(implode(', ', array_map(fn($u) => '@' . $u, $poolMissing))) ?></p>
+    <button type="submit" name="action" value="pool_fetch_missing">Fetch missing pool accounts (one at a time, in the background)</button>
+  </form>
+  <?php else: ?>
+    <p class="small">Every pool account has a fetched profile.</p>
+  <?php endif; ?>
+  <?php if ($poolAccounts !== []): ?>
+  <div style="overflow-x:auto">
+  <table style="width:100%;border-collapse:collapse">
+    <thead><tr style="text-align:left"><th>Account</th><th>Source</th><th>Status</th><th>Fetched profile</th></tr></thead>
+    <tbody>
+    <?php foreach ($poolAccounts as $a): ?>
+      <tr style="border-top:1px solid var(--hatch-widget-border, #ddd)">
+        <td>@<?= e((string)($a['username'] ?? '')) ?></td>
+        <td><?= e((string)($a['source'] ?? '')) ?></td>
+        <td><?= e((string)($a['status'] ?? '')) ?></td>
+        <td><?php if (!empty($a['has_profile'])): ?><a href="/profiles/<?= (int)$a['profile_id'] ?>">profile <?= (int)$a['profile_id'] ?></a> · <?= (int)($a['video_count'] ?? 0) ?> videos<?php else: ?>not fetched<?php endif; ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+  <?php else: ?>
+    <p class="small">No pool accounts yet — the pool is seeded automatically on the first feed build (29 accounts: the user's 10 + 19 verified daily posters).</p>
+  <?php endif; ?>
 </div>
 
 <div class="card">

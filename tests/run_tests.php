@@ -35,6 +35,8 @@ require __DIR__ . '/../src/BoardService.php';
 require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';
 require __DIR__ . '/../src/InboxService.php';
+require __DIR__ . '/../src/PoolService.php';
+require __DIR__ . '/../src/FetchJobService.php';
 require __DIR__ . '/../src/SearchService.php';
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION = [];
@@ -7002,6 +7004,275 @@ check('fix35: profile player download abort is 150s (was 90s — same bound as t
     substr_count($pfShowSrc, '}, 150000);') === 1
     && !str_contains($pfShowSrc, '}, 90000);')
     && str_contains($pfShowSrc, '}, 3000);'));
+
+// --- fix36: background fetch job + feed pool rotation + pool Inbox (2026-12-08) ---
+// Deploy #32 LIVE proved playback works but first-view downloads are
+// slow (on-demand yt-dlp, up to ~90s stalls). This round downloads
+// ALL 25 videos BEFORE Generate (background job + visible spinner +
+// progress), picks each day's 25 reels as ONE video per pool account
+// (no repeats, rotation, Home 15 + Friends 10), builds the Inbox
+// contacts from the real fetched pool profiles, and adds the pool
+// auto-refresh mechanism (configurable interval, default 14 days —
+// UNSETTLED with the user, see the proof).
+// Fixtures live in their OWN workspace ($f36Wid): profiles for the
+// first 25 pool accounts (3 videos each, newest first), so the pool
+// picks are fully determined. A second workspace ($f36bWid) holds
+// only the s9-style own + other profiles — the pool is empty there,
+// so the legacy backfill must reproduce the s9 counts (Home 3 /
+// Friends 5). A third ($f36rWid) is used for the refresh tests (a
+// refresh retires the pool, so it must not run in $f36Wid).
+check('fix36: new tables exist (fetch_jobs, feed_pool, feed_shown, feed_pool_days)',
+    Database::tableExists('fetch_jobs') && Database::tableExists('feed_pool')
+    && Database::tableExists('feed_shown') && Database::tableExists('feed_pool_days'));
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix36','f36')")->execute();
+$f36Wid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f36Wid, $uid, 'owner']);
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix36Backfill','f36b')")->execute();
+$f36bWid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f36bWid, $uid, 'owner']);
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix36Refresh','f36r')")->execute();
+$f36rWid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f36rWid, $uid, 'owner']);
+// Seed the pool (seedPool only — NOT dailyPicks, which would cache
+// an empty pick for the day before the fixtures exist) and take the
+// first 25 accounts. activeAccounts returns ROWS, not usernames.
+PoolService::seedPool($f36Wid);
+$f36PoolRows = PoolService::activeAccounts($f36Wid);
+$f36Pool = array_column($f36PoolRows, 'username');
+check('fix36: pool seeds 29 accounts (user\'s 10 first, then 19 verified) in the DB table',
+    count($f36Pool) === 29
+    && array_slice($f36Pool, 0, 10) === ['bandungfootballcom', 'usatoday', 'usanetwork', 'europe1', 'estherluxey', 'adorable_caro', 'elisehoogerdijk', 'arnaldomangini', 'paky__official', 'ornellazocco26']
+    && in_array('bbcnews', $f36Pool, true) && in_array('tiboinshape', $f36Pool, true)
+    && !in_array('guardian', $f36Pool, true)); // reserves are NOT active
+$f36Users = array_slice($f36Pool, 0, 25);
+foreach ($f36Users as $f36u) {
+    $f36Vids = [];
+    for ($i = 0; $i < 3; $i++) {
+        $f36Vids[] = ['title' => 'Pool video ' . $f36u . ' ' . $i, 'video_id' => 'f36-' . $f36u . '-' . $i,
+            'views' => 1000 + $i, 'likes' => 100 + $i, 'comments' => 10 + $i, 'saves' => 5, 'shares' => 2,
+            'duration_s' => 30, 'posted_at' => '2026-12-0' . (7 - $i) . ' 12:00:00',
+            'region' => '', 'music' => '', 'cover_url' => 'https://example.com/' . $f36u . '-' . $i . '.jpg', 'play_urls' => []];
+    }
+    $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f36Wid, $uid, $f36u, 'Pool ' . $f36u, 'pool fixture', 5, 5000, 50000, 3, '4', json_encode($f36Vids), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+    $f36Pid = (int)$pdo->lastInsertId();
+    $pdo->prepare('UPDATE profiles SET avatar_url=? WHERE id=?')->execute(['https://example.com/avatar-' . $f36u . '.jpg', $f36Pid]);
+}
+$f36Day1 = PoolService::dailyPicks($f36Wid, '2026-12-08', '');
+check('fix36: dailyPicks takes ONE video per account — 25 picks, 25 different creators, each the newest unshown video',
+    count($f36Day1) === 25
+    && count(array_unique(array_column($f36Day1, 'author_username'))) === 25
+    && count(array_unique(array_column($f36Day1, 'video_id'))) === 25
+    && count(array_filter($f36Day1, fn($it) => str_ends_with((string)($it['video_id'] ?? ''), '-0'))) === 25);
+$f36Home = FeedService::feedItems($f36Wid, 'home', '2026-12-08');
+$f36Friends = FeedService::feedItems($f36Wid, 'friends', '2026-12-08');
+check('fix36: Home 15 + Friends 10 split of the SAME daily 25 (no overlap, union is the full pick)',
+    count($f36Home) === 15 && count($f36Friends) === 10
+    && count(array_intersect(array_column($f36Home, 'video_id'), array_column($f36Friends, 'video_id'))) === 0
+    && count(array_unique(array_merge(array_column($f36Home, 'video_id'), array_column($f36Friends, 'video_id')))) === 25);
+$f36Day2 = PoolService::dailyPicks($f36Wid, '2026-12-09', '');
+$f36Day3 = PoolService::dailyPicks($f36Wid, '2026-12-10', '');
+check('fix36: rotation — no repeats across days (day 2 picks the 2nd video per account, day 3 the 3rd)',
+    count(array_intersect(array_column($f36Day1, 'video_id'), array_column($f36Day2, 'video_id'))) === 0
+    && count(array_filter($f36Day2, fn($it) => str_ends_with((string)($it['video_id'] ?? ''), '-1'))) === 25
+    && count(array_intersect(array_column($f36Day1, 'video_id'), array_column($f36Day3, 'video_id'))) === 0
+    && count(array_filter($f36Day3, fn($it) => str_ends_with((string)($it['video_id'] ?? ''), '-2'))) === 25);
+$f36Day4 = PoolService::dailyPicks($f36Wid, '2026-12-11', '');
+check('fix36: cycle after exhaustion — day 4 (all 3 shown) cycles to the oldest shown video per account',
+    array_column($f36Day4, 'video_id') === array_column($f36Day1, 'video_id')
+    || count(array_intersect(array_column($f36Day4, 'video_id'), array_column($f36Day1, 'video_id'))) === 25);
+check('fix36: feed_shown records every shown video (one row per username+video_key — the table dedupes by key, so 25 accounts × 3 videos = 75)',
+    (int)$pdo->query("SELECT COUNT(*) FROM feed_shown WHERE workspace_id=$f36Wid")->fetchColumn() === 75
+    && (int)$pdo->query("SELECT COUNT(*) FROM feed_shown WHERE workspace_id=$f36Wid AND shown_day='2026-12-08'")->fetchColumn() === 25);
+check('fix36: backfill when the pool is short — a workspace with no pool profiles keeps the legacy counts (Home 3 / Friends 5)',
+    (function () use ($pdo, $f36bWid, $uid, $s9Cols, $s9Qs, $s9OwnVideos, $s9OtherVideos): bool {
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f36bWid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 3, '4', json_encode($s9OwnVideos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f36bWid, $uid, 'fadi_pindi', 'Fadi Pindi', 'Daily videos', 2, 14100, 437600, 2, '9+', json_encode($s9OtherVideos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        return count(FeedService::feedItems($f36bWid, 'home', '2026-12-08')) === 3
+            && count(FeedService::feedItems($f36bWid, 'friends', '2026-12-08')) === 5;
+    })());
+check('fix36: Inbox contacts are the real pool profiles — max 10, one per username, real avatar + name, "shared a video"',
+    (function () use ($f36Wid): bool {
+        InboxService::regenerateOnFetch($f36Wid);
+        $rows = InboxService::list($f36Wid);
+        $contacts = array_values(array_filter($rows, fn($r) => ($r['preview'] ?? '') === 'shared a video'
+            && ($r['row_kind'] ?? '') === 'chat' && ($r['avatar_kind'] ?? '') === 'photo'));
+        if (count($contacts) !== 10) return false;
+        if (count(array_unique(array_column($contacts, 'name'))) !== 10) return false;
+        foreach ($contacts as $c) {
+            if (($c['avatar_url'] ?? '') === '') return false;
+            if (($c['time'] ?? '') === '') return false; // latest video date, never empty for a fetched profile
+        }
+        // The old repeated "Vault Clips" rows are gone: pool contacts are deduped by username.
+        $names = array_column($rows, 'name');
+        return count(array_filter($names, fn($n) => $n === 'Vault Clips')) === 0
+            && count($rows) >= 15 && count($rows) <= 20;
+    })());
+check('fix36: username parsing — link / @user / bare all normalize; invalid lines are reported, never silently kept',
+    (function (): bool {
+        $p = PoolService::parseUsernames("https://www.tiktok.com/@bbcnews\n@skynews\ndailymail\nbad-user!\n\n@@\n" . str_repeat('x', 30));
+        return $p['usernames'] === ['bbcnews', 'skynews', 'dailymail']
+            && count($p['invalid']) === 3
+            && PoolService::normalizeUsername('https://www.tiktok.com/@Some_User.1?x=1') === 'some_user.1';
+    })());
+check('fix36: invalidateToday clears the pool pick too (feed_pool_days + feed_days for today)',
+    (function () use ($f36Wid): bool {
+        FeedService::feedItems($f36Wid, 'home'); // default day = today (PHP/APP_TZ date)
+        $pdo = Database::pdo();
+        $today = date('Y-m-d'); // PHP date, NOT SQLite date('now') (UTC) — the app picks days in APP_TZ.
+        $before = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool_days WHERE workspace_id=$f36Wid AND day='$today'")->fetchColumn();
+        FeedService::invalidateToday($f36Wid);
+        $afterPool = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool_days WHERE workspace_id=$f36Wid AND day='$today'")->fetchColumn();
+        $afterDays = (int)$pdo->query("SELECT COUNT(*) FROM feed_days WHERE workspace_id=$f36Wid AND day='$today'")->fetchColumn();
+        return $before >= 1 && $afterPool === 0 && $afterDays === 0;
+    })());
+// --- fix36: background fetch job lifecycle (stubbed Apify + TikWM + yt-dlp) ---
+Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+Settings::set('apify_actor_id', 'socialscrapers/tiktok-scraper');
+$f36ApifyItems = [
+    ['dataType' => 'profile', 'uniqueId' => 'testjobuser', 'nickname' => 'Test Job User', 'signature' => 'Job test bio',
+        'followingCount' => 56, 'followerCount' => 1234, 'heartCount' => 7890, 'videoCount' => 3],
+    ['id' => 'f36jobvid1', 'text' => 'Job video one', 'playCount' => 100, 'diggCount' => 10, 'commentCount' => 1, 'shareCount' => 0, 'collectCount' => 0, 'createTime' => 1785381300, 'videoMeta' => ['duration' => 30]],
+    ['id' => 'f36jobvid2', 'text' => 'Job video two', 'playCount' => 200, 'diggCount' => 20, 'commentCount' => 2, 'shareCount' => 1, 'collectCount' => 1, 'createTime' => 1785294900, 'videoMeta' => ['duration' => 25]],
+    ['id' => 'f36jobfail1', 'text' => 'Job fail video', 'playCount' => 300, 'diggCount' => 30, 'commentCount' => 3, 'shareCount' => 2, 'collectCount' => 2, 'createTime' => 1785208500, 'videoMeta' => ['duration' => 20]],
+];
+ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($f36ApifyItems): array {
+    if ($method === 'POST') return ['ok' => true, 'data' => ['data' => ['id' => 'run-f36', 'defaultDatasetId' => 'ds-f36']]];
+    if (str_contains($path, 'actor-runs')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    if (str_contains($path, 'datasets')) return ['ok' => true, 'data' => $f36ApifyItems];
+    return ['ok' => false, 'error' => 'apify_http_error'];
+});
+TikWmClient::setTransport(function (string $url): array {
+    if (str_contains($url, '/user/info')) {
+        return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['user' => [
+            'signature' => 'Job test bio', 'follower_count' => 1234, 'following_count' => 56,
+            'total_favorited' => 7890, 'aweme_count' => 3, 'verified' => false], 'stats' => []]])];
+    }
+    // userPosts: empty list — enrichment keeps the Apify videos, Novi is never called.
+    return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['videos' => []]])];
+});
+FetchJobService::$downloadRunner = function (string $cmd): array {
+    if (str_contains($cmd, '--version')) return [0, ''];
+    if (str_contains($cmd, 'f36jobfail1')) return [1, 'ERROR: Video unavailable'];
+    if (!preg_match("/--output\\s+'([^']+)\\/video\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
+    file_put_contents($m[1] . '/video.mp4', "\x00\x00\x00\x18ftypisom" . str_repeat("\x00", 2048));
+    return [0, ''];
+};
+$f36JobId = FetchJobService::create($f36Wid, $uid, 'testjobuser', 'testjobuser');
+$f36JobBefore = FetchJobService::find($f36Wid, $f36JobId);
+check('fix36: job starts queued and Generate is gated — publicStatus reports review_ready=false before completion',
+    $f36JobBefore !== null && $f36JobBefore['status'] === 'queued'
+    && FetchJobService::publicStatus($f36JobBefore)['review_ready'] === false);
+check('fix36: claim is atomic — the first worker wins, the second gets false',
+    (function () use ($f36Wid): bool {
+        $id = FetchJobService::create($f36Wid, 1, 'claimtest', 'claimtest');
+        $first = FetchJobService::claim($id);
+        $second = FetchJobService::claim($id);
+        return $first === true && $second === false;
+    })());
+check('fix36: sweepStale marks a dead worker\'s job failed (heartbeat > 180s) instead of spinning forever',
+    (function () use ($f36Wid, $pdo): bool {
+        $id = FetchJobService::create($f36Wid, 1, 'staletest', 'staletest');
+        FetchJobService::claim($id);
+        $pdo->prepare("UPDATE fetch_jobs SET heartbeat_at=datetime('now', '-300 seconds') WHERE id=?")->execute([$id]);
+        FetchJobService::sweepStale($f36Wid);
+        $job = FetchJobService::find($f36Wid, $id);
+        return $job !== null && $job['status'] === 'failed' && $job['error'] === 'worker_stopped'
+            && FetchJobService::errorMessage('worker_stopped') !== '' && !str_contains(FetchJobService::errorMessage('worker_stopped'), 'worker_stopped');
+    })());
+FetchJobService::runJob($f36JobId);
+$f36Job = FetchJobService::find($f36Wid, $f36JobId);
+check('fix36: job completes with ALL videos downloaded (local_path set) and the one failed video noted honestly, never blocking',
+    (function () use ($f36Job): bool {
+        if ($f36Job === null || $f36Job['status'] !== 'complete') return false;
+        if ((int)($f36Job['videos_total'] ?? 0) !== 3 || (int)($f36Job['videos_done'] ?? 0) !== 3) return false;
+        if ((int)($f36Job['videos_failed'] ?? 0) !== 1) return false;
+        if (($f36Job['failed_titles'] ?? []) !== ['Job fail video']) return false;
+        $review = $f36Job['review'];
+        if (!is_array($review) || ($review['username'] ?? '') !== 'testjobuser') return false;
+        $videos = $review['videos'] ?? [];
+        if (count($videos) !== 3) return false;
+        if (!str_starts_with((string)($videos[0]['local_path'] ?? ''), '/storage/profile-videos/video_0_')) return false;
+        if (!str_starts_with((string)($videos[1]['local_path'] ?? ''), '/storage/profile-videos/video_0_')) return false;
+        if ((string)($videos[2]['local_path'] ?? 'x') !== '') return false; // failed video: no local_path, honestly empty
+        return FetchJobService::publicStatus($f36Job)['review_ready'] === true
+            && str_contains(FetchJobService::publicStatus($f36Job)['progress_text'], '1 video');
+    })());
+// Clean up the fake mp4s the stub runner wrote into the tree's storage (never leave test files behind).
+if (is_array($f36Job['review']['videos'] ?? null)) {
+    foreach ($f36Job['review']['videos'] as $v) {
+        $lp = (string)($v['local_path'] ?? '');
+        if (str_starts_with($lp, '/storage/profile-videos/')) @unlink(APP_ROOT . '/storage/profile-videos/' . basename($lp));
+    }
+}
+check('fix36: job fail path — an invalid username fails the job with an honest error, never a half review',
+    (function () use ($f36Wid): bool {
+        $id = FetchJobService::create($f36Wid, 1, '', '!!!');
+        FetchJobService::runJob($id);
+        $job = FetchJobService::find($f36Wid, $id);
+        return $job !== null && $job['status'] === 'failed' && $job['error'] === 'invalid_profile'
+            && FetchJobService::publicStatus($job)['review_ready'] === false
+            && str_contains(FetchJobService::errorMessage('invalid_profile'), 'does not look like');
+    })());
+check('fix36: pool fetch-missing enqueues one job per pool account with no stored profile (4 left in the fixture workspace)',
+    (function () use ($f36Wid): bool {
+        $ids = PoolService::enqueueMissingFetches($f36Wid, 1);
+        $queued = FetchJobService::queuedJobs($f36Wid);
+        return count($ids) === 4 && count($queued) === 4
+            && count(array_unique(array_column($queued, 'username'))) === 4;
+    })());
+check('fix36: refresh retires the old pool, activates the fresh accounts, and computes the next refresh from the interval',
+    (function () use ($f36rWid): bool {
+        PoolService::seedPool($f36rWid); // seeds the 29
+        $info0 = PoolService::refreshInfo();
+        if ($info0['interval_days'] !== 14 || $info0['last_at'] !== '') return false;
+        PoolService::refresh($f36rWid, ['freshpool1', 'freshpool2']);
+        $active = array_column(PoolService::activeAccounts($f36rWid), 'username');
+        $info = PoolService::refreshInfo();
+        $all = PoolService::allAccounts($f36rWid);
+        $retired = array_filter($all, fn($a) => ($a['status'] ?? '') === 'retired');
+        return $active === ['freshpool1', 'freshpool2']
+            && count($retired) === 29
+            && $info['last_at'] === date('Y-m-d')
+            && $info['next_at'] === date('Y-m-d', strtotime('+14 days'))
+            && $info['due'] === false;
+    })());
+check('fix36: refresh interval is configurable (7 days) and refresh rejects an empty account list',
+    (function () use ($f36rWid): bool {
+        PoolService::setRefreshInterval(7);
+        $info = PoolService::refreshInfo();
+        $before = array_column(PoolService::activeAccounts($f36rWid), 'username');
+        PoolService::refresh($f36rWid, []);
+        return $info['interval_days'] === 7
+            && $info['next_at'] === date('Y-m-d', strtotime($info['last_at'] . ' +7 days'))
+            && array_column(PoolService::activeAccounts($f36rWid), 'username') === $before;
+    })());
+ApifyClient::setApiTransport(null);
+TikWmClient::setTransport(null);
+FetchJobService::$downloadRunner = null;
+Settings::delete('apify_api_key');
+Settings::delete('apify_actor_id');
+check('fix36: new.php shows a VISIBLE spinner + progress block and polls the status endpoint; Generate is in the review card only',
+    (function (): bool {
+        $src = file_get_contents(__DIR__ . '/../views/boards/new.php');
+        return str_contains($src, 'fetch-spinner')
+            && str_contains($src, 'profile-fetch-progress')
+            && str_contains($src, "fetch('/profiles/fetch/status?job='")
+            && str_contains($src, '4–10 minutes')
+            && str_contains($src, 'name="job"')
+            && str_contains($src, 'Generate profile')
+            // The spinner CSS is inline in the view (NOT app.css) so the shell bundle is untouched.
+            && !str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'fetch-spinner');
+    })());
+check('fix36: routes exist — status endpoint, job-aware generate, pool admin actions',
+    str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "/profiles/fetch/status")
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'profileJobStatus')
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_fetch_missing')
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
+    && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
+    && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
+check('fix36: no shell file changed — CACHE stays v78 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v78')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=78'));
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

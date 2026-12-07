@@ -1,0 +1,452 @@
+<?php
+declare(strict_types=1);
+// fix36 (2026-12-08) — fetch + pool round: the feed pool.
+//
+// The pool is the 29 REAL TikTok accounts the feed draws ONE video
+// each from, per day: Home (For You) 15 + Friends 10. Every account
+// below is a real profile from
+// ~/workspace/profile-analytics/analysis/feed-pool-accounts.md — the
+// user's 10 picks + 19 Muse-verified European daily posters (verified
+// 2026-12-07 from real recent post dates). No invented accounts, no
+// invented counts/DPs/captions: a pool account only enters the feed
+// once it has been FETCHED as a profile (its real videos, real name,
+// real DP, real counts, real caption, real music cover). An account
+// with no stored profile contributes nothing — the feed backfills
+// from the legacy pool (own videos for Home, all profiles for
+// Friends) until it is fetched, so the feed never shrinks during the
+// transition and never shows invented data.
+//
+// Rotation: feed_shown records every (username, video) the day-pick
+// served. Each build picks the NEWEST unshown video per account; when
+// an account runs out of unshown videos it cycles to its OLDEST shown
+// video (only after exhaustion). A profile re-fetch brings fresh
+// video_ids, so the account yields new videos again. The daily pick
+// (one 25-video list per day+salt) is cached in feed_pool_days and
+// shared by Home and Friends — the split is one shuffle, not two, so
+// the two feeds never show the same video on the same day.
+//
+// Auto-refresh: the pool is retired and replaced on a configurable
+// interval (default 14 days — the interval is UNSETTLED with the user
+// and must be confirmed before it is treated as agreed). Account
+// DISCOVERY (finding new usernames) is a human step — the user sends
+// links, the admin pastes them — because the app cannot invent
+// accounts: the refresh mechanism retires the old pool, activates the
+// supplied accounts, and fetches them; it never invents a username.
+final class PoolService {
+    public const HOME_COUNT = 15;
+    public const FRIENDS_COUNT = 10;
+    public const POOL_SIZE = 25;
+    /** Inbox contacts from the pool: at most this many rows. */
+    public const CONTACT_COUNT = 10;
+    public const REFRESH_INTERVAL_DAYS_DEFAULT = 14;
+    public const REFRESH_INTERVAL_MIN_DAYS = 1;
+    public const REFRESH_INTERVAL_MAX_DAYS = 60;
+
+    /** The seed pool: the user's 10 picks first, then the 19 verified
+        European daily posters (feed-pool-accounts.md). 'user' =
+        the user's own pick; 'verified' = Muse-verified 2026-12-07. */
+    public const ACCOUNTS = [
+        ['bandungfootballcom', 'user'],
+        ['usatoday', 'user'],
+        ['usanetwork', 'user'],
+        ['europe1', 'user'],
+        ['estherluxey', 'user'],
+        ['adorable_caro', 'user'],
+        ['elisehoogerdijk', 'user'],
+        ['arnaldomangini', 'user'],
+        ['paky__official', 'user'],
+        ['ornellazocco26', 'user'],
+        ['bbcnews', 'verified'],
+        ['skynews', 'verified'],
+        ['dailymail', 'verified'],
+        ['gbnews', 'verified'],
+        ['thesun', 'verified'],
+        ['itvnews', 'verified'],
+        ['thetimes', 'verified'],
+        ['dwnews', 'verified'],
+        ['tagesschau', 'verified'],
+        ['france24', 'verified'],
+        ['elpais', 'verified'],
+        ['bild', 'verified'],
+        ['ladbible', 'verified'],
+        ['tntsports', 'verified'],
+        ['bundesliga', 'verified'],
+        ['seriea', 'verified'],
+        ['ligue1', 'verified'],
+        ['fifaworldcup', 'verified'],
+        ['tiboinshape', 'verified'],
+    ];
+
+    /** Seed the pool for this workspace (idempotent — INSERT OR
+        IGNORE, so a later seed never duplicates or resurrects a
+        retired account). */
+    public static function seedPool(int $wsId): void {
+        $st = Database::pdo()->prepare(
+            'INSERT OR IGNORE INTO feed_pool (workspace_id, username, source, status) VALUES (?,?,?,?)');
+        foreach (self::ACCOUNTS as [$username, $source]) {
+            $st->execute([$wsId, $username, $source, 'active']);
+        }
+    }
+
+    /** Active pool accounts, seed order (the user's 10 first). */
+    public static function activeAccounts(int $wsId): array {
+        self::seedPool($wsId);
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM feed_pool WHERE workspace_id=? AND status=? ORDER BY id ASC');
+        $st->execute([$wsId, 'active']);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** All pool accounts (active + retired), seed order. */
+    public static function allAccounts(int $wsId): array {
+        self::seedPool($wsId);
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM feed_pool WHERE workspace_id=? ORDER BY id ASC');
+        $st->execute([$wsId]);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Add one account to the pool (user-supplied link/username).
+        Returns false for an invalid username or a duplicate. */
+    public static function addAccount(int $wsId, string $username, string $source = 'user'): bool {
+        $username = self::normalizeUsername($username);
+        if ($username === '') return false;
+        if (!in_array($source, ['user', 'verified', 'reserve'], true)) $source = 'user';
+        try {
+            $st = Database::pdo()->prepare(
+                'INSERT INTO feed_pool (workspace_id, username, source, status) VALUES (?,?,?,?)');
+            $st->execute([$wsId, $username, $source, 'active']);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /** Retire one account (it stops entering the daily pick). */
+    public static function retireAccount(int $wsId, string $username): bool {
+        $username = self::normalizeUsername($username);
+        if ($username === '') return false;
+        $st = Database::pdo()->prepare(
+            "UPDATE feed_pool SET status='retired', retired_at=datetime('now') WHERE workspace_id=? AND username=? AND status='active'");
+        $st->execute([$wsId, $username]);
+        return $st->rowCount() > 0;
+    }
+
+    /** Extract a bare TikTok username from a pasted link, @handle or
+        bare username. Returns '' when the token is not a plausible
+        TikTok username (1–24 chars, letters/digits/._ only). */
+    public static function normalizeUsername(string $input): string {
+        $s = trim($input);
+        if ($s === '') return '';
+        // tiktok.com/@user or @user or user — take the part after the last '@'.
+        if (str_contains($s, '@')) {
+            $s = (string)substr($s, (int)strrpos($s, '@') + 1);
+        }
+        // Strip a trailing path/query (…/video/123, ?lang=en).
+        // (Delimiter ~ : the class contains / and #, so neither / nor # can delimit it.)
+        $s = (string)preg_split('~[/?#]~', $s, 2)[0];
+        $s = trim($s);
+        if (!preg_match('/^[A-Za-z0-9._]{1,24}$/', $s)) return '';
+        return strtolower($s);
+    }
+
+    /** Parse pasted links/usernames (one per line, comma- or
+        space-separated) into ['usernames' => deduped list, seed order
+        preserved, capped at 40, 'invalid' => tokens that are not
+        plausible TikTok usernames]. Invalid tokens are REPORTED, never
+        silently stored — the admin sees exactly which lines were
+        skipped. */
+    public static function parseUsernames(string $text): array {
+        $out = [];
+        $invalid = [];
+        foreach (preg_split('/[\s,;]+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $tok) {
+            $u = self::normalizeUsername((string)$tok);
+            if ($u !== '') {
+                if (!in_array($u, $out, true)) $out[] = $u;
+            } else {
+                $invalid[] = (string)$tok;
+            }
+        }
+        return ['usernames' => array_slice($out, 0, 40), 'invalid' => $invalid];
+    }
+
+    /** The freshest stored profile for a username (highest id), or
+        null when the account has never been fetched. */
+    public static function freshestProfileFor(int $wsId, string $username): ?array {
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM profiles WHERE workspace_id=? AND LOWER(username)=LOWER(?) ORDER BY id DESC LIMIT 1');
+        $st->execute([$wsId, $username]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return null;
+        $row['videos'] = ProfileService::decodeVideos($row);
+        return $row;
+    }
+
+    /** The dedupe/download key for a video row: video_id first, else
+        the canonical video_url. '' when the row carries neither — a
+        Temporary placeholder video has no key and can never be
+        downloaded or deduped, so the pool never picks it. */
+    public static function videoKey(array $video): string {
+        $id = (string)($video['video_id'] ?? '');
+        if ($id !== '') return 'id:' . $id;
+        $url = (string)($video['video_url'] ?? '');
+        if ($url !== '') return 'url:' . $url;
+        return '';
+    }
+
+    /** video_key => shown_day for one account's already-shown videos. */
+    public static function shownMap(int $wsId, string $username): array {
+        $st = Database::pdo()->prepare(
+            'SELECT video_key, shown_day FROM feed_shown WHERE workspace_id=? AND username=?');
+        $st->execute([$wsId, strtolower($username)]);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out[(string)$r['video_key']] = (string)$r['shown_day'];
+        }
+        return $out;
+    }
+
+    private static function markShown(int $wsId, string $username, string $videoKey, string $day): void {
+        Database::pdo()->prepare(
+            'INSERT OR IGNORE INTO feed_shown (workspace_id, username, video_key, shown_day, kind) VALUES (?,?,?,?,?)')
+            ->execute([$wsId, strtolower($username), $videoKey, $day, '']);
+    }
+
+    /**
+     * The day's pool pick: ONE video per pool account (up to 25),
+     * newest unshown first, cycling to the oldest shown video only
+     * after an account's videos are exhausted. Cached per
+     * (workspace, day, salt) in feed_pool_days and shared by Home
+     * and Friends — the split is one shuffle, so the two feeds never
+     * repeat a video on the same day. Accounts with no stored profile
+     * contribute nothing (no invented data); the caller backfills.
+     * Every picked video is recorded in feed_shown the day it is
+     * picked — the day's pick IS the day's 25 videos.
+     */
+    public static function dailyPicks(int $wsId, string $day, string $salt): array {
+        self::seedPool($wsId);
+        $pdo = Database::pdo();
+        $st = $pdo->prepare(
+            'SELECT payload FROM feed_pool_days WHERE workspace_id=? AND day=? AND salt=?');
+        $st->execute([$wsId, $day, $salt]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row && ($row['payload'] ?? '') !== '') {
+            $items = json_decode((string)$row['payload'], true);
+            if (is_array($items)) return $items;
+        }
+        $picks = [];
+        foreach (self::activeAccounts($wsId) as $acc) {
+            $username = (string)($acc['username'] ?? '');
+            if ($username === '') continue;
+            $profile = self::freshestProfileFor($wsId, $username);
+            if ($profile === null) continue;
+            $videos = is_array($profile['videos'] ?? null) ? $profile['videos'] : [];
+            if ($videos === []) continue;
+            $shown = self::shownMap($wsId, $username);
+            $pick = null;
+            $pickIndex = null;
+            // Newest unshown first (videos are stored newest-first).
+            foreach ($videos as $i => $v) {
+                if (!is_array($v)) continue;
+                $key = self::videoKey($v);
+                if ($key === '') continue;
+                if (!isset($shown[$key])) { $pick = $v; $pickIndex = (int)$i; break; }
+            }
+            if ($pick === null) {
+                // Exhausted: cycle to the OLDEST shown video — the
+                // one shown longest ago; ties break to the oldest
+                // video (last in the newest-first array).
+                $bestDay = null; $bestIdx = -1;
+                foreach ($videos as $i => $v) {
+                    if (!is_array($v)) continue;
+                    $key = self::videoKey($v);
+                    if ($key === '' || !isset($shown[$key])) continue;
+                    $d = $shown[$key];
+                    if ($bestDay === null || $d < $bestDay || ($d === $bestDay && (int)$i > $bestIdx)) {
+                        $bestDay = $d; $bestIdx = (int)$i; $pick = $v; $pickIndex = (int)$i;
+                    }
+                }
+            }
+            if ($pick === null || $pickIndex === null) continue;
+            $picks[] = FeedService::itemFromVideo($profile, $pick, $pickIndex, false);
+        }
+        // One shuffle for the whole day (seeded by day+salt, NOT by
+        // kind — Home takes the first 15, Friends the last 10).
+        mt_srand(crc32($day . '|pool|' . $salt));
+        shuffle($picks);
+        mt_srand();
+        $picks = array_slice($picks, 0, self::POOL_SIZE);
+        $pdo->prepare(
+            'INSERT INTO feed_pool_days (workspace_id, day, salt, payload) VALUES (?,?,?,?)
+             ON CONFLICT(workspace_id, day, salt) DO UPDATE SET payload=excluded.payload')
+            ->execute([$wsId, $day, $salt, json_encode($picks)]);
+        foreach ($picks as $it) {
+            if (!is_array($it)) continue;
+            $key = (string)($it['video_id'] ?? '') !== '' ? 'id:' . (string)$it['video_id']
+                : ((string)($it['video_url'] ?? '') !== '' ? 'url:' . (string)$it['video_url'] : '');
+            if ($key !== '') self::markShown($wsId, (string)($it['author_username'] ?? ''), $key, $day);
+        }
+        return $picks;
+    }
+
+    /** Drop the cached daily picks (a profile generate or a pool
+        refresh reshuffles the feed, so the next build re-picks). */
+    public static function invalidateDay(int $wsId, string $day): void {
+        Database::pdo()->prepare(
+            'DELETE FROM feed_pool_days WHERE workspace_id=? AND day=?')
+            ->execute([$wsId, $day]);
+    }
+
+    /** Active pool accounts with NO stored profile yet — the ones a
+        pool fetch must fetch before they can enter the feed. */
+    public static function missingProfileAccounts(int $wsId): array {
+        $out = [];
+        foreach (self::activeAccounts($wsId) as $acc) {
+            $username = (string)($acc['username'] ?? '');
+            if ($username === '') continue;
+            if (self::freshestProfileFor($wsId, $username) === null) $out[] = $username;
+        }
+        return $out;
+    }
+
+    /**
+     * Inbox contacts from the pool: up to $limit real fetched pool
+     * accounts, one per username, pool order (the user's 10 first),
+     * each with its REAL display name, REAL avatar (profile's own,
+     * else the latest same-username avatar) and the date of its
+     * latest video. Accounts never fetched contribute nothing — no
+     * invented contacts, no generic/letter avatars for pool rows.
+     */
+    public static function poolContacts(int $wsId, int $limit = 10): array {
+        self::seedPool($wsId);
+        // Latest avatar per username (allProfiles is id ASC, so the
+        // last row wins) — the same fallback FeedService uses when a
+        // re-fetch carries no avatar.
+        $avatarByUsername = [];
+        foreach (FeedService::allProfiles($wsId) as $p) {
+            $un = strtolower(trim((string)($p['username'] ?? '')));
+            if ($un === '') continue;
+            $a = thumb_src((string)($p['avatar_path'] ?? ''));
+            if ($a === '' && ($p['avatar_url'] ?? '') !== '') $a = (string)$p['avatar_url'];
+            if ($a !== '') $avatarByUsername[$un] = $a;
+        }
+        $out = [];
+        foreach (self::activeAccounts($wsId) as $acc) {
+            if (count($out) >= $limit) break;
+            $username = (string)($acc['username'] ?? '');
+            if ($username === '') continue;
+            $p = self::freshestProfileFor($wsId, $username);
+            if ($p === null) continue;
+            $name = (string)($p['display_name'] !== '' ? $p['display_name'] : '@' . $p['username']);
+            $avatar = thumb_src((string)($p['avatar_path'] ?? ''));
+            if ($avatar === '' && ($p['avatar_url'] ?? '') !== '') $avatar = (string)$p['avatar_url'];
+            if ($avatar === '') $avatar = $avatarByUsername[strtolower($username)] ?? '';
+            $latest = '';
+            $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+            if ($videos !== [] && is_array($videos[0])) {
+                $latest = ProfileService::fmtTileDate(isset($videos[0]['posted_at']) ? (string)$videos[0]['posted_at'] : null);
+            }
+            $out[] = ['username' => $username, 'name' => $name, 'avatar' => $avatar, 'latest' => $latest];
+        }
+        return $out;
+    }
+
+    // ---------- Auto-refresh (mechanism; discovery stays human) ----------
+
+    public const SETTING_INTERVAL = 'pool_refresh_interval_days';
+    public const SETTING_LAST = 'pool_refresh_last_at';
+    public const SETTING_NEXT = 'pool_refresh_next_at';
+
+    public static function refreshIntervalDays(): int {
+        $days = (int)Settings::get(self::SETTING_INTERVAL, (string)self::REFRESH_INTERVAL_DAYS_DEFAULT);
+        if ($days < self::REFRESH_INTERVAL_MIN_DAYS) $days = self::REFRESH_INTERVAL_MIN_DAYS;
+        if ($days > self::REFRESH_INTERVAL_MAX_DAYS) $days = self::REFRESH_INTERVAL_MAX_DAYS;
+        return $days;
+    }
+
+    public static function setRefreshInterval(int $days): int {
+        if ($days < self::REFRESH_INTERVAL_MIN_DAYS) $days = self::REFRESH_INTERVAL_MIN_DAYS;
+        if ($days > self::REFRESH_INTERVAL_MAX_DAYS) $days = self::REFRESH_INTERVAL_MAX_DAYS;
+        Settings::set(self::SETTING_INTERVAL, (string)$days);
+        $last = Settings::get(self::SETTING_LAST, '');
+        if ($last !== '') {
+            Settings::set(self::SETTING_NEXT, date('Y-m-d', strtotime($last . ' +' . $days . ' days')));
+        }
+        return $days;
+    }
+
+    /** Refresh state: interval, last refresh, next refresh, due? */
+    public static function refreshInfo(): array {
+        $interval = self::refreshIntervalDays();
+        $last = Settings::get(self::SETTING_LAST, '');
+        $next = Settings::get(self::SETTING_NEXT, '');
+        if ($next === '' && $last !== '') {
+            $next = date('Y-m-d', strtotime($last . ' +' . $interval . ' days'));
+        }
+        $due = $next !== '' && $next <= date('Y-m-d');
+        return ['interval_days' => $interval, 'last_at' => $last, 'next_at' => $next, 'due' => $due];
+    }
+
+    public static function refreshDue(): bool {
+        return (bool)(self::refreshInfo()['due'] ?? false);
+    }
+
+    /**
+     * Retire the current pool and activate the supplied usernames.
+     * The new accounts come from the ADMIN (the user sends links —
+     * the app cannot discover accounts by itself and never invents
+     * one). Returns ['retired'=>n, 'added'=>[usernames],
+     * 'skipped'=>n, 'next_at'=>date]. A refresh also invalidates
+     * today's feeds so the next view rebuilds from the new pool.
+     * The new accounts still need fetching (see
+     * enqueueMissingFetches) before their videos can appear.
+     */
+    public static function refresh(int $wsId, array $newUsernames): array {
+        // An empty list must NEVER wipe the pool: normalize first and
+        // no-op when nothing valid was supplied (the admin form also
+        // guards this, but the service must not retire 29 accounts
+        // on an empty paste).
+        $clean = [];
+        foreach ($newUsernames as $u) {
+            $n = self::normalizeUsername((string)$u);
+            if ($n !== '' && !in_array($n, $clean, true)) $clean[] = $n;
+        }
+        if ($clean === []) {
+            return ['retired' => 0, 'added' => [], 'skipped' => 0, 'next_at' => self::refreshInfo()['next_at'] ?? ''];
+        }
+        $pdo = Database::pdo();
+        $retired = (int)$pdo->query(
+            "SELECT COUNT(*) FROM feed_pool WHERE workspace_id=" . (int)$wsId . " AND status='active'")->fetchColumn();
+        $pdo->prepare(
+            "UPDATE feed_pool SET status='retired', retired_at=datetime('now') WHERE workspace_id=? AND status='active'")
+            ->execute([$wsId]);
+        $added = [];
+        $skipped = 0;
+        foreach ($clean as $u) {
+            if (self::addAccount($wsId, (string)$u, 'user')) $added[] = strtolower((string)$u);
+            else $skipped++;
+        }
+        $today = date('Y-m-d');
+        Settings::set(self::SETTING_LAST, $today);
+        $next = date('Y-m-d', strtotime($today . ' +' . self::refreshIntervalDays() . ' days'));
+        Settings::set(self::SETTING_NEXT, $next);
+        FeedService::invalidateToday($wsId);
+        return ['retired' => $retired, 'added' => $added, 'skipped' => $skipped, 'next_at' => $next];
+    }
+
+    /**
+     * Enqueue background fetch jobs for every active pool account
+     * with no stored profile yet. Returns the created job ids. The
+     * caller spawns the pool worker (bin/pool-fetch.php), which runs
+     * them SEQUENTIALLY — one yt-dlp stream at a time, so the
+     * concurrent-download burst fix28 proved trips TikTok's challenge
+     * never happens.
+     */
+    public static function enqueueMissingFetches(int $wsId, int $userId): array {
+        $ids = [];
+        foreach (self::missingProfileAccounts($wsId) as $username) {
+            $ids[] = FetchJobService::create($wsId, $userId, $username, 'https://www.tiktok.com/@' . $username);
+        }
+        return $ids;
+    }
+}

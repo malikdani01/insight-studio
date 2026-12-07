@@ -341,3 +341,66 @@ CREATE TABLE IF NOT EXISTS inbox_chats (
 );
 CREATE INDEX IF NOT EXISTS idx_feed_days_ws ON feed_days(workspace_id, day, kind);
 CREATE INDEX IF NOT EXISTS idx_inbox_ws ON inbox_chats(workspace_id, sort);
+
+-- fix36 (2026-12-08) — fetch + pool round. Background profile fetch
+-- jobs (the fetch runs in a detached worker so a 4–10 min fetch never
+-- times out the HTTP request; the UI polls the job status), the feed
+-- pool (the 29 real TikTok accounts the feed draws 1 video each from,
+-- 15 Home + 10 Friends, with rotation), the shown-video ledger (no
+-- repeats: each build picks the newest unshown video per account), and
+-- the daily pool pick cache (one 25-video pick per day+salt, shared
+-- by Home and Friends). All pool data is REAL fetched data — the pool
+-- accounts are the verified accounts from
+-- ~/workspace/profile-analytics/analysis/feed-pool-accounts.md (the
+-- user's 10 + 19 Muse-verified European daily posters); no invented
+-- accounts, no invented counts/DPs.
+CREATE TABLE IF NOT EXISTS fetch_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  username TEXT NOT NULL DEFAULT '',
+  input TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','complete','failed')),
+  stage TEXT NOT NULL DEFAULT '',
+  videos_total INTEGER NOT NULL DEFAULT 0,
+  videos_done INTEGER NOT NULL DEFAULT 0,
+  videos_failed INTEGER NOT NULL DEFAULT 0,
+  failed_titles TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  review TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  heartbeat_at TEXT
+);
+CREATE TABLE IF NOT EXISTS feed_pool (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  username TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','verified','reserve')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','retired')),
+  added_at TEXT NOT NULL DEFAULT (datetime('now')),
+  retired_at TEXT,
+  UNIQUE (workspace_id, username)
+);
+CREATE TABLE IF NOT EXISTS feed_shown (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  username TEXT NOT NULL,
+  video_key TEXT NOT NULL DEFAULT '',
+  shown_day TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT '',
+  UNIQUE (workspace_id, username, video_key)
+);
+CREATE TABLE IF NOT EXISTS feed_pool_days (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  salt TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (workspace_id, day, salt)
+);
+CREATE INDEX IF NOT EXISTS idx_fetch_jobs_ws ON fetch_jobs(workspace_id, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_feed_pool_ws ON feed_pool(workspace_id, status);
+CREATE INDEX IF NOT EXISTS idx_feed_shown_ws ON feed_shown(workspace_id, username);
+CREATE INDEX IF NOT EXISTS idx_pool_days_ws ON feed_pool_days(workspace_id, day, salt);

@@ -314,3 +314,59 @@ CREATE TABLE IF NOT EXISTS inbox_chats (
   INDEX idx_inbox_ws (workspace_id, sort),
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- fix36 (2026-12-08) — fetch + pool round, MySQL flavour (same four
+-- tables as schema.sql; see the SQLite comment there for the design).
+CREATE TABLE IF NOT EXISTS fetch_jobs (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  username VARCHAR(80) NOT NULL DEFAULT '',
+  input VARCHAR(255) NOT NULL DEFAULT '',
+  status ENUM('queued','running','complete','failed') NOT NULL DEFAULT 'queued',
+  stage VARCHAR(64) NOT NULL DEFAULT '',
+  videos_total INT NOT NULL DEFAULT 0,
+  videos_done INT NOT NULL DEFAULT 0,
+  videos_failed INT NOT NULL DEFAULT 0,
+  failed_titles MEDIUMTEXT NOT NULL DEFAULT '',
+  error VARCHAR(512) NOT NULL DEFAULT '',
+  review MEDIUMTEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  heartbeat_at TIMESTAMP NULL,
+  INDEX idx_fetch_jobs_ws (workspace_id, status, created_at),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS feed_pool (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT NOT NULL,
+  username VARCHAR(80) NOT NULL,
+  source ENUM('user','verified','reserve') NOT NULL DEFAULT 'user',
+  status ENUM('active','retired') NOT NULL DEFAULT 'active',
+  added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  retired_at TIMESTAMP NULL,
+  UNIQUE KEY uq_pool_ws_user (workspace_id, username),
+  INDEX idx_feed_pool_ws (workspace_id, status),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS feed_shown (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT NOT NULL,
+  username VARCHAR(80) NOT NULL,
+  video_key VARCHAR(255) NOT NULL DEFAULT '',
+  shown_day VARCHAR(10) NOT NULL,
+  kind VARCHAR(12) NOT NULL DEFAULT '',
+  UNIQUE KEY uq_shown_ws_user_key (workspace_id, username, video_key),
+  INDEX idx_feed_shown_ws (workspace_id, username),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS feed_pool_days (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT NOT NULL,
+  day VARCHAR(10) NOT NULL,
+  salt VARCHAR(16) NOT NULL DEFAULT '',
+  payload MEDIUMTEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_pool_day (workspace_id, day, salt),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

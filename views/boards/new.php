@@ -502,6 +502,31 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
    tab switcher never sees it; the profile-only script below owns the
    three-way switch. The video panes above are untouched. */ ?>
 <div id="pane-profile" <?= $profileTab ? '' : 'hidden' ?>>
+  <?php $jobId = (int)($profileJobId ?? 0); $jobStatus = $profileJobStatus ?? null;
+  $jobRunning = $jobStatus !== null && in_array($jobStatus['status'] ?? '', ['queued', 'running'], true); ?>
+  <style>
+  /* fix36: fetch-job spinner — inline here (NOT app.css) so the shell
+     bundle is untouched and CACHE stays v78. */
+  .fetch-spinner{display:inline-block;width:22px;height:22px;flex:none;border:3px solid #e5e7eb;border-top-color:#111827;border-radius:50%;animation:fetch-spin .9s linear infinite}
+  @keyframes fetch-spin{to{transform:rotate(360deg)}}
+  </style>
+  <?php if ($jobRunning): ?>
+  <div class="card" id="profile-fetch-progress">
+    <div style="display:flex;gap:12px;align-items:center">
+      <span class="fetch-spinner" aria-hidden="true"></span>
+      <div>
+        <p class="review-title" style="margin:0">Fetching @<?= e((string)($jobStatus['username'] ?? '')) ?>…</p>
+        <p class="small" id="profile-fetch-progress-text" style="margin:2px 0 0"><?= e((string)($jobStatus['progress_text'] ?? 'Fetching…')) ?></p>
+      </div>
+    </div>
+    <p class="small" style="margin:10px 0 0">All 25 videos + thumbnails + the avatar are downloaded before Generate appears — this usually takes 4–10 minutes. Please wait, do not close this page.</p>
+  </div>
+  <?php elseif ($jobStatus !== null && ($jobStatus['status'] ?? '') === 'failed'): ?>
+  <div class="card" id="profile-fetch-progress">
+    <div class="flash err"><?= e(($jobStatus['error'] ?? '') !== '' ? (string)$jobStatus['error'] : 'The fetch failed.') ?></div>
+    <p class="small">Try the fetch again — the form below is ready.</p>
+  </div>
+  <?php endif; ?>
   <?php if ($profileReview ?? null): ?>
   <div class="card" id="profile-review">
     <div class="flash ok">Profile details imported. Review them, then Generate opens the profile page.</div>
@@ -520,9 +545,13 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <div><span class="k">Likes</span><span class="v"><?= ($profileReview['likes'] ?? null) === null ? '—' : e(number_format((int)$profileReview['likes'])) ?></span></div>
       <div><span class="k">Videos fetched</span><span class="v"><?= e((string)count($profileReview['videos'] ?? [])) ?></span></div>
     </div>
+    <?php if ($jobStatus !== null && ($jobStatus['videos_failed'] ?? 0) > 0): ?>
+      <p class="small" style="margin:8px 0 0"><?= (int)$jobStatus['videos_failed'] ?> video(s) could not be downloaded and were skipped: <?= e(implode(', ', array_slice($jobStatus['failed_titles'] ?? [], 0, 5))) ?><?= count($jobStatus['failed_titles'] ?? []) > 5 ? '…' : '' ?></p>
+    <?php endif; ?>
     <p class="small review-disclaimer">The values above are the fetched public profile — not estimates. Anything the fetch could not provide is filled with temporary placeholder data (marked Temporary) to correct in Edit Mode from your real TikTok profile. Studio numbers (Post views / Net followers / Likes) are never fetched — enter them from your own TikTok Studio record in Studio Editor Mode.</p>
     <form method="post" action="/profiles/generate">
       <?= Csrf::field() ?>
+      <?php if ($jobId > 0): ?><input type="hidden" name="job" value="<?= $jobId ?>"><?php endif; ?>
       <button class="btn btn-block btn-primary" type="submit">✦ &nbsp;Generate profile</button>
       <p class="small" style="text-align:center">Generate opens the profile page.</p>
     </form>
@@ -535,10 +564,13 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <input class="in" id="profile_username" name="profile_username" type="text" autocomplete="off" placeholder="vaultclips9">
       <label class="fl" for="profile_url">Profile link</label>
       <input class="in" id="profile_url" name="profile_url" type="url" placeholder="https://www.tiktok.com/@vaultclips9">
-      <p class="small">Enter either one — username or profile link. The fetch reads the public profile (avatar, name, bio, counts, video grid) via Apify.</p>
+      <p class="small">Enter either one — username or profile link. The fetch reads the public profile (avatar, name, bio, counts, video grid) via Apify. All 25 videos are downloaded in the background before Generate appears (usually 4–10 minutes).</p>
       <div style="height:14px"></div>
-      <button class="btn" type="submit" id="profile-fetch-btn" <?= ApifyClient::configured() ? '' : 'disabled' ?>>Fetch Profile</button>
-      <p class="small" id="profile-fetch-status" hidden>Fetching profile… This can take 1–2 minutes — a profile timeline is slower than a single video. Please wait, do not close this page.</p>
+      <button class="btn" type="submit" id="profile-fetch-btn" <?= (ApifyClient::configured() && !$jobRunning) ? '' : 'disabled' ?>>Fetch Profile</button>
+      <p class="small" id="profile-fetch-status" hidden>Fetching profile… The fetch runs in the background — all 25 videos are downloaded before Generate appears (usually 4–10 minutes). Please wait, do not close this page.</p>
+      <?php if ($jobRunning): ?>
+        <p class="small">A fetch is already running — wait for it to finish before starting another.</p>
+      <?php endif; ?>
       <?php if (!ApifyClient::configured()): ?>
         <div class="flash err">Profile fetch is not configured: set the key in <a href="/admin/apify">Admin Panel → Apify settings</a>, or as <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> environment variables.</div>
       <?php else: ?>
@@ -580,5 +612,27 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     if (btn) btn.disabled = true;
     if (st) st.hidden = false;
   });
+  // fix36: poll the background fetch job while it runs (every 3s);
+  // the page reloads when it completes (review card + Generate
+  // appear) or fails (honest error). The job id/status are rendered
+  // by the server — no job, no polling.
+  var jobId = <?= (int)($profileJobId ?? 0) ?>;
+  var jobStatus = <?= json_encode((string)(($profileJobStatus ?? [])['status'] ?? '')) ?>;
+  if (jobId > 0 && (jobStatus === 'queued' || jobStatus === 'running')) {
+    var pollText = document.getElementById('profile-fetch-progress-text');
+    var poll = setInterval(function () {
+      fetch('/profiles/fetch/status?job=' + jobId, {credentials: 'same-origin'})
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.ok) { clearInterval(poll); return; }
+          if (pollText && d.progress_text) pollText.textContent = d.progress_text;
+          if (d.status === 'complete' || d.status === 'failed') {
+            clearInterval(poll);
+            window.location.reload();
+          }
+        })
+        .catch(function () { /* next poll retries; a dead worker is swept server-side */ });
+    }, 3000);
+  }
 })();
 </script>

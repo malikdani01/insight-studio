@@ -18,6 +18,14 @@ declare(strict_types=1);
 // ProfileService::createFromReview): the demo personas are re-sampled
 // and re-shuffled, unread counts re-rolled, and the profile-based rows
 // re-derived from the freshly fetched profiles.
+// fix36 (2026-12-08): the profile-based rows are the feed pool's
+// real contacts (PoolService::poolContacts) — one row per pool
+// username, max 10, real avatar + real name, "shared a video ·
+// <latest video date>". While the pool is not yet fetched, the other
+// real fetched profiles top the roster up to 10 contacts (same
+// "shared a video" rows, cap 2 per display name). No invented DM
+// contents; a pool account with no fetched videos yet is skipped,
+// never faked.
 final class InboxService {
     /** Demo personas sampled into the roster (names from the user's own inbox recording). */
     private const DEMO_PERSONAS = [
@@ -181,7 +189,6 @@ final class InboxService {
             if (!isset($read[$name])) $read[$name] = true;
             if ((int)$r['unread'] !== 0) $read[$name] = false;
         }
-        $profiles = FeedService::allProfiles($wsId);
         $own = FeedService::ownProfile($wsId);
         $cover = '';
         $firstVideo = null;
@@ -249,46 +256,73 @@ final class InboxService {
         $add(['name' => 'Message requests', 'avatar_kind' => 'requests', 'avatar_url' => '', 'avatar_text' => '',
             'preview' => 'You have 3 requests', 'time' => '', 'unread' => 3, 'right_kind' => 'pill',
             'row_kind' => 'requests', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => []]);
-        // 1:1 chats from the fetched profiles (preview = their latest video).
-        // cmpdec7 (mismatch 5): one row per PROFILE flooded the top of
-        // the list with ~15 identical "Vault Clips · 18 Nov" rows on
-        // live (every vaultclips9 re-fetch is a separate profile row).
-        // Cap each display name at 2 rows, preferring a photo avatar
-        // then the freshest profile — the roster order itself is
-        // unchanged (the kept rows stay in their original positions).
-        $profileRows = [];
-        foreach ($profiles as $p) {
-            $name = (string)($p['display_name'] !== '' ? $p['display_name'] : '@' . $p['username']);
-            $latest = '';
-            $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
-            if ($videos !== [] && is_array($videos[0])) {
-                $latest = ProfileService::fmtTileDate(isset($videos[0]['posted_at']) ? (string)$videos[0]['posted_at'] : null);
-            }
-            $avatar = thumb_src((string)($p['avatar_path'] ?? ''));
-            if ($avatar === '' && ($p['avatar_url'] ?? '') !== '') $avatar = (string)$p['avatar_url'];
-            $profileRows[] = ['name' => $name, 'avatar_kind' => 'photo', 'avatar_url' => $avatar, 'avatar_text' => '',
-                'preview' => 'shared a video', 'time' => $latest, 'unread' => 0, 'right_kind' => 'camera',
+        // fix36: 1:1 chats from the REAL fetched pool profiles — one
+        // row per username, max 10, real avatar + real name, preview
+        // "shared a video" + the latest video's date (no invented DM
+        // contents). The old per-PROFILE rows flooded the list with
+        // repeated "Vault Clips · 18 Nov" rows (every vaultclips9
+        // re-fetch is a separate profile row); pool contacts are
+        // deduped by username, so that repeat is gone. A pool account
+        // with no fetched videos yet is skipped by poolContacts —
+        // an empty row would be fake.
+        // Top-up: while the pool is not yet fetched, the OTHER real
+        // fetched profiles fill the roster up to 10 contacts (the old
+        // per-profile rows, cap 2 per display name, photo avatar
+        // first then freshest — the cmpdec7 rule), excluding any
+        // username already covered by a pool contact. Once the pool
+        // is fully fetched the top-up adds nothing.
+        $poolContacts = PoolService::poolContacts($wsId);
+        $poolUsernames = [];
+        foreach ($poolContacts as $c) {
+            $poolUsernames[strtolower((string)($c['username'] ?? ''))] = true;
+            $add(['name' => $c['name'], 'avatar_kind' => 'photo', 'avatar_url' => $c['avatar'], 'avatar_text' => '',
+                'preview' => 'shared a video', 'time' => $c['latest'], 'unread' => 0, 'right_kind' => 'camera',
                 'row_kind' => 'chat', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0,
-                'messages' => self::simpleThread('shared a video', $latest),
-                '_pid' => (int)$p['id']];
+                'messages' => self::simpleThread('shared a video', $c['latest'])]);
         }
-        $keepProfileRow = [];
-        $byName = [];
-        foreach ($profileRows as $i => $pr) $byName[$pr['name']][] = $i;
-        foreach ($byName as $name => $idxs) {
-            $ranked = $idxs;
-            usort($ranked, function ($a, $b) use ($profileRows) {
-                $ha = ($profileRows[$a]['avatar_url'] ?? '') !== '' ? 1 : 0;
-                $hb = ($profileRows[$b]['avatar_url'] ?? '') !== '' ? 1 : 0;
-                if ($ha !== $hb) return $hb - $ha;
-                return $profileRows[$b]['_pid'] - $profileRows[$a]['_pid'];
-            });
-            foreach (array_slice($ranked, 0, 2) as $i) $keepProfileRow[$i] = true;
-        }
-        foreach ($profileRows as $i => $pr) {
-            if (empty($keepProfileRow[$i])) continue;
-            unset($pr['_pid']);
-            $add($pr);
+        $shortfall = PoolService::CONTACT_COUNT - count($poolContacts);
+        if ($shortfall > 0) {
+            $profileRows = [];
+            foreach (FeedService::allProfiles($wsId) as $p) {
+                $un = strtolower(trim((string)($p['username'] ?? '')));
+                if ($un !== '' && isset($poolUsernames[$un])) continue; // already a pool contact
+                $name = (string)($p['display_name'] !== '' ? $p['display_name'] : '@' . $p['username']);
+                $latest = '';
+                $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+                if ($videos !== [] && is_array($videos[0])) {
+                    $latest = ProfileService::fmtTileDate(isset($videos[0]['posted_at']) ? (string)$videos[0]['posted_at'] : null);
+                }
+                $avatar = thumb_src((string)($p['avatar_path'] ?? ''));
+                if ($avatar === '' && ($p['avatar_url'] ?? '') !== '') $avatar = (string)$p['avatar_url'];
+                $profileRows[] = ['name' => $name, 'avatar_kind' => 'photo', 'avatar_url' => $avatar, 'avatar_text' => '',
+                    'preview' => 'shared a video', 'time' => $latest, 'unread' => 0, 'right_kind' => 'camera',
+                    'row_kind' => 'chat', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0,
+                    'messages' => self::simpleThread('shared a video', $latest),
+                    '_pid' => (int)$p['id']];
+            }
+            // cmpdec7 (mismatch 5): cap each display name at 2 rows,
+            // preferring a photo avatar then the freshest profile.
+            $keepProfileRow = [];
+            $byName = [];
+            foreach ($profileRows as $i => $pr) $byName[$pr['name']][] = $i;
+            foreach ($byName as $name => $idxs) {
+                $ranked = $idxs;
+                usort($ranked, function ($a, $b) use ($profileRows) {
+                    $ha = ($profileRows[$a]['avatar_url'] ?? '') !== '' ? 1 : 0;
+                    $hb = ($profileRows[$b]['avatar_url'] ?? '') !== '' ? 1 : 0;
+                    if ($ha !== $hb) return $hb - $ha;
+                    return $profileRows[$b]['_pid'] - $profileRows[$a]['_pid'];
+                });
+                foreach (array_slice($ranked, 0, 2) as $i) $keepProfileRow[$i] = true;
+            }
+            $added = 0;
+            foreach ($profileRows as $i => $pr) {
+                if ($added >= $shortfall) break;
+                if (empty($keepProfileRow[$i])) continue;
+                unset($pr['_pid']);
+                $add($pr);
+                $added++;
+            }
         }
         // Clipping World — always present: its thread is the spec §4 chat.
         $add(['name' => 'Clipping World', 'avatar_kind' => 'initials', 'avatar_url' => '', 'avatar_text' => 'M',
