@@ -1353,15 +1353,15 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-nav-ic-wrap{position:relative;display:flex}
 .pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;padding:1px 5px;border-radius:999px;line-height:1.4}
 .pf-nav-create{justify-content:center}
-.pf-create{position:relative;width:45.5px;height:26.8px;display:block}
-.pf-create-edge{position:absolute;top:0;width:36.7px;height:26.8px;border-radius:6.9px}
+.pf-create{position:relative;width:45.5px;height:21px;display:block}
+.pf-create-edge{position:absolute;top:0;width:36.7px;height:21px;border-radius:6.9px}
 .pf-create-cyan{left:0;background:#25f4ee}
 .pf-create-pink{right:0;background:#fe2c55}
 /* s9corr: .pf-create is the DARK-page nav button (see _nav.php) — on
    the black feed nav it is WHITE fill + black +, always 40×25.3
    (navhome 2026-12-07: measured from the user's clean nav strips —
    body 32.3×25.3, cyan left / pink right edges 4.0 CSS each). */
-.pf-create-main{position:absolute;left:4.4px;right:4.4px;top:0;height:26.8px;background:#fff;border-radius:6.9px;color:#111;display:flex;align-items:center;justify-content:center}
+.pf-create-main{position:absolute;left:4.4px;right:4.4px;top:0;height:21px;background:#fff;border-radius:6.9px;color:#111;display:flex;align-items:center;justify-content:center}
 /* p9corr tap-to-play — TWO-ZONE player (tap-to-play spec §2.2).
    Measurements are device px ÷ 2.62 (412 CSS px wide phone): video
    area 9:16 full-width on top; caption panel black below; back arrow
@@ -1384,11 +1384,11 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-search-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .pf-player-search-div{width:1px;height:18px;background:rgba(255,255,255,.6);flex:none}
 .pf-player-search-go{flex:none;font-weight:600}
-.pf-player-rail{position:absolute;right:8px;bottom:16px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:20px}
+.pf-player-rail{position:absolute;right:8px;bottom:16px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:14px}
 .pf-player-rail-avatar{width:44px;height:44px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
 .pf-player-rail-avatar svg{width:33px;height:33px;display:block}
 .pf-player-rail-avatar img{width:100%;height:100%;object-fit:cover;display:block}
-.pf-player-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:14px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.pf-player-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 /* h10: player rail icons are the same user PNGs as the feed rail
    (same measured sizes: heart 31×26.5, comment 30×28,
    bookmark 21.5×27), rendered through a mask so the shape is exact
@@ -1407,9 +1407,9 @@ details.card[open] summary::after{content:" ⌄"}
    The player has NO +
    badge on its avatar (Steer 20 check: nothing to fix there). */
 .pf-player-rail-ico{display:block;background-color:#fff;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
-.pf-player-rail-ico.tk-ico-heart{width:34px;height:32px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
-.pf-player-rail-ico.tk-ico-comment{width:35px;height:34px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
-.pf-player-rail-ico.tk-ico-bookmark{width:28px;height:34px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
+.pf-player-rail-ico.tk-ico-heart{width:28px;height:24px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
+.pf-player-rail-ico.tk-ico-comment{width:28px;height:26px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
+.pf-player-rail-ico.tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
 /* Bookmark toggle (spec 2 §3): a button, not a label. Saved = yellow
    filled (#efd31a, measured from the recording's rail crop) + count+1;
    unsaved = white outline. No toast. */
@@ -2061,8 +2061,6 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-cover-blur{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(14px);transform:scale(1.08);transition:opacity .3s}
 .tk-cover-blur.tk-cover-hidden{opacity:0}
 .tk-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#000}
-.tk-item-progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.25);z-index:5}
-.tk-item-progress-fill{display:block;height:100%;width:0;background:#fff}
 .tk-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:40px;height:40px;padding:0;background:none;border:0;color:#fff;cursor:pointer}
 .tk-play svg{width:32px;height:38px;fill:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
 .tk-spinner{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:tk-spin .8s linear infinite;z-index:3}
@@ -2145,18 +2143,18 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    them (Steer 21: Friends header stays as-is except its search
    SIZE). The ≤400px media query above sets the Home search to
    28px (Steer 19, user's direct instruction). */
-.tk-feed-top .tk-top-search{top:8.5px;right:14px}
+.tk-feed-top .tk-top-search{top:8.5px;right:16px}
 .tk-top-search-static{position:static;flex:none}
 .tk-top-search-dark{color:#111}
 .tk-story-pill{position:absolute;top:56px;right:12px;z-index:5;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:12px}
-.tk-friends-head{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:14px 17px 0;pointer-events:none}
+.tk-friends-head{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:14px 19px 0 17px;pointer-events:none}
 .tk-friends-head h1{font-size:17px;font-weight:700;color:#fff;margin:0 0 0 10px;flex:1;text-align:center}
 .tk-friends-own{position:relative;width:26px;height:26px;flex:none;pointer-events:auto}
 .tk-friends-own img,.tk-friends-own svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-friends-own-plus{position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#25f4ee;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
 .tk-friends-head .tk-top-search{width:28px;height:28px}
 .tk-friends-head .tk-top-search svg{width:28px;height:28px}
-.tk-rail{position:absolute;right:3px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:20px}
+.tk-rail{position:absolute;right:3px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}
 .tk-rail-avatar{position:relative;width:44px;height:44px;display:block;flex:none}
 .tk-rail-avatar img,.tk-rail-avatar svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-rail-avatar img{position:absolute;inset:0;z-index:1}
@@ -2202,11 +2200,11 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    at min>180/200/230; disc 70px vertical + horizontal in the old
    shot, 102–105px in all three new shots). See proof. */
 .tk-rail-ico{display:block;background-color:#fff;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
-.tk-ico-heart{width:34px;height:32px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
-.tk-ico-comment{width:35px;height:34px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
-.tk-ico-bookmark{width:28px;height:34px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
-.tk-ico-share{width:38px;height:36px;-webkit-mask-image:url(/assets/img/rail-share.png);mask-image:url(/assets/img/rail-share.png)}
-.tk-rail-count{font-size:14px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);line-height:18px}
+.tk-ico-heart{width:28px;height:24px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
+.tk-ico-comment{width:28px;height:26px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
+.tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
+.tk-ico-share{width:29.5px;height:22.5px;-webkit-mask-image:url(/assets/img/rail-share.png);mask-image:url(/assets/img/rail-share.png)}
+.tk-rail-count{font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);line-height:16px}
 .tk-heart.tk-liked .tk-rail-ico{background-color:#fe2c55}
 .tk-bookmark.tk-saved .tk-rail-ico{background-color:#ffd93b}
 .tk-disc{width:42px;height:42px;border-radius:50%;background:#222 center/cover;border:2px solid rgba(255,255,255,.35);flex:none}
@@ -2266,24 +2264,24 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10px;font-weight:500;color:inherit;text-decoration:none}
 .tk-nav-item>span:last-child{line-height:12px}
 .tk-nav-item svg{width:24px;height:24px;display:block;overflow:visible}
-.tk-nav-item:nth-child(1) svg{width:20px;height:21px}
-.tk-nav-item:nth-child(2) svg{width:23px;height:20px}
-.tk-nav-item:nth-child(4) svg{width:20px;height:20px}
-.tk-nav-item:nth-child(5) svg{width:19px;height:22px}
+.tk-nav-item:nth-child(1) svg{width:21px;height:21px}
+.tk-nav-item:nth-child(2) svg{width:21px;height:21px}
+.tk-nav-item:nth-child(4) svg{width:21px;height:21px}
+.tk-nav-item:nth-child(5) svg{width:21px;height:21px}
 .tk-nav-item.tk-nav-create svg{width:13.5px;height:13.5px}
 .tk-nav-item.on{font-weight:700}
 .tk-nav-ic-wrap{position:relative;display:flex}
-.tk-nav-badge{position:absolute;top:-3px;right:-8px;background:#fe2c55;color:#fff;font-size:9px;font-weight:700;padding:0 3px;border-radius:999px;line-height:1.4}
+.tk-nav-badge{position:absolute;top:-7px;right:-9px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;min-width:16px;height:16px;padding:0 3px;border-radius:999px;line-height:16px;text-align:center}
 .tk-nav-create{justify-content:center}
-.tk-create-dark{position:relative;width:45.5px;height:26.8px;display:block}
-.tk-create-dark-edge{position:absolute;top:0;width:36.7px;height:26.8px;border-radius:6.9px}
+.tk-create-dark{position:relative;width:45.5px;height:21px;display:block}
+.tk-create-dark-edge{position:absolute;top:0;width:36.7px;height:21px;border-radius:6.9px}
 .tk-create-dark-cyan{left:0;background:#25f4ee}
 .tk-create-dark-pink{right:0;background:#fe2c55}
 /* s9corr: .tk-create-dark is the LIGHT-page nav button (see _nav.php)
    — on the white Inbox/profile nav it is BLACK fill + white +, always
    40×25.3 (navhome 2026-12-07: measured from the user's clean nav
    strips — body 32.3×25.3, cyan left / pink right edges 4.0 CSS each). */
-.tk-create-dark-main{position:absolute;left:4.4px;right:4.4px;top:0;height:26.8px;background:#000;border-radius:6.9px;color:#fff;display:flex;align-items:center;justify-content:center}
+.tk-create-dark-main{position:absolute;left:4.4px;right:4.4px;top:0;height:21px;background:#000;border-radius:6.9px;color:#fff;display:flex;align-items:center;justify-content:center}
 /* Inbox list (spec §3, s9corr 2026-12-07): white page, rows 72 CSS px
    pitch, avatar Ø 56px, name 15px/600, preview 13px grey, right side =
    red pill / grey camera / red dot / chevron. Rows are WHITE (the old
@@ -2294,7 +2292,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-inbox-head{position:relative;display:flex;align-items:center;gap:12px;padding:8px 16px 6px 11px}
 .tk-inbox-head h1{position:absolute;left:50%;transform:translateX(-50%);font-size:15px;font-weight:700;margin:0;display:flex;align-items:center;gap:6px}
 .tk-add-friends{width:24px;height:24px;color:#111;flex:none}
-.tk-inbox-head .tk-top-search{width:24px;height:24px;top:8px}
+.tk-inbox-head .tk-top-search{width:24px;height:24px;top:8px;right:14px}
 .tk-inbox-head .tk-top-search svg{width:23px;height:23px}
 .tk-add-friends svg{width:100%;height:100%;display:block}
 .tk-inbox-filter{display:inline-flex;align-items:center;gap:4px;background:#f1f1f1;color:#111;font-size:12px;font-weight:600;padding:4px 8px;border-radius:12px}

@@ -472,6 +472,21 @@ final class ProfileService {
                     // "· 🇺🇸 US" flag never shows (the feed who-line
                     // reads the same field).
                     if ($isEmpty($v['region'] ?? null) && !empty($pv['region'])) $v['region'] = $pv['region'];
+                    // fix32 (2026-12-08): video_id + video_url from
+                    // TikWM — the same empty-only rule. TikWM's mapPost
+                    // already computes both (the canonical watch URL
+                    // from video_id + author), but this loop never
+                    // copied them, so a video Apify returned WITHOUT
+                    // an id AND without a watch URL stayed
+                    // un-downloadable forever: the download route and
+                    // the probe both 422 with no_video_url (proven
+                    // live on Farhan's profile 4, indices 0/1/3/4,
+                    // deploy #29). Filling them here repairs the row
+                    // at fetch time — the download route can then use
+                    // the canonical URL. Never overwrites a filled
+                    // value; same matched $pv as the fields above.
+                    if ($isEmpty($v['video_id'] ?? null) && !empty($pv['video_id'])) $v['video_id'] = $pv['video_id'];
+                    if ($isEmpty($v['video_url'] ?? null) && !empty($pv['video_url'])) $v['video_url'] = $pv['video_url'];
                 }
                 unset($v);
                 $d['videos'] = $videos;
@@ -555,6 +570,15 @@ final class ProfileService {
             if ($isEmpty($v['play_urls'] ?? null) && !empty($sv['play_url'])) { $v['play_urls'] = [$sv['play_url']]; $gained = true; }
             if ($isEmpty($v['play_urls'] ?? null) && !empty($sv['play_urls'])) { $v['play_urls'] = $sv['play_urls']; $gained = true; }
             if ($isEmpty($v['video_url'] ?? null) && !empty($sv['video_url'])) { $v['video_url'] = $sv['video_url']; $gained = true; }
+            // fix32 (2026-12-08): also fill video_id (was video_url
+            // only). A row with no video_id cannot be trusted even
+            // when its video_url is non-empty — it may be a
+            // placeholder (profile 1 video 0 carries the h10 test
+            // URL .../7000000000000000000 with no video_id, and
+            // yt-dlp fails it while the real video downloads fine).
+            // Filling the id lets the download route derive the
+            // canonical URL instead of trusting the stored one.
+            if ($isEmpty($v['video_id'] ?? null) && !empty($sv['video_id'])) { $v['video_id'] = $sv['video_id']; $gained = true; }
             if ($gained) $filled++;
         }
         unset($v);
@@ -563,6 +587,63 @@ final class ProfileService {
             $upd->execute([json_encode($targetVideos), $profileId]);
         }
         return $filled;
+    }
+
+    /**
+     * fix32 (2026-12-08) — resolve the downloadable URL for a profile
+     * video, falling back to the freshest fetch of the SAME username
+     * when the stored row cannot be trusted. A stored video with NO
+     * video_id cannot be trusted even when its video_url is non-empty:
+     * it may be a placeholder (profile 1 video 0 carries the h10 test
+     * URL .../7000000000000000000 with no video_id; yt-dlp fails it
+     * in ~3s with "IP blocked" while the real video — profile 14
+     * index 0, video_id 7709293671266438422 — downloads in 7s).
+     * The freshest same-username profile is the best source for the
+     * real video: matched by list position when the counts are equal
+     * (same-account re-fetches preserve order), else by exact title.
+     * Returns ['video_url'=>..., 'video_id'=>...] for the video to
+     * download, or null when the index does not exist. Never writes
+     * the stored row — the caller uses the returned URL for this
+     * download only. A video WITH an id short-circuits (no extra
+     * query): its own data is trustworthy.
+     */
+    public static function resolveDownloadVideo(int $wsId, array $profile, int $idx): ?array
+    {
+        $videos = is_array($profile['videos'] ?? null) ? $profile['videos'] : [];
+        $v = is_array($videos) ? ($videos[$idx] ?? null) : null;
+        if (!is_array($v)) return null;
+        $url = (string)($v['video_url'] ?? '');
+        $vid = (string)($v['video_id'] ?? '');
+        if ($vid !== '') return ['video_url' => $url, 'video_id' => $vid];
+        $username = (string)($profile['username'] ?? '');
+        $profileId = (int)($profile['id'] ?? 0);
+        if ($username !== '' && $profileId > 0) {
+            $pdo = Database::pdo();
+            $st = $pdo->prepare('SELECT id FROM profiles WHERE workspace_id = ? AND LOWER(username) = LOWER(?) AND id <> ? ORDER BY id DESC LIMIT 1');
+            $st->execute([$wsId, $username, $profileId]);
+            $sourceId = (int)($st->fetchColumn() ?: 0);
+            if ($sourceId > 0) {
+                $source = self::find($wsId, $sourceId);
+                $svideos = is_array($source['videos'] ?? null) ? $source['videos'] : [];
+                $sv = null;
+                if (count($svideos) === count($videos) && isset($svideos[$idx]) && is_array($svideos[$idx])) {
+                    $sv = $svideos[$idx];
+                } else {
+                    $title = trim((string)($v['title'] ?? ''));
+                    if ($title !== '') {
+                        foreach ($svideos as $cand) {
+                            if (is_array($cand) && trim((string)($cand['title'] ?? '')) === $title) { $sv = $cand; break; }
+                        }
+                    }
+                }
+                if (is_array($sv)) {
+                    $surl = (string)($sv['video_url'] ?? '');
+                    $svid = (string)($sv['video_id'] ?? '');
+                    if ($svid !== '' || $surl !== '') return ['video_url' => $surl, 'video_id' => $svid];
+                }
+            }
+        }
+        return ['video_url' => $url, 'video_id' => ''];
     }
 
     /** Session-review shape from a fetch (same pattern as the video fetch review). */

@@ -644,8 +644,21 @@ if ($path === '/admin/diag/yt-dlp' && $method === 'GET') {
     $v = is_array($videos) ? ($videos[$idx] ?? null) : null;
     if (!is_array($v)) { http_response_code(404); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'not_found']); exit; }
     $url = (string)($v['video_url'] ?? '');
-    if ($url === '' && !empty($v['video_id'])) {
-        $url = 'https://www.tiktok.com/@' . (string)$p['username'] . '/video/' . (string)$v['video_id'];
+    // fix32 (2026-12-08): resolve via the freshest same-username
+    // profile when the stored row has no video_id — its video_url
+    // may be a placeholder (profile 1 video 0 carries the h10 test
+    // URL .../7000000000000000000 with no video_id; yt-dlp fails it
+    // while the real video downloads fine). The helper returns the
+    // fallback's video_id/video_url when the row lacks an id.
+    $resolved = ProfileService::resolveDownloadVideo($wid, $p, $idx);
+    if (is_array($resolved)) {
+        $url = (string)($resolved['video_url'] ?? '');
+        $vid = (string)($resolved['video_id'] ?? '');
+    } else {
+        $vid = '';
+    }
+    if ($url === '' && $vid !== '') {
+        $url = 'https://www.tiktok.com/@' . (string)$p['username'] . '/video/' . $vid;
     }
     if ($url === '') { http_response_code(422); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'no_video_url']); exit; }
     $dir = APP_ROOT . '/storage/profile-videos';
@@ -700,8 +713,12 @@ if ($path === '/admin/diag/yt-dlp' && $method === 'GET') {
     echo json_encode([
         'ok' => $stored !== null,
         'profile' => $id, 'index' => $idx,
-        'video_id' => (string)($v['video_id'] ?? ''),
+        // fix32: report the RESOLVED id/url (the fallback's when the
+        // stored row had no id) + whether the fallback was used, so
+        // a live probe shows exactly which video was downloaded.
+        'video_id' => $vid,
         'url' => $url,
+        'fallback_used' => empty($v['video_id'] ?? null) && $vid !== '',
         'cached' => $cached,
         'lock_held' => false,
         'elapsed_s' => $elapsed,
@@ -746,13 +763,20 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/download$#', $path, $m) && $metho
         }
     }
     $url = (string)($v['video_url'] ?? '');
-    // h10: videos fetched before mapPost set video_url (profile 14's
-    // rows carry video_id but no video_url) still download — the
-    // canonical watch URL is derivable from the stored video_id +
-    // the profile's username. Without this every such video 422s
-    // with no_video_url (proven live on /profiles/14/videos/0).
-    if ($url === '' && !empty($v['video_id'])) {
-        $url = 'https://www.tiktok.com/@' . (string)$p['username'] . '/video/' . (string)$v['video_id'];
+    // fix32 (2026-12-08): resolve via the freshest same-username
+    // profile when the stored row has no video_id (see the probe
+    // route above — same placeholder-row problem). The helper
+    // returns the fallback's video_id/video_url when the row lacks
+    // an id; otherwise the row's own values.
+    $resolved = ProfileService::resolveDownloadVideo($wid, $p, $idx);
+    if (is_array($resolved)) {
+        $url = (string)($resolved['video_url'] ?? '');
+        $vid = (string)($resolved['video_id'] ?? '');
+    } else {
+        $vid = '';
+    }
+    if ($url === '' && $vid !== '') {
+        $url = 'https://www.tiktok.com/@' . (string)$p['username'] . '/video/' . $vid;
     }
     if ($url === '') { http_response_code(422); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'no_video_url']); exit; }
     $dir = APP_ROOT . '/storage/profile-videos';

@@ -28,7 +28,7 @@ $ownAvatar = $ownAvatar ?? '';
       <a href="/home?tab=following" class="<?= $tab === 'following' ? ' on' : '' ?>">Following</a>
       <a href="/home?tab=foryou" class="<?= $tab === 'foryou' ? ' on' : '' ?>">For You</a>
     </nav>
-    <button type="button" class="tk-top-search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L20.4 20.4"/></svg></button>
+    <button type="button" class="tk-top-search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L20 20"/></svg></button>
   </header>
   <?php if ($tab === 'following'): ?><span class="tk-story-pill">Story ▾</span><?php endif; ?>
   <div class="tk-feed-list" id="tk-feed-list">
@@ -48,22 +48,3 @@ $ownAvatar = $ownAvatar ?? '';
   <input type="hidden" id="tk-csrf" value="<?= e(Csrf::token()) ?>">
 </div>
 <?php include APP_ROOT . '/views/feed/_feedjs.php'; ?>
-<script>
-// fix29: feed progress line — thin white fill above the nav showing the
-// active video's playback position (real TikTok Home has this line).
-// UI-only: reads video.currentTime/duration, sets a width. Does NOT
-// touch playback (no play/pause/seek/src changes) and does NOT modify
-// _feedjs.php (fix28 owns that file).
-(function(){
-  document.querySelectorAll('.tk-item').forEach(function(item){
-    var v = item.querySelector('.tk-video');
-    var fill = item.querySelector('.tk-item-progress-fill');
-    if (!v || !fill) return;
-    v.addEventListener('timeupdate', function(){
-      var d = v.duration;
-      if (d && isFinite(d) && d > 0) fill.style.width = (v.currentTime / d * 100).toFixed(1) + '%';
-    });
-    v.addEventListener('ended', function(){ fill.style.width = '100%'; });
-  });
-})();
-</script>

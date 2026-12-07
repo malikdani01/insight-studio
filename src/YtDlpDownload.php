@@ -67,25 +67,44 @@ final class YtDlpDownload {
             error_log('Insight Studio yt-dlp skipped for board ' . $boardId . ': binary not found at ' . $bin . '.');
             return null;
         }
-        // The standalone binary is a zipapp with a `#!/usr/bin/env
-        // python3` shebang: with no Python interpreter in the image
-        // it dies instantly with exit 127 ("env: 'python3': No such
-        // file or directory") and no video is ever attempted (round
-        // 11, live Render log 2026-12-04). `command -v python3`
-        // only proves the binary EXISTS — python3-minimal HAS the
-        // binary but strips stdlib modules yt-dlp imports at
-        // startup, so yt-dlp still crashed with exit 1
-        // (`ModuleNotFoundError: No module named 'getpass'`, round
-        // 12, live Render log 2026-12-04). The pre-flight therefore
-        // runs `yt-dlp --version`, which imports yt-dlp and fails
-        // fast when the interpreter is incomplete. Runs through the
-        // same runner seam so tests stay hermetic.
-        [$pyCode, $pyOut] = ($runner ?? self::defaultRunner(...))(escapeshellarg($bin) . ' --version');
-        if ($pyCode !== 0) {
-            error_log('Insight Studio yt-dlp skipped for board ' . $boardId . ': yt-dlp --version pre-flight failed (exit ' . $pyCode . ' — ' . self::lastLine($pyOut) . '); the Python interpreter is incomplete (python3-minimal lacks stdlib modules yt-dlp imports, e.g. getpass).');
-            return null;
-        }
         $dir = $dir ?? (APP_ROOT . '/storage/uploads');
+        // fix32 (2026-12-08): cache the --version pre-flight (24h).
+        // On Render Free the pre-flight alone costs ~19.5s (probe,
+        // deploy #29: preflight 19.5s + download 31.5s = 51s total
+        // for one video), so every download paid it before the real
+        // download even started — Home #1's no-tap autoplay looked
+        // broken at a 30s wait simply because the download had not
+        // finished yet. The marker lives next to the downloads
+        // (ephemeral storage, wiped on redeploy, so a fresh deploy
+        // re-verifies). If Python breaks after the marker is written
+        // the download itself still fails and returns null — the only
+        // loss is the specific pre-flight log line. The marker is
+        // only consulted when no runner is injected (tests inject a
+        // runner and use a fresh temp dir per run, so the pre-flight
+        // still executes there).
+        $marker = rtrim($dir, '/') . '/.yt-dlp-preflight-ok';
+        $preflightOk = $runner === null && is_dir($dir) && is_file($marker) && (time() - (int)@filemtime($marker)) < 86400;
+        if (!$preflightOk) {
+            // The standalone binary is a zipapp with a `#!/usr/bin/env
+            // python3` shebang: with no Python interpreter in the image
+            // it dies instantly with exit 127 ("env: 'python3': No such
+            // file or directory") and no video is ever attempted (round
+            // 11, live Render log 2026-12-04). `command -v python3`
+            // only proves the binary EXISTS — python3-minimal HAS the
+            // binary but strips stdlib modules yt-dlp imports at
+            // startup, so yt-dlp still crashed with exit 1
+            // (`ModuleNotFoundError: No module named 'getpass'`, round
+            // 12, live Render log 2026-12-04). The pre-flight therefore
+            // runs `yt-dlp --version`, which imports yt-dlp and fails
+            // fast when the interpreter is incomplete. Runs through the
+            // same runner seam so tests stay hermetic.
+            [$pyCode, $pyOut] = ($runner ?? self::defaultRunner(...))(escapeshellarg($bin) . ' --version');
+            if ($pyCode !== 0) {
+                error_log('Insight Studio yt-dlp skipped for board ' . $boardId . ': yt-dlp --version pre-flight failed (exit ' . $pyCode . ' — ' . self::lastLine($pyOut) . '); the Python interpreter is incomplete (python3-minimal lacks stdlib modules yt-dlp imports, e.g. getpass).');
+                return null;
+            }
+            if ($runner === null && is_dir($dir)) @file_put_contents($marker, (string)time());
+        }
         if (!is_dir($dir)) return null;
         $work = sys_get_temp_dir() . '/isyt_' . bin2hex(random_bytes(6));
         if (!mkdir($work, 0770, true)) return null;
