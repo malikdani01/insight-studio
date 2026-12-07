@@ -1665,7 +1665,7 @@ if ($path === '/admin/feed' && $method === 'GET') {
     // view renders the Pool section from these.
     View::render('admin/feed', ['profiles' => $profiles, 'settings' => FeedService::profileSettings($wid),
         'home' => FeedService::dayInfo($wid, 'home'), 'friends' => FeedService::dayInfo($wid, 'friends'),
-        'poolAccounts' => PoolService::allAccounts($wid),
+        'poolAccounts' => PoolService::accountsWithProfiles($wid),
         'poolRefresh' => PoolService::refreshInfo(),
         'poolMissing' => PoolService::missingProfileAccounts($wid),
         'active' => 'settings'], 'Feed settings');

@@ -7274,5 +7274,44 @@ check('fix36: no shell file changed — CACHE stays v78 (sw.js, app.css, app.js,
     str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v78')
     && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=78'));
 
+// --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
+// Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
+// (25 videos), the pool table STILL showed @bbcnews as "not fetched" —
+// while the "Fetch missing" queue correctly excluded it (28 missing, not
+// 29). Root cause: the route passed the RAW feed_pool rows as
+// $poolAccounts, and those rows carry no has_profile / profile_id /
+// video_count at all, so the view's !empty($a['has_profile']) was false
+// for EVERY account. The fix enriches the rows with the SAME check the
+// queue uses (freshestProfileFor: a stored profile exists), so the table
+// and the queue can never disagree again. The intro also hardcoded
+// "25 accounts → 25 reels" while the pool has 29 accounts — it is now
+// dynamic (real active count → up to POOL_SIZE reels).
+$f37Rows = PoolService::accountsWithProfiles($f36Wid);
+$f37Fetched = array_values(array_filter($f37Rows, fn($r) => !empty($r['has_profile'])));
+$f37Unfetched = array_values(array_filter($f37Rows, fn($r) => empty($r['has_profile'])));
+check('fix37: pool table rows carry the fetched state — the 25 profiled accounts show fetched (profile_id + 3 videos), the 4 unprofiled show not fetched',
+    count($f37Rows) === 29
+    && count($f37Fetched) === 25 && count($f37Unfetched) === 4
+    && array_column($f37Unfetched, 'username') === ['seriea', 'ligue1', 'fifaworldcup', 'tiboinshape']
+    && count(array_filter($f37Fetched, fn($r) => (int)($r['profile_id'] ?? 0) > 0 && (int)($r['video_count'] ?? 0) === 3)) === 25
+    && count(array_filter($f37Unfetched, fn($r) => ($r['profile_id'] ?? null) === null && (int)($r['video_count'] ?? 0) === 0)) === 4
+    // The profile_id points at the real stored profile for that username.
+    && (string)$pdo->query('SELECT username FROM profiles WHERE id=' . (int)$f37Fetched[0]['profile_id'])->fetchColumn() === (string)$f37Fetched[0]['username']);
+check('fix37: the table\'s not-fetched set is EXACTLY the fetch-missing queue\'s set — one check, two surfaces, never disagreeing',
+    array_column($f37Unfetched, 'username') === PoolService::missingProfileAccounts($f36Wid));
+check('fix37: /admin/feed route passes the enriched accounts (raw feed_pool rows carry no has_profile at all)',
+    str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "PoolService::accountsWithProfiles(\$wid)"));
+check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 reels"; it shows the real active count and the POOL_SIZE cap',
+    (function (): bool {
+        $v = file_get_contents(__DIR__ . '/../views/admin/feed.php');
+        return !str_contains($v, '25 accounts → 25 reels')
+            && str_contains($v, '$poolActiveCount')
+            && str_contains($v, 'PoolService::POOL_SIZE')
+            && str_contains($v, 'up to');
+    })());
+check('fix37: no shell file changed — CACHE stays v78 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v78')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=78'));
+
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

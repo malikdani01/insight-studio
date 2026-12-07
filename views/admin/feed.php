@@ -1,7 +1,13 @@
 <?php // Admin Panel — Home / Friends feed settings (Step 9). Owner/admin only (route-enforced). ?>
+<?php // fix37: the active pool count drives the intro copy below (dynamic —
+// the pool is 29 accounts, not the hardcoded 25) and the Pool section
+// heading. $poolAccounts is route-passed (enriched with has_profile /
+// profile_id / video_count by PoolService::accountsWithProfiles).
+$poolAccounts = $poolAccounts ?? [];
+$poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? '') === 'active')); ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Feed <span class="grad">settings</span></h1>
-<p class="lede">Each day, one video is picked from each account in the feed pool below (25 accounts → 25 reels, no repeats), split Home 15 + Friends 10. Until the pool accounts are fetched, the feeds fall back to the profiles above. The pool re-picks a new video per account every day and cycles back only after every video has been shown.</p>
+<p class="lede">Each day, one video is picked from each account in the feed pool below (<?= (int)$poolActiveCount ?> accounts → up to <?= (int)PoolService::POOL_SIZE ?> reels, no repeats), split Home 15 + Friends 10. Until the pool accounts are fetched, the feeds fall back to the profiles above. The pool re-picks a new video per account every day and cycles back only after every video has been shown.</p>
 
 <p><a href="/admin/keys">← Back to Access keys</a> · <a href="/admin/backup">Backup →</a> · <a href="/dashboard">← Back to Dashboard</a></p>
 
@@ -21,9 +27,9 @@
    All data comes from PoolService (route-passed); nothing here is
    invented — an account shows "not fetched" until a real profile
    fetch stores it. */ ?>
-<?php $poolAccounts = $poolAccounts ?? []; $poolRefresh = $poolRefresh ?? ['interval_days' => 14, 'last_at' => '', 'next_at' => '', 'due' => false]; $poolMissing = $poolMissing ?? []; ?>
+<?php $poolRefresh = $poolRefresh ?? ['interval_days' => 14, 'last_at' => '', 'next_at' => '', 'due' => false]; $poolMissing = $poolMissing ?? []; ?>
 <div class="card">
-  <h3>Feed pool (rotation) — <?= count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? '') === 'active')) ?> active accounts</h3>
+  <h3>Feed pool (rotation) — <?= (int)$poolActiveCount ?> active accounts</h3>
   <p class="small">One video per pool account per day, newest unshown first — no repeats. Home takes the first 15, Friends the last 10. When an account runs out of unshown videos, the next pick cycles to its oldest shown video (re-fetch it from Create → TikTok Profile Link for fresh videos). Accounts below with no fetched profile yet do not feed the pool — the legacy profiles above fill in until they are fetched.</p>
   <p class="small">Last refresh: <b><?= e((string)($poolRefresh['last_at'] ?? '') !== '' ? (string)$poolRefresh['last_at'] : 'never') ?></b> · Next refresh due: <b><?= e((string)($poolRefresh['next_at'] ?? '') !== '' ? (string)$poolRefresh['next_at'] : '—') ?></b>
   <?php if (!empty($poolRefresh['due'])): ?> <b style="color:#b91c1c">— refresh is due.</b><?php endif; ?></p>

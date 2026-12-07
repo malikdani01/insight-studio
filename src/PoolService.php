@@ -106,6 +106,30 @@ final class PoolService {
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /** All pool accounts with their fetched-profile state attached
+        (has_profile / profile_id / video_count) — the data the Admin
+        → Feed pool table renders. The fetched check is THE SAME one
+        the fetch-missing queue uses (missingProfileAccounts →
+        freshestProfileFor: a stored profile exists for the username),
+        so the table and the queue can never disagree: an account the
+        queue skips as "already fetched" also shows as fetched here.
+        (fix37: the route used to pass the raw feed_pool rows, which
+        carry no has_profile/profile_id/video_count at all, so the
+        table showed EVERY account as "not fetched" — including
+        @bbcnews after its live fetch + Generate created profile 30.) */
+    public static function accountsWithProfiles(int $wsId): array {
+        $out = [];
+        foreach (self::allAccounts($wsId) as $row) {
+            $username = (string)($row['username'] ?? '');
+            $p = $username !== '' ? self::freshestProfileFor($wsId, $username) : null;
+            $row['has_profile'] = $p !== null;
+            $row['profile_id'] = $p !== null ? (int)$p['id'] : null;
+            $row['video_count'] = $p !== null ? count(is_array($p['videos'] ?? null) ? $p['videos'] : []) : 0;
+            $out[] = $row;
+        }
+        return $out;
+    }
+
     /** Add one account to the pool (user-supplied link/username).
         Returns false for an invalid username or a duplicate. */
     public static function addAccount(int $wsId, string $username, string $source = 'user'): bool {
