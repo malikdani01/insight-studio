@@ -25,7 +25,7 @@
     <input type="hidden" name="csrf" value="<?= e(Csrf::token()) ?>">
     <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse">
-      <thead><tr style="text-align:left"><th>Profile</th><th>Videos</th><th>In Home</th><th>In Friends</th><th>Friends status</th></tr></thead>
+      <thead><tr style="text-align:left"><th>Profile</th><th>Videos</th><th>In Home</th><th>In Friends</th><th>Friends status</th><th>Backfill</th></tr></thead>
       <tbody>
       <?php foreach ($profiles as $p): ?>
         <?php $pid = (int)$p['id']; $s = ($settings ?? [])[$pid] ?? ['include_home' => true, 'include_friends' => true, 'friends_status' => 'suggested']; ?>
@@ -38,11 +38,13 @@
             <option value="suggested"<?= ($s['friends_status'] ?? '') === 'suggested' ? ' selected' : '' ?>>Suggested (shows Follow row)</option>
             <option value="followed"<?= ($s['friends_status'] ?? '') === 'followed' ? ' selected' : '' ?>>Followed (no Follow row)</option>
           </select></td>
+          <td><button type="submit" name="action" value="backfill_profile" formaction="/admin/feed" formmethod="post" onclick="this.form.profile_id.value=<?= $pid ?>;return true;">Backfill from freshest</button></td>
         </tr>
       <?php endforeach; ?>
       </tbody>
     </table>
     </div>
+    <input type="hidden" name="profile_id" value="">
     <p style="margin-top:12px"><button type="submit" name="action" value="save">Save feed settings</button></p>
   </form>
   <?php endif; ?>

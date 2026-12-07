@@ -234,17 +234,17 @@ $tempCls = function (string $field) use ($tempFields): string {
   <div class="pf-player" id="pf-player" hidden data-pf-avatar="<?= e($avatarSrc) ?>">
     <div class="pf-player-card" id="pf-player-card">
       <div class="pf-player-video" id="pf-player-video-wrap">
-        <video id="pf-player-video" playsinline preload="metadata"></video>
+        <video id="pf-player-video" playsinline muted preload="metadata"></video>
         <button type="button" class="pf-player-back" id="pf-player-back" aria-label="Back to profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <button type="button" class="pf-player-search" id="pf-player-search" aria-label="Find related content"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span class="pf-player-search-text">Find related content</span><span class="pf-player-search-div"></span><span class="pf-player-search-go">Search</span></button>
         <div class="pf-player-rail">
           <span class="pf-player-rail-avatar" id="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><img id="pf-player-rail-avatar-img" alt="" hidden></span>
-          <button type="button" class="pf-player-rail-item pf-player-heart" id="pf-player-heart" aria-label="Like video"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg><span id="pf-player-rail-likes"></span></button>
-          <span class="pf-player-rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/></svg><span id="pf-player-rail-comments"></span></span>
-          <button type="button" class="pf-player-rail-item pf-player-bookmark" id="pf-player-bookmark" aria-label="Save video"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12V20.5L12 16.8 6 20.5Z"/></svg><span id="pf-player-rail-saves"></span></button>
-          <button type="button" class="pf-player-rail-more" aria-label="More options">⋯</button>
+          <button type="button" class="pf-player-rail-item pf-player-heart" id="pf-player-heart" aria-label="Like video"><span class="pf-player-rail-ico tk-ico-heart" aria-hidden="true"></span><span id="pf-player-rail-likes"></span></button>
+          <span class="pf-player-rail-item"><span class="pf-player-rail-ico tk-ico-comment" aria-hidden="true"></span><span id="pf-player-rail-comments"></span></span>
+          <button type="button" class="pf-player-rail-item pf-player-bookmark" id="pf-player-bookmark" aria-label="Save video"><span class="pf-player-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span id="pf-player-rail-saves"></span></button>
         </div>
         <button type="button" class="pf-player-play" id="pf-player-play" aria-label="Play video" hidden><svg viewBox="0 0 32 38" aria-hidden="true"><path d="M3 2 L29 19 L3 36 Z"/></svg></button>
+        <button type="button" class="pf-player-sound" id="pf-player-sound" aria-label="Unmute video" title="Sound off — tap to unmute"><svg class="pf-sound-off" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 9.5v5h3.5L12 19.5v-15L6.5 9.5H3z" fill="#fff" stroke="none"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="pf-sound-on" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 9.5v5h3.5L12 19.5v-15L6.5 9.5H3z" fill="#fff" stroke="none"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></button>
         <span class="pf-player-spinner" id="pf-player-spinner" hidden></span>
         <span class="pf-player-big-heart" id="pf-player-big-heart" hidden><svg class="pf-player-big-heart-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg><svg class="pf-player-big-heart-front" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg></span>
         <div class="pf-player-toast" id="pf-player-toast" hidden><span>✓ Saved</span><button type="button" id="pf-player-toast-view">View ›</button></div>
@@ -252,7 +252,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       </div>
       <div class="pf-player-panel">
         <button type="button" class="pf-player-repost" id="pf-player-repost" hidden>🔁 Repost to followers</button>
-        <button type="button" class="pf-player-panel-more" aria-label="More options">⋯</button>
+        <button type="button" class="pf-player-panel-more" aria-label="More options"></button>
         <p class="pf-player-who"><b id="pf-player-name"></b><span class="pf-player-who-dim" id="pf-player-who-dim"></span></p>
         <p class="pf-player-caption" id="pf-player-caption"></p>
         <button type="button" class="pf-player-more" id="pf-player-more" hidden>…more</button>
@@ -389,6 +389,14 @@ $tempCls = function (string $field) use ($tempFields): string {
   var reactions = document.getElementById('pf-player-reactions');
   var railAvatarImg = document.getElementById('pf-player-rail-avatar-img');
   var railAvatar = document.getElementById('pf-player-rail-avatar');
+  var soundBtn = document.getElementById('pf-player-sound');
+  // h10: muted autoplay by default (Chrome Android rejects unmuted
+  // autoplay on real TikTok videos, which have audio). The sound
+  // toggle flips the preference for this player session; the <video>
+  // carries the muted attribute and we also set it in JS (the
+  // attribute alone is not honoured by every browser after a src
+  // change). Disc spin is driven by .pf-playing on #pf-player.
+  var pfSoundOn = false;
   var urls = [], urlIdx = 0, videoIdx = -1, swiped = false;
   var savesBase = 0, bookmarkSaved = false, loopTimer = null, looping = false;
   var likesBase = 0, videoLiked = false, repostShown = false;
@@ -430,7 +438,28 @@ $tempCls = function (string $field) use ($tempFields): string {
   }
   function showStatus(msg) { status.textContent = msg; status.hidden = false; }
   function hideStatus() { status.hidden = true; }
-  function safePlay() { try { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+  function safePlay() {
+    video.muted = !pfSoundOn;
+    try { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {}
+  }
+  // h10: sound toggle — tap flips the global sound preference for
+  // this player session; the button swaps its speaker icon.
+  if (soundBtn) soundBtn.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    pfSoundOn = !pfSoundOn;
+    video.muted = !pfSoundOn;
+    soundBtn.classList.toggle('pf-sound-unmuted', pfSoundOn);
+    soundBtn.setAttribute('aria-label', pfSoundOn ? 'Mute video' : 'Unmute video');
+    soundBtn.setAttribute('title', pfSoundOn ? 'Sound on — tap to mute' : 'Sound off — tap to unmute');
+  });
+  // h10: disc spins only while the video plays.
+  video.addEventListener('play', function () { player.classList.add('pf-playing'); });
+  video.addEventListener('pause', function () { player.classList.remove('pf-playing'); });
+  video.addEventListener('ended', function () { player.classList.remove('pf-playing'); });
+  // h10: pause when the page hides (tab switch / lock screen).
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && !player.hidden) video.pause();
+  });
   function tryUrl() {
     if (urlIdx >= urls.length) {
       loadBtn.hidden = false;

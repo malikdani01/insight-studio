@@ -467,6 +467,11 @@ final class ProfileService {
                     if ($isEmpty($v['saves'] ?? null) && isset($pv['saves'])) $v['saves'] = $pv['saves'];
                     if ($isEmpty($v['music'] ?? null) && !empty($pv['music'])) $v['music'] = $pv['music'];
                     if ($isEmpty($v['music_cover'] ?? null) && !empty($pv['music_cover'])) $v['music_cover'] = $pv['music_cover'];
+                    // h10: region (mapPost sets it from TikWM) — the
+                    // same empty-only rule. Without it the player
+                    // "· 🇺🇸 US" flag never shows (the feed who-line
+                    // reads the same field).
+                    if ($isEmpty($v['region'] ?? null) && !empty($pv['region'])) $v['region'] = $pv['region'];
                 }
                 unset($v);
                 $d['videos'] = $videos;
@@ -487,6 +492,77 @@ final class ProfileService {
             // Enrichment must never break the fetch: Apify's data stands.
         }
         return $d;
+    }
+
+    /**
+     * h10 — backfill a profile from the freshest fetch of the SAME
+     * username. Profiles fetched before the s9corr TikWM enrichment
+     * (profile 1, fetched 2026-12-06) carry no per-video engagement
+     * (likes/comments/shares/saves/music/music_cover/region) and no
+     * avatar_url, so the profile player rail reads 0/—/0 and the
+     * avatar is a silhouette — while the feed, pooled from the
+     * freshest fetch, shows the real counts. Copies, EMPTY-ONLY,
+     * from the freshest same-username profile (matched by video_id,
+     * else by list position only when the counts are equal — the
+     * same pairing rule as enrichFromSecondSources): the profile's
+     * avatar_url (when the stored one is empty) + each video's
+     * engagement/music/region/play URLs. Nothing is ever overwritten
+     * or invented; the target profile keeps its own videos and order.
+     * Returns the number of videos that gained at least one field,
+     * or null when no fresher fetch of the same username exists.
+     */
+    public static function backfillFromFreshest(int $wsId, int $profileId): ?int {
+        $target = self::find($wsId, $profileId);
+        if ($target === null) return null;
+        $username = (string)($target['username'] ?? '');
+        if ($username === '') return null;
+        $pdo = Database::pdo();
+        $st = $pdo->prepare('SELECT id FROM profiles WHERE workspace_id = ? AND LOWER(username) = LOWER(?) AND id <> ? ORDER BY id DESC LIMIT 1');
+        $st->execute([$wsId, $username, $profileId]);
+        $sourceId = (int)($st->fetchColumn() ?: 0);
+        if ($sourceId === 0) return null;
+        $source = self::find($wsId, $sourceId);
+        if ($source === null) return null;
+        $isEmpty = static fn($v): bool => $v === null || $v === '' || $v === [];
+        $filled = 0;
+        // Avatar URL: stored only when the target has none.
+        if ($isEmpty($target['avatar_url'] ?? null) && !empty($source['avatar_url'])) {
+            $upd = $pdo->prepare('UPDATE profiles SET avatar_url = ? WHERE id = ?');
+            $upd->execute([(string)$source['avatar_url'], $profileId]);
+            $filled++;
+        }
+        $targetVideos = is_array($target['videos'] ?? null) ? $target['videos'] : [];
+        $sourceVideos = is_array($source['videos'] ?? null) ? $source['videos'] : [];
+        if ($targetVideos === [] || $sourceVideos === []) return $filled;
+        $byId = [];
+        foreach ($sourceVideos as $sv) {
+            if (is_array($sv) && !empty($sv['video_id'])) $byId[(string)$sv['video_id']] = $sv;
+        }
+        $byPosition = count($targetVideos) === count($sourceVideos);
+        foreach ($targetVideos as $i => &$v) {
+            if (!is_array($v)) continue;
+            $sv = null;
+            if (!empty($v['video_id']) && isset($byId[(string)$v['video_id']])) $sv = $byId[(string)$v['video_id']];
+            elseif ($byPosition) $sv = $sourceVideos[$i];
+            if ($sv === null || !is_array($sv)) continue;
+            $gained = false;
+            foreach (['likes', 'comments', 'shares', 'saves', 'duration_s', 'posted_at', 'views'] as $k) {
+                if ($isEmpty($v[$k] ?? null) && isset($sv[$k])) { $v[$k] = $sv[$k]; $gained = true; }
+            }
+            foreach (['cover_url', 'music', 'music_cover', 'region', 'play_url'] as $k) {
+                if ($isEmpty($v[$k] ?? null) && !empty($sv[$k])) { $v[$k] = $sv[$k]; $gained = true; }
+            }
+            if ($isEmpty($v['play_urls'] ?? null) && !empty($sv['play_url'])) { $v['play_urls'] = [$sv['play_url']]; $gained = true; }
+            if ($isEmpty($v['play_urls'] ?? null) && !empty($sv['play_urls'])) { $v['play_urls'] = $sv['play_urls']; $gained = true; }
+            if ($isEmpty($v['video_url'] ?? null) && !empty($sv['video_url'])) { $v['video_url'] = $sv['video_url']; $gained = true; }
+            if ($gained) $filled++;
+        }
+        unset($v);
+        if ($filled > 0) {
+            $upd = $pdo->prepare('UPDATE profiles SET videos = ? WHERE id = ?');
+            $upd->execute([json_encode($targetVideos), $profileId]);
+        }
+        return $filled;
     }
 
     /** Session-review shape from a fetch (same pattern as the video fetch review). */
@@ -518,6 +594,7 @@ final class ProfileService {
             'display_name' => (string)($review['display_name'] ?? ''),
             'bio' => (string)($review['bio'] ?? ''),
             'avatar_path' => (string)($review['avatar_path'] ?? ''),
+            'avatar_url' => (string)($review['avatar_url'] ?? ''),
             'following' => $review['following'] ?? null,
             'followers' => $review['followers'] ?? null,
             'likes' => $review['likes'] ?? null,
@@ -526,11 +603,11 @@ final class ProfileService {
             'videos' => $review['videos'] ?? [],
         ]);
         $pdo = Database::pdo();
-        $st = $pdo->prepare('INSERT INTO profiles (workspace_id, user_id, username, display_name, bio, avatar_path, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, verified, source_type, source_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $st = $pdo->prepare('INSERT INTO profiles (workspace_id, user_id, username, display_name, bio, avatar_path, avatar_url, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, verified, source_type, source_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
         $st->execute([
             $wsId, $userId,
             (string)$fields['username'], (string)$fields['display_name'], (string)$fields['bio'],
-            (string)($fields['avatar_path'] ?? ''),
+            (string)($fields['avatar_path'] ?? ''), (string)($fields['avatar_url'] ?? ''),
             $fields['following'], $fields['followers'], $fields['likes'], $fields['video_count'],
             $fields['badge_count'] ?? null,
             json_encode($fields['videos'] ?? []),

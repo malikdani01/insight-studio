@@ -17,6 +17,15 @@
    - Friends: Follow marks the creator followed (in place, no reload);
      Not interested hides the creator's videos from tomorrow's feed
      and scrolls to the next item.
+   - h10: muted autoplay by default (Chrome Android rejects unmuted
+     autoplay on real TikTok videos, which have audio) + a sound
+     toggle per item (speaker icon, bottom-left of the video area)
+     that flips the GLOBAL sound preference for the whole feed;
+     pause when the page hides (visibilitychange); the music disc
+     spins only while its video plays (.tk-playing on the item).
+   - Caption "…more": when the caption overflows its 2 lines, an
+     inline "…more" span is appended at the truncation point; tap
+     expands the full caption.
    - Keyboard: ArrowUp/ArrowDown = previous/next video. */
 (function () {
   var list = document.getElementById('tk-feed-list');
@@ -55,6 +64,11 @@
   window.addEventListener('orientationchange', syncFeedHeight);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', syncFeedHeight);
   var active = null, loopTimer = null, looping = false;
+  // h10: sound is OFF by default for the whole feed (muted autoplay);
+  // the speaker toggle on any item flips this preference globally —
+  // every video (current and next) follows it. The <video> tags
+  // carry the muted attribute and safePlay() also sets it in JS.
+  var soundOn = false;
 
   function fmtCount(v) {
     v = Math.round(Number(v) || 0);
@@ -70,7 +84,7 @@
   function coverOf(item) { return item.querySelector('.tk-cover-blur'); }
   function showStatus(item, msg) { var s = statusOf(item); if (s) { s.textContent = msg; s.hidden = false; } }
   function hideStatus(item) { var s = statusOf(item); if (s) s.hidden = true; }
-  function safePlay(video) { try { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+  function safePlay(video) { video.muted = !soundOn; try { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
 
   function tryDownload(item, done) {
     // s9corr: the on-demand download as a named function so the
@@ -177,8 +191,9 @@
       if (fill) fill.style.width = pct + '%';
       if (knob) knob.style.left = pct + '%';
     });
-    video.addEventListener('play', function () { playBtn.hidden = true; });
-    video.addEventListener('pause', function () { if (!video.ended) playBtn.hidden = false; });
+    video.addEventListener('play', function () { playBtn.hidden = true; item.classList.add('tk-playing'); });
+    video.addEventListener('pause', function () { if (!video.ended) playBtn.hidden = false; item.classList.remove('tk-playing'); });
+    video.addEventListener('ended', function () { item.classList.remove('tk-playing'); });
     video.addEventListener('ended', function () {
       if (looping) return;
       looping = true; playBtn.hidden = true; spinner.hidden = true;
@@ -203,6 +218,40 @@
       // retry affordance when the automatic attempt failed).
       loadBtn.hidden = true;
       tryDownload(item, function (ok) { if (!ok && loadBtn) loadBtn.hidden = false; });
+    });
+    // h10: sound toggle — flips the GLOBAL feed sound preference;
+    // the button swaps its speaker icon and every video follows.
+    var soundBtn = item.querySelector('.tk-sound');
+    if (soundBtn) soundBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      soundOn = !soundOn;
+      items.forEach(function (it) {
+        var v = videoOf(it);
+        if (v) v.muted = !soundOn;
+        var b = it.querySelector('.tk-sound');
+        if (b) {
+          b.classList.toggle('tk-sound-unmuted', soundOn);
+          b.setAttribute('aria-label', soundOn ? 'Mute video' : 'Unmute video');
+          b.setAttribute('title', soundOn ? 'Sound on — tap to mute' : 'Sound off — tap to unmute');
+        }
+      });
+    });
+    // h10: caption "…more" — when the caption overflows its 2 lines,
+    // append an inline "…more" span at the truncation point; tap
+    // expands the full caption (clamp removed) and hides the span.
+    var cap = item.querySelector('.tk-cap');
+    if (cap) requestAnimationFrame(function () {
+      if (cap.scrollHeight > cap.clientHeight + 2) {
+        var more = document.createElement('span');
+        more.className = 'tk-cap-more';
+        more.textContent = '…more';
+        more.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          cap.classList.add('tk-cap-full');
+          more.remove();
+        });
+        cap.appendChild(more);
+      }
     });
   });
 
@@ -287,6 +336,12 @@
     });
   }, { root: list, threshold: [0.6] });
   items.forEach(function (item) { observer.observe(item); });
+
+  // h10: pause the active video when the page hides (tab switch /
+  // lock screen); the observer resumes it on return.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && active) { var v = videoOf(active); if (v) v.pause(); }
+  });
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;

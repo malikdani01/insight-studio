@@ -634,6 +634,14 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/download$#', $path, $m) && $metho
         }
     }
     $url = (string)($v['video_url'] ?? '');
+    // h10: videos fetched before mapPost set video_url (profile 14's
+    // rows carry video_id but no video_url) still download — the
+    // canonical watch URL is derivable from the stored video_id +
+    // the profile's username. Without this every such video 422s
+    // with no_video_url (proven live on /profiles/14/videos/0).
+    if ($url === '' && !empty($v['video_id'])) {
+        $url = 'https://www.tiktok.com/@' . (string)$p['username'] . '/video/' . (string)$v['video_id'];
+    }
     if ($url === '') { http_response_code(422); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'no_video_url']); exit; }
     $dir = APP_ROOT . '/storage/profile-videos';
     if (!is_dir($dir)) mkdir($dir, 0770, true);
@@ -896,9 +904,11 @@ if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method ===
 // be fetched by any API. Nothing here touches board code.
 if ($path === '/home' && $method === 'GET') {
     $tab = (string)($_GET['tab'] ?? 'foryou');
-    // s9corr: 5 tabs (STEM | Community | Nearby | Following | For You).
-    // 'local' stays for back-compat; unknown tab → For You.
-    if (!in_array($tab, ['foryou', 'following', 'local', 'community', 'stem', 'nearby'], true)) $tab = 'foryou';
+    // h10 (2026-12-07): 5 tabs (TV | Local | Community | Following |
+    // For You) — the user's 10:49 direct instruction. 'stem'/'nearby'
+    // are gone from the UI; an old link to either falls back to For
+    // You. 'local' stays for back-compat; unknown tab → For You.
+    if (!in_array($tab, ['foryou', 'following', 'local', 'community', 'tv'], true)) $tab = 'foryou';
     $own = FeedService::ownProfile($wid);
     View::render('feed/home', ['hideChrome' => true, 'tab' => $tab,
         'themeColor' => '#000000',
@@ -1333,6 +1343,20 @@ if ($path === '/admin/feed' && $method === 'POST') {
     } elseif ($action === 'regen_friends') {
         FeedService::regenerateDay($wid, 'friends');
         flash('ok', "Today's Friends feed was re-shuffled.");
+    } elseif ($action === 'backfill_profile') {
+        // h10: backfill one profile's avatar URL + per-video
+        // engagement from the freshest fetch of the SAME username
+        // (profiles fetched before the s9corr TikWM enrichment carry
+        // no likes/comments/saves/shares/music/region, so the profile
+        // player rail reads 0/—/0 while the feed — pooled from the
+        // freshest fetch — shows the real counts). Empty-only, matched
+        // by video_id else by position when the counts are equal;
+        // nothing is ever overwritten or invented. After a backfill,
+        // re-shuffle today's feeds so the new values reach the feed.
+        $pid = (int)($_POST['profile_id'] ?? 0);
+        $n = ProfileService::backfillFromFreshest($wid, $pid);
+        if ($n === null) flash('err', 'No fresher fetch of that account exists to backfill from.');
+        else flash('ok', 'Backfilled ' . $n . ' video(s) + avatar from the freshest fetch of the same account. Re-shuffle today’s feeds to apply it.');
     } else {
         foreach (FeedService::allProfiles($wid) as $p) {
             $pid = (int)$p['id'];
@@ -1340,7 +1364,7 @@ if ($path === '/admin/feed' && $method === 'POST') {
                 isset($_POST['home_' . $pid]), isset($_POST['friends_' . $pid]),
                 (string)($_POST['status_' . $pid] ?? 'suggested'));
         }
-        flash('ok', 'Feed settings saved. New settings apply from tomorrow\u2019s daily pick.');
+        flash('ok', 'Feed settings saved. New settings apply from tomorrow’s daily pick.');
     }
     redirect('/admin/feed');
 }

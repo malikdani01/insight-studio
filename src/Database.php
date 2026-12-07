@@ -124,6 +124,14 @@ final class Database {
         if (!in_array('verified', $pcols, true)) {
             self::pdo()->exec('ALTER TABLE profiles ADD COLUMN verified INTEGER DEFAULT 0');
         }
+        // h10 — avatar_url (TikWM avatar URL). schema.sql already
+        // declares it, but migrate() never added it to existing DBs,
+        // so live + fixture profiles have NO avatar_url column at all
+        // (SELECT fails "no such column") and every avatar_url
+        // fallback in the feed/player/profile views is dead.
+        if (!in_array('avatar_url', $pcols, true)) {
+            self::pdo()->exec("ALTER TABLE profiles ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''");
+        }
         // Profile p9corr — header ledger backfill (same bug class as
         // the Studio card, deploy #13): Step 1 tempFill() gave the
         // header a fresh random_int() roll per profile (live: profile 2

@@ -167,6 +167,14 @@ class TikWmClient {
         if (is_string($region)) { $region = strtoupper(trim($region)); if (preg_match('/^[A-Z]{2}$/', $region)) $out['region'] = $region; }
         $an = is_string($author['unique_id'] ?? null) ? trim((string)$author['unique_id']) : '';
         if ($an !== '') $out['author'] = $an;
+        // h10: the canonical watch URL — the ONLY way to (re)download
+        // this video later. TikWM's `play` URL is a signed CDN URL
+        // that Akamai denies from any IP but the fetching client's
+        // (proven: 403 Reference #18 on every header variant + on the
+        // user's phone), so it cannot be the download source. yt-dlp
+        // needs the watch URL; stored videos that predate this field
+        // get it from the download route's fallback instead.
+        if (!empty($out['video_id']) && $an !== '') $out['video_url'] = 'https://www.tiktok.com/@' . $an . '/video/' . $out['video_id'];
         return $out;
     }
 

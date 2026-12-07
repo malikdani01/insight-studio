@@ -117,10 +117,18 @@ final class ThumbnailStore {
             return null;
         }
         $ch = curl_init($url);
+        // h10: TikTok CDN (same Akamai family as the video play URLs
+        // that 403 from non-TikTok clients) rejects the old generic
+        // "InsightStudio/1.0" UA with no Referer. Send a real browser
+        // UA + TikTok Referer + image Accept, as the browser does.
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS => 3,
-            CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (compatible; InsightStudio/1.0)'],
+            CURLOPT_HTTPHEADER => [
+                'User-Agent: Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+                'Referer: https://www.tiktok.com/',
+                'Accept: image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+            ],
         ]);
         $raw = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);

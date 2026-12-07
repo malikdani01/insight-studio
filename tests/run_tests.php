@@ -4154,12 +4154,12 @@ check('p9corr: measured CSS — tabs 40px, icons 28px, active underline, grid ga
     // shots); the old 42×23 black pin was the pre-s9corr CSS, not a
     // real measurement.
     && str_contains($p9Css, '.pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px'));
-check('p9corr: player CSS — two-zone (video 9:16 + black panel), rail avatar 50px, disc STATIC (spec 2 §11 — no spin), progress knob is a white dot',
+check('p9corr: player CSS — two-zone (video 9:16 + black panel), rail avatar 46px (h10: matches feed + real ~44–46), disc 40px spinning ONLY while playing (h10), progress knob is a white dot',
     str_contains($p9Css, '.pf-player-video{position:relative;width:100%;aspect-ratio:9/16')
     && str_contains($p9Css, '.pf-player-panel{position:relative;flex:1;min-height:165px;background:#000;color:#fff')
-    && str_contains($p9Css, '.pf-player-rail-avatar{width:50px;height:50px;border-radius:50%;background:#8a8a8a')
-    && !str_contains($p9Css, 'pf-disc-spin')
-    && str_contains($p9Css, '.pf-player-disc{position:absolute;right:0;top:50%;margin-top:-21px;width:42px;height:42px')
+    && str_contains($p9Css, '.pf-player-rail-avatar{width:46px;height:46px;border-radius:50%;background:#8a8a8a')
+    && str_contains($p9Css, "#pf-player.pf-playing .pf-player-disc{animation:tk-disc-spin")
+    && str_contains($p9Css, '.pf-player-disc{position:absolute;right:0;top:50%;margin-top:-20px;width:40px;height:40px')
     && str_contains($p9Css, '.pf-player-progress-knob{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:10px;height:10px;border-radius:50%;background:#fff}'));
 check('p9corr spec2: pause triangle is a 32x38 SVG, SOLID white (spec 3 §12.5 directs solid — spec 2 read it semi-transparent, spec 3 says build the solid one)',
     str_contains($p9GridView, 'viewBox="0 0 32 38"')
@@ -4167,7 +4167,7 @@ check('p9corr spec2: pause triangle is a 32x38 SVG, SOLID white (spec 3 §12.5 d
 check('p9corr spec2: bookmark is a toggle button — yellow #efd31a saved fill (measured from the recording rail crop), count+1, no toast',
     str_contains($p9GridView, 'id="pf-player-bookmark"')
     && str_contains($p9GridView, 'pf-player-bookmark-saved')
-    && str_contains($p9Css, '.pf-player-bookmark-saved svg{fill:#efd31a;stroke:#efd31a}')
+    && str_contains($p9Css, '.pf-player-bookmark-saved .pf-player-rail-ico{background-color:#efd31a}')
     && str_contains($p9GridView, "/videos/' + videoIdx + '/saved")
     && !str_contains($p9GridView, 'Removed from favourites'));
 check('p9corr spec2: player JS wires the loop (ended → 0.7 s black gap → restart from frame 0, no spinner) + bookmark toggle + touchmove guard',
@@ -4205,7 +4205,7 @@ check('p9corr spec3: tile meta carries likesRaw + liked + repostPill for the hea
 check('p9corr spec3: heart is a toggle button (red #fe2c55 liked fill, count+1, NO big-heart animation on a single tap)',
     str_contains($p9GridView, 'id="pf-player-heart"')
     && str_contains($p9GridView, 'pf-player-heart-liked')
-    && str_contains($p9Css, '.pf-player-heart-liked svg{fill:#fe2c55;stroke:#fe2c55}')
+    && str_contains($p9Css, '.pf-player-heart-liked .pf-player-rail-ico{background-color:#fe2c55}')
     && str_contains($p9GridView, "/videos/' + videoIdx + '/liked"));
 check('p9corr spec3: double-tap wires the big red heart (light-pink behind + solid red front, ~1.5 s) + the persistent repost pill',
     str_contains($p9GridView, 'id="pf-player-big-heart"')
@@ -4284,7 +4284,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v67')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v68')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4599,6 +4599,7 @@ $shellHashes = [
     // row pitch 72, avatar 56) + app.js SHELL_VERSION bump — v67 +
     // new hashes. The feed JS is inline in views/feed/_feedjs.php
     // (no shell change).
+    'insight-studio-v68' => ['app.js' => '5cd88e240d7a86c58f220858ef41f2c2', 'app.css' => 'b3cabbffa6dbb286d551a404d0df9053'],
     'insight-studio-v67' => ['app.js' => '43a6d69decadc828f5bfb8b244c2854e', 'app.css' => '83b928c8b56c1b08c9cd25adc91064db'],
     // Profile Step 7 (2026-12-06): app.css only (new .pa-content-edit-*
     // rules for the Content tab's Editor Mode — one block per sort,
@@ -6032,21 +6033,19 @@ check('navfix: the /home, /friends and /inbox routes pass profileId (own profile
 $idxSrc = file_get_contents(__DIR__ . '/../public/index.php');
 $feedJsSrc = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
 $itemSrc = file_get_contents(__DIR__ . '/../views/feed/_item.php');
-check('s9corr2: Home has 5 tabs (STEM/Community/Nearby/Following/For You), left start x~17, 14px, underline 23px, gap 8px; /home whitelists stem/nearby',
-    str_contains($s9HomeView, '>STEM</a>') && str_contains($s9HomeView, '>Community</a>')
-    && str_contains($s9HomeView, '>Nearby</a>') && str_contains($s9HomeView, '>Following</a>')
-    && str_contains($s9HomeView, '>For You</a>') && !str_contains($s9HomeView, '>Local</a>')
-    && str_contains($idxSrc, "'stem', 'nearby'")
+check('h10: Home has 5 tabs (TV icon | Local | Community | Following | For You), left start x~17, 14px, underline 23px, gap 10px; /home whitelists tv (stem/nearby gone)',
+    str_contains($s9HomeView, 'tk-tab-tv') && str_contains($s9HomeView, '>Local</a>')
+    && str_contains($s9HomeView, '>Community</a>') && str_contains($s9HomeView, '>Following</a>')
+    && str_contains($s9HomeView, '>For You</a>') && !str_contains($s9HomeView, '>STEM</a>')
+    && !str_contains($s9HomeView, '>Nearby</a>')
+    && str_contains($idxSrc, "'foryou', 'following', 'local', 'community', 'tv'")
+    && !str_contains($idxSrc, "'stem', 'nearby'")
     && str_contains($s9Css, '.tk-top-tabs a{') && str_contains($s9Css, 'font-size:14px')
-    // s9corr2 correction: the plan said 16px, but real tab cap height
-    // is 10.7–11.5 CSS (16px TikTok Sans is 12.0) — real is ~14px.
-    // At 14px the widths land within ~4px of real and the row fits;
-    // at 16px the Google-Fonts cut is ~20% wider than the in-app
-    // font and "For You" wraps under the search icon.
-    && str_contains($s9Css, '.tk-top-tabs{display:flex;gap:8px}')
+    && str_contains($s9Css, '.tk-top-tabs{display:flex;gap:10px}')
+    && str_contains($s9Css, '.tk-tab-tv{margin-right:13px')
     && str_contains($s9Css, 'white-space:nowrap;flex:none')
     && str_contains($s9Css, 'width:23px;height:2px')
-    && str_contains($s9Css, 'padding:14px 12px 0 15px'));
+    && str_contains($s9Css, 'padding:14px 12px 0 17px'));
 check('s9corr2: feed item is two-zone (video zone + 104px black caption band, flex column); rail 46, disc 40, share shows the count or the word "Share"',
     str_contains($itemSrc, 'tk-item-media') && str_contains($itemSrc, 'tk-caption-band')
     && str_contains($s9Css, '.tk-item{') && str_contains($s9Css, 'display:flex;flex-direction:column')
@@ -6200,6 +6199,114 @@ check('s10: insightsUrlsForVideos gives every real video a resolver URL and temp
         $tmp = ProfileService::insightsUrlsForVideos($s9OwnId, [['title' => 'x', 'temp' => true]]);
         return $tmp === [];
     })());
+
+// --- h10: Home correction (2026-12-07) — muted autoplay + sound
+// toggle, TV/Local tabs, user-supplied rail icons, avatar_url,
+// player three-dot + engagement backfill, caption "…more". ---
+$h10PlayerView = file_get_contents(__DIR__ . '/../views/profiles/show.php');
+$h10AdminFeedView = file_get_contents(__DIR__ . '/../views/admin/feed.php');
+$h10DbSrc = file_get_contents(__DIR__ . '/../src/Database.php');
+$h10ProfileSrc = file_get_contents(__DIR__ . '/../src/ProfileService.php');
+$h10Schema = file_get_contents(__DIR__ . '/../migrations/schema.sql');
+check('h10: TikWM mapPost sets the canonical watch URL when video_id + author are known (the download source); none without an author',
+    (function (): bool {
+        $with = TikWmClient::mapPost(['id' => '7670112847908621590', 'author' => ['unique_id' => 'vaultclips9']]);
+        if (($with['video_url'] ?? '') !== 'https://www.tiktok.com/@vaultclips9/video/7670112847908621590') return false;
+        $noAuthor = TikWmClient::mapPost(['id' => '7670112847908621590']);
+        return !isset($noAuthor['video_url']);
+    })());
+check('h10: download route falls back to the constructed watch URL for stored videos with video_id but no video_url',
+    str_contains($idxSrc, "if (\$url === '' && !empty(\$v['video_id']))")
+    && str_contains($idxSrc, "'https://www.tiktok.com/@' . (string)\$p['username'] . '/video/' . (string)\$v['video_id']"));
+check('h10: feed video is muted by default + sound toggle flips the global preference; pause on page hide; disc spins only while playing',
+    str_contains($itemSrc, '<video class="tk-video" playsinline muted preload="none"')
+    && str_contains($itemSrc, 'class="tk-sound"') && str_contains($itemSrc, 'tk-sound-off') && str_contains($itemSrc, 'tk-sound-on')
+    && str_contains($feedJsSrc, 'var soundOn = false;') && str_contains($feedJsSrc, 'video.muted = !soundOn')
+    && str_contains($feedJsSrc, "document.addEventListener('visibilitychange'")
+    && str_contains($feedJsSrc, "item.classList.add('tk-playing')") && str_contains($feedJsSrc, "item.classList.remove('tk-playing')")
+    && str_contains($s9Css, '.tk-item.tk-playing .tk-disc{animation:tk-disc-spin'));
+check('h10: rail icons are the user PNGs through a mask at the measured sizes (never a forced square); state colours stay exact',
+    (function () use ($s9Css, $itemSrc): bool {
+        foreach (['rail-heart.png', 'rail-comment.png', 'rail-bookmark.png', 'rail-share.png'] as $f) {
+            $p = __DIR__ . '/../public/assets/img/' . $f;
+            if (!is_file($p)) return false;
+            // PNG IHDR colour type 6 = RGBA (the user's exports are
+            // RGB/black; the conversion must have added an alpha
+            // channel or the icon renders as a black box).
+            $raw = file_get_contents($p);
+            if (strlen($raw) < 29 || substr($raw, 0, 8) !== "\x89PNG\r\n\x1a\n") return false;
+            if (ord($raw[25]) !== 6) return false;
+        }
+        return str_contains($itemSrc, 'tk-rail-ico tk-ico-heart') && str_contains($itemSrc, 'tk-rail-ico tk-ico-comment')
+            && str_contains($itemSrc, 'tk-rail-ico tk-ico-bookmark') && str_contains($itemSrc, 'tk-rail-ico tk-ico-share')
+            && !str_contains($itemSrc, 'tk-rail-item svg')
+            && str_contains($s9Css, '.tk-ico-heart{width:31px;height:26.5px')
+            && str_contains($s9Css, '.tk-ico-comment{width:30px;height:28px')
+            && str_contains($s9Css, '.tk-ico-bookmark{width:21.5px;height:27px')
+            && str_contains($s9Css, '.tk-ico-share{width:29.5px;height:22.5px')
+            && str_contains($s9Css, '.tk-heart.tk-liked .tk-rail-ico{background-color:#fe2c55')
+            && str_contains($s9Css, '.tk-bookmark.tk-saved .tk-rail-ico{background-color:#ffd93b');
+    })());
+check('h10: avatar_url exists in schema + migrate, is persisted at fetch, and the backfill copies it + engagement empty-only from the freshest same-username profile',
+    str_contains($h10Schema, 'avatar_url')
+    && str_contains($h10DbSrc, "addColumnIfMissing('profiles', 'avatar_url'") || str_contains($h10DbSrc, "ADD COLUMN avatar_url")
+    && str_contains($h10ProfileSrc, 'function backfillFromFreshest')
+    && str_contains($h10ProfileSrc, "'avatar_url' => (string)(\$review['avatar_url'] ?? '')")
+    && str_contains($h10ProfileSrc, 'avatar_url, following, followers')
+    && str_contains($h10ProfileSrc, "\$isEmpty(\$v['region'] ?? null) && !empty(\$pv['region'])")
+    && str_contains($idxSrc, "elseif (\$action === 'backfill_profile')")
+    && str_contains($idxSrc, 'ProfileService::backfillFromFreshest($wid, $pid)')
+    && str_contains($h10AdminFeedView, 'backfill_profile'));
+check('h10: backfillFromFreshest copies avatar + engagement + region/music empty-only and never overwrites a filled value',
+    (function () use ($s9Wid, $uid, $s9Cols, $s9Qs, $pdo): bool {
+        // Source (freshest): avatar + video 0 engagement + region/music.
+        $srcVideos = [['video_id' => '111', 'title' => 'A', 'views' => 100, 'likes' => 116, 'comments' => 3, 'saves' => 9, 'shares' => 14, 'region' => 'US', 'music' => 'original sound', 'music_cover' => 'https://cdn.example.com/disc.jpg', 'play_url' => 'https://cdn.example.com/play.mp4']];
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$s9Wid, $uid, 'h10src', 'H10 Src', '', 0, 0, 0, 1, null, json_encode($srcVideos), 0, json_encode([]), 0, '', 0, '', 0, '', 'integration', 'test']);
+        $srcId = (int)$pdo->lastInsertId();
+        $pdo->prepare('UPDATE profiles SET avatar_url = ? WHERE id = ?')->execute(['https://cdn.example.com/avatar.jpg', $srcId]);
+        // Target (older): same username, avatar empty, video 0 has
+        // its own likes (must NOT be overwritten) but no comments/
+        // saves/shares/region/music.
+        $tgtVideos = [['video_id' => '111', 'title' => 'A', 'views' => 100, 'likes' => 999, 'comments' => null, 'saves' => null, 'shares' => null, 'region' => '', 'music' => '']];
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$s9Wid, $uid, 'h10src', 'H10 Src', '', 0, 0, 0, 1, null, json_encode($tgtVideos), 0, json_encode([]), 0, '', 0, '', 0, '', 'integration', 'test']);
+        $tgtId = (int)$pdo->lastInsertId();
+        // Make the source the freshest: it was inserted first, so
+        // re-insert order is wrong — backfill picks the NEWEST other
+        // row, which is the target itself. Swap: delete + re-add the
+        // source so its id is the highest.
+        $pdo->prepare('DELETE FROM profiles WHERE id = ?')->execute([$srcId]);
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$s9Wid, $uid, 'h10src', 'H10 Src', '', 0, 0, 0, 1, null, json_encode($srcVideos), 0, json_encode([]), 0, '', 0, '', 0, '', 'integration', 'test']);
+        $srcId = (int)$pdo->lastInsertId();
+        $pdo->prepare('UPDATE profiles SET avatar_url = ? WHERE id = ?')->execute(['https://cdn.example.com/avatar.jpg', $srcId]);
+        $n = ProfileService::backfillFromFreshest($s9Wid, $tgtId);
+        if ($n === null || $n < 1) return false;
+        $t = ProfileService::find($s9Wid, $tgtId);
+        if (($t['avatar_url'] ?? '') !== 'https://cdn.example.com/avatar.jpg') return false;
+        $v = $t['videos'][0] ?? [];
+        return ($v['likes'] ?? null) === 999 // filled value kept
+            && ($v['comments'] ?? null) === 3 && ($v['saves'] ?? null) === 9 && ($v['shares'] ?? null) === 14
+            && ($v['region'] ?? '') === 'US' && ($v['music'] ?? '') === 'original sound'
+            && ($v['music_cover'] ?? '') === 'https://cdn.example.com/disc.jpg';
+    })());
+check('h10: player has ONE three-dot row (panel, user PNG mask 22×5.2) — no rail "···", no share slot; rail icons are the feed PNGs; video muted + sound toggle',
+    str_contains($h10PlayerView, '<video id="pf-player-video" playsinline muted preload="metadata"')
+    && !str_contains($h10PlayerView, 'pf-player-rail-more')
+    && !str_contains($h10PlayerView, '>⋯</button>')
+    && str_contains($h10PlayerView, 'class="pf-player-panel-more"')
+    && str_contains($h10PlayerView, 'pf-player-rail-ico tk-ico-heart')
+    && str_contains($h10PlayerView, 'pf-player-rail-ico tk-ico-comment')
+    && str_contains($h10PlayerView, 'pf-player-rail-ico tk-ico-bookmark')
+    && str_contains($h10PlayerView, 'class="pf-player-sound"')
+    && str_contains($h10PlayerView, "player.classList.add('pf-playing')")
+    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:39px;right:12px;width:22px;height:5px')
+    && str_contains($s9Css, 'rail-threedot.png')
+    && str_contains($s9Css, '.pf-player-rail-avatar{width:46px;height:46px')
+    && str_contains($s9Css, '#pf-player.pf-playing .pf-player-disc{animation:tk-disc-spin'));
+check('h10: caption "…more" expands inline in the feed (JS appends the span on overflow, tap removes the clamp)',
+    str_contains($feedJsSrc, "more.className = 'tk-cap-more'")
+    && str_contains($feedJsSrc, "cap.classList.add('tk-cap-full')")
+    && str_contains($s9Css, '.tk-cap-more{font-weight:600;cursor:pointer')
+    && str_contains($s9Css, '.tk-cap.tk-cap-full{display:block'));
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
