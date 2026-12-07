@@ -234,7 +234,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <div class="pf-player-video" id="pf-player-video-wrap">
         <video id="pf-player-video" playsinline muted preload="metadata"></video>
         <button type="button" class="pf-player-back" id="pf-player-back" aria-label="Back to profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <button type="button" class="pf-player-search" id="pf-player-search" aria-label="Find related content"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span class="pf-player-search-text">Find related content</span><span class="pf-player-search-div"></span><span class="pf-player-search-go">Search</span></button>
+        <button type="button" class="pf-player-search" id="pf-player-search" aria-label="Find related content"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L20.4 20.4"/></svg><span class="pf-player-search-text">Find related content</span><span class="pf-player-search-div"></span><span class="pf-player-search-go">Search</span></button>
         <div class="pf-player-rail">
           <span class="pf-player-rail-avatar" id="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><img id="pf-player-rail-avatar-img" alt="" hidden></span>
           <button type="button" class="pf-player-rail-item pf-player-heart" id="pf-player-heart" aria-label="Like video"><span class="pf-player-rail-ico tk-ico-heart" aria-hidden="true"></span><span id="pf-player-rail-likes"></span></button>
@@ -434,9 +434,25 @@ $tempCls = function (string $field) use ($tempFields): string {
   }
   function showStatus(msg) { status.textContent = msg; status.hidden = false; }
   function hideStatus() { status.hidden = true; }
+  // fix30 (2026-12-08): muted fallback — same as the feed's safePlay.
+  // The player has the same async-download-then-play path
+  // (tryPlayerDownload success -> safePlay), so the same live failure
+  // applies: a tap before the download completes turns sound on, the
+  // download-complete unmuted play() is rejected by the phone's
+  // autoplay policy, and the video sits paused with data. A rejected
+  // unmuted play falls back to MUTED play so the video still starts;
+  // the sound toggle / next tap unmutes the playing video.
   function safePlay() {
     video.muted = !pfSoundOn;
-    try { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {}
+    try {
+      var pr = video.play();
+      if (pr && pr.catch) pr.catch(function () {
+        if (!video.muted) {
+          video.muted = true;
+          try { var pr2 = video.play(); if (pr2 && pr2.catch) pr2.catch(function () {}); } catch (e2) {}
+        }
+      });
+    } catch (e) {}
   }
   // h10: sound toggle — tap flips the global sound preference for
   // this player session; the button swaps its speaker icon.

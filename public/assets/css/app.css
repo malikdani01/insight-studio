@@ -1353,15 +1353,15 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-nav-ic-wrap{position:relative;display:flex}
 .pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;padding:1px 5px;border-radius:999px;line-height:1.4}
 .pf-nav-create{justify-content:center}
-.pf-create{position:relative;width:40px;height:25.3px;display:block}
-.pf-create-edge{position:absolute;top:0;width:32.3px;height:25.3px;border-radius:6.5px}
+.pf-create{position:relative;width:45.5px;height:26.8px;display:block}
+.pf-create-edge{position:absolute;top:0;width:36.7px;height:26.8px;border-radius:6.9px}
 .pf-create-cyan{left:0;background:#25f4ee}
 .pf-create-pink{right:0;background:#fe2c55}
 /* s9corr: .pf-create is the DARK-page nav button (see _nav.php) — on
    the black feed nav it is WHITE fill + black +, always 40×25.3
    (navhome 2026-12-07: measured from the user's clean nav strips —
    body 32.3×25.3, cyan left / pink right edges 4.0 CSS each). */
-.pf-create-main{position:absolute;left:3.85px;right:3.85px;top:0;height:25.3px;background:#fff;border-radius:6.5px;color:#111;display:flex;align-items:center;justify-content:center}
+.pf-create-main{position:absolute;left:4.4px;right:4.4px;top:0;height:26.8px;background:#fff;border-radius:6.9px;color:#111;display:flex;align-items:center;justify-content:center}
 /* p9corr tap-to-play — TWO-ZONE player (tap-to-play spec §2.2).
    Measurements are device px ÷ 2.62 (412 CSS px wide phone): video
    area 9:16 full-width on top; caption panel black below; back arrow
@@ -1384,11 +1384,11 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-search-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .pf-player-search-div{width:1px;height:18px;background:rgba(255,255,255,.6);flex:none}
 .pf-player-search-go{flex:none;font-weight:600}
-.pf-player-rail{position:absolute;right:8px;bottom:16px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:14px}
-.pf-player-rail-avatar{width:35px;height:35px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
-.pf-player-rail-avatar svg{width:26px;height:26px;display:block}
+.pf-player-rail{position:absolute;right:8px;bottom:16px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:20px}
+.pf-player-rail-avatar{width:44px;height:44px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+.pf-player-rail-avatar svg{width:33px;height:33px;display:block}
 .pf-player-rail-avatar img{width:100%;height:100%;object-fit:cover;display:block}
-.pf-player-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.pf-player-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:14px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 /* h10: player rail icons are the same user PNGs as the feed rail
    (same measured sizes: heart 31×26.5, comment 30×28,
    bookmark 21.5×27), rendered through a mask so the shape is exact
@@ -1407,9 +1407,9 @@ details.card[open] summary::after{content:" ⌄"}
    The player has NO +
    badge on its avatar (Steer 20 check: nothing to fix there). */
 .pf-player-rail-ico{display:block;background-color:#fff;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
-.pf-player-rail-ico.tk-ico-heart{width:28px;height:24px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
-.pf-player-rail-ico.tk-ico-comment{width:28px;height:26px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
-.pf-player-rail-ico.tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
+.pf-player-rail-ico.tk-ico-heart{width:34px;height:32px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
+.pf-player-rail-ico.tk-ico-comment{width:35px;height:34px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
+.pf-player-rail-ico.tk-ico-bookmark{width:28px;height:34px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
 /* Bookmark toggle (spec 2 §3): a button, not a label. Saved = yellow
    filled (#efd31a, measured from the recording's rail crop) + count+1;
    unsaved = white outline. No toast. */
@@ -1483,7 +1483,7 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-music[hidden]{display:none}
 .pf-player-music-note{flex:none}
 .pf-player-music-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pf-player-disc{position:absolute;right:0;top:50%;margin-top:-17.5px;width:35px;height:35px;flex:none;border-radius:50%;background:radial-gradient(circle,#111 0 22%,#555 23% 58%,#222 59% 100%);background-size:cover;background-position:center}
+.pf-player-disc{position:absolute;right:0;top:50%;margin-top:-21px;width:42px;height:42px;flex:none;border-radius:50%;background:radial-gradient(circle,#111 0 22%,#555 23% 58%,#222 59% 100%);background-size:cover;background-position:center}
 .pf-player-disc-img{background-color:#222}
 /* h10: the disc rotates ONLY while its video plays (real TikTok) —
    show.php toggles .pf-playing on #pf-player on play/pause. (The
@@ -2061,6 +2061,8 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-cover-blur{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(14px);transform:scale(1.08);transition:opacity .3s}
 .tk-cover-blur.tk-cover-hidden{opacity:0}
 .tk-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#000}
+.tk-item-progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.25);z-index:5}
+.tk-item-progress-fill{display:block;height:100%;width:0;background:#fff}
 .tk-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:40px;height:40px;padding:0;background:none;border:0;color:#fff;cursor:pointer}
 .tk-play svg{width:32px;height:38px;fill:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
 .tk-spinner{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:tk-spin .8s linear infinite;z-index:3}
@@ -2102,7 +2104,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    measured 14px row. */
 @media (max-width:400px){
   .tk-feed-top{padding-left:16px}
-  .tk-top-tabs{gap:8px}
+  .tk-top-tabs{gap:6px}
   /* fix27 Steer 23 (2026-12-07): gap 9.5px put the For You ink end at
      322.4 CSS (360 headless) while the 28px search starts at 318 —
      a 4.4px OVERLAP in headless (the phone font is narrower, so the
@@ -2131,8 +2133,9 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    gives text-to-text 12 (real ~14) — the residual 2px/gap is the
    font-cut difference, not a size error. */
 .tk-top-tabs a{color:rgba(255,255,255,.75);font-size:14.5px;font-weight:600;text-decoration:none;padding:4px 2px 6px;position:relative;pointer-events:auto;white-space:nowrap;flex:none}
-.tk-top-tabs a.on{color:#fff;font-weight:700}
-.tk-top-tabs a.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-3.5px;width:23px;height:2px;background:#fff;border-radius:2px}
+.tk-top-tabs a.on{color:#fff;font-weight:700;font-size:15.5px}
+.tk-top-tabs a:last-child{word-spacing:1.5px}
+.tk-top-tabs a.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-3.5px;width:38px;height:3px;background:#fff;border-radius:2px}
 .tk-top-search{position:absolute;top:12px;right:12px;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer;pointer-events:auto}
 .tk-top-search svg{width:24px;height:24px;display:block}
 /* fix27 Steer 17+21 (HOME only): the search icon sits 3.5px higher
@@ -2153,8 +2156,8 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-friends-own-plus{position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#25f4ee;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
 .tk-friends-head .tk-top-search{width:28px;height:28px}
 .tk-friends-head .tk-top-search svg{width:28px;height:28px}
-.tk-rail{position:absolute;right:3px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}
-.tk-rail-avatar{position:relative;width:35px;height:35px;display:block;flex:none}
+.tk-rail{position:absolute;right:3px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:20px}
+.tk-rail-avatar{position:relative;width:44px;height:44px;display:block;flex:none}
 .tk-rail-avatar img,.tk-rail-avatar svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-rail-avatar img{position:absolute;inset:0;z-index:1}
 .tk-item.tk-item-photo{justify-content:center}
@@ -2199,14 +2202,14 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    at min>180/200/230; disc 70px vertical + horizontal in the old
    shot, 102–105px in all three new shots). See proof. */
 .tk-rail-ico{display:block;background-color:#fff;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
-.tk-ico-heart{width:28px;height:24px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
-.tk-ico-comment{width:28px;height:26px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
-.tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
-.tk-ico-share{width:29.5px;height:22.5px;-webkit-mask-image:url(/assets/img/rail-share.png);mask-image:url(/assets/img/rail-share.png)}
-.tk-rail-count{font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);line-height:16px}
+.tk-ico-heart{width:34px;height:32px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
+.tk-ico-comment{width:35px;height:34px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
+.tk-ico-bookmark{width:28px;height:34px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
+.tk-ico-share{width:38px;height:36px;-webkit-mask-image:url(/assets/img/rail-share.png);mask-image:url(/assets/img/rail-share.png)}
+.tk-rail-count{font-size:14px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);line-height:18px}
 .tk-heart.tk-liked .tk-rail-ico{background-color:#fe2c55}
 .tk-bookmark.tk-saved .tk-rail-ico{background-color:#ffd93b}
-.tk-disc{width:37px;height:37px;border-radius:50%;background:#222 center/cover;border:2px solid rgba(255,255,255,.35);flex:none}
+.tk-disc{width:42px;height:42px;border-radius:50%;background:#222 center/cover;border:2px solid rgba(255,255,255,.35);flex:none}
 @keyframes tk-disc-spin{to{transform:rotate(360deg)}}
 /* h10: the disc rotates ONLY while its video plays (real TikTok) —
    _feedjs toggles .tk-playing on the item on play/pause. */
@@ -2260,27 +2263,27 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px;padding-bottom:env(safe-area-inset-bottom,0px);background:#fff;border-top:1px solid #efefef;display:flex;z-index:40;color:#111}
 @media (min-width:768px){.tk-bottomnav{max-width:720px}}
 .tk-bottomnav-dark{background:#000;border-top:0;color:#fff}
-.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.2px;font-size:11px;font-weight:600;color:inherit;text-decoration:none}
-.tk-nav-item>span:last-child{line-height:1}
+.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10px;font-weight:500;color:inherit;text-decoration:none}
+.tk-nav-item>span:last-child{line-height:12px}
 .tk-nav-item svg{width:24px;height:24px;display:block;overflow:visible}
-.tk-nav-item:nth-child(1) svg{width:18px;height:15px}
-.tk-nav-item:nth-child(2) svg{width:21px;height:14.3px}
-.tk-nav-item:nth-child(4) svg{width:19.3px;height:14.7px}
-.tk-nav-item:nth-child(5) svg{width:17px;height:15.3px}
-.tk-nav-item.tk-nav-create svg{width:12.7px;height:12.7px}
+.tk-nav-item:nth-child(1) svg{width:20px;height:21px}
+.tk-nav-item:nth-child(2) svg{width:23px;height:20px}
+.tk-nav-item:nth-child(4) svg{width:20px;height:20px}
+.tk-nav-item:nth-child(5) svg{width:19px;height:22px}
+.tk-nav-item.tk-nav-create svg{width:13.5px;height:13.5px}
 .tk-nav-item.on{font-weight:700}
 .tk-nav-ic-wrap{position:relative;display:flex}
-.tk-nav-badge{position:absolute;top:-2px;right:-16px;background:#fe2c55;color:#fff;font-size:10px;font-weight:700;padding:0 4px;border-radius:999px;line-height:1.4}
+.tk-nav-badge{position:absolute;top:-3px;right:-8px;background:#fe2c55;color:#fff;font-size:9px;font-weight:700;padding:0 3px;border-radius:999px;line-height:1.4}
 .tk-nav-create{justify-content:center}
-.tk-create-dark{position:relative;width:40px;height:25.3px;display:block}
-.tk-create-dark-edge{position:absolute;top:0;width:32.3px;height:25.3px;border-radius:6.5px}
+.tk-create-dark{position:relative;width:45.5px;height:26.8px;display:block}
+.tk-create-dark-edge{position:absolute;top:0;width:36.7px;height:26.8px;border-radius:6.9px}
 .tk-create-dark-cyan{left:0;background:#25f4ee}
 .tk-create-dark-pink{right:0;background:#fe2c55}
 /* s9corr: .tk-create-dark is the LIGHT-page nav button (see _nav.php)
    — on the white Inbox/profile nav it is BLACK fill + white +, always
    40×25.3 (navhome 2026-12-07: measured from the user's clean nav
    strips — body 32.3×25.3, cyan left / pink right edges 4.0 CSS each). */
-.tk-create-dark-main{position:absolute;left:3.85px;right:3.85px;top:0;height:25.3px;background:#000;border-radius:6.5px;color:#fff;display:flex;align-items:center;justify-content:center}
+.tk-create-dark-main{position:absolute;left:4.4px;right:4.4px;top:0;height:26.8px;background:#000;border-radius:6.9px;color:#fff;display:flex;align-items:center;justify-content:center}
 /* Inbox list (spec §3, s9corr 2026-12-07): white page, rows 72 CSS px
    pitch, avatar Ø 56px, name 15px/600, preview 13px grey, right side =
    red pill / grey camera / red dot / chevron. Rows are WHITE (the old

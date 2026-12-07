@@ -618,6 +618,102 @@ if ($path === '/profiles/generate' && $method === 'POST') {
     redirect('/profiles/' . $id);
 }
 
+// fix30 (2026-12-08): Render-IP yt-dlp probe — admin-only diagnostic.
+// Deploy #28 LIVE proved Home #2/#3 play (prewarmed) while Friends #1
+// (Farhan) and the profile player (profile 14 video 0) fail even after
+// retries: the download route returns 502 after ~20s per attempt, i.e.
+// yt-dlp itself fails from Render's IP (per-video TikTok challenge).
+// The VM cannot prove Render-IP behaviour — this endpoint runs the
+// EXACT same yt-dlp call the download route runs, from the LIVE server,
+// and reports timing + exit code + output tail, so the parent can see
+// whether TikTok challenges yt-dlp from Render's IP for a given video
+// (and which videos fail vs succeed). Admin-only (owner/admin), GET so
+// the parent can run it from a browser. It does NOT set local_path
+// (pure diagnostic — a downloaded file lands in storage/profile-videos/
+// as an orphan, wiped on redeploy, harmless). It respects the per-video
+// lock: if another request is downloading this video it reports
+// lock_held:true instead of spawning a duplicate yt-dlp.
+if ($path === '/admin/diag/yt-dlp' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    set_time_limit(180);
+    $id = (int)($_GET['profile'] ?? 0);
+    $idx = (int)($_GET['index'] ?? 0);
+    $p = ProfileService::find($wid, $id);
+    if (!$p) { http_response_code(404); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'not_found']); exit; }
+    $videos = $p['videos'] ?? [];
+    $v = is_array($videos) ? ($videos[$idx] ?? null) : null;
+    if (!is_array($v)) { http_response_code(404); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'not_found']); exit; }
+    $url = (string)($v['video_url'] ?? '');
+    if ($url === '' && !empty($v['video_id'])) {
+        $url = 'https://www.tiktok.com/@' . (string)$p['username'] . '/video/' . (string)$v['video_id'];
+    }
+    if ($url === '') { http_response_code(422); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'no_video_url']); exit; }
+    $dir = APP_ROOT . '/storage/profile-videos';
+    if (!is_dir($dir)) mkdir($dir, 0770, true);
+    $local = (string)($v['local_path'] ?? '');
+    $cached = false;
+    if ($local !== '' && str_starts_with($local, '/storage/profile-videos/')) {
+        $fname = substr($local, strlen('/storage/profile-videos/'));
+        if (preg_match('#^[A-Za-z0-9._-]+$#', $fname) && is_file($dir . '/' . $fname)) $cached = true;
+    }
+    $lockPath = $dir . '/.dl-' . $id . '-' . $idx . '.lock';
+    $lockFp = fopen($lockPath, 'c');
+    $haveLock = $lockFp !== false && flock($lockFp, LOCK_EX | LOCK_NB);
+    if (!$haveLock) {
+        if ($lockFp !== false) fclose($lockFp);
+        header('Content-Type: application/json');
+        echo json_encode(['ok' => false, 'error' => 'busy', 'profile' => $id, 'index' => $idx, 'video_id' => (string)($v['video_id'] ?? ''), 'url' => $url, 'cached' => $cached, 'lock_held' => true]);
+        exit;
+    }
+    $calls = [];
+    $runner = function (string $cmd) use (&$calls): array {
+        $t0 = microtime(true);
+        $out = []; $code = 0;
+        exec($cmd . ' 2>&1', $out, $code);
+        $text = implode("\n", $out);
+        $text = (string)preg_replace('#https?://\S+#', '[url]', $text);
+        $lines = array_values(array_filter(array_map('trim', explode("\n", $text)), fn($l) => $l !== ''));
+        $calls[] = [
+            'step' => str_contains($cmd, '--version') ? 'preflight' : 'download',
+            'exit' => $code,
+            'elapsed_s' => round(microtime(true) - $t0, 2),
+            'output_tail' => array_slice($lines, -6),
+        ];
+        return [$code, $text];
+    };
+    $t0 = microtime(true);
+    try {
+        $stored = YtDlpDownload::download($url, $id, $dir, YtDlpDownload::MAX_BYTES, $runner);
+    } finally {
+        if ($lockFp !== false) { flock($lockFp, LOCK_UN); fclose($lockFp); }
+    }
+    $elapsed = round(microtime(true) - $t0, 2);
+    $storedBytes = null; $storedKind = null;
+    if (is_string($stored) && is_file($stored)) {
+        $storedBytes = filesize($stored);
+        $head = (string)file_get_contents($stored, false, null, 0, 12);
+        if (strlen($head) >= 8 && substr($head, 4, 4) === 'ftyp') $storedKind = 'mp4';
+        elseif (strlen($head) >= 4 && substr($head, 0, 4) === "\x1A\x45\xDF\xA3") $storedKind = 'webm';
+        else $storedKind = 'other';
+    }
+    header('Content-Type: application/json');
+    echo json_encode([
+        'ok' => $stored !== null,
+        'profile' => $id, 'index' => $idx,
+        'video_id' => (string)($v['video_id'] ?? ''),
+        'url' => $url,
+        'cached' => $cached,
+        'lock_held' => false,
+        'elapsed_s' => $elapsed,
+        'calls' => $calls,
+        'stored' => is_string($stored) ? basename($stored) : null,
+        'stored_bytes' => $storedBytes,
+        'stored_kind' => $storedKind,
+        'note' => 'Diagnostic only — local_path is NOT updated. A downloaded file is left in storage/profile-videos/ as an orphan (wiped on redeploy).',
+    ]);
+    exit;
+}
+
 // p9corr tap-to-play — on-demand download of ONE grid video (never all
 // 25 at fetch time: 25 x several MB would blow the Render Free 5 GB/mo
 // bandwidth and bloat the GitHub backup snapshot). The grid player tries

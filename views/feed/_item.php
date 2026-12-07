@@ -77,6 +77,7 @@ $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
     <span class="tk-spinner" hidden></span>
     <button type="button" class="tk-load" hidden>Tap to load video</button>
     <p class="tk-status" hidden></p>
+    <div class="tk-item-progress" aria-hidden="true"><div class="tk-item-progress-fill"></div></div>
   </div>
   <?php // overlay (2026-12-07): the caption is an ABSOLUTE overlay at
   // the bottom of the video, above the nav — no black band. The

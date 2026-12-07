@@ -120,7 +120,29 @@
   function coverOf(item) { return item.querySelector('.tk-cover-blur'); }
   function showStatus(item, msg) { var s = statusOf(item); if (s) { s.textContent = msg; s.hidden = false; } }
   function hideStatus(item) { var s = statusOf(item); if (s) s.hidden = true; }
-  function safePlay(video) { video.muted = !soundOn; try { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+  // fix30 (2026-12-08): muted fallback. Deploy #28 LIVE proved Home #1
+  // never autoplays after a slow download: the user taps while waiting
+  // ("Loading video…" 20–30s), the first tap turns sound ON globally,
+  // so the download-complete play() is UNMUTED — and an unmuted play()
+  // from an async callback (outside a user gesture) is rejected by
+  // Chrome's autoplay policy on the phone (low MEI for this site),
+  // leaving the video paused with data. The VM cannot reproduce the
+  // phone's policy (headless grants sticky activation from the tap),
+  // but the failure mode is certain: a rejected unmuted play must fall
+  // back to MUTED play so the video still starts; the user's next tap
+  // unmutes the playing video (pointerdown unmute + the click handler).
+  function safePlay(video) {
+    video.muted = !soundOn;
+    try {
+      var pr = video.play();
+      if (pr && pr.catch) pr.catch(function () {
+        if (!video.muted) {
+          video.muted = true;
+          try { var pr2 = video.play(); if (pr2 && pr2.catch) pr2.catch(function () {}); } catch (e2) {}
+        }
+      });
+    } catch (e) {}
+  }
 
   function tryDownload(item, done) {
     // cmpdec7 (2026-12-07): robust auto-download. The live download
