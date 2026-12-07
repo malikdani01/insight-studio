@@ -8,15 +8,14 @@
 // plus badge 27px (measured ~23.6px cyan disc, was 23px), tab icons
 // 28px, grid tiles 3 cols, aspect 3:4, gap 1px (tap-to-play spec §3.2:
 // 358×478 @1080w, 3px gutters), bottom nav 49px fixed.
-// GRID TILES (user reversal 2026-12-06 ~21:01 PKT, p9corr): the overlay
-// shows "▷ 14.4K · 18 Nov" bottom-left + the duration pill ("0:59")
-// bottom-right, exactly like real TikTok. The 15:06 "views only"
-// instruction is superseded by this reversal. The triangle is a HOLLOW
-// outline (▷, rounded joins), not the filled ▶ — drawn as an inline
-// SVG so it renders identically in every font. A tile with no duration
-// shows views + date only, never an invented duration. The duration
-// pill may cover the tail of the date on narrow tiles — that is real
-// TikTok behaviour (tap-to-play spec §3.2), not a bug.
+// GRID TILES (cmpdec7, 2026-12-07): the overlay shows "▷ 14.4K"
+// bottom-left ONLY — the real grid tiles carry no date and no
+// duration pill (real Dec 7 14:06 frame f130s: "▷ 14.4K", "▷ 13.8K",
+// "▷ 12.9K" — count only). The date still travels in the tile meta
+// for the player's who-line. The triangle is a HOLLOW outline (▷,
+// rounded joins), not the filled ▶ — drawn as an inline SVG so it
+// renders identically in every font. A tile with no views shows "—",
+// never an invented count.
 // TAP-TO-PLAY (p9corr, tap-to-play spec §2): tap a tile → the TWO-ZONE
 // player: video 9:16 on top + BLACK caption panel below ("Vault Clips
 // · 11-18 · 🇺🇸 US", 2-line caption + "…more", music row + spinning
@@ -163,8 +162,6 @@ $tempCls = function (string $field) use ($tempFields): string {
   <div class="pf-grid">
     <?php foreach ($videos as $ti => $v): ?>
       <?php $cover = pf_cover_src(is_array($v) ? $v : []); ?>
-      <?php $tileDate = ProfileService::fmtTileDate(is_array($v) ? ($v['posted_at'] ?? null) : null); ?>
-      <?php $tileDur = ProfileService::fmtTileDuration(is_array($v) ? ($v['duration_s'] ?? null) : null); ?>
       <?php $playUrls = is_array($v) && !empty($v['play_urls']) && is_array($v['play_urls']) ? array_values(array_filter(array_map('strval', $v['play_urls']))) : []; ?>
       <?php /* p9corr tap-to-play: one JSON blob per tile — everything the
          two-zone player needs (caption panel + right rail + "More
@@ -185,6 +182,7 @@ $tempCls = function (string $field) use ($tempFields): string {
           'liked' => !empty($v['liked']),
           'repostPill' => !empty($v['repostPill']),
           'comments' => ProfileService::fmtCount($v['comments'] ?? null),
+          'commentsRaw' => (int)($v['comments'] ?? 0),
           'saves' => ProfileService::fmtCount($v['saves'] ?? null),
           'savesRaw' => (int)($v['saves'] ?? 0),
           'saved' => !empty($v['saved']),
@@ -195,7 +193,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <div class="pf-tile" style="--pf-row:<?= (int)($ti / 3) ?>" data-pf-index="<?= (int)$ti ?>" data-pf-meta="<?= e(json_encode($pfMeta)) ?>"<?php if ($playUrls !== []): ?> data-pf-play="<?= e(json_encode($playUrls)) ?>"<?php endif; ?><?php if (!empty($v['local_path'])): ?> data-pf-local="<?= e((string)$v['local_path']) ?>"<?php endif; ?>>
         <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" loading="lazy"><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
         <?php if (!empty($v['pinned'])): ?><span class="pf-pinned">Pinned</span><?php endif; ?>
-        <span class="pf-tile-meta"><span class="pf-tile-views"><svg class="pf-tile-play" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 1.5 L14.5 8 L2 14.5 Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg> <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?><?php if ($tileDate !== ''): ?> · <?= e($tileDate) ?><?php endif; ?></span><?php if ($tileDur !== ''): ?><span class="pf-tile-dur"><?= e($tileDur) ?></span><?php endif; ?></span>
+        <span class="pf-tile-meta"><span class="pf-tile-views"><svg class="pf-tile-play" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 1.5 L14.5 8 L2 14.5 Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg> <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?></span></span>
       </div>
     <?php endforeach; ?>
   </div>
@@ -255,7 +253,6 @@ $tempCls = function (string $field) use ($tempFields): string {
         <button type="button" class="pf-player-panel-more" aria-label="More options"></button>
         <p class="pf-player-who"><b id="pf-player-name"></b><span class="pf-player-who-dim" id="pf-player-who-dim"></span></p>
         <p class="pf-player-caption" id="pf-player-caption"></p>
-        <button type="button" class="pf-player-more" id="pf-player-more" hidden>…more</button>
         <div class="pf-player-music" id="pf-player-music" hidden><span class="pf-player-music-note">♫</span><span class="pf-player-music-title" id="pf-player-music-title"></span><span class="pf-player-disc" id="pf-player-disc"></span></div>
         <div class="pf-player-progress" id="pf-player-progress"><div class="pf-player-progress-fill" id="pf-player-progress-fill"></div><span class="pf-player-progress-knob" id="pf-player-progress-knob"></span></div>
         <div class="pf-player-bottom">
@@ -368,7 +365,6 @@ $tempCls = function (string $field) use ($tempFields): string {
   var nameEl = document.getElementById('pf-player-name');
   var whoDim = document.getElementById('pf-player-who-dim');
   var captionEl = document.getElementById('pf-player-caption');
-  var moreBtn = document.getElementById('pf-player-more');
   var musicRow = document.getElementById('pf-player-music');
   var musicTitle = document.getElementById('pf-player-music-title');
   var disc = document.getElementById('pf-player-disc');
@@ -460,14 +456,97 @@ $tempCls = function (string $field) use ($tempFields): string {
   document.addEventListener('visibilitychange', function () {
     if (document.hidden && !player.hidden) video.pause();
   });
+  // cmpdec7 (P0-2): the player had NO auto-download — when the CDN
+  // candidates were exhausted it showed the pill and WAITED for a
+  // manual tap, so the video sat black (the user's Dec 7 14:17
+  // recording: black + triangle for 8+s and across swipes). The
+  // download now starts automatically, with the same robustness as
+  // the feed: text-first parse (the 500 is TEXT, not JSON), a fresh
+  // csrf + one retry on a 500, one delayed retry on any other
+  // failure. The pill stays only as the last resort + manual retry.
+  var dlTried = false, dlBusy = false, stallTimer = null;
+  function clearStall() { if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; } }
+  function armStall() {
+    clearStall();
+    stallTimer = setTimeout(function () {
+      stallTimer = null;
+      if (player.hidden || videoIdx < 0) return;
+      // cmpdec7: the guard is readyState, NOT paused — paused is
+      // already false while play() awaits data, so a hanging video
+      // would pass a paused check and the timer would never fire
+      // (same bug as the feed, caught by the CDP stall test).
+      if (video.readyState >= 2) return;
+      if (dlBusy) return;
+      goDownload();
+    }, 8000);
+  }
+  function refreshPlayerCsrf(cb) {
+    fetch(window.location.pathname + window.location.search, { credentials: 'same-origin' })
+      .then(function (res) { return res.text(); })
+      .then(function (html) {
+        var m = html.match(/id="pf-player-csrf" value="([^"]+)"/);
+        if (m && m[1]) { if (csrfInput) csrfInput.value = m[1]; if (cb) cb(true); }
+        else if (cb) cb(false);
+      }).catch(function () { if (cb) cb(false); });
+  }
+  function tryPlayerDownload(done) {
+    if (videoIdx < 0) { if (done) done(false); return; }
+    showStatus('Loading video…');
+    dlBusy = true;
+    var idx = videoIdx;
+    function postDownload(attempt) {
+      var body = 'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '');
+      fetch('/profiles/' + profileId + '/videos/' + idx + '/download', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
+      }).then(function (res) {
+        return res.text().then(function (txt) {
+          var data = null;
+          if (res.ok) { try { data = JSON.parse(txt); } catch (e) { data = null; } }
+          return { status: res.status, ok: res.ok, data: data };
+        });
+      }).then(function (r) {
+        if (videoIdx !== idx) { dlBusy = false; if (done) done(true); return; }
+        if (r.ok && r.data && r.data.ok && r.data.url) {
+          video.src = r.data.url; video.load(); safePlay(); dlBusy = false; hideStatus(); if (done) done(true);
+          return;
+        }
+        if (attempt === 0) {
+          if (r.status === 500) {
+            refreshPlayerCsrf(function () { if (videoIdx === idx) postDownload(1); else { dlBusy = false; if (done) done(true); } });
+          } else {
+            setTimeout(function () { if (videoIdx === idx) postDownload(1); else { dlBusy = false; if (done) done(true); } }, 1200);
+          }
+          return;
+        }
+        dlBusy = false; if (done) done(false);
+      }).catch(function () {
+        if (videoIdx !== idx) { dlBusy = false; if (done) done(true); return; }
+        if (attempt === 0) {
+          setTimeout(function () { if (videoIdx === idx) postDownload(1); else { dlBusy = false; if (done) done(true); } }, 1200);
+          return;
+        }
+        dlBusy = false; if (done) done(false);
+      });
+    }
+    postDownload(0);
+  }
+  function goDownload() {
+    if (dlTried) { loadBtn.hidden = false; showStatus('This video needs a moment to load.'); return; }
+    dlTried = true;
+    loadBtn.hidden = true;
+    tryPlayerDownload(function (ok) { if (!ok) { loadBtn.hidden = false; showStatus('This video needs a moment to load.'); } });
+  }
   function tryUrl() {
     if (urlIdx >= urls.length) {
-      loadBtn.hidden = false;
-      showStatus('This video needs a moment to load.');
+      goDownload();
       return;
     }
     video.src = urls[urlIdx];
     video.load();
+    // cmpdec7: re-call play after EVERY src change (a rejected play
+    // promise after an onerror advance used to leave the element
+    // paused on a good source).
+    safePlay();
   }
   function metaOf(tile) {
     try { var m = JSON.parse(tile.getAttribute('data-pf-meta') || '{}'); return (m && typeof m === 'object') ? m : {}; }
@@ -494,12 +573,33 @@ $tempCls = function (string $field) use ($tempFields): string {
     whoDim.textContent = dim;
     captionEl.textContent = m.title || '';
     captionEl.classList.remove('pf-player-caption-full');
-    moreBtn.hidden = true;
-    // The "…more" button appears only when the caption actually
-    // overflows its 2 lines (measured after layout, not by length).
+    // cmpdec7 (mismatch 9): "…more" is INLINE at the end of line 2
+    // (real TikTok never puts it on its own line). The old standalone
+    // button rendered on its own row below the caption. Now the span
+    // is appended inside the caption when it actually overflows its
+    // 2 lines (measured after layout, not by length); tap expands
+    // the full caption and removes the span — the same pattern as
+    // the feed's tk-cap-more.
     requestAnimationFrame(function () {
-      if (captionEl.scrollHeight > captionEl.clientHeight + 2) moreBtn.hidden = false;
+      if (captionEl.scrollHeight > captionEl.clientHeight + 2) {
+        var more = document.createElement('span');
+        more.className = 'pf-player-caption-more';
+        more.textContent = '…more';
+        more.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          captionEl.classList.add('pf-player-caption-full');
+          more.remove();
+        });
+        captionEl.appendChild(more);
+      }
     });
+    // cmpdec7 (P0-4): the video area was pure black until the video
+    // played — the player had no cover at all. The tile's LOCAL
+    // thumbnail becomes the <video> poster, so the frame shows until
+    // the first frame renders (the poster hides itself on play).
+    var tileImg = tile.querySelector('img');
+    var coverSrc = tileImg ? (tileImg.getAttribute('src') || '') : '';
+    if (coverSrc !== '') video.poster = coverSrc; else video.removeAttribute('poster');
     if (m.music) {
       musicRow.hidden = false;
       musicTitle.textContent = m.music;
@@ -515,7 +615,9 @@ $tempCls = function (string $field) use ($tempFields): string {
     likesBase = parseInt(m.likesRaw, 10) || 0;
     videoLiked = !!m.liked;
     renderHeart();
-    setText(commentsEl, m.comments || '');
+    setText(commentsEl, (parseInt(m.commentsRaw, 10) || 0) <= 0 ? 'Add 1st' : (m.comments || ''));
+    // cmpdec7 (mismatch 8): comments 0 → "Add 1st" (frame-proven);
+    // saves 0 → "0" via renderBookmark's fmtCount, already correct.
     // Bookmark: the stored saves count is the fetched count; a saved
     // video shows +1 (spec 2 §3: 8 → 7 when the user un-bookmarked).
     savesBase = parseInt(m.savesRaw, 10) || 0;
@@ -539,6 +641,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
     looping = false; video.style.opacity = '';
     videoIdx = idx; urls = list.slice(); urlIdx = 0;
+    dlTried = false; dlBusy = false;
     loadBtn.hidden = true; hideStatus();
     fillPanel(tile);
     player.hidden = false; document.body.style.overflow = 'hidden';
@@ -546,16 +649,20 @@ $tempCls = function (string $field) use ($tempFields): string {
     else if (urls.length > 0) { tryUrl(); safePlay(); }
     else {
       // No playable source yet: stop the PREVIOUS video and clear its
-      // src, so the video area is black (not the previous tile's video
-      // still playing under this tile's caption + "Tap to load video").
+      // src, so the video area shows the tile's cover poster (not the
+      // previous tile's video still playing under this tile's
+      // caption), and auto-download this video (cmpdec7 P0-2 — the
+      // pill is only the fallback when even the download fails).
       video.pause(); video.removeAttribute('src'); video.load();
-      loadBtn.hidden = false; showStatus('This video needs a moment to load.');
+      goDownload();
     }
+    armStall();
     return true;
   }
   function close() {
     if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
     looping = false; video.style.opacity = '';
+    clearStall();
     video.pause(); video.removeAttribute('src'); video.load();
     player.hidden = true; document.body.style.overflow = '';
     videoIdx = -1;
@@ -563,8 +670,8 @@ $tempCls = function (string $field) use ($tempFields): string {
   video.addEventListener('error', function () { urlIdx++; tryUrl(); });
   video.addEventListener('loadedmetadata', function () { hideStatus(); });
   video.addEventListener('waiting', function () { if (!looping) spinner.hidden = false; });
-  video.addEventListener('playing', function () { spinner.hidden = true; looping = false; });
-  video.addEventListener('canplay', function () { spinner.hidden = true; });
+  video.addEventListener('playing', function () { spinner.hidden = true; looping = false; clearStall(); });
+  video.addEventListener('canplay', function () { spinner.hidden = true; clearStall(); });
   video.addEventListener('timeupdate', function () {
     if (!video.duration) return;
     var pct = Math.max(0, Math.min(100, video.currentTime / video.duration * 100));
@@ -711,20 +818,13 @@ $tempCls = function (string $field) use ($tempFields): string {
       'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '') +
       '&saved=' + (bookmarkSaved ? '1' : '0'));
   });
-  moreBtn.addEventListener('click', function () {
-    captionEl.classList.add('pf-player-caption-full');
-    moreBtn.hidden = true;
-  });
   loadBtn.addEventListener('click', function () {
+    // cmpdec7: manual tap reuses the robust download (text-first
+    // parse, csrf refresh + retry) and resets the per-open guard so
+    // the tap always gets a fresh attempt.
     loadBtn.hidden = true;
-    showStatus('Loading video…');
-    var body = 'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '');
-    fetch('/profiles/' + profileId + '/videos/' + videoIdx + '/download', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
-    }).then(function (res) { return res.json(); }).then(function (data) {
-      if (data && data.ok && data.url) { video.src = data.url; video.load(); safePlay(); hideStatus(); }
-      else { showStatus('Could not load this video.'); }
-    }).catch(function () { showStatus('Could not load this video.'); });
+    dlTried = false;
+    tryPlayerDownload(function (ok) { if (!ok) { loadBtn.hidden = false; showStatus('Could not load this video.'); } });
   });
   backBtn.addEventListener('click', close);
   document.addEventListener('keydown', function (ev) {

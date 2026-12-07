@@ -168,11 +168,14 @@
 // inverting + button, vertical Inbox Create + Chat with contacts,
 // row pitch 72, avatar 56) + app.js SHELL_VERSION bump — v67 + new
 // hashes; app.js content unchanged except the version string.
-const CACHE = 'insight-studio-v68';
+// cmpdec7 (2026-12-07): app.css (360px tab row, player inline
+// "…more", Studio Monetization/Inspiration/More Tools sections) +
+// app.js SHELL_VERSION bump — v69 + new hashes.
+const CACHE = 'insight-studio-v69';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=68',
-  '/assets/js/app.js?v=68',
+  '/assets/css/app.css?v=69',
+  '/assets/js/app.js?v=69',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

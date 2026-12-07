@@ -621,6 +621,53 @@ $cssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
 check('p7studio: .pf-analytics-card is display:block so its 12px margin applies (card x=12, content x=28, nothing cut)',
     str_contains($cssSrc, '.pf-analytics-card{display:block;'));
 
+// --- cmpdec7 (2026-12-07): Studio page sections from the real Dec 7
+// 14:06 recording — Scheduled Posts promo, Monetization, Inspiration
+// (11 real topics), More Tools — and the Studio ledger updated to
+// the recording's real values (11K / -4 / 46, ▲44% / ▼0% / ▼33%)
+// through the proper Edit Mode path (updateStudio clears the six
+// studio temp flags; nothing is fake-cleared).
+check('cmpdec7: Studio page renders the Scheduled Posts promo, Monetization (Video Gifts + Service+ + small tiles + More ways to get paid), Inspiration (11 real topics) and More Tools sections',
+    (function () use ($renderStudio, $p1Studio): bool {
+        $v = $renderStudio($p1Studio, 'view');
+        return str_contains($v, 'Scheduled Posts on the TikTok Studio')
+            && str_contains($v, 'Download')
+            && str_contains($v, 'Monetization') && str_contains($v, 'Video Gifts')
+            && str_contains($v, 'Get Gifts for your top-performing videos.')
+            && str_contains($v, 'Service+') && str_contains($v, 'Build connections with potential clients')
+            && str_contains($v, 'Work with Artists') && str_contains($v, 'LIVE rewards')
+            && str_contains($v, 'Creator Marketplace') && str_contains($v, 'Subscription')
+            && str_contains($v, 'More ways to get paid')
+            && str_contains($v, 'Inspiration') && str_contains($v, 'Hunger Games Premieres in NYC')
+            && str_contains($v, '218.5M') && str_contains($v, 'Pbb Nathan Jeo and Primo TikTok k…')
+            && str_contains($v, '112.9M') && str_contains($v, 'Get more inspiration')
+            && str_contains($v, 'More Tools') && str_contains($v, 'Account check')
+            && str_contains($v, 'Linked Account') && str_contains($v, 'Promote')
+            && str_contains($v, 'Benefits')
+            && !str_contains($v, 'arrive in later steps');
+    })());
+check('cmpdec7: updateStudio saves the real Dec 7 values (11K / -4 / 46, +44% / 0% / -33%) and clears the six studio temp flags',
+    (function () use ($wid, $uid): bool {
+        $pdo = Database::pdo();
+        $pdo->prepare("INSERT INTO profiles (workspace_id, user_id, username, display_name, bio, avatar_path, avatar_url, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, verified, source_type, source_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+            ->execute([$wid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', '', '', 15, 5229, 83700, 3, '4', '[]', 1, json_encode(['studio_post_views', 'studio_post_views_delta', 'studio_net_followers', 'studio_net_followers_delta', 'studio_likes', 'studio_likes_delta']), 12000, '+109%', -4, '0%', 51, '-47%', 0, 'integration', 'test']);
+        $id = (int)$pdo->lastInsertId();
+        $errs = ProfileService::updateStudio($id, ['studio_post_views' => '11000', 'studio_post_views_delta' => '+44%',
+            'studio_net_followers' => '-4', 'studio_net_followers_delta' => '0%',
+            'studio_likes' => '46', 'studio_likes_delta' => '-33%']);
+        if ($errs !== []) return false;
+        $row = ProfileService::find($wid, $id);
+        if ($row === null) return false;
+        $temp = ProfileService::decodeTempFields($row);
+        return (int)($row['studio_post_views'] ?? 0) === 11000 && (string)($row['studio_post_views_delta'] ?? '') === '+44%'
+            && (int)($row['studio_net_followers'] ?? 0) === -4 && (string)($row['studio_net_followers_delta'] ?? '') === '0%'
+            && (int)($row['studio_likes'] ?? 0) === 46 && (string)($row['studio_likes_delta'] ?? '') === '-33%'
+            && !in_array('studio_post_views', $temp, true) && !in_array('studio_post_views_delta', $temp, true)
+            && !in_array('studio_net_followers', $temp, true) && !in_array('studio_net_followers_delta', $temp, true)
+            && !in_array('studio_likes', $temp, true) && !in_array('studio_likes_delta', $temp, true)
+            && ProfileService::fmtCount($row['studio_post_views']) === '11K';
+    })());
+
 // --- Profile Analytics Step 2: Analytics shell + Overview tab ---
 // Overview seed (recording values ledger) + service methods.
 $p2Seed = ProfileService::overviewSeed();
@@ -745,13 +792,13 @@ check('p2: Analytics title links to Editor Mode; edit mode shows Save + per-day 
     && str_contains($renderAnalytics($p1Fixed, '7d', 'edit'), '>Save</button>')
     && str_contains($renderAnalytics($p1Fixed, '7d', 'edit'), 'name="series[post_views]"')
     && str_contains($renderAnalytics($p1Fixed, '7d', 'edit'), 'name="tiles[0][raw]"'));
-// Grid tile overlay (user REVERSAL 2026-12-06 ~21:01 PKT, p9corr):
-// the 15:06 "views only" instruction is superseded — tiles now show
-// "views · date" + the duration pill, exactly like real TikTok.
-check('p2: profile grid tiles show views · date + duration pill (hollow-triangle SVG, user reversal of views-only)',
+// Grid tile overlay (cmpdec7, 2026-12-07): the real Dec 7 14:06
+// recording (frame f130s) proves tiles show the view count ONLY —
+// no date, no duration pill. The old "views · date + duration pill"
+// reading is superseded.
+check('p2: profile grid tiles show the view count only (hollow-triangle SVG, no date, no duration pill)',
     str_contains($p1View, 'pf-tile-play') && str_contains($p1View, '14.4K')
-    && str_contains($p1View, '· 18 Nov') && str_contains($p1View, 'pf-tile-dur')
-    && str_contains($p1View, '0:59'));
+    && !str_contains($p1View, 'pf-tile-dur') && !str_contains($p1View, '0:59'));
 // Profile-page measurement fixes (bio 12px; plus badge: the 05:04
 // screenshot's 23px is the cyan DISC — the box is 27px with the 2px
 // border, measured 2026-12-06 p9corr).
@@ -1407,25 +1454,31 @@ check('p5fix: updateViewers ignores a foreign tiles[] and stores its own vtiles[
     })());
 
 // --- Profile Step 6 — Inspiration tab (spec §7, frames f_0436–f_0440) ---
-// "Creation Inspiration": Trending topics (7 ranked rows from the
+// "Creation Inspiration": Trending topics (11 ranked rows from the
 // recording's ledger, Temporary) + Similar posts + "Followers view…"
 // (never tapped in the recording — honest empty states, never guessed
 // rows). No Editor Mode, no profile write path, no Backup hook (this
 // step writes nothing). Randomisation rules come in Step 8.
+// cmpdec7: the seed is the Dec 7, 2026 recording (11 topics,
+// 218.5M → 112.9M), superseding the Dec 4 ledger (7 topics).
 $p6Seed = ProfileService::inspirationSeed();
-check('p6: Inspiration seed is the recording\'s 7 Trending topics in rank order (Hunger Games 225.5M first, Pterodactyl 114.4M last)',
-    count($p6Seed['topics'] ?? []) === 7
-    && ($p6Seed['topics'][0]['t'] ?? '') === 'Hunger Games Premieres in NYC' && ($p6Seed['topics'][0]['v'] ?? '') === '225.5M'
-    && ($p6Seed['topics'][1]['t'] ?? '') === 'Hunger Games Sunrise on the Reaping scenes' && ($p6Seed['topics'][1]['v'] ?? '') === '218.3M'
-    && ($p6Seed['topics'][2]['t'] ?? '') === 'Robert Pattinson Becomes Bond Actor' && ($p6Seed['topics'][2]['v'] ?? '') === '174.8M'
-    && ($p6Seed['topics'][3]['t'] ?? '') === 'Portugal Honors Ronaldo With Number 7 Tribute' && ($p6Seed['topics'][3]['v'] ?? '') === '152.7M'
-    && ($p6Seed['topics'][4]['t'] ?? '') === "IShowSpeed's Tour Wins Best Streamed Series" && ($p6Seed['topics'][4]['v'] ?? '') === '126.1M'
-    && ($p6Seed['topics'][5]['t'] ?? '') === 'SpaceX Launches Starship, Booster Explodes' && ($p6Seed['topics'][5]['v'] ?? '') === '119.2M'
-    && ($p6Seed['topics'][6]['t'] ?? '') === 'Videos Claim Pterodactyl Over Ciudad Juárez' && ($p6Seed['topics'][6]['v'] ?? '') === '114.4M');
+check('p6: Inspiration seed is the recording\'s 11 Trending topics in rank order (Hunger Games 218.5M first, Pbb Nathan Jeo 112.9M last)',
+    count($p6Seed['topics'] ?? []) === 11
+    && ($p6Seed['topics'][0]['t'] ?? '') === 'Hunger Games Premieres in NYC' && ($p6Seed['topics'][0]['v'] ?? '') === '218.5M'
+    && ($p6Seed['topics'][1]['t'] ?? '') === 'Hunger Games Sunrise on the Rea…' && ($p6Seed['topics'][1]['v'] ?? '') === '207.0M'
+    && ($p6Seed['topics'][2]['t'] ?? '') === 'Grand Theft Auto VI Launches' && ($p6Seed['topics'][2]['v'] ?? '') === '200.2M'
+    && ($p6Seed['topics'][3]['t'] ?? '') === 'Portugal Honors Ronaldo With No. …' && ($p6Seed['topics'][3]['v'] ?? '') === '177.7M'
+    && ($p6Seed['topics'][4]['t'] ?? '') === 'Robert Pattinson Becomes Bond A…' && ($p6Seed['topics'][4]['v'] ?? '') === '168.7M'
+    && ($p6Seed['topics'][5]['t'] ?? '') === 'England Faces Spain in Madrid' && ($p6Seed['topics'][5]['v'] ?? '') === '144.4M'
+    && ($p6Seed['topics'][6]['t'] ?? '') === 'Robert Pattinson as James Bond S…' && ($p6Seed['topics'][6]['v'] ?? '') === '135.3M'
+    && ($p6Seed['topics'][7]['t'] ?? '') === 'Pattinson and Hoult Screen-Test f…' && ($p6Seed['topics'][7]['v'] ?? '') === '129.4M'
+    && ($p6Seed['topics'][8]['t'] ?? '') === 'IShowSpeed\'s Tour Wins Best Stre…' && ($p6Seed['topics'][8]['v'] ?? '') === '126.1M'
+    && ($p6Seed['topics'][9]['t'] ?? '') === 'SpaceX Launches Starship, Booste…' && ($p6Seed['topics'][9]['v'] ?? '') === '119.2M'
+    && ($p6Seed['topics'][10]['t'] ?? '') === 'Pbb Nathan Jeo and Primo TikTok k…' && ($p6Seed['topics'][10]['v'] ?? '') === '112.9M');
 check('p6: inspirationFor is always Temporary, with deterministic temp-pool covers by rank (cover_temp true)',
     (function () use ($p1Fixed): bool {
         $in = ProfileService::inspirationFor($p1Fixed);
-        if (($in['is_temp'] ?? false) !== true || count($in['topics'] ?? []) !== 7) return false;
+        if (($in['is_temp'] ?? false) !== true || count($in['topics'] ?? []) !== 11) return false;
         $pool = ProfileService::tempCoverPool();
         if ($pool === []) return false;
         foreach ($in['topics'] as $i => $t) {
@@ -1442,14 +1495,14 @@ check('p6: Inspiration tab renders the heading, subtitle, three sub-tab pills (T
     && str_contains($p6AnView, 'data-pa-insp-sub="trending"') && str_contains($p6AnView, 'data-pa-insp-sub="similar"')
     && str_contains($p6AnView, 'data-pa-insp-sub="followers"') && str_contains($p6AnView, 'Followers view…')
     && str_contains($p6AnView, 'pa-insp-pill on'));
-check('p6: Inspiration tab renders all 7 ranked rows (titles + 🔥 views + rank badges + thumbs)',
-    str_contains($p6AnView, 'Hunger Games Premieres in NYC') && str_contains($p6AnView, '225.5M')
-    && str_contains($p6AnView, 'Robert Pattinson Becomes Bond Actor') && str_contains($p6AnView, '174.8M')
-    && str_contains($p6AnView, 'Videos Claim Pterodactyl Over Ciudad Juárez') && str_contains($p6AnView, '114.4M')
+check('p6: Inspiration tab renders all 11 ranked rows (titles + 🔥 views + rank badges + thumbs)',
+    str_contains($p6AnView, 'Hunger Games Premieres in NYC') && str_contains($p6AnView, '218.5M')
+    && str_contains($p6AnView, 'Grand Theft Auto VI Launches') && str_contains($p6AnView, '200.2M')
+    && str_contains($p6AnView, 'Pbb Nathan Jeo and Primo TikTok k…') && str_contains($p6AnView, '112.9M')
     && str_contains($p6AnView, 'pa-insp-badge rank-1') && str_contains($p6AnView, 'pa-insp-badge rank-2')
     && str_contains($p6AnView, 'pa-insp-badge rank-3') && str_contains($p6AnView, 'pa-insp-badge rank-rest')
     && str_contains($p6AnView, 'pa-insp-flame') && str_contains($p6AnView, 'pa-insp-spark')
-    && substr_count($p6AnView, '<div class="pa-insp-row">') === 7);
+    && substr_count($p6AnView, '<div class="pa-insp-row">') === 11);
 check('p6: Similar posts + Followers view… are honest empty states (never tapped in the recording — nothing guessed)',
     str_contains($p6AnView, 'No similar posts recorded for this profile yet.')
     && str_contains($p6AnView, 'No follower-view topics recorded for this profile yet.')
@@ -4095,13 +4148,14 @@ $p9GridProfile['videos'] = [
      'likes' => null, 'comments' => null, 'shares' => null, 'saves' => null, 'music' => ''],
 ];
 $p9GridView = $renderProfile($p9GridProfile, 'view');
-check('p9corr: grid tile shows "views · date" + the duration pill (0:59) and carries the player meta blob',
-    str_contains($p9GridView, '14.4K · 18 Nov') && str_contains($p9GridView, '<span class="pf-tile-dur">0:59</span>')
+check('p9corr: grid tile shows the view count only (no date, no duration pill) and carries the player meta blob',
+    str_contains($p9GridView, '14.4K') && !str_contains($p9GridView, '14.4K · 18 Nov')
+    && !str_contains($p9GridView, '<span class="pf-tile-dur">')
     && str_contains($p9GridView, 'data-pf-meta=') && str_contains($p9GridView, '&quot;region&quot;:&quot;US&quot;')
     && str_contains($p9GridView, '&quot;music&quot;:&quot;DIENAMITE'));
-check('p9corr: a tile with no duration shows views + date only — no pill, no invented duration',
-    str_contains($p9GridView, '9,916 · 5 Nov')
-    && substr_count($p9GridView, '<span class="pf-tile-dur">') === 1);
+check('p9corr: a tile with no duration shows the view count only — no pill, no invented duration',
+    str_contains($p9GridView, '9,916')
+    && substr_count($p9GridView, '<span class="pf-tile-dur">') === 0);
 check('p9corr: player is the two-zone layout (back arrow, search pill, rail, black caption panel, progress + knob, insights + load hidden)',
     str_contains($p9GridView, 'id="pf-player"') && str_contains($p9GridView, 'pf-player-back')
     && str_contains($p9GridView, 'Find related content') && str_contains($p9GridView, 'pf-player-rail')
@@ -4112,10 +4166,10 @@ check('p9corr: player is the two-zone layout (back arrow, search pill, rail, bla
 check('p9corr: the player rail has NO share button (the recording rail is avatar / heart / comment / bookmark / ⋯)',
     substr_count($p9GridView, 'pf-player-rail-item') === 3
     && !str_contains($p9GridView, 'pf-player-rail-share'));
-check('p9corr: player JS wires swipe (touch) + keyboard nav + tap-to-pause + spinner-only-while-buffering + on-demand download',
+check('p9corr: player JS wires swipe (touch) + keyboard nav + tap-to-pause + spinner-only-while-buffering + auto-download on CDN exhaustion',
     str_contains($p9GridView, "touchstart") && str_contains($p9GridView, "touchend")
     && str_contains($p9GridView, "ArrowUp") && str_contains($p9GridView, "ArrowDown")
-    && str_contains($p9GridView, "'waiting'") && str_contains($p9GridView, "/videos/' + videoIdx + '/download")
+    && str_contains($p9GridView, "'waiting'") && str_contains($p9GridView, "/videos/' + idx + '/download")
     && str_contains($p9GridView, 'pf-player-progress-fill'));
 // Verified check: renders only when verified=1.
 $p9VerifiedProfile = $p1Fixed;
@@ -4230,8 +4284,8 @@ check('p9corr spec3: long-press heart shows the 7-emoji reaction bar (👀 🥰 
 check('p9corr spec3: single-tap pause waits out the ~250 ms double-tap window, so a double-tap likes without pausing',
     str_contains($p9GridView, 'setTimeout(function () { tapTimer = null; toggle(); }, 250)')
     && str_contains($p9GridView, 'doubleTapLike'));
-check('p9corr spec3: opening a tile with no playable source pauses + clears the previous video (no stale video playing under "Tap to load video")',
-    str_contains($p9GridView, "video.pause(); video.removeAttribute('src'); video.load();\n      loadBtn.hidden = false;"));
+check('p9corr spec3: opening a tile with no playable source pauses + clears the previous video and auto-downloads it (no stale video playing under the pill)',
+    str_contains($p9GridView, "video.pause(); video.removeAttribute('src'); video.load();\n      goDownload();"));
 check('p9corr spec3: the three sheets are NOT built here (comment sheet, likes list, share sheet are a separate round — no sheet markup in the player)',
     !str_contains($p9GridView, 'pf-comment-sheet') && !str_contains($p9GridView, 'pf-likes-list')
     && !str_contains($p9GridView, 'pf-share-sheet'));
@@ -4284,7 +4338,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v68')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v69')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4599,6 +4653,10 @@ $shellHashes = [
     // row pitch 72, avatar 56) + app.js SHELL_VERSION bump — v67 +
     // new hashes. The feed JS is inline in views/feed/_feedjs.php
     // (no shell change).
+    // cmpdec7 (2026-12-07): app.css (360px tab row, player inline
+    // "…more", Studio Monetization/Inspiration/More Tools sections)
+    // + app.js SHELL_VERSION bump — v69 + new hashes.
+    'insight-studio-v69' => ['app.js' => '9e016fb894b031c249fadd5f0adde4d9', 'app.css' => 'd0e191a72b934bda8e50f06186489a65'],
     'insight-studio-v68' => ['app.js' => '5cd88e240d7a86c58f220858ef41f2c2', 'app.css' => 'b3cabbffa6dbb286d551a404d0df9053'],
     'insight-studio-v67' => ['app.js' => '43a6d69decadc828f5bfb8b244c2854e', 'app.css' => '83b928c8b56c1b08c9cd25adc91064db'],
     // Profile Step 7 (2026-12-06): app.css only (new .pa-content-edit-*
@@ -5921,6 +5979,90 @@ check('s9: CSS measurements match the spec (nav 49px, rail avatar 46px, inbox av
 check('s9: the Step 9 CSS block adds 0 .bp- rules (board files untouched)',
     $s9CssBlock !== false && !str_contains($s9CssBlock, '.bp-'));
 
+// --- cmpdec7 (2026-12-07) ---
+// Fixtures: a fresh workspace ($cmpWid) with FOUR vaultclips9
+// re-fetch rows (the live flood: ~15 identical "Vault Clips ·
+// 18 Nov" rows) — two with a photo avatar, two without.
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('CmpDec7','cmpdec7')")->execute();
+$cmpWid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$cmpWid, $uid, 'owner']);
+$cmpVids = json_encode([['title' => 'Vault video one', 'views' => 14400, 'likes' => 116, 'comments' => 0, 'saves' => 0, 'shares' => 0, 'duration_s' => 59, 'posted_at' => '2026-11-18 14:55:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/c1.jpg', 'play_urls' => []]]);
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$cmpWid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 1, '4', $cmpVids, 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$pdo->prepare("UPDATE profiles SET avatar_url='https://example.com/avatar1.jpg' WHERE id=?")->execute([(int)$pdo->lastInsertId()]);
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$cmpWid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5230, 83700, 1, '4', $cmpVids, 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$cmpWid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5230, 83700, 1, '4', $cmpVids, 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$cmpWid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5230, 83700, 1, '4', $cmpVids, 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$pdo->prepare("UPDATE profiles SET avatar_url='https://example.com/avatar4.jpg' WHERE id=?")->execute([(int)$pdo->lastInsertId()]);
+check('cmpdec7: Inbox roster caps each display name at 2 rows (was ~15 identical "Vault Clips" rows), preferring photo avatars',
+    (function () use ($cmpWid): bool {
+        InboxService::regenerateOnFetch($cmpWid);
+        $rows = InboxService::list($cmpWid);
+        $vault = array_values(array_filter($rows, fn($r) => ($r['name'] ?? '') === 'Vault Clips'));
+        if (count($vault) !== 2) return false;
+        foreach ($vault as $v) if (($v['avatar_url'] ?? '') === '') return false;
+        return true;
+    })());
+check('cmpdec7: zero-count rules — comments 0 → "Add 1st", shares 0 → "Share", saves 0 → "0" (feed rail)',
+    (function () use ($renderFeed): bool {
+        $profile = ['id' => 1, 'display_name' => 'Vault Clips', 'username' => 'vaultclips9',
+            'avatar_path' => '', 'avatar_url' => '', 'verified' => false];
+        $video = ['title' => 'Zero counts', 'views' => 100, 'likes' => 5, 'comments' => 0,
+            'saves' => 0, 'shares' => 0, 'duration_s' => 59, 'posted_at' => '2026-11-18 14:55:00',
+            'region' => '', 'music' => '', 'cover_url' => '', 'play_urls' => []];
+        $item = FeedService::itemFromVideo($profile, $video, 0, false);
+        if ((int)($item['comments_raw'] ?? -1) !== 0) return false;
+        $html = $renderFeed('_item', ['item' => $item, 'feedKind' => 'home']);
+        return str_contains($html, 'Add 1st') && str_contains($html, '>Share<')
+            && str_contains($html, 'tk-saves-count">0<')
+            && !str_contains($html, 'tk-rail-count">0<');
+    })());
+check('cmpdec7: LEGACY stored payloads (no comments_raw — built before this round) still show the real comment count, not "Add 1st"',
+    (function () use ($renderFeed): bool {
+        // A stored feed-day item as buildDay wrote it before cmpdec7:
+        // formatted 'comments' string only, no comments_raw key.
+        $item = ['profile_id' => 14, 'video_index' => 21, 'author_name' => 'Vault Clips',
+            'author_username' => 'vaultclips9', 'author_avatar' => '', 'author_verified' => false,
+            'title' => 'Vault video 22', 'cover' => '', 'views' => '3,800', 'views_raw' => 3800,
+            'likes' => '247', 'likes_raw' => 247, 'liked' => false, 'comments' => '26',
+            'saves' => '103', 'saves_raw' => 103, 'saved' => false, 'shares' => '41',
+            'duration' => '0:41', 'duration_s' => 41, 'posted_ago' => 'Nov 1', 'region' => 'US',
+            'music' => '', 'music_cover' => '', 'play_urls' => [], 'local_path' => '',
+            'video_url' => '', 'is_followed' => false, 'is_photo' => false];
+        $html = $renderFeed('_item', ['item' => $item, 'feedKind' => 'home']);
+        return str_contains($html, 'tk-rail-count">26<') && !str_contains($html, 'Add 1st');
+    })());
+check('cmpdec7: stored feed payload refreshes the rail avatar from the profile (a later avatar upload is not stuck as a silhouette)',
+    (function () use ($cmpWid, $pdo): bool {
+        $items = FeedService::feedItems($cmpWid, 'home');
+        if ($items === []) return false;
+        $first = $items[0];
+        // The stored payload was built before the avatar arrived —
+        // rewrite it with an empty avatar, then re-read: the live
+        // profile avatar must win.
+        $pid = (int)($first['profile_id'] ?? 0);
+        $st = $pdo->prepare('SELECT payload FROM feed_days WHERE workspace_id=? AND day=? AND kind=?');
+        $st->execute([$cmpWid, date('Y-m-d'), 'home']);
+        $payload = json_decode((string)$st->fetchColumn(), true);
+        if (!is_array($payload) || $payload === []) return false;
+        foreach ($payload as &$it) $it['author_avatar'] = '';
+        unset($it);
+        $pdo->prepare('UPDATE feed_days SET payload=? WHERE workspace_id=? AND day=? AND kind=?')
+            ->execute([json_encode($payload), $cmpWid, date('Y-m-d'), 'home']);
+        $again = FeedService::feedItems($cmpWid, 'home');
+        if ($again === []) return false;
+        $av = (string)($again[0]['author_avatar'] ?? '');
+        return $av !== '' && str_contains($av, 'avatar');
+    })());
+check('cmpdec7: the feed stall timer guards on readyState, not paused — paused is already false while play() awaits data, so a paused check would never fire on a hanging CDN (CDP stall test 2026-12-07)',
+    str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'if (v && v.readyState >= 2) return;')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'if (v && !v.paused) return;'));
+check('cmpdec7: the player stall timer guards on readyState, not paused (same hanging-CDN bug as the feed)',
+    str_contains($p9GridView, 'if (video.readyState >= 2) return;')
+    && !str_contains($p9GridView, 'if (!video.paused) return;'));
+check('cmpdec7: player rail shows "Add 1st" when the opened video has 0 comments (mismatch 8, player side — tile meta carries commentsRaw)',
+    str_contains($p9GridView, "setText(commentsEl, (parseInt(m.commentsRaw, 10) || 0) <= 0 ? 'Add 1st'")
+    && str_contains($p9GridView, '&quot;commentsRaw&quot;:0'));
+
 // --- s9fix: Inbox lazy-seed + profile slide-in / staged load (2026-12-07) ---
 // Deploy #16 live gap: /inbox showed "No chats" on a fresh database —
 // the roster only existed after a profile fetch. list() now seeds it
@@ -6033,19 +6175,20 @@ check('navfix: the /home, /friends and /inbox routes pass profileId (own profile
 $idxSrc = file_get_contents(__DIR__ . '/../public/index.php');
 $feedJsSrc = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
 $itemSrc = file_get_contents(__DIR__ . '/../views/feed/_item.php');
-check('h10: Home has 5 tabs (TV icon | Local | Community | Following | For You), left start x~17, 14px, underline 23px, gap 10px; /home whitelists tv (stem/nearby gone)',
-    str_contains($s9HomeView, 'tk-tab-tv') && str_contains($s9HomeView, '>Local</a>')
-    && str_contains($s9HomeView, '>Community</a>') && str_contains($s9HomeView, '>Following</a>')
-    && str_contains($s9HomeView, '>For You</a>') && !str_contains($s9HomeView, '>STEM</a>')
-    && !str_contains($s9HomeView, '>Nearby</a>')
-    && str_contains($idxSrc, "'foryou', 'following', 'local', 'community', 'tv'")
-    && !str_contains($idxSrc, "'stem', 'nearby'")
+check('cmpdec7: Home has 5 tabs (STEM | Community | Nearby | Following | For You — user FINAL decision 2026-12-07 ~14:29, Dec 7 14:06 recording), left start x~17, 14px, underline 23px, gap 10px; /home whitelists stem/nearby (tv/local gone)',
+    str_contains($s9HomeView, '>STEM</a>') && str_contains($s9HomeView, '>Community</a>')
+    && str_contains($s9HomeView, '>Nearby</a>') && str_contains($s9HomeView, '>Following</a>')
+    && str_contains($s9HomeView, '>For You</a>') && !str_contains($s9HomeView, 'tk-tab-tv')
+    && !str_contains($s9HomeView, '>Local</a>')
+    && str_contains($idxSrc, "'foryou', 'following', 'nearby', 'community', 'stem'")
+    && !str_contains($idxSrc, "'local', 'community', 'tv'")
     && str_contains($s9Css, '.tk-top-tabs a{') && str_contains($s9Css, 'font-size:14px')
     && str_contains($s9Css, '.tk-top-tabs{display:flex;gap:10px}')
-    && str_contains($s9Css, '.tk-tab-tv{margin-right:13px')
+    && !str_contains($s9Css, '.tk-tab-tv{margin-right:13px')
     && str_contains($s9Css, 'white-space:nowrap;flex:none')
     && str_contains($s9Css, 'width:23px;height:2px')
-    && str_contains($s9Css, 'padding:14px 12px 0 17px'));
+    && str_contains($s9Css, 'padding:14px 12px 0 17px')
+    && str_contains($s9Css, '@media (max-width:380px)') && str_contains($s9Css, '.tk-top-tabs{gap:5px}'));
 check('s9corr2: feed item is two-zone (video zone + 104px black caption band, flex column); rail 46, disc 40, share shows the count or the word "Share"',
     str_contains($itemSrc, 'tk-item-media') && str_contains($itemSrc, 'tk-caption-band')
     && str_contains($s9Css, '.tk-item{') && str_contains($s9Css, 'display:flex;flex-direction:column')

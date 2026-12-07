@@ -1467,7 +1467,7 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-who-dim{color:#b0b0b0;font-weight:400}
 .pf-player-caption{margin:4px 0 0;font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pf-player-caption-full{display:block;-webkit-line-clamp:unset;overflow:visible}
-.pf-player-more{background:none;border:0;color:#fff;font-size:15px;font-weight:600;cursor:pointer;padding:0;margin-top:2px}
+.pf-player-caption-more{display:inline;cursor:pointer;font-weight:600}
 .pf-player-music{position:relative;margin:2px 0 0;display:flex;align-items:center;gap:6px;font-size:14px;padding-right:52px}
 .pf-player-music[hidden]{display:none}
 .pf-player-music-note{flex:none}
@@ -1534,6 +1534,56 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-col-delta.down{color:#8e8e93}
 .pf-col-delta .pf-7d{color:#8e8e93;font-weight:500}
 .pf-col-input{width:90%;font-size:20px;font-weight:800}
+/* cmpdec7 (mismatch 3): Studio page sections from the real Dec 7
+   14:06 recording (f208s/f210s/f211s) — Scheduled Posts promo,
+   Monetization, Inspiration, More Tools. Cards match the Analytics
+   card (white, 12px radius, 12px margins). */
+.pf-studio-card{display:block;background:#fff;border-radius:12px;margin:12px;padding:16px}
+.pf-sched-card{display:flex;align-items:center;gap:12px}
+.pf-sched-logo{flex:none;width:40px;height:40px;border-radius:8px;background:#111;display:flex;align-items:center;justify-content:center}
+.pf-sched-logo svg{width:22px;height:22px;display:block}
+.pf-sched-text{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.4;color:#111}
+.pf-sched-dl{flex:none;color:#fe2c55;font-size:14px;font-weight:700}
+.pf-sched-dots{flex:none;display:flex;gap:4px;align-items:center}
+.pf-sched-dots i{width:5px;height:5px;border-radius:50%;background:#d4d4d4;display:block}
+.pf-sched-dots i.on{background:#111}
+.pf-monet-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.pf-monet-tile{border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px;min-height:132px}
+.pf-monet-tile svg{width:26px;height:26px;display:block}
+.pf-monet-tile b{font-size:15px;color:#111}
+.pf-monet-tile span{font-size:12px;line-height:1.4;color:#333}
+.pf-monet-gifts{background:#f3e3c8}
+.pf-monet-service{background:#ffd60a}
+.pf-monet-join{align-self:flex-start;background:#fff;color:#111;border-radius:999px;padding:5px 14px;font-size:13px;font-weight:700;margin-top:auto}
+.pf-monet-small{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.pf-monet-cell{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.pf-monet-cell svg{width:24px;height:24px;display:block;color:#111}
+.pf-monet-cell span{font-size:11px;line-height:1.3;color:#111}
+.pf-monet-more{display:block;width:100%;margin-top:14px;background:#f5f5f5;border:0;border-radius:8px;padding:12px;font-size:14px;font-weight:600;color:#111;cursor:pointer}
+.pf-insp-pills{display:flex;gap:8px;margin-top:14px}
+.pf-insp-pill{background:#f0f0f0;color:#111;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.pf-insp-pill.on{background:#111;color:#fff}
+.pf-insp-list{margin-top:14px;display:flex;flex-direction:column;gap:14px}
+.pf-insp-row{display:flex;align-items:flex-start;gap:10px}
+.pf-insp-main{flex:1;min-width:0}
+.pf-insp-title{display:block;font-size:15px;font-weight:700;line-height:1.3;color:#111}
+.pf-insp-views{display:flex;align-items:center;gap:5px;margin-top:3px;font-size:13px;color:#8e8e93}
+.pf-insp-views .pa-insp-flame{width:15px;height:15px}
+.pf-insp-more{display:block;margin-top:16px;font-size:14px;font-weight:600;color:#111;text-decoration:none}
+.pf-insp-note{margin:10px 0 0}
+.pf-tools-list{margin-top:8px;display:flex;flex-direction:column}
+.pf-tools-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #f0f0f0}
+.pf-tools-row:last-child{border-bottom:0}
+.pf-tools-row svg{width:22px;height:22px;flex:none;color:#111}
+.pf-tools-row span:nth-child(2){flex:1;font-size:15px;color:#111}
+html[data-theme="dark"] .pf-studio-card{background:#1c1c1e}
+html[data-theme="dark"] .pf-sched-text,html[data-theme="dark"] .pf-monet-tile b,html[data-theme="dark"] .pf-monet-cell span,html[data-theme="dark"] .pf-insp-title,html[data-theme="dark"] .pf-insp-more,html[data-theme="dark"] .pf-tools-row span:nth-child(2){color:#fff}
+html[data-theme="dark"] .pf-monet-tile span{color:#222}
+html[data-theme="dark"] .pf-monet-more{background:#2c2c2e;color:#fff}
+html[data-theme="dark"] .pf-insp-pill{background:#2c2c2e;color:#fff}
+html[data-theme="dark"] .pf-insp-pill.on{background:#fff;color:#000}
+html[data-theme="dark"] .pf-tools-row{border-bottom-color:#2c2c2e}
+html[data-theme="dark"] .pf-tools-row svg{color:#fff}
 .pf-delta-input{width:64px;font-size:12px}
 .pf-studio-note{font-size:12px;color:#8e8e93;margin:12px 16px 0;line-height:1.5}
 /* Dark theme — mirrors the board's dark palette (recording is light-only). */
@@ -1966,16 +2016,24 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-photo-pill{position:absolute;top:14px;right:12px;z-index:3;background:rgba(0,0,0,.5);color:#fff;font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px}
 .tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:14px 12px 0 17px;pointer-events:none}
 .tk-top-tabs{display:flex;gap:10px}
-/* h10 (2026-12-07): tabs are TV | Local | Community | Following |
-   For You (user's 10:49 direct instruction + IMAGE 2). Measured
-   from the real 899×2048 Home shot (scale 0.444): inter-tab
-   text-to-text ~14 CSS (gap 10px + 2px link padding each side);
-   TV icon 24×24 at x≈17; TV→Local edge gap ~25 CSS, so the TV tab
-   carries an extra 13px right margin (10 gap + 13 margin + 2 Local
-   padding = 25). The TV icon is the measured TikTok TV/live icon:
-   body rect + Λ antenna + 3 solid signal bars (see home.php). */
-.tk-tab-tv{margin-right:13px;padding-left:0;padding-right:0}
-.tk-tab-tv svg{width:24px;height:24px;display:block}
+/* cmpdec7 (2026-12-07): the tab set is STEM | Community | Nearby |
+   Following | For You (user's FINAL decision ~14:29 PKT — the Dec 7
+   14:06 recording; do NOT flip it again on later TikTok variance).
+   Real 360 CSS measurements (PIL, Dec 7 14:06 f60s): STEM ends 48,
+   Community 61.5–125.5, Nearby 138–177, Following 190–246.5, For You
+   259.5–299.5, search starts 326.5 — NO collision in real TikTok.
+   Headless renders the Google-Fonts TikTok Sans cut ~25% wider than
+   the in-app font, so at 360 CSS the row ran under the search icon
+   (h10 CDP: For You ended 345, search at 320). The narrow-screen
+   rules below (≤380px only — 393/412 keep the measured 14px row)
+   tighten gaps + left padding + search position so the row clears
+   the search icon even in headless; on the phone the gap lands a
+   little wider than real's 27px (the phone is ground truth). */
+@media (max-width:380px){
+  .tk-feed-top{padding-left:13px}
+  .tk-top-tabs{gap:5px}
+  .tk-feed-top .tk-top-search{right:8px}
+}
 /* s9corr2 correction (2026-12-07): the plan said 16px, but the real
    tab text measures 10.7–11.5 CSS cap height (PIL on the real Home
    shot) while 16px TikTok Sans is 12.0 — real is ~14px. At 14px the

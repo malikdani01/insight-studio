@@ -1173,7 +1173,7 @@ final class ProfileService {
      * a cover from the deterministic temp pool (by rank — the recording
      * shows real TikTok thumbnails we cannot fetch, so the pool stands
      * in, exactly like the Content tab's unmatched rows). Always
-     * Temporary (is_temp = true) — the seed is the recording's Dec 4,
+     * Temporary (is_temp = true) — the seed is the recording's Dec 7,
      * 2026 ledger, not live data, and Inspiration has no Editor Mode
      * (user brief: the tab is auto/random; randomisation rules come in
      * Step 8). No profile write path is added here, so no Backup hook

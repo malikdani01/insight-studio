@@ -32,12 +32,23 @@ if (!empty($item['posted_ago'])) $who .= ' <span class="tk-who-dim">· ' . e((st
 if ($flag !== '') $who .= ' <span class="tk-who-dim">· ' . $flag . '</span>';
 if (!empty($item['is_photo'])) $who .= ' <span class="tk-photo-mark" title="Photo set">▣</span>';
 $likesRaw = (int)($item['likes_raw'] ?? 0);
-$savesRaw = (int)($item['saves_raw'] ?? 0);
+$savesRaw = isset($item['saves_raw']) ? (int)$item['saves_raw'] : (int)preg_replace('/[^0-9]/', '', (string)($item['saves'] ?? ''));
+// cmpdec7: comments_raw is new (this round) — stored feed-day
+// payloads built before it (and the live payloads until the next
+// regen) carry only the formatted 'comments' string, so fall back
+// to parsing that ("26" → 26, "1.2K" → 12 > 0, "—"/"" → 0). The
+// parsed value only decides zero vs non-zero; the label itself is
+// always the formatted string.
+$commentsRaw = isset($item['comments_raw']) ? (int)$item['comments_raw'] : (int)preg_replace('/[^0-9]/', '', (string)($item['comments'] ?? ''));
 // s9corr: share rule (proven on 4 examples — real Home "6",
 // recording 1 "329" vs real Friends "Share", recording 1 f_0060):
 // a count when shares > 0, the word "Share" when 0/absent.
+// cmpdec7: the other two zero rules (Dec 7 14:06 recording, all three
+// now frame-proven): comments 0 → "Add 1st", saves 0 → "0".
 $sharesLabel = (string)($item['shares'] ?? '');
 if ($sharesLabel === '' || $sharesLabel === '—' || $sharesLabel === '0') $sharesLabel = 'Share';
+$commentsLabel = $commentsRaw <= 0 ? 'Add 1st' : (string)($item['comments'] ?? '');
+$savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
 ?>
 <section class="tk-item" data-tk-index="<?= (int)($item['video_index'] ?? 0) ?>" data-tk-profile="<?= (int)($item['profile_id'] ?? 0) ?>"
   data-tk-play="<?= e(json_encode($playUrls)) ?>" data-tk-local="<?= e((string)($item['local_path'] ?? '')) ?>"
@@ -76,8 +87,8 @@ if ($sharesLabel === '' || $sharesLabel === '—' || $sharesLabel === '0') $shar
   <div class="tk-rail">
     <span class="tk-rail-avatar"><?php if (!empty($item['author_avatar'])): ?><img src="<?= e((string)$item['author_avatar']) ?>" alt="" loading="lazy"><?php else: ?><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php endif; ?><?php if (empty($item['is_followed'])): ?><span class="tk-rail-plus">+</span><?php endif; ?></span>
     <button type="button" class="tk-rail-item tk-heart<?= !empty($item['liked']) ? ' tk-liked' : '' ?>" aria-label="Like video"><span class="tk-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="tk-rail-count tk-likes-count"><?= e((string)($item['likes'] ?? '')) ?></span></button>
-    <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-comment" aria-hidden="true"></span><span class="tk-rail-count"><?= e((string)($item['comments'] ?? '')) ?></span></span>
-    <button type="button" class="tk-rail-item tk-bookmark<?= !empty($item['saved']) ? ' tk-saved' : '' ?>" aria-label="Save video"><span class="tk-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="tk-rail-count tk-saves-count"><?= e((string)($item['saves'] ?? '')) ?></span></button>
+    <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-comment" aria-hidden="true"></span><span class="tk-rail-count"><?= e($commentsLabel) ?></span></span>
+    <button type="button" class="tk-rail-item tk-bookmark<?= !empty($item['saved']) ? ' tk-saved' : '' ?>" aria-label="Save video"><span class="tk-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="tk-rail-count tk-saves-count"><?= e($savesLabel) ?></span></button>
     <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-share" aria-hidden="true"></span><span class="tk-rail-count"><?= e($sharesLabel) ?></span></span>
     <span class="tk-disc"<?php if (!empty($item['music_cover'])): ?> style="background-image:url(&quot;<?= e((string)$item['music_cover']) ?>&quot;)"<?php endif; ?> aria-hidden="true"></span>
   </div>

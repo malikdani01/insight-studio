@@ -285,7 +285,7 @@ $fmtDateShort = function (string $d): string {
   <?php endif; ?>
   <?php $tempData = $tab === 'viewers' ? $viewers : ($tab === 'followers' ? $followers : ($tab === 'inspiration' ? $inspiration : ($tab === 'content' ? $contentRanges[$contentRangeKey] : $ov))); ?>
   <?php if (!$edit): ?>
-    <div class="pa-temp-row"<?= ($tempData['is_temp'] ?? true) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tab === 'viewers' ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'followers' ? 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'inspiration' ? 'Inspiration topics are placeholders from the recording’s values ledger (Dec 4, 2026).' : ($tab === 'content' ? 'Top posts are placeholders — tap “Analytics” above to correct them in Editor Mode.' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.'))) ?></span></div>
+    <div class="pa-temp-row"<?= ($tempData['is_temp'] ?? true) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tab === 'viewers' ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'followers' ? 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'inspiration' ? 'Inspiration topics are placeholders from the recording’s values ledger (Dec 7, 2026).' : ($tab === 'content' ? 'Top posts are placeholders — tap “Analytics” above to correct them in Editor Mode.' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.'))) ?></span></div>
   <?php endif; ?>
   <nav class="pa-tabs" role="tablist" aria-label="Analytics sections">
     <?php foreach ($tabs as [$key, $label]): ?>
@@ -881,7 +881,7 @@ $fmtDateShort = function (string $d): string {
   </div>
 
   <?php /* ---- Inspiration panel (Step 6, spec §7, frames f_0436–f_0440) ----
-    "Creation Inspiration" — Trending topics (7 ranked rows from the
+    "Creation Inspiration" — Trending topics (11 ranked rows from the
     recording's ledger, Temporary) + Similar posts + "Followers view…"
     (never tapped in the recording — honest empty states, never guessed
     rows). NO editing on this tab (user brief: auto/random;
@@ -907,7 +907,7 @@ $fmtDateShort = function (string $d): string {
     <div class="pa-insp-empty" data-pa-insp-subpanel="followers" hidden>
       <p class="pa-empty">No follower-view topics recorded for this profile yet.</p>
     </div>
-    <p class="pa-note">Temporary — these Inspiration topics are placeholders from the recording's values ledger (Dec 4, 2026). Similar posts and the third sub-tab were never opened in the recording, so they show an honest empty state rather than guessed data. Randomisation rules come in Step 8.</p>
+    <p class="pa-note">Temporary — these Inspiration topics are placeholders from the recording's values ledger (Dec 7, 2026). Similar posts and the third sub-tab were never opened in the recording, so they show an honest empty state rather than guessed data. Randomisation rules come in Step 8.</p>
   </div>
   <?php if ($edit): ?></form><?php endif; ?>
 
@@ -1091,7 +1091,7 @@ $fmtDateShort = function (string $d): string {
   });
 
   /* ---- Inspiration tab (Step 6) — sub-tabs: Trending topics (the
-    seed's 7 ranked rows, server-rendered) + Similar posts + "Followers
+    seed's 11 ranked rows, server-rendered) + Similar posts + "Followers
     view…" (never opened in the recording — honest empty states).
     Scoped to the Inspiration panel ONLY (Step-4-bug-1 class): these
     pills reuse the pill styling, and an unscoped handler would treat
@@ -1347,7 +1347,7 @@ $fmtDateShort = function (string $d): string {
       if (cNote) cNote.style.display = show ? '' : 'none';
     } else if (currentTab === 'inspiration') {
       show = true;
-      text = 'Inspiration topics are placeholders from the recording’s values ledger (Dec 4, 2026).';
+      text = 'Inspiration topics are placeholders from the recording’s values ledger (Dec 7, 2026).';
     } else {
       show = false;
     }

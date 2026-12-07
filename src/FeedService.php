@@ -187,6 +187,7 @@ final class FeedService {
             'likes_raw' => (int)($v['likes'] ?? 0),
             'liked' => !empty($v['liked']),
             'comments' => ProfileService::fmtCount($v['comments'] ?? null),
+            'comments_raw' => (int)($v['comments'] ?? 0),
             'saves' => ProfileService::fmtCount($v['saves'] ?? null),
             'saves_raw' => (int)($v['saves'] ?? 0),
             'saved' => !empty($v['saved']),
@@ -229,13 +230,36 @@ final class FeedService {
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if ($row && ($row['payload'] ?? '') !== '') {
             $items = json_decode((string)$row['payload'], true);
-            if (is_array($items)) return $items;
+            if (is_array($items)) return self::refreshAvatars($wsId, $items);
         }
         $items = self::buildDay($wsId, $kind, $day, '');
         $pdo->prepare(
             'INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)
              ON CONFLICT(workspace_id, day, kind) DO UPDATE SET payload=excluded.payload')
             ->execute([$wsId, $day, $kind, '', json_encode($items)]);
+        return $items;
+    }
+
+    /** cmpdec7 (P0-3): the stored day payload bakes the author avatar
+        from build time — a later avatar upload (profiles 1 + 17, Dec
+        7) left the Home/Friends rail a silhouette until the next
+        regen. Refresh each item's avatar from its profile's CURRENT
+        avatar at render time (a profile with no avatar keeps the
+        stored value, never wiped to empty). */
+    private static function refreshAvatars(int $wsId, array $items): array {
+        $avatars = [];
+        foreach (self::allProfiles($wsId) as $p) {
+            $a = thumb_src((string)($p['avatar_path'] ?? ''));
+            if ($a === '' && ($p['avatar_url'] ?? '') !== '') $a = (string)$p['avatar_url'];
+            if ($a !== '') $avatars[(int)$p['id']] = $a;
+        }
+        if ($avatars === []) return $items;
+        foreach ($items as &$it) {
+            if (!is_array($it)) continue;
+            $pid = (int)($it['profile_id'] ?? 0);
+            if (isset($avatars[$pid])) $it['author_avatar'] = $avatars[$pid];
+        }
+        unset($it);
         return $items;
     }
 

@@ -87,30 +87,123 @@
   function safePlay(video) { video.muted = !soundOn; try { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
 
   function tryDownload(item, done) {
-    // s9corr: the on-demand download as a named function so the
-    // player can trigger it automatically (once, active item only)
-    // when every CDN candidate fails — the "Tap to load video" pill
-    // is then only the fallback when even the download fails. The
-    // active-guard stops a late response from touching an item the
-    // user already swiped away from.
+    // cmpdec7 (2026-12-07): robust auto-download. The live download
+    // route WORKS (200, real MP4) but fails INTERMITTENTLY (TikTok
+    // IP-blocks Render's IP for yt-dlp), and the old code turned one
+    // failure into a stuck black video:
+    //  - res.json() threw on the 500 TEXT response ("Invalid or
+    //    expired form token") → .catch → pill, no retry, no token
+    //    refresh. Now the body is read as TEXT first and parsed as
+    //    JSON only on success; on a 500 a FRESH csrf is fetched from
+    //    the page itself and the download is retried once.
+    //  - Any other failure is retried ONCE after a short delay
+    //    (the block is often transient).
+    //  - On success the URL is stored as the item's data-tk-local, so
+    //    a later re-activation plays the cached file without a new
+    //    download POST, and the NEXT item is pre-warmed (1 ahead
+    //    only) when this item needed the download (its CDN is dead,
+    //    so the next one's almost certainly is too).
+    //  - The pill stays ONLY as the last resort (both attempts failed)
+    //    and as the manual retry affordance.
     var video = videoOf(item);
     showStatus(item, 'Loading video…');
+    item.dataset.tkDlBusy = '1';
+    function finish(ok) {
+      delete item.dataset.tkDlBusy;
+      if (ok) hideStatus(item);
+      if (done) done(ok);
+    }
+    function postDownload(attempt) {
+      var body = 'csrf=' + encodeURIComponent(csrf ? csrf.value : '');
+      fetch('/profiles/' + item.getAttribute('data-tk-profile') + '/videos/' + item.getAttribute('data-tk-index') + '/download', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
+      }).then(function (res) {
+        return res.text().then(function (txt) {
+          var data = null;
+          if (res.ok) { try { data = JSON.parse(txt); } catch (e) { data = null; } }
+          return { status: res.status, ok: res.ok, data: data };
+        });
+      }).then(function (r) {
+        if (active !== item) { finish(true); return; }
+        if (r.ok && r.data && r.data.ok && r.data.url) {
+          item.setAttribute('data-tk-local', r.data.url);
+          video.src = r.data.url; video.load(); safePlay(video); finish(true);
+          prewarmNext(item);
+          return;
+        }
+        // Failure: one retry. A 500 means the form token went stale —
+        // re-fetch a fresh csrf from this page and retry at once;
+        // anything else (incl. TikTok's intermittent IP block) gets
+        // one retry after a short delay.
+        if (attempt === 0) {
+          if (r.status === 500) {
+            refreshCsrf(function () { if (active === item) postDownload(1); else finish(true); });
+          } else {
+            setTimeout(function () { if (active === item) postDownload(1); else finish(true); }, 1200);
+          }
+          return;
+        }
+        showStatus(item, 'Could not load this video.');
+        finish(false);
+      }).catch(function () {
+        if (active !== item) { finish(true); return; }
+        if (attempt === 0) {
+          setTimeout(function () { if (active === item) postDownload(1); else finish(true); }, 1200);
+          return;
+        }
+        showStatus(item, 'Could not load this video.');
+        finish(false);
+      });
+    }
+    postDownload(0);
+  }
+  // cmpdec7: re-fetch a fresh csrf token from this page's own hidden
+  // input (the login-page token goes stale → 500 "Invalid or expired
+  // form token"). Calls back with true when a fresh token was found.
+  function refreshCsrf(cb) {
+    fetch(window.location.pathname + window.location.search, { credentials: 'same-origin' })
+      .then(function (res) { return res.text(); })
+      .then(function (html) {
+        var m = html.match(/id="tk-csrf" value="([^"]+)"/);
+        if (m && m[1]) { if (csrf) csrf.value = m[1]; if (cb) cb(true); }
+        else if (cb) cb(false);
+      }).catch(function () { if (cb) cb(false); });
+  }
+  // cmpdec7: pre-warm the NEXT item's download (1 ahead only, once
+  // per item) — only when the current item needed the download, which
+  // is the signal its CDN candidates are dead for this session. The
+  // returned URL is stored as the next item's data-tk-local, so its
+  // activation plays the cached file instead of POSTing again.
+  function prewarmNext(item) {
+    if (document.hidden) return;
+    var i = items.indexOf(item);
+    var next = items[i + 1];
+    if (!next || next.dataset.tkPrewarm) return;
+    if ((next.getAttribute('data-tk-local') || '') !== '') return;
+    next.dataset.tkPrewarm = '1';
     var body = 'csrf=' + encodeURIComponent(csrf ? csrf.value : '');
-    fetch('/profiles/' + item.getAttribute('data-tk-profile') + '/videos/' + item.getAttribute('data-tk-index') + '/download', {
+    fetch('/profiles/' + next.getAttribute('data-tk-profile') + '/videos/' + next.getAttribute('data-tk-index') + '/download', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
-    }).then(function (res) { return res.json(); }).then(function (data) {
-      if (active !== item) { if (done) done(true); return; }
-      if (data && data.ok && data.url) { video.src = data.url; video.load(); safePlay(video); hideStatus(item); if (done) done(true); }
-      else { showStatus(item, 'Could not load this video.'); if (done) done(false); }
-    }).catch(function () {
-      if (active !== item) { if (done) done(true); return; }
-      showStatus(item, 'Could not load this video.'); if (done) done(false);
-    });
+    }).then(function (res) { return res.text(); }).then(function (txt) {
+      var data = null;
+      try { data = JSON.parse(txt); } catch (e) { data = null; }
+      if (data && data.ok && data.url) next.setAttribute('data-tk-local', data.url);
+    }).catch(function () {});
   }
   function showLoadFallback(item) {
     var loadBtn = loadBtnOf(item);
     if (loadBtn) loadBtn.hidden = false;
     showStatus(item, 'This video needs a moment to load.');
+  }
+  // cmpdec7: the download path, shared by CDN exhaustion (tryUrls)
+  // and the stall timeout — guarded so at most one auto-download runs
+  // per activation.
+  function goDownload(item) {
+    if (item.dataset.tkAutoDl) { showLoadFallback(item); return; }
+    item.dataset.tkAutoDl = '1';
+    var loadBtn = loadBtnOf(item);
+    if (loadBtn) loadBtn.hidden = true;
+    tryDownload(item, function (ok) { if (!ok) showLoadFallback(item); });
   }
 
   function tryUrls(item) {
@@ -121,38 +214,50 @@
     if (local !== '') urls.push(local);
     var video = videoOf(item);
     var idx = 0;
-    var loadBtn = loadBtnOf(item);
     function next() {
       if (idx >= urls.length) {
-        // s9corr: CDN exhausted — try the on-demand download ONCE
-        // (tryUrls runs from activate(), so only the visible item
-        // can trigger it — never all 25), and show the pill only if
-        // that fails too.
-        if (!item.dataset.tkAutoDl) {
-          item.dataset.tkAutoDl = '1';
-          if (loadBtn) loadBtn.hidden = true;
-          tryDownload(item, function (ok) { if (!ok) showLoadFallback(item); });
-        } else {
-          showLoadFallback(item);
-        }
+        // cmpdec7: CDN exhausted — the on-demand download (tryUrls
+        // runs from activate(), so only the visible item can trigger
+        // it — never all 25), and the pill only if that fails too.
+        goDownload(item);
         return;
       }
       video.src = urls[idx++];
       video.load();
+      // cmpdec7: re-call play after EVERY src change — the old code
+      // called safePlay() once after the first next(), so a rejected
+      // play promise after an onerror advance left the element paused
+      // on a good source.
+      safePlay(video);
     }
     video.onerror = function () { next(); };
-    if (urls.length > 0) { next(); safePlay(video); }
+    if (urls.length > 0) { next(); }
     else {
       video.pause(); video.removeAttribute('src'); video.load();
-      // s9corr: no CDN URLs at all — same secondary path as above.
-      if (!item.dataset.tkAutoDl) {
-        item.dataset.tkAutoDl = '1';
-        tryDownload(item, function (ok) { if (!ok) showLoadFallback(item); });
-      } else {
-        showLoadFallback(item);
-      }
+      // cmpdec7: no CDN URLs at all — same secondary path as above.
+      goDownload(item);
     }
   }
+  // cmpdec7: stall timeout — a hanging CDN (no error, no progress)
+  // used to stall forever on "Loading video…". 8s without playing /
+  // canplay jumps to the download path (unless a download is already
+  // in flight, which takes ~15s of its own). The guard is readyState,
+  // NOT paused: paused is already false while play() awaits data, so
+  // a hanging video would pass a paused check and the timer would
+  // never fire (caught by the CDP stall test, 2026-12-07).
+  var stallTimer = null;
+  function armStall(item) {
+    clearStall();
+    stallTimer = setTimeout(function () {
+      stallTimer = null;
+      if (active !== item) return;
+      var v = videoOf(item);
+      if (v && v.readyState >= 2) return;
+      if (item.dataset.tkDlBusy) return;
+      goDownload(item);
+    }, 8000);
+  }
+  function clearStall() { if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; } }
 
   function activate(item) {
     if (active === item) return;
@@ -166,13 +271,19 @@
     }
     if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
     looping = false;
+    clearStall();
     active = item;
     var video = videoOf(item);
     video.style.opacity = '';
     var loadBtn = loadBtnOf(item);
     if (loadBtn) loadBtn.hidden = true;
     hideStatus(item);
+    // cmpdec7: a fresh activation may retry the download (the cached
+    // file lands in data-tk-local on success, so a retry only happens
+    // when the previous attempt genuinely failed).
+    delete item.dataset.tkAutoDl;
     tryUrls(item);
+    armStall(item);
   }
 
   items.forEach(function (item) {
@@ -181,8 +292,8 @@
     var spinner = spinnerOf(item);
     var cover = coverOf(item);
     video.addEventListener('waiting', function () { if (!looping) spinner.hidden = false; });
-    video.addEventListener('playing', function () { spinner.hidden = true; looping = false; if (cover) cover.classList.add('tk-cover-hidden'); });
-    video.addEventListener('canplay', function () { spinner.hidden = true; if (cover) cover.classList.add('tk-cover-hidden'); });
+    video.addEventListener('playing', function () { spinner.hidden = true; looping = false; clearStall(); if (cover) cover.classList.add('tk-cover-hidden'); });
+    video.addEventListener('canplay', function () { spinner.hidden = true; clearStall(); if (cover) cover.classList.add('tk-cover-hidden'); });
     video.addEventListener('timeupdate', function () {
       if (!video.duration) return;
       var pct = Math.max(0, Math.min(100, video.currentTime / video.duration * 100));
@@ -216,8 +327,27 @@
     if (loadBtn) loadBtn.addEventListener('click', function () {
       // s9corr: manual tap reuses the same download (the pill is the
       // retry affordance when the automatic attempt failed).
+      // cmpdec7: reset the per-activation guard so the tap always
+      // gets a fresh download attempt.
       loadBtn.hidden = true;
+      delete item.dataset.tkAutoDl;
       tryDownload(item, function (ok) { if (!ok && loadBtn) loadBtn.hidden = false; });
+    });
+    // cmpdec7 (P0-4): the blurred cover is the local thumbnail — if
+    // it fails to load (a stale remote cover URL), retry once, then
+    // hide it so no broken-image icon sits over the video area. The
+    // <video> poster carries the same local thumbnail as the primary
+    // cover, so the item is never pure black while loading.
+    if (cover) cover.addEventListener('error', function () {
+      if (!cover.dataset.tkCoverRetry) {
+        cover.dataset.tkCoverRetry = '1';
+        var src = cover.getAttribute('src') || '';
+        setTimeout(function () {
+          cover.setAttribute('src', src + (src.indexOf('?') === -1 ? '?r=1' : '&r=1'));
+        }, 800);
+      } else {
+        cover.style.display = 'none';
+      }
     });
     // h10: sound toggle — flips the GLOBAL feed sound preference;
     // the button swaps its speaker icon and every video follows.

@@ -1,13 +1,15 @@
 <?php
 // Step 9 — Home / For You feed (spec §1). Full-screen 9:16 vertical
-// feed, edge-to-edge, black background. Top bar: TV icon | Local |
-// Community | Following | For You (active bold + white underline),
-// search top-right. The Following tab shows the same feed from
-// followed accounts + the "Story ▾" pill (spec §1.5). TV / Local /
-// Community switch the active tab only — their own feeds are not in
-// the recording, so the feed pool stays the For You pool (no fake
-// feeds). The TV icon is the measured TikTok TV/live icon (IMAGE 2,
-// 10:49: body rect + Λ antenna + 3 solid signal bars, 24×24).
+// feed, edge-to-edge, black background. Top bar: STEM | Community |
+// Nearby | Following | For You (active bold + white underline),
+// search top-right. FINAL tab set per the user's 2026-12-07 ~14:29
+// decision: the latest original recording (Dec 7 14:06) is the final
+// reference and the set must NOT be changed again on later TikTok
+// variance (it flipped STEM → TV|Local → STEM within one day). The
+// Following tab shows the same feed from followed accounts + the
+// "Story ▾" pill (spec §1.5). STEM / Community / Nearby switch the
+// active tab only — their own feeds are not in the recording, so the
+// feed pool stays the For You pool (no fake feeds).
 // Reels are the system's own fetched videos, shuffled daily
 // (FeedService) — not a live feed.
 // Swipe up/down = next video, autoplay; tap = pause + white triangle.
@@ -20,9 +22,9 @@ $ownAvatar = $ownAvatar ?? '';
 <div class="tk-feed" data-tk-feed>
   <header class="tk-feed-top">
     <nav class="tk-top-tabs" aria-label="Feed tabs">
-      <a href="/home?tab=tv" class="tk-tab-tv<?= $tab === 'tv' ? ' on' : '' ?>" aria-label="TV"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 6 L12 0.5 L22 6"/><rect x="0.5" y="5.5" width="23" height="18" rx="4.5"/><rect x="5.7" y="13.8" width="2.8" height="5" fill="#fff" stroke="none"/><rect x="10.3" y="9.6" width="2.8" height="9.2" fill="#fff" stroke="none"/><rect x="14.9" y="12.4" width="2.8" height="6.4" fill="#fff" stroke="none"/></svg></a>
-      <a href="/home?tab=local" class="<?= $tab === 'local' ? ' on' : '' ?>">Local</a>
+      <a href="/home?tab=stem" class="<?= $tab === 'stem' ? ' on' : '' ?>">STEM</a>
       <a href="/home?tab=community" class="<?= $tab === 'community' ? ' on' : '' ?>">Community</a>
+      <a href="/home?tab=nearby" class="<?= $tab === 'nearby' ? ' on' : '' ?>">Nearby</a>
       <a href="/home?tab=following" class="<?= $tab === 'following' ? ' on' : '' ?>">Following</a>
       <a href="/home?tab=foryou" class="<?= $tab === 'foryou' ? ' on' : '' ?>">For You</a>
     </nav>

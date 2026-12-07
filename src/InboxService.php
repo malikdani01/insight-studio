@@ -250,6 +250,13 @@ final class InboxService {
             'preview' => 'You have 3 requests', 'time' => '', 'unread' => 3, 'right_kind' => 'pill',
             'row_kind' => 'requests', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0, 'messages' => []]);
         // 1:1 chats from the fetched profiles (preview = their latest video).
+        // cmpdec7 (mismatch 5): one row per PROFILE flooded the top of
+        // the list with ~15 identical "Vault Clips · 18 Nov" rows on
+        // live (every vaultclips9 re-fetch is a separate profile row).
+        // Cap each display name at 2 rows, preferring a photo avatar
+        // then the freshest profile — the roster order itself is
+        // unchanged (the kept rows stay in their original positions).
+        $profileRows = [];
         foreach ($profiles as $p) {
             $name = (string)($p['display_name'] !== '' ? $p['display_name'] : '@' . $p['username']);
             $latest = '';
@@ -259,10 +266,29 @@ final class InboxService {
             }
             $avatar = thumb_src((string)($p['avatar_path'] ?? ''));
             if ($avatar === '' && ($p['avatar_url'] ?? '') !== '') $avatar = (string)$p['avatar_url'];
-            $add(['name' => $name, 'avatar_kind' => 'photo', 'avatar_url' => $avatar, 'avatar_text' => '',
+            $profileRows[] = ['name' => $name, 'avatar_kind' => 'photo', 'avatar_url' => $avatar, 'avatar_text' => '',
                 'preview' => 'shared a video', 'time' => $latest, 'unread' => 0, 'right_kind' => 'camera',
                 'row_kind' => 'chat', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0,
-                'messages' => self::simpleThread('shared a video', $latest)]);
+                'messages' => self::simpleThread('shared a video', $latest),
+                '_pid' => (int)$p['id']];
+        }
+        $keepProfileRow = [];
+        $byName = [];
+        foreach ($profileRows as $i => $pr) $byName[$pr['name']][] = $i;
+        foreach ($byName as $name => $idxs) {
+            $ranked = $idxs;
+            usort($ranked, function ($a, $b) use ($profileRows) {
+                $ha = ($profileRows[$a]['avatar_url'] ?? '') !== '' ? 1 : 0;
+                $hb = ($profileRows[$b]['avatar_url'] ?? '') !== '' ? 1 : 0;
+                if ($ha !== $hb) return $hb - $ha;
+                return $profileRows[$b]['_pid'] - $profileRows[$a]['_pid'];
+            });
+            foreach (array_slice($ranked, 0, 2) as $i) $keepProfileRow[$i] = true;
+        }
+        foreach ($profileRows as $i => $pr) {
+            if (empty($keepProfileRow[$i])) continue;
+            unset($pr['_pid']);
+            $add($pr);
         }
         // Clipping World — always present: its thread is the spec §4 chat.
         $add(['name' => 'Clipping World', 'avatar_kind' => 'initials', 'avatar_url' => '', 'avatar_text' => 'M',

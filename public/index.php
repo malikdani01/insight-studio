@@ -904,16 +904,26 @@ if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method ===
 // be fetched by any API. Nothing here touches board code.
 if ($path === '/home' && $method === 'GET') {
     $tab = (string)($_GET['tab'] ?? 'foryou');
-    // h10 (2026-12-07): 5 tabs (TV | Local | Community | Following |
-    // For You) — the user's 10:49 direct instruction. 'stem'/'nearby'
-    // are gone from the UI; an old link to either falls back to For
-    // You. 'local' stays for back-compat; unknown tab → For You.
-    if (!in_array($tab, ['foryou', 'following', 'local', 'community', 'tv'], true)) $tab = 'foryou';
+    // cmpdec7 (2026-12-07): 5 tabs (STEM | Community | Nearby |
+    // Following | For You) — the user's FINAL decision (~14:29 PKT):
+    // the latest original recording (Dec 7 14:06) is the final
+    // reference and the set must NOT be changed again on later
+    // TikTok variance. Old 'tv'/'local' links fall back to For You.
+    if (!in_array($tab, ['foryou', 'following', 'nearby', 'community', 'stem'], true)) $tab = 'foryou';
     $own = FeedService::ownProfile($wid);
+    // cmpdec7 (mismatch 6): the own avatar is the uploaded local
+    // file (avatar_path) first, remote avatar_url second — the old
+    // code read avatar_url only, so the Friends header + Inbox
+    // Create row stayed silhouettes after the avatar upload.
+    $ownAvatar = '';
+    if ($own !== null) {
+        $ownAvatar = thumb_src((string)($own['avatar_path'] ?? ''));
+        if ($ownAvatar === '' && ($own['avatar_url'] ?? '') !== '') $ownAvatar = (string)$own['avatar_url'];
+    }
     View::render('feed/home', ['hideChrome' => true, 'tab' => $tab,
         'themeColor' => '#000000',
         'items' => FeedService::feedItems($wid, $tab === 'following' ? 'friends' : 'home'),
-        'ownAvatar' => $own !== null ? (string)($own['avatar_url'] ?? '') : '',
+        'ownAvatar' => $ownAvatar,
         // navfix: the shared nav's Profile link is /profiles/{id} only
         // when profileId is set — without it the user was sent to the
         // profile-fetch form (/boards/new?tab=profile) from Home.
@@ -927,7 +937,12 @@ if ($path === '/friends' && $method === 'GET') {
     View::render('feed/friends', ['hideChrome' => true,
         'themeColor' => '#000000',
         'items' => FeedService::feedItems($wid, 'friends'),
-        'ownAvatar' => $own !== null ? (string)($own['avatar_url'] ?? '') : '',
+        'ownAvatar' => (function () use ($own): string {
+            if ($own === null) return '';
+            $a = thumb_src((string)($own['avatar_path'] ?? ''));
+            if ($a === '' && ($own['avatar_url'] ?? '') !== '') $a = (string)$own['avatar_url'];
+            return $a;
+        })(),
         // navfix: Profile link target (see /home — without this the
         // nav sent the user to the profile-fetch form).
         'profileId' => $own !== null ? (int)$own['id'] : null,
@@ -983,7 +998,12 @@ if ($path === '/inbox' && $method === 'GET') {
     View::render('feed/inbox', ['hideChrome' => true,
         'rows' => $rows,
         'contacts' => $contacts,
-        'ownAvatar' => $own !== null ? (string)($own['avatar_url'] ?? '') : '',
+        'ownAvatar' => (function () use ($own): string {
+            if ($own === null) return '';
+            $a = thumb_src((string)($own['avatar_path'] ?? ''));
+            if ($a === '' && ($own['avatar_url'] ?? '') !== '') $a = (string)$own['avatar_url'];
+            return $a;
+        })(),
         // navfix: Profile link target (see /home — without this the
         // nav sent the user to the profile-fetch form).
         'profileId' => $own !== null ? (int)$own['id'] : null,
