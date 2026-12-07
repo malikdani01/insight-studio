@@ -799,12 +799,13 @@ check('p2: Analytics title links to Editor Mode; edit mode shows Save + per-day 
 check('p2: profile grid tiles show the view count only (hollow-triangle SVG, no date, no duration pill)',
     str_contains($p1View, 'pf-tile-play') && str_contains($p1View, '14.4K')
     && !str_contains($p1View, 'pf-tile-dur') && !str_contains($p1View, '0:59'));
-// Profile-page measurement fixes (bio 12px; plus badge: the 05:04
-// screenshot's 23px is the cyan DISC — the box is 27px with the 2px
-// border, measured 2026-12-06 p9corr).
+// Profile-page measurement fixes (bio 12px; plus badge: the real
+// 2026-12-07 Profile shot shows Ø 20.7 — fivepage 2026-12-07, so
+// 21px; the 2026-12-06 p9corr 27px came from a 05:04 screenshot's
+// 23px cyan disc + 2px border, superseded by the Dec 7 shot).
 $cssSrc = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
-check('p2: profile bio is 12px and the avatar plus badge is 27px (23px cyan disc + 2px border)',
-    str_contains($cssSrc, '.pf-bio{font-size:12px') && str_contains($cssSrc, '.pf-plus{position:absolute;right:-2px;bottom:-2px;width:27px;height:27px'));
+check('p2: profile bio is 12px and the avatar plus badge is 21px (real Dec 7 shot: Ø 20.7)',
+    str_contains($cssSrc, '.pf-bio{font-size:12px') && str_contains($cssSrc, '.pf-plus{position:absolute;right:-3px;bottom:-5px;width:21px;height:21px'));
 check('p2: Analytics CSS (.pa-*) exists for the shell, tiles, chart, traffic, sheet',
     str_contains($cssSrc, '.pa-page{') && str_contains($cssSrc, '.pa-tabs{')
     && str_contains($cssSrc, '.pa-tile{') && str_contains($cssSrc, '.pa-chart')
@@ -4178,22 +4179,24 @@ $p9VerifiedView = $renderProfile($p9VerifiedProfile, 'view');
 $p9UnverifiedView = $renderProfile($p1Fixed, 'view');
 check('p9corr: the blue verified check renders only when verified=1 (vaultclips9 is unverified — none shows)',
     str_contains($p9VerifiedView, 'pf-verified') && !str_contains($p9UnverifiedView, 'pf-verified'));
-// Measured CSS (own measurements vs the real screenshot, 2026-12-06):
-// top icons 30px + right gap 12px; username 12px; counts 14px, gap
-// 27px; plus 27px; Studio 12px/29px; tabs 40px, icons 28px, active
-// underline; grid gap 1px, tiles 3:4; nav 49px, labels 11px/600,
+// Measured CSS (own measurements vs the real screenshot, 2026-12-06,
+// updated fivepage 2026-12-07 from the real Dec 7 Profile shot):
+// top icons 24px (real ~18 artwork, 24 svg) + right gap 12px;
+// username 12px; counts 14px, gap 27px; plus 21px (real Ø 20.7);
+// Studio 12px/27px; tabs 28px, icons 28px, active underline;
+// grid gap 1px, tiles 3:4; nav 49px, labels 11px/600,
 // create 42x23, badge 11px.
 $p9Css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
-check('p9corr: measured CSS — top icons 30px, username 12px, counts 14px/27px gap, plus 27px, Studio 12px/29px',
-    str_contains($p9Css, '.pf-ic-btn svg{width:30px;height:30px')
+check('p9corr: measured CSS — top icons 24px, username 12px, counts 14px/27px gap, plus 21px, Studio 12px/27px',
+    str_contains($p9Css, '.pf-ic-btn svg{width:24px;height:24px')
     && str_contains($p9Css, '.pf-user{font-size:12px')
     && str_contains($p9Css, '.pf-count-num{display:block;font-size:14px')
     && str_contains($p9Css, '.pf-counts{display:flex;gap:27px')
-    && str_contains($p9Css, '.pf-plus{position:absolute;right:-2px;bottom:-2px;width:27px;height:27px')
-    && str_contains($p9Css, '.pf-studio{display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 10px')
+    && str_contains($p9Css, '.pf-plus{position:absolute;right:-3px;bottom:-5px;width:21px;height:21px')
+    && str_contains($p9Css, '.pf-studio{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 10px')
     && str_contains($p9Css, 'font-size:12px;font-weight:600;text-decoration:none}'));
-check('p9corr: measured CSS — tabs 40px, icons 28px, active underline, grid gap 1px + 3:4 tiles, nav 49px, labels 11px/600',
-    str_contains($p9Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:center;height:40px;margin-top:12px}')
+check('p9corr: measured CSS — tabs 28px, icons 28px, active underline, grid gap 1px + 3:4 tiles, nav 49px, labels 11px/600',
+    str_contains($p9Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:center;height:28px;margin-top:12px}')
     && str_contains($p9Css, '.pf-tab svg{width:28px;height:28px')
     && str_contains($p9Css, '.pf-tab.on::after{content:"";position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:38px;height:2px;background:#111')
     && str_contains($p9Css, '.pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}')
@@ -4338,7 +4341,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v73')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v74')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4669,6 +4672,13 @@ $shellHashes = [
     // Inbox 19×19.3, Profile 17.3×19.3), flex gap 3.2px + label
     // line-height:1 (artwork-to-glyph gap ~4 CSS px).
     'insight-studio-v73' => ['app.js' => '06225a103638482e6714ca492ea3c447', 'app.css' => '18d64f4378a6fd5802276e8fbcdfc227'],
+    // fivepage (2026-12-07): Home/Friends/Inbox/Profile/Studio bodies
+    // exact-matched to the user's Dec 7 real shots — disc 40→34,
+    // Friends header + who-line date, Inbox pitch 72→63 + avatar
+    // 56→49 + banner + bubble, Profile spacing + avatar/badge +
+    // tabs 40→28, Studio rebuild (no tabs, sched logo, monet scroll,
+    // tools 2×2, Activities, Academy, Start creating).
+    'insight-studio-v74' => ['app.js' => '123fef8ebede03b885bff0712f2a2102', 'app.css' => 'dcf2fe5abf554fd9443fe1571795d4bc'],
     // cmpdec7 (2026-12-07): app.css (360px tab row, player inline
     // "…more", Studio Monetization/Inspiration/More Tools sections)
     // + app.js SHELL_VERSION bump — v69 + new hashes.
@@ -5978,17 +5988,21 @@ check('s9: profile page nav links to the working sections (shared partial, real 
     && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), '<span class="pf-nav-badge">99+</span>'));
 $s9Css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
 $s9CssBlock = strstr($s9Css, '/* Step 9');
-check('s9: CSS measurements match the spec (nav 49px, rail avatar 46px, inbox avatar 56px, shared card 172×244, disc 40px, create-dark 40×25.3, pf-create 40×25.3 white)',
+check('s9: CSS measurements match the spec (nav 49px, rail avatar 46px, inbox avatar 49px, shared card 172×244, disc 34px, create-dark 40×25.3, pf-create 40×25.3 white)',
     // s9corr (2026-12-07): rail 48→46, inbox avatar 58→56, disc
     // 42→40, both + buttons 40×25.3 (dark-page .pf-create WHITE fill +
     // black +, light-page .tk-create-dark BLACK fill + white +;
     // navhome 2026-12-07: measured from the user's clean nav strips).
+    // fivepage (2026-12-07): inbox avatar 56→49 (real Ø 48.7 from
+    // the Dec 7 Inbox shot — Step 9's 56 divided by 2.625, a 412 CSS
+    // phone the user does not have; the shot is 1080×2400, scale
+    // 3.0), disc 40→34 (real Ø 34.7, both h- and v-runs).
     str_contains($s9Css, '.tk-bottomnav{') && str_contains($s9Css, 'height:49px')
     && str_contains($s9Css, '.tk-rail-avatar{') && str_contains($s9Css, 'width:46px;height:46px')
-    && str_contains($s9Css, '.tk-av{') && str_contains($s9Css, 'width:56px;height:56px')
+    && str_contains($s9Css, '.tk-av{') && str_contains($s9Css, 'width:49px;height:49px')
     && str_contains($s9Css, '.tk-msg-shared{width:172px')
     && str_contains($s9Css, '.tk-shared-media{') && str_contains($s9Css, 'width:172px;height:244px')
-    && str_contains($s9Css, '.tk-disc{width:40px;height:40px')
+    && str_contains($s9Css, '.tk-disc{width:34px;height:34px')
     && str_contains($s9Css, '.tk-create-dark{') && str_contains($s9Css, 'width:40px;height:25.3px')
     && str_contains($s9Css, '.tk-create-dark-main{') && str_contains($s9Css, 'height:25.3px;background:#000;border-radius:6.5px')
     && str_contains($s9Css, '.pf-create{') && str_contains($s9Css, 'width:40px;height:25.3px')
@@ -6292,12 +6306,12 @@ check('cmpdec7: Home has 5 tabs (STEM | Community | Nearby | Following | For You
     && str_contains($s9Css, 'width:23px;height:2px')
     && str_contains($s9Css, 'padding:14px 12px 0 17px')
     && str_contains($s9Css, '@media (max-width:400px)') && str_contains($s9Css, '.tk-top-tabs{gap:4px}'));
-check('instant: tab row is shifted LEFT + shrunk at ≤400px (14px tabs KEPT to match real, 4px gaps, 10px left padding, 24px search at right 5px) so "For You" ends ~302 and the search starts ~327 at 360 CSS (gap ~25 like real) — sized from the user\'s phone-measured 317.6/319.6 (2026-12-07 15:21 PKT), NOT a calibration ratio; a 13px font would overshoot the phone target by ~19px',
+check('instant: tab row is shifted LEFT + shrunk at ≤400px (14px tabs KEPT to match real, 4px gaps, 10px left padding, 24px search at right 5px, 23px svg so the 18px magnifier artwork renders true) so "For You" ends ~302 and the search starts ~327 at 360 CSS (gap ~25 like real) — sized from the user\'s phone-measured 317.6/319.6 (2026-12-07 15:21 PKT), NOT a calibration ratio; a 13px font would overshoot the phone target by ~19px',
     str_contains($s9Css, '.tk-feed-top .tk-top-tabs a{padding-left:1px;padding-right:1px}')
     && !str_contains($s9Css, '.tk-top-tabs a{font-size:13px')
     && str_contains($s9Css, '.tk-feed-top{padding-left:10px}')
     && str_contains($s9Css, '.tk-feed-top .tk-top-search{right:5px;width:24px;height:24px}')
-    && str_contains($s9Css, '.tk-feed-top .tk-top-search svg{width:20px;height:20px}'));
+    && str_contains($s9Css, '.tk-feed-top .tk-top-search svg{width:23px;height:23px}'));
 check('instant: refreshAvatars falls back to the LATEST same-username avatar — a fresh fetch creates an avatar-less profile row (profile 19: TikWM returns no avatar for vaultclips9) while the older row (profile 18) carries the avatar the user uploaded; the rail must show the photo, not a silhouette (live Home showed 25/25 silhouettes, 2026-12-07 ~15:24 PKT)',
     str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'byUsername')
     && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), "author_username")
@@ -6388,8 +6402,8 @@ check('s9corr2: Inbox view has the Chat-with-contacts row + Find sheet of real p
         return str_contains($v, 'Vault Clips') && str_contains($v, '@vaultclips9')
             && str_contains($v, 'href="/inbox/5"') && str_contains($v, 'href="/profiles/2"');
     })());
-check('s9corr2: Friends title is 18px (its own rule) and Follow buttons are 38px',
-    str_contains($s9Css, '.tk-friends-head h1{font-size:18px')
+check('s9corr2: Friends title is 15px (real Dec 7 shot: glyphs h 11.3, ~15px — fivepage 2026-12-07; the 18px was a Step 9 guess) and Follow buttons are 38px',
+    str_contains($s9Css, '.tk-friends-head h1{font-size:15px')
     && str_contains($s9Css, '.tk-not-interested{') && str_contains($s9Css, 'height:38px')
     && str_contains($s9Css, '.tk-follow{') && str_contains($s9Css, 'height:38px'));
 

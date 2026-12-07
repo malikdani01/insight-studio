@@ -32,6 +32,11 @@ if (!empty($item['region'])) {
 }
 $who = e((string)($item['author_name'] ?? ''));
 if (!empty($item['author_verified'])) $who .= ' <span class="tk-verified">✓</span>';
+// fivepage (2026-12-07): WHO-LINE DATE RULE — Home = name only, Friends =
+// name · date (real Friends shot: "biya's kitchen Tamman · 11-26"; real
+// Home shot: "SoTa Brand", no date). The date comes from the feed
+// payload's posted_date (M-D, e.g. "11-26"), never invented.
+if ($feedKind === 'friends' && !empty($item['posted_date'])) $who .= ' <span class="tk-who-dim">· ' . e((string)$item['posted_date']) . '</span>';
 // overlay (2026-12-07): who-line is the NAME ONLY — real TikTok shows
 // just "SoTa Brand", no "· date" (the date suffix is removed;
 // the flag logic below is kept — real shows no flag here and the flag

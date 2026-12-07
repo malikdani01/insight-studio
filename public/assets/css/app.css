@@ -1285,32 +1285,32 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-page{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#fff;color:#111;margin:0 -20px;padding-bottom:72px}
 .pf-top{position:sticky;top:0;z-index:30;background:#fff;height:44px;padding:0 16px;display:flex;align-items:center}
 .pf-ic-btn{display:inline-flex;align-items:center;justify-content:center;color:#111;background:none;border:0;padding:0;cursor:pointer;text-decoration:none}
-.pf-ic-btn svg{width:30px;height:30px;display:block}
+.pf-ic-btn svg{width:24px;height:24px;display:block}
 .pf-top-right{margin-left:auto;display:flex;gap:12px;align-items:center}
 .pf-sticky-name{position:absolute;left:50%;transform:translateX(-50%);font-size:26px;font-weight:800;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw;display:none;align-items:center;gap:6px}
 .pf-scrolled .pf-sticky-name{display:inline-flex}
 .pf-badge{background:#fe2c55;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:2px 6px;border-radius:999px;flex:none}
 .pf-save-btn{background:#fe2c55;color:#fff;border:0;border-radius:6px;font-size:14px;font-weight:700;padding:6px 12px;cursor:pointer;font-family:inherit}
-.pf-hero{padding:14px 16px 0}
+.pf-hero{padding:19px 16px 0}
 .pf-hero-top{display:flex;gap:16px;align-items:flex-start}
 .pf-identity{flex:1;min-width:0}
-.pf-name{font-size:26px;font-weight:800;line-height:1.15;margin:0}
+.pf-name{font-size:26px;font-weight:800;line-height:1;margin:0}
 .pf-name .pf-badge{vertical-align:2px;margin-left:6px}
 .pf-verified{width:18px;height:18px;vertical-align:-3px;margin-left:2px;flex:none}
 .pf-user{font-size:12px;color:#737373;margin:7px 0 0}
-.pf-counts{display:flex;gap:27px;margin-top:16px}
+.pf-counts{display:flex;gap:27px;margin-top:9px}
 .pf-count-num{display:block;font-size:14px;font-weight:700;line-height:1.2}
 .pf-count-label{display:block;font-size:12px;color:#8e8e93;margin-top:1px}
-.pf-avatar-wrap{position:relative;flex:none;width:84px;height:84px;margin-top:30px}
+.pf-avatar-wrap{position:relative;flex:none;width:84px;height:84px;margin-top:4px}
 .pf-avatar{width:84px;height:84px;border-radius:50%;object-fit:cover;display:block;background:#ededed}
 .pf-avatar-fallback{display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:700;color:#666;background:#e8e8e8}
-.pf-plus{position:absolute;right:-2px;bottom:-2px;width:27px;height:27px;border-radius:50%;background:#27d0d5;color:#fff;font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;line-height:1}
-.pf-bio{font-size:12px;margin:16px 0 0}
-.pf-actions{display:flex;align-items:center;gap:8px;margin-top:9px}
-.pf-studio{display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 10px;border:1px solid #e5e5e5;border-radius:999px;background:#fff;color:#111;font-size:12px;font-weight:600;text-decoration:none}
+.pf-plus{position:absolute;right:-3px;bottom:-5px;width:21px;height:21px;border-radius:50%;background:#27d0d5;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;line-height:1}
+.pf-bio{font-size:12px;margin:23px 0 0}
+.pf-actions{display:flex;align-items:center;gap:8px;margin-top:4px}
+.pf-studio{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 10px;border:1px solid #e5e5e5;border-radius:999px;background:#fff;color:#111;font-size:12px;font-weight:600;text-decoration:none}
 .pf-studio svg{width:14px;height:14px;display:block}
 .pf-temp-pill{background:#fef3c7;color:#92400e;border:1px solid #fde68a;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px}
-.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:center;height:40px;margin-top:12px}
+.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:center;height:28px;margin-top:12px}
 .pf-tab{color:#6b6b6b;display:flex;align-items:center;justify-content:center;align-self:stretch;position:relative}
 .pf-tab svg{width:28px;height:28px;display:block}
 .pf-tab .pf-tab-drop{width:9px;height:6px;margin-left:5px;flex:none}
@@ -1522,7 +1522,7 @@ details.card[open] summary::after{content:" ⌄"}
    it stays inline and its margin is ignored for the block content, so
    the card went full-bleed (x=0) and the heading/numbers were cut off
    at the left viewport edge (user screenshot, Step 7-studio). */
-.pf-analytics-card{display:block;background:#fff;border-radius:12px;margin:12px;padding:16px}
+.pf-analytics-card{display:block;background:#fff;border-radius:12px;margin:5px 12px 12px;padding:16px}
 .pf-card-head{display:flex;justify-content:space-between;align-items:center}
 .pf-card-head h2{font-size:18px;font-weight:700;margin:0}
 .pf-card-chevron{font-family:"Inter",system-ui,sans-serif;font-size:22px;color:#8e8e93;line-height:1}
@@ -1540,43 +1540,84 @@ details.card[open] summary::after{content:" ⌄"}
    Monetization, Inspiration, More Tools. Cards match the Analytics
    card (white, 12px radius, 12px margins). */
 .pf-studio-card{display:block;background:#fff;border-radius:12px;margin:12px;padding:16px}
-.pf-sched-card{display:flex;align-items:center;gap:12px}
-.pf-sched-logo{flex:none;width:40px;height:40px;border-radius:8px;background:#111;display:flex;align-items:center;justify-content:center}
-.pf-sched-logo svg{width:22px;height:22px;display:block}
-.pf-sched-text{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.4;color:#111}
-.pf-sched-dl{flex:none;color:#fe2c55;font-size:14px;font-weight:700}
-.pf-sched-dots{flex:none;display:flex;gap:4px;align-items:center}
+.pf-sched-card{display:flex;align-items:center;gap:12px;position:relative}
+/* fivepage: the Scheduled logo is the black TikTok Studio square — the
+   note in white with cyan/pink chromatic offsets + "Studio" below it
+   (real Dec 7 Studio shot). */
+.pf-sched-logo{flex:none;width:48px;height:48px;border-radius:10px;background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;overflow:hidden}
+.pf-sched-note{width:22px;height:22px;display:block}
+.pf-sched-word{color:#fff;font-size:8px;font-weight:700;line-height:1;letter-spacing:.2px}
+.pf-sched-body{flex:1;min-width:0}
+.pf-sched-text{margin:0;font-size:13px;line-height:1.4;color:#111;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pf-sched-dl{display:block;color:#fe2c55;font-size:14px;font-weight:700;margin-top:4px}
+.pf-sched-dots{position:absolute;right:16px;bottom:10px;display:flex;gap:4px;align-items:center}
 .pf-sched-dots i{width:5px;height:5px;border-radius:50%;background:#d4d4d4;display:block}
-.pf-sched-dots i.on{background:#111}
+.pf-sched-dots i.on{background:#111;width:14px;border-radius:3px}
 .pf-monet-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
-.pf-monet-tile{border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px;min-height:132px}
+.pf-monet-tile{border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:5px;min-height:132px}
 .pf-monet-tile svg{width:26px;height:26px;display:block}
 .pf-monet-tile b{font-size:15px;color:#111}
 .pf-monet-tile span{font-size:12px;line-height:1.4;color:#333}
 .pf-monet-gifts{background:#f3e3c8}
 .pf-monet-service{background:#ffd60a}
-.pf-monet-join{align-self:flex-start;background:#fff;color:#111;border-radius:999px;padding:5px 14px;font-size:13px;font-weight:700;margin-top:auto}
-.pf-monet-small{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
-.pf-monet-cell{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
-.pf-monet-cell svg{width:24px;height:24px;display:block;color:#111}
-.pf-monet-cell span{font-size:11px;line-height:1.3;color:#111}
+.pf-monet-join{align-self:stretch;text-align:center;background:#fff;color:#111;border-radius:999px;padding:9px 14px;font-size:14px;font-weight:700;margin-top:auto}
+/* fivepage: the small row is a HORIZONTAL SCROLL of bordered icon-box
+   cells (real Dec 7 Studio: 4 full cells + a 5th cut off at the right
+   edge). The 5th label is cut off in the real shots ("Ti…"); "TikTok
+   Shop" is the matching TikTok monetization feature. */
+.pf-monet-small{display:flex;gap:8px;margin-top:12px;overflow-x:auto;scrollbar-width:none}
+.pf-monet-small::-webkit-scrollbar{display:none}
+.pf-monet-cell{flex:none;width:62px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.pf-monet-cell-ico{width:48px;height:48px;border-radius:12px;background:#f5f5f5;display:flex;align-items:center;justify-content:center}
+.pf-monet-cell-ico svg{width:26px;height:26px;display:block;color:#111}
+.pf-monet-cell>span:last-child{font-size:12px;line-height:1.3;color:#111}
 .pf-monet-more{display:block;width:100%;margin-top:14px;background:#f5f5f5;border:0;border-radius:8px;padding:12px;font-size:14px;font-weight:600;color:#111;cursor:pointer}
 .pf-insp-pills{display:flex;gap:8px;margin-top:14px}
 .pf-insp-pill{background:#f0f0f0;color:#111;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
 .pf-insp-pill.on{background:#111;color:#fff}
 .pf-insp-list{margin-top:14px;display:flex;flex-direction:column;gap:14px}
 .pf-insp-row{display:flex;align-items:flex-start;gap:10px}
-.pf-insp-main{flex:1;min-width:0}
-.pf-insp-title{display:block;font-size:15px;font-weight:700;line-height:1.3;color:#111}
-.pf-insp-views{display:flex;align-items:center;gap:5px;margin-top:3px;font-size:13px;color:#8e8e93}
+.pf-insp-main{flex:1;min-width:0;display:flex;align-items:flex-start;gap:8px}
+.pf-insp-title{flex:1;min-width:0;display:block;font-size:15px;font-weight:700;line-height:1.3;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-insp-views{flex:none;display:flex;align-items:center;gap:5px;font-size:13px;color:#8e8e93}
 .pf-insp-views .pa-insp-flame{width:15px;height:15px}
 .pf-insp-more{display:block;margin-top:16px;font-size:14px;font-weight:600;color:#111;text-decoration:none}
 .pf-insp-note{margin:10px 0 0}
-.pf-tools-list{margin-top:8px;display:flex;flex-direction:column}
-.pf-tools-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #f0f0f0}
-.pf-tools-row:last-child{border-bottom:0}
-.pf-tools-row svg{width:22px;height:22px;flex:none;color:#111}
-.pf-tools-row span:nth-child(2){flex:1;font-size:15px;color:#111}
+/* fivepage — Activities + Creator Academy + Start creating (real Dec 7
+   Studio shots 163056/163102). The Activities banner is a CSS recreation
+   of the real Nitto ATP Finals graphic (dark blue + white wordmark);
+   the Academy thumbnails are gradient placeholders — the real photos
+   cannot be fetched, and no invented faces are used. The 3rd Academy
+   card's duration is not legible in the real shot, so it carries no
+   duration badge rather than an invented number. */
+.pf-activity-banner{position:relative;height:150px;border-radius:16px;background:linear-gradient(120deg,#06065e 0%,#10108f 55%,#2323b0 100%);margin-top:14px;overflow:hidden}
+.pf-activity-logo{position:absolute;right:18px;top:50%;transform:translateY(-50%);color:#fff;font-weight:800;font-style:italic;text-align:right;line-height:1.05;font-size:15px;letter-spacing:.5px}
+.pf-activity-logo b{font-size:34px;letter-spacing:1px}
+.pf-activity-dots{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:5px;align-items:center}
+.pf-activity-dots i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.5);display:block}
+.pf-activity-dots i.on{background:#fff;width:14px;border-radius:3px}
+.pf-activity-title{display:block;margin-top:12px;font-size:16px;font-weight:700;color:#111}
+.pf-activity-date{display:block;margin-top:4px;font-size:13px;color:#8a8a8a}
+.pf-academy-row{display:flex;gap:12px;margin-top:14px;overflow-x:auto;scrollbar-width:none}
+.pf-academy-row::-webkit-scrollbar{display:none}
+.pf-academy-card{flex:none;width:132px}
+.pf-academy-thumb{position:relative;display:block;width:132px;height:132px;border-radius:12px;overflow:hidden}
+.pf-academy-thumb-1{background:linear-gradient(160deg,#f7a8b8,#e85d75 55%,#c94f6d)}
+.pf-academy-thumb-2{background:linear-gradient(160deg,#f2d8a7,#e8544a 60%,#b03a3a)}
+.pf-academy-thumb-3{background:linear-gradient(160deg,#7fd4d4,#2bb3a3 60%,#1e7f74)}
+.pf-academy-dur{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;gap:3px;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:3px 8px;font-size:12px;font-weight:700;line-height:1}
+.pf-academy-dur svg{width:11px;height:11px;display:block}
+.pf-academy-card b{display:block;margin-top:8px;font-size:15px;font-weight:700;line-height:1.3;color:#111}
+.pf-studio-create{position:sticky;bottom:16px;z-index:10;margin-top:20px;padding:0 16px}
+.pf-studio-create-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;border:0;border-radius:999px;background:#fe2c55;color:#fff;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
+.pf-studio-create-btn svg{width:22px;height:22px;display:block}
+/* fivepage: More Tools is a 2×2 grid of bordered cards (real Dec 7 Studio
+   shots) — NOT plain rows, and the heading has NO chevron. "Linked
+   Account" truncates with an ellipsis, as in real. */
+.pf-tools-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.pf-tools-cell{display:flex;align-items:center;gap:8px;border:1px solid #e5e5e5;border-radius:12px;background:#fff;padding:14px 8px;min-width:0}
+.pf-tools-cell svg{width:20px;height:20px;flex:none;color:#111}
+.pf-tools-cell span{font-size:14px;font-weight:600;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 html[data-theme="dark"] .pf-studio-card{background:#1c1c1e}
 html[data-theme="dark"] .pf-sched-text,html[data-theme="dark"] .pf-monet-tile b,html[data-theme="dark"] .pf-monet-cell span,html[data-theme="dark"] .pf-insp-title,html[data-theme="dark"] .pf-insp-more,html[data-theme="dark"] .pf-tools-row span:nth-child(2){color:#fff}
 html[data-theme="dark"] .pf-monet-tile span{color:#222}
@@ -2058,7 +2099,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
      applied (CDP 360 showed the row only 7px narrower, not 17px). */
   .tk-feed-top .tk-top-tabs a{padding-left:1px;padding-right:1px}
   .tk-feed-top .tk-top-search{right:5px;width:24px;height:24px}
-  .tk-feed-top .tk-top-search svg{width:20px;height:20px}
+  .tk-feed-top .tk-top-search svg{width:23px;height:23px}
 }
 /* s9corr2 correction (2026-12-07): the plan said 16px, but the real
    tab text measures 10.7–11.5 CSS cap height (PIL on the real Home
@@ -2078,11 +2119,13 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-top-search-static{position:static;flex:none}
 .tk-top-search-dark{color:#111}
 .tk-story-pill{position:absolute;top:56px;right:12px;z-index:5;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:12px}
-.tk-friends-head{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:14px 12px 0;pointer-events:none}
-.tk-friends-head h1{font-size:18px;font-weight:700;color:#fff;margin:0;flex:1;text-align:center}
-.tk-friends-own{position:relative;width:42px;height:42px;flex:none;pointer-events:auto}
+.tk-friends-head{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:14px 15px 0;pointer-events:none}
+.tk-friends-head h1{font-size:15px;font-weight:700;color:#fff;margin:0;flex:1;text-align:center}
+.tk-friends-own{position:relative;width:22px;height:22px;flex:none;pointer-events:auto}
 .tk-friends-own img,.tk-friends-own svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
-.tk-friends-own-plus{position:absolute;right:-2px;bottom:-2px;width:16px;height:16px;border-radius:50%;background:#25f4ee;color:#111;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #000;line-height:1}
+.tk-friends-own-plus{position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:#25f4ee;color:#111;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;border:1.5px solid #000;line-height:1}
+.tk-friends-head .tk-top-search{width:24px;height:24px}
+.tk-friends-head .tk-top-search svg{width:23px;height:23px}
 .tk-rail{position:absolute;right:8px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}
 .tk-rail-avatar{position:relative;width:46px;height:46px;display:block;flex:none}
 .tk-rail-avatar img,.tk-rail-avatar svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;box-shadow:0 0 0 1.5px #fff}
@@ -2105,7 +2148,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-rail-count{font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)}
 .tk-heart.tk-liked .tk-rail-ico{background-color:#fe2c55}
 .tk-bookmark.tk-saved .tk-rail-ico{background-color:#ffd93b}
-.tk-disc{width:40px;height:40px;border-radius:50%;background:#222 center/cover;border:2px solid rgba(255,255,255,.35);flex:none}
+.tk-disc{width:34px;height:34px;border-radius:50%;background:#222 center/cover;border:2px solid rgba(255,255,255,.35);flex:none}
 @keyframes tk-disc-spin{to{transform:rotate(360deg)}}
 /* h10: the disc rotates ONLY while its video plays (real TikTok) —
    _feedjs toggles .tk-playing on the item on play/pause. */
@@ -2187,25 +2230,37 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    measured point). "Inbox" title centred; Create row VERTICAL (avatar
    Ø 78 above, "Create" below) with a rotating tip bubble. */
 .tk-inbox{margin:0 -20px;background:#fff;color:#111;font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;min-height:100dvh;padding-bottom:72px}
-.tk-inbox-head{position:relative;display:flex;align-items:center;gap:12px;padding:14px 16px 6px}
-.tk-inbox-head h1{position:absolute;left:50%;transform:translateX(-50%);font-size:20px;font-weight:700;margin:0;display:flex;align-items:center;gap:6px}
-.tk-add-friends{width:26px;height:26px;color:#111;flex:none}
+.tk-inbox-head{position:relative;display:flex;align-items:center;gap:12px;padding:8px 16px 6px 11px}
+.tk-inbox-head h1{position:absolute;left:50%;transform:translateX(-50%);font-size:15px;font-weight:700;margin:0;display:flex;align-items:center;gap:6px}
+.tk-add-friends{width:24px;height:24px;color:#111;flex:none}
+.tk-inbox-head .tk-top-search{width:24px;height:24px;top:8px}
+.tk-inbox-head .tk-top-search svg{width:23px;height:23px}
 .tk-add-friends svg{width:100%;height:100%;display:block}
 .tk-inbox-filter{display:inline-flex;align-items:center;gap:4px;background:#f1f1f1;color:#111;font-size:12px;font-weight:600;padding:4px 8px;border-radius:12px}
 .tk-inbox-dot{width:6px;height:6px;border-radius:50%;background:#8a8a8a}
-.tk-create-row{display:flex;flex-direction:column;align-items:flex-start;gap:0;padding:10px 16px 4px}
+.tk-create-row{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:0;padding:20px 16px 12px}
 /* s9corr: the tip bubble is a ROTATING transient TikTok tip (never a
    fixed label) — the JS in inbox.php cycles the four tips every 4s. */
-.tk-create-tip{align-self:flex-start;background:#fff;border:1px solid #e5e5e5;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.12);color:#111;font-size:12px;font-weight:600;padding:6px 10px;margin:0 0 6px 4px;position:relative;white-space:nowrap}
+.tk-create-tip{position:absolute;top:10px;left:20px;z-index:2;background:#fff;border:1px solid #e5e5e5;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.12);color:#111;font-size:14px;font-weight:600;padding:7px 10px;margin:0;max-width:84px;line-height:1.4}
 .tk-create-tip::after{content:"";position:absolute;left:16px;bottom:-5px;width:10px;height:10px;background:#fff;border-right:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5;transform:rotate(45deg)}
 .tk-create-avatar{position:relative;width:78px;height:78px;flex:none}
 .tk-create-avatar img,.tk-create-avatar svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;background:#c9c9c9}
 .tk-create-plus{position:absolute;right:-2px;bottom:-2px;width:20px;height:20px;border-radius:50%;background:#25f4ee;color:#111;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;line-height:1}
 .tk-create-label{font-size:13px;font-weight:600;width:78px;text-align:center;margin-top:6px}
+/* fivepage (2026-12-07): "New followers has moved" banner — real Inbox
+   16:29 shot. Grey band directly below Create, blue people icon Ø 49,
+   two-line bold text, dismiss × (persists in localStorage). The small
+   downward triangle at the bottom points at the Activity row. */
+.tk-inbox-banner{position:relative;display:flex;align-items:center;gap:12px;background:#f1f1f1;border-radius:12px;margin:6px 16px 4px;padding:7px 12px}
+.tk-inbox-banner-icon{width:49px;height:49px;border-radius:50%;background:#2b5cff;display:flex;align-items:center;justify-content:center;flex:none}
+.tk-inbox-banner-icon svg{width:28px;height:28px;display:block}
+.tk-inbox-banner-text{flex:1;font-size:14px;font-weight:700;color:#111;line-height:1.35}
+.tk-inbox-banner-x{flex:none;width:24px;height:24px;border:0;background:none;color:#8a8a8a;font-size:18px;line-height:1;cursor:pointer;padding:0}
+.tk-inbox-banner::after{content:"";position:absolute;left:96px;bottom:-6px;border:6px solid transparent;border-top-color:#f1f1f1;border-bottom:0}
 /* s9corr: Chat with contacts — green phone-in-chat circle + label +
    pink Find button opening the contacts sheet (real profiles only). */
-.tk-chat-contacts-row{display:flex;align-items:center;gap:12px;padding:10px 16px}
-.tk-chat-contacts-icon{width:56px;height:56px;border-radius:50%;background:#22c55e;display:flex;align-items:center;justify-content:center;flex:none}
+.tk-chat-contacts-row{display:flex;align-items:center;gap:12px;padding:7px 16px}
+.tk-chat-contacts-icon{width:49px;height:49px;border-radius:50%;background:#22c55e;display:flex;align-items:center;justify-content:center;flex:none}
 .tk-chat-contacts-icon svg{width:28px;height:28px;display:block}
 .tk-chat-contacts-label{flex:1;font-size:15px;font-weight:600}
 .tk-chat-contacts-find{flex:none;width:88px;height:34px;background:#fe2c55;color:#fff;border:0;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer}
@@ -2223,9 +2278,9 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-contacts-empty{font-size:14px;color:#8a8a8a;text-align:center;padding:16px 0}
 .tk-inbox-list{display:flex;flex-direction:column}
 .tk-inbox-empty{padding:24px 16px;color:#8a8a8a;text-align:center}
-.tk-row{display:flex;align-items:center;gap:12px;padding:8px 16px;text-decoration:none;color:inherit}
+.tk-row{display:flex;align-items:center;gap:12px;padding:7px 16px;text-decoration:none;color:inherit}
 .tk-row-av{position:relative;flex:none;display:flex}
-.tk-av{position:relative;width:56px;height:56px;border-radius:50%;display:block;flex:none}
+.tk-av{position:relative;width:49px;height:49px;border-radius:50%;display:block;flex:none}
 .tk-av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-av-generic{background:#c9c9c9}
 .tk-av-generic svg{width:100%;height:100%;display:block}

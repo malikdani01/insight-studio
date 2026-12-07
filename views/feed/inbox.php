@@ -36,6 +36,11 @@ $renderAvatar = function (array $r): string {
     <span class="tk-create-avatar"><?php if ($ownAvatar !== ''): ?><img src="<?= e($ownAvatar) ?>" alt="" loading="lazy"><?php else: ?><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php endif; ?><span class="tk-create-plus">+</span></span>
     <span class="tk-create-label">Create</span>
   </div>
+  <div class="tk-inbox-banner" id="tk-inbox-banner">
+    <span class="tk-inbox-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 3-4.8 5.5-4.8s4.9 1.8 5.5 4.8"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.6c2.3.3 4.2 1.9 4.7 4.4"/></svg></span>
+    <span class="tk-inbox-banner-text">New followers has moved.<br>Find it in Activity</span>
+    <button type="button" class="tk-inbox-banner-x" id="tk-inbox-banner-x" aria-label="Dismiss">✕</button>
+  </div>
   <div class="tk-chat-contacts-row">
     <span class="tk-chat-contacts-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg></span>
     <span class="tk-chat-contacts-label">Chat with contacts</span>
@@ -130,6 +135,15 @@ $renderAvatar = function (array $r): string {
       tipEl.textContent = tips[tipIdx];
     }, 4000);
   }
+  // fivepage: the "New followers has moved" banner is dismissible and
+  // stays dismissed (localStorage) once the user closes it.
+  var banner = document.getElementById('tk-inbox-banner');
+  var bannerX = document.getElementById('tk-inbox-banner-x');
+  try { if (localStorage.getItem('tk-inbox-banner-dismissed') === '1' && banner) banner.style.display = 'none'; } catch (e) {}
+  if (bannerX && banner) bannerX.addEventListener('click', function () {
+    banner.style.display = 'none';
+    try { localStorage.setItem('tk-inbox-banner-dismissed', '1'); } catch (e) {}
+  });
   // s9corr: the Find sheet (real fetched profiles only).
   var sheet = document.getElementById('tk-contacts-sheet');
   var findBtn = document.getElementById('tk-contacts-find');

@@ -26,7 +26,7 @@ final class InboxService {
         ['name' => 'TINY TALK USA', 'preview' => 'Keep chatting to unlock a Str…', 'time' => 'Nov 7', 'kind' => 'initials', 'text' => 'T'],
         ['name' => '👑 Queen alya', 'preview' => 'Say hi to 👑 Queen alya', 'time' => '', 'kind' => 'initials', 'text' => 'Q'],
         ['name' => 'user57704655144', 'preview' => 'sent a sticker', 'time' => 'Nov 3', 'kind' => 'generic', 'text' => ''],
-        ['name' => 'TTV_TopG123', 'preview' => 'shared a video', 'time' => 'Oct 7', 'kind' => 'initials', 'text' => 'T', 'live_ring' => 1],
+        ['name' => 'TTV_TopG123', 'preview' => 'shared a video', 'time' => 'Oct 7', 'kind' => 'initials', 'text' => 'T'],
         ['name' => 'user85494983058', 'preview' => 'Sent', 'time' => '', 'kind' => 'generic', 'text' => ''],
         ['name' => 'Групата на тошко 🔥 5', 'preview' => 'TTV_TopG123 shared a LIVE', 'time' => '1h', 'kind' => 'initials', 'text' => 'Г', 'muted' => 1],
     ];
