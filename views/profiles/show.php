@@ -512,14 +512,14 @@ $tempCls = function (string $field) use ($tempFields): string {
     var idx = videoIdx;
     function postDownload(attempt) {
       var body = 'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '');
-      // fix28 (2026-12-08): 90s abort (this fetch had NO timeout, so
-      // a hung server request could block the player up to the PHP
-      // 180s limit; 90s covers a 30s lock-wait + a 60s yt-dlp run from
-      // Render — the same bound as the feed's activation download).
+      // fix35 (2026-12-08): 150s abort (was 90s — fix34 raised yt-dlp
+      // TIMEOUT_S 60 -> 90, so 90s no longer covers a 30s lock-wait +
+      // a fast-fail retry + a 90s yt-dlp run, ~133s max; the PHP 180s
+      // limit still bounds the POST above the abort).
       var pCtrl = null, pTimer = null;
       try {
         pCtrl = new AbortController();
-        pTimer = setTimeout(function () { try { pCtrl.abort(); } catch (e) {} }, 90000);
+        pTimer = setTimeout(function () { try { pCtrl.abort(); } catch (e) {} }, 150000);
       } catch (e) { pCtrl = null; }
       var pOpts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
       if (pCtrl) pOpts.signal = pCtrl.signal;

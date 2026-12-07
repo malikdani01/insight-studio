@@ -65,6 +65,16 @@ final class SearchService {
         $out = ['profiles' => [], 'videos' => []];
         if ($needle === '') return $out;
         $seen = [];
+        // fix35 (2026-12-08): video dedupe. A re-fetch stores the
+        // SAME video under every profile row for that username, so
+        // without this the same video is emitted once per row — live
+        // on deploy #31, "EVERY" returned the same two Vault Clips
+        // videos 9 times. A video is a duplicate if its video_id was
+        // already emitted OR its (username, title) was already
+        // emitted — either hit catches the mixed case (one row carries
+        // the id, another row the same title without it). First row
+        // wins, the same convention as the profile dedupe above.
+        $seenVideos = [];
         foreach (FeedService::allProfiles($wsId) as $p) {
             $unameKey = strtolower((string)($p['username'] ?? ''));
             // Duplicate username (a re-fetch): its videos still belong
@@ -88,6 +98,19 @@ final class SearchService {
                 if (count($out['videos']) >= self::MAX_VIDEOS) break;
                 $title = (string)($v['title'] ?? '');
                 if ($title === '' || !self::matches($title, $needle)) continue;
+                $vid = (string)($v['video_id'] ?? '');
+                $idKey = $vid !== '' ? 'id:' . $vid : null;
+                $titleKey = 'title:' . $unameKey . '|' . self::normalize($title);
+                // fix35: record BOTH keys even for a skipped video —
+                // a video skipped by title may still carry an id that
+                // a later row reuses under a different title; if the
+                // id is not recorded here, that later video escapes
+                // the dedupe (proven by the suite: the re-fetch sea
+                // video shares its id with the repost-titled video).
+                $alreadySeen = ($idKey !== null && isset($seenVideos[$idKey])) || isset($seenVideos[$titleKey]);
+                if ($idKey !== null) $seenVideos[$idKey] = true;
+                $seenVideos[$titleKey] = true;
+                if ($alreadySeen) continue;
                 $out['videos'][] = self::videoRow($p, (int)$idx, $v);
             }
         }

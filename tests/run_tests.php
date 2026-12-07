@@ -6664,10 +6664,10 @@ check('fix26: feed dedupes by video_id (keep freshest) in buildDay and on the st
         foreach ($out as $it) if (($it['video_id'] ?? '') === 'VID_A' && (int)$it['profile_id'] !== 21) return false;
         return true;
     })());
-check('fix28: playback retries 1× with backoff (1.5s) + 90s abort timeout (was 45s in fix27 — deploy #27 LIVE proved 45s is shorter than a working download from Render: Home #1 took 15s+ and a lock-wait + 60s yt-dlp run can reach ~90s, so slow-but-working downloads were aborted and retried as duplicates), permanent 422/404 fails at once (no retry), 503 (per-video lock busy) retries after 3s, and the play triangle stays hidden while the video is still loading (readyState < 2)',
+check('fix28: playback retries 1× with backoff (1.5s) + 90s abort timeout (was 45s in fix27 — deploy #27 LIVE proved 45s is shorter than a working download from Render: Home #1 took 15s+ and a lock-wait + 60s yt-dlp run can reach ~90s, so slow-but-working downloads were aborted and retried as duplicates), permanent 422/404 fails at once (no retry), 503 (per-video lock busy) retries after 3s, and the play triangle stays hidden while the video is still loading (readyState < 2) — SUPERSEDED by fix35 (2026-12-08): abort 90s -> 150s (fix34 raised yt-dlp TIMEOUT_S 60 -> 90, so a lock-wait up to 30s + a fast-fail retry + a 90s yt-dlp run can reach ~133s; deploy #31 LIVE showed stalled downloads still running at 30–60s)',
     str_contains($feedJsSrc, 'DL_MAX_ATTEMPT = 1')
     && str_contains($feedJsSrc, 'DL_BACKOFF = [1500]')
-    && str_contains($feedJsSrc, '90000')
+    && str_contains($feedJsSrc, '}, 150000);')
     && str_contains($feedJsSrc, 'r.status === 503')
     && str_contains($feedJsSrc, 'r.status === 422 || r.status === 404')
     && str_contains($feedJsSrc, 'video.readyState >= 2'));
@@ -6708,12 +6708,12 @@ check('fix27: the download route and the profile-videos file route open the sess
     str_contains($idxSrc, "str_starts_with(\$uri, '/storage/profile-videos/')")
     && str_contains($idxSrc, "preg_match('#^/profiles/\\d+/videos/\\d+/download\$#'")
     && str_contains($idxSrc, 'Auth::startSession($readOnlySession)'));
-check('fix28: prewarm queue — the NEXT 2 items (was 3 in fix27 — deploy #27 LIVE proved a prewarm download takes 15–30s+ from Render, so a 3-ahead queue is 45–90s behind the user), one at a time, sequential, 60s abort each (was 30s — it killed slow-but-working prewarm downloads), no UI; refilled on every activation',
+check('fix28: prewarm queue — the NEXT 2 items (was 3 in fix27 — deploy #27 LIVE proved a prewarm download takes 15–30s+ from Render, so a 3-ahead queue is 45–90s behind the user), one at a time, sequential, 60s abort each (was 30s — it killed slow-but-working prewarm downloads), no UI; refilled on every activation — SUPERSEDED by fix35 (2026-12-08): abort 60s -> 90s (a stalled download needs 65–87s after fix34 raised yt-dlp TIMEOUT_S to 90, so 60s guaranteed the prewarm was killed for exactly the slow videos it exists to warm)',
     str_contains($feedJsSrc, 'function queuePrewarmNext')
     && str_contains($feedJsSrc, 'function prewarmOne')
     && str_contains($feedJsSrc, 'queuePrewarmNext(item, 2)')
     && str_contains($feedJsSrc, 'prewarmQueue')
-    && str_contains($feedJsSrc, '60000'));
+    && str_contains($feedJsSrc, '}, 90000);'));
 check('fix28: download route has a per-video lock (flock) + server-side retry — deploy #27 LIVE proved a burst of concurrent yt-dlp runs (prewarm + activation + retry) tripped TikTok\'s rate-limit on Render\'s shared IP, so videos #2/#3, Friends and the player never completed; at most one yt-dlp per (profile, index), a second request waits up to 30s for the first one\'s file or returns 503 (busy) instead of spawning a duplicate, and a FAST-failing yt-dlp (<15s, transient challenge) is retried once after 3s',
     str_contains($idxSrc, ".dl-' . \$id . '-' . \$idx . '.lock'")
     && str_contains($idxSrc, 'flock($lockFp, LOCK_EX | LOCK_NB)')
@@ -6721,12 +6721,12 @@ check('fix28: download route has a per-video lock (flock) + server-side retry �
     && str_contains($idxSrc, 'http_response_code(503)')
     && str_contains($idxSrc, '(microtime(true) - $t0) < 15.0')
     && str_contains($idxSrc, 'sleep(3);'));
-check('fix28: bg-download abort is 60s (was 45s — a slow-but-working download from Render takes 15–30s+; 45s could kill it and the loop would re-fetch a dead CDN URL)',
+check('fix28: bg-download abort is 60s (was 45s — a slow-but-working download from Render takes 15–30s+; 45s could kill it and the loop would re-fetch a dead CDN URL) — SUPERSEDED by fix35 (2026-12-08): abort 60s -> 90s (fix34 raised yt-dlp TIMEOUT_S to 90; a stalled download needs 65–87s)',
     str_contains($feedJsSrc, 'function bgDownloadActive')
-    && str_contains($feedJsSrc, '}, 60000);'));
-check('fix28: profile player download has a 90s abort (it had NO timeout, so a hung server request could block the player up to the PHP 180s limit) and a 3s retry backoff (was 1200ms — a 503 means another request is downloading this video, so 3s lets it finish and the retry hits the cache)',
+    && str_contains($feedJsSrc, '}, 90000);'));
+check('fix28: profile player download has a 90s abort (it had NO timeout, so a hung server request could block the player up to the PHP 180s limit) and a 3s retry backoff (was 1200ms — a 503 means another request is downloading this video, so 3s lets it finish and the retry hits the cache) — SUPERSEDED by fix35 (2026-12-08): abort 90s -> 150s (same bound as the feed activation download: 30s lock-wait + fast-fail retry + 90s yt-dlp, ~133s max)',
     str_contains($pfShowSrc, 'function tryPlayerDownload')
-    && str_contains($pfShowSrc, '}, 90000);')
+    && str_contains($pfShowSrc, '}, 150000);')
     && str_contains($pfShowSrc, '}, 3000);'));
 check('fix30: feed safePlay falls back to MUTED play when the unmuted play() is rejected — deploy #28 LIVE proved Home #1 never autoplays after a slow download: the user taps while waiting, the first tap turns sound ON globally, so the download-complete play() is UNMUTED and an unmuted play() from an async callback is rejected by the phone\'s autoplay policy, leaving the video paused with data; the VM cannot reproduce the phone\'s policy (headless grants sticky activation), but a rejected unmuted play must retry muted so the video still starts',
     str_contains($feedJsSrc, 'function safePlay(video)')
@@ -6950,6 +6950,58 @@ check('fix33: search page styles exist in app.css (black page, pill input, profi
     && str_contains($s9Css, '.tk-search-profile,.tk-search-video{')
     && str_contains($s9Css, '.tk-search-empty{')
     && str_contains($s9Css, 'text-decoration:none}'));
+
+// --- fix35: search dedupe + download aborts (2026-12-08) ---
+// Deploy #31 LIVE: search "EVERY" returned the same two Vault Clips
+// videos 9 times — SearchService searched videos on EVERY profile
+// row with no dedupe, and vaultclips9 has ~7 rows holding the same
+// videos. And playback failed everywhere (Friends/Home/player frozen,
+// "Loading video…" still running at 30–60s): the A/B on the test
+// server proved the #30 tree fails IDENTICALLY to the #31 tree on
+// fake fixture videos (yt-dlp exit 1, placeholder URL), and the
+// download route POSTs 200 in 7s for real videos with a valid H.264
+// mp4 served — so there is NO code regression; the live downloads
+// were stalled TikTok tarpits (fix34: VM stalled run 43.7s, Render
+// ~1.5–2x slower = 65–87s). The real inconsistency fix34 left
+// behind: TIMEOUT_S 60 -> 90 with the JS aborts still at 90s
+// (activation/player) and 60s (prewarm/bg) — a 60s abort guarantees
+// a stalled prewarm is killed, and 90s cannot cover a 30s lock-wait
+// + a fast-fail retry + a 90s yt-dlp run (~133s max).
+// A re-fetch vaultclips9 row (same 3 titles; the sea + every videos
+// carry ids this time, the photo set does not — the mixed case) plus
+// a 4th video sharing the sea video's id under a different title.
+$f35RefetchVideos = [
+    ['title' => 'In a sea of people, my eyes will always search for you', 'video_id' => '7700000000000000001', 'views' => 14400, 'likes' => 116, 'comments' => 66, 'saves' => 739, 'shares' => 1238, 'duration_s' => 59, 'posted_at' => '2026-11-18 14:55:00', 'region' => 'US', 'music' => 'original sound - Vault Clips', 'cover_url' => 'https://example.com/cover1.jpg', 'play_urls' => []],
+    ['title' => 'Photo set from the game night', 'views' => 5100, 'likes' => 42, 'comments' => 3, 'saves' => 12, 'shares' => 5, 'duration_s' => null, 'posted_at' => '2026-11-17 09:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/photo1.jpg', 'play_urls' => [], 'is_photo' => true, 'photo_count' => 2, 'photo_index' => 1],
+    ['title' => 'Every single time', 'video_id' => '7700000000000000003', 'views' => 14300, 'likes' => 98, 'comments' => 12, 'saves' => 40, 'shares' => 21, 'duration_s' => 47, 'posted_at' => '2026-11-16 20:00:00', 'region' => 'US', 'music' => '', 'cover_url' => 'https://example.com/cover3.jpg', 'play_urls' => []],
+    ['title' => 'In a sea of people — repost', 'video_id' => '7700000000000000001', 'views' => 100, 'likes' => 1, 'comments' => 0, 'saves' => 0, 'shares' => 0, 'duration_s' => 10, 'posted_at' => '2026-11-15 10:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/cover4.jpg', 'play_urls' => []],
+];
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$s9Wid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 3, '4', json_encode($f35RefetchVideos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$f35RefetchId = (int)$pdo->lastInsertId();
+$f35Sea = SearchService::search($s9Wid, 'sea of people');
+check('fix35: search dedupes the SAME video across profile rows — "sea of people" exists in the original row (no id) AND the re-fetch row (id 7700000000000000001), but returns exactly ONE result, first row wins (canonical profile 1); the repost-titled 4th video shares that id, so the id-key dedupe must also hide it here (its id is recorded even though the re-fetch sea video itself is skipped by title)',
+    count($f35Sea['videos']) === 1 && $f35Sea['videos'][0]['profile_id'] === $s9OwnId && $f35Sea['videos'][0]['index'] === 0);
+$f35Every = SearchService::search($s9Wid, 'Every single time');
+$f35EveryOwn = array_values(array_filter($f35Every['videos'], fn($v) => $v['profile_username'] === 'vaultclips9'));
+check('fix35: same dedupe for the title-only case — "Every single time" exists in both vaultclips9 rows (id only on the re-fetch), returns exactly ONE vaultclips9 result from the first row; a DIFFERENT creator\'s same-titled video (the h10src fixture row "EVERY SINGLE TIME") correctly appears separately, because the dedupe is per-creator, not global-by-title',
+    count($f35EveryOwn) === 1 && $f35EveryOwn[0]['profile_id'] === $s9OwnId && $f35EveryOwn[0]['index'] === 2
+    && count($f35Every['videos']) >= 2);
+$f35Repost = SearchService::search($s9Wid, 'repost');
+check('fix35: the same-id video under its own title is NOT hidden — searching "repost" (a title only the 4th re-fetch video carries) returns exactly that one video; the dedupe only collapses duplicates inside one result list',
+    count($f35Repost['videos']) === 1 && $f35Repost['videos'][0]['title'] === 'In a sea of people — repost' && $f35Repost['videos'][0]['profile_id'] === $f35RefetchId);
+$f35Vault = SearchService::search($s9Wid, 'vault');
+check('fix35: a broad query returns each video ONCE — "vault" matches the profile name and the video titles, and no (username, title) repeats in the video list',
+    count(array_unique(array_map(fn($v) => $v['profile_username'] . '|' . mb_strtolower($v['title'], 'UTF-8'), $f35Vault['videos']))) === count($f35Vault['videos']));
+check('fix35: title-only matching is CORRECT, not a bug — "truck" matches no stored title (the truck video\'s caption does not contain "truck"), so the search honestly returns zero videos',
+    SearchService::search($s9Wid, 'truck')['videos'] === [] && SearchService::search($s9Wid, 'truck')['profiles'] === []);
+check('fix35: download aborts match the fix34 yt-dlp TIMEOUT_S=90 — feed activation 150s (exactly one 150000 abort: lock-wait 30s + fast-fail retry + 90s yt-dlp ≈ 133s max), prewarm + bg 90s (exactly two 90000 aborts), no 60000 abort left anywhere in the feed JS',
+    substr_count($feedJsSrc, '}, 150000);') === 1
+    && substr_count($feedJsSrc, '}, 90000);') === 2
+    && !str_contains($feedJsSrc, '60000'));
+check('fix35: profile player download abort is 150s (was 90s — same bound as the feed activation download) with the 3s retry backoff kept',
+    substr_count($pfShowSrc, '}, 150000);') === 1
+    && !str_contains($pfShowSrc, '}, 90000);')
+    && str_contains($pfShowSrc, '}, 3000);'));
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

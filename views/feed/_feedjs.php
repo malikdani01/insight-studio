@@ -182,14 +182,23 @@
     // fails FAST (502 in seconds, TikTok challenge), so a 90s abort
     // does NOT delay the failure state — it only lets slow-but-working
     // downloads finish instead of being killed and duplicated.
+    // fix35 (2026-12-08): abort 90s -> 150s. Deploy #31 LIVE proved
+    // the 90s abort is SHORTER than a working download after fix34
+    // raised yt-dlp TIMEOUT_S 60 -> 90: a lock-wait (up to 30s) + a
+    // fast-fail retry (first attempt <15s, 3s sleep) + a 90s yt-dlp
+    // run can reach ~133s, so a slow-but-working download was aborted
+    // at 90s and retried as a DUPLICATE. A dead video still fails
+    // FAST (502/422 in seconds), so 150s does NOT delay the failure
+    // state — it only lets slow-but-working downloads finish. The
+    // server set_time_limit(180) still bounds the POST above the abort.
     var DL_BACKOFF = [1500]; // ms between attempt 0 and the single retry
     function postDownload(attempt) {
       var body = 'csrf=' + encodeURIComponent(csrf ? csrf.value : '');
-      // fix28: 90 s abort timeout (was 45s — see above).
+      // fix35: 150 s abort timeout (was 90s — see above).
       var ctrl = null, dlTimer = null;
       try {
         ctrl = new AbortController();
-        dlTimer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 90000);
+        dlTimer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 150000);
       } catch (e) { ctrl = null; }
       var opts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
       if (ctrl) opts.signal = ctrl.signal;
@@ -277,6 +286,11 @@
   // 30s abort killed slow-but-working prewarm downloads before they
   // finished; 2 ahead (30–60s) matches how long a video is watched,
   // and 60s lets a slow prewarm complete.
+  // fix35 (2026-12-08): abort 60s -> 90s. Fix34 raised yt-dlp
+  // TIMEOUT_S 60 -> 90, and a stalled download needs 65–87s (VM
+  // stalled run 43.7s, Render ~1.5–2x slower) — a 60s abort
+  // guarantees the prewarm is killed for exactly the slow videos it
+  // exists to warm. 90s matches the yt-dlp timeout.
   // (Replaces the cmpdec7 prewarmNext: 1 ahead, only after a
   // successful download — too little, too late.)
   var prewarmQueue = [], prewarmBusy = false;
@@ -302,7 +316,7 @@
     var ctrl = null, timer = null;
     try {
       ctrl = new AbortController();
-      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 60000);
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 90000);
     } catch (e) { ctrl = null; }
     var opts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
     if (ctrl) opts.signal = ctrl.signal;
@@ -341,6 +355,9 @@
   // fix28: abort 45s -> 60s (a slow-but-working download from Render
   // takes 15–30s+; 45s could kill it and the loop would re-fetch a
   // dead CDN URL instead).
+  // fix35 (2026-12-08): abort 60s -> 90s (fix34 raised yt-dlp
+  // TIMEOUT_S to 90; a stalled download needs 65–87s, so 60s killed
+  // it and the loop re-fetched a dead CDN URL).
   function bgDownloadActive(item) {
     if (!item || item.dataset.tkBgDl) return;
     if (item.dataset.tkPrewarm) return;
@@ -353,7 +370,7 @@
     var ctrl = null, timer = null;
     try {
       ctrl = new AbortController();
-      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 60000);
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 90000);
     } catch (e) { ctrl = null; }
     var opts = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body };
     if (ctrl) opts.signal = ctrl.signal;
