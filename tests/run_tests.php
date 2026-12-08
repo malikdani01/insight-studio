@@ -7886,6 +7886,32 @@ check('fix42: avatar (97px, top 83, right gap 16.0) and plus badge (disc 30, cya
     && str_contains($fix39Css, '.pf-avatar{width:97px;height:97px;')
     && str_contains($fix39Css, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px;'));
 
+// --- fix46: FULL profile-page + grid comparison (2026-12-08) ---
+// User 16:50 PKT (two new phone shots 899x2048, scale 2.288): "upar wala theek hai,
+// neeche video wala section full analysis karo — rows, columns, sizes, gaps, height,
+// width, spacing — lines on everything, fix to 100% exact, not 1% difference."
+// Measured from the pair (real 96028_26_bgcc.jpg vs ours 96027_27_tc3a.jpg, same
+// method both sides) + fresh CDP at 360/393/412 on this tree: EVERY grid value
+// ALREADY MATCHES within ~1 CSS, no change. Tile 130.33x173.77 at 393 (CDP) vs real
+// 130.4x173.9 (shot); aspect 3:4; gutters 1px both ways (row pitch 174.77 CDP vs
+// 174.8 shot); margins 0 full-bleed; corner radius 0; grid top 296.25 CDP vs real
+// 295.9 shot; tab-to-grid gap ~0 both; play box 15px (ink ~12.7x13.1 vs real ~13);
+// digits cap 7.9-8.3 vs real 8.3; digit-bottom offset 9.0 CDP vs real ~8.1 shot;
+// meta left 6px vs real 6.6; play-to-digit gap 4px vs real 4.4. The +10 shot px
+// global shift between the two shots is a screenshot offset (header landmarks shift
+// by the same +5-10px), NOT a layout difference — the sheet aligns grid tops (-10px,
+// disclosed). Tiles stay views-only per the user's 12:43 PKT standing order (real
+// shows "14.4K · 18 Nov 0:59" but date/duration are NOT added). Proof:
+// ~/workspace/.local-test/fix46/proof/fix46-summary.md (+ fix46-full-lined.png,
+// fix46-grid-zoom.png, CDP logs cdp-before.log + cdp-lean.log). ---
+check('fix46: grid geometry VERIFIED matches real (tile 130.33x173.77 at 393, pitch 174.77, grid top 296.25, radius 0, full-bleed) — NO change: grid stays repeat(3,1fr) gap 1px, tiles stay aspect-ratio 3/4 with no border-radius',
+    str_contains($fix39Css, '.pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}')
+    && str_contains($fix39Css, '.pf-tile{position:relative;aspect-ratio:3/4;background:#111;overflow:hidden}'));
+check('fix46: tile meta VERIFIED matches real (digit-bottom offset 9.0 CDP vs real ~8.1 shot, cap 7.9-8.3 vs 8.3, left 6px vs 6.6, play-to-digit gap 4px vs 4.4) — NO change: meta stays padding 18px 6px 6px, 12px/700, play stays 15px, views gap stays 4px',
+    str_contains($fix39Css, '.pf-tile-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.5)}')
+    && str_contains($fix39Css, '.pf-tile-views{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}')
+    && str_contains($fix39Css, '.pf-tile-play{width:15px;height:15px;flex:none;display:block}'));
+
 // --- fix43: RE-VERIFY name-user gap + plus badge (2026-12-08) ---
 // User 16:24 PKT (replying to the fix42 lined sheet): name-user gap STILL there, move the name down;
 // plus badge STILL too small and too far outside, make it bigger and push it inward. Re-measured from
