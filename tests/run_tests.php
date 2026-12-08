@@ -7882,6 +7882,24 @@ check('fix42: avatar (97px, top 83, right gap 16.0) and plus badge (disc 30, cya
     && str_contains($fix39Css, '.pf-avatar{width:97px;height:97px;')
     && str_contains($fix39Css, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px;'));
 
+// --- fix43: RE-VERIFY name-user gap + plus badge (2026-12-08) ---
+// User 16:24 PKT (replying to the fix42 lined sheet): name-user gap STILL there, move the name down;
+// plus badge STILL too small and too far outside, make it bigger and push it inward. Re-measured from
+// EVIDENCE (fix42 sheet pixels + fresh CDP at 393 on the merged tree): BOTH ALREADY MATCH, no change.
+// Gap (same grey<170 method both sides): ours 6.50 CSS (descender 101.38, '@' 107.88) vs real 6.55
+// (descender 101.40, '@' 107.95); sheet pixels 7.50 vs 7.00. Moving the name down would push the gap
+// BELOW real's. Plus: disc 30 (real 29.6), cyan 24.00 (real 23.60), centre (363.94,165.94) vs real
+// (364.73,166.30), overhang 1.00 vs real 1.2, glyph 11.00 vs 10.9 — all within ~0.8px. Enlarging the
+// disc would exceed real's. The user was looking at the LIVE site (deploy #35, pre-fix39 code: gap
+// 10.75, disc 25 sticking out at bottom -4px) — not at the merged code. Proof:
+// ~/workspace/.local-test/fix43/proof/fix43-summary.md (+ fix43-gap-zoom.png, fix43-plus-zoom.png,
+// fix43-before-profile-393-header.png, CDP log cdp-before.log). ---
+check('fix43: name-user ink gap VERIFIED matches real (6.50 CSS CDP pixels vs real 6.55 same-method; sheet 7.50 vs 7.00) — NO move: the name stays at top 67 (margin:0, no margin-top) and the username keeps line-height 10px / margin-top 9px; moving the name down would push the gap below real\'s',
+    str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1px;margin:0}')
+    && str_contains($fix39Css, '.pf-user{font-size:12px;color:#737373;margin:9px 0 0;line-height:10px}'));
+check('fix43: plus badge VERIFIED matches real (disc 30, cyan 24.00, centre 364,166, overhang 1.00 vs real 1.2, glyph 11.00 vs 10.9) — NO enlargement, NO inward move: disc stays 30px, font 23px, border 3px, right -2px, bottom -1px; enlarging it would exceed real\'s 29.6 disc',
+    str_contains($fix39Css, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px;border-radius:50%;background:#27d0d5;color:#fff;font-size:23px;font-weight:700;display:flex;align-items:center;justify-content:center;border:3px solid #fff;line-height:1}'));
+
 check('fix39: the five profile tabs actually switch (a tap moves .on and filters the grid by stored flags only) — the empty state is one neutral line, never fake tiles',
     str_contains($fix39Show, '<div class="pf-empty" hidden></div>')
     && str_contains($fix39Show, "tabs.forEach(function (t, i) { t.addEventListener('click', function () { showTab(i); }); });")
