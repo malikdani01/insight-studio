@@ -400,6 +400,14 @@ final class FetchJobService {
             unset($v);
             $review = ProfileService::reviewFromFetch($d, $username, $avatarPath, $videos, $attribution);
             self::complete($jobId, $review, $failedTitles);
+            // fix54: the fetch downloaded this profile's 25 videos —
+            // warm the Home/Friends feed videos (25) in the background
+            // too, so the reels play instantly instead of each showing
+            // "Loading video…" on first scroll. The warm-up runs
+            // detached (one yt-dlp at a time); the fetch job itself
+            // stays bounded at 10 min for its own 25. A second
+            // request while one is running is a no-op.
+            FeedWarmupService::requestWarmup($wsId);
             error_log('Insight Studio fetch job ' . $jobId . ': complete @' . $username . ' — ' . $done . '/' . $total . ' videos downloaded, ' . $failed . ' failed.');
         } catch (Throwable $e) {
             error_log('Insight Studio fetch job ' . $jobId . ' failed: ' . $e->getMessage());

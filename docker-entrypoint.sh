@@ -24,4 +24,13 @@ chown -R www-data:www-data storage
 chmod 775 storage storage/uploads
 [ -f storage/app.sqlite ] && chmod 664 storage/app.sqlite
 
+# fix54: warm the feed + profile videos in the background after every
+# boot — a deploy wipes storage/profile-videos/, so without this the
+# reels show "Loading video…" until each video re-downloads on
+# demand. Runs as www-data (so the files it downloads are readable
+# by Apache and the download route can keep writing into the same
+# directory); detached, never blocks boot; the worker exits at once
+# if another warm-up is already running.
+( su www-data -s /bin/bash -c 'cd /var/www/html && php bin/feed-warmup.php >> storage/feed-warmup.log 2>&1' || true ) &
+
 exec "$@"

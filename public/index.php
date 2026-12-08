@@ -29,6 +29,7 @@ require __DIR__ . '/../src/Inspiration.php';
 require __DIR__ . '/../src/BoardService.php';
 require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';
+require __DIR__ . '/../src/FeedWarmupService.php';
 require __DIR__ . '/../src/InboxService.php';
 require __DIR__ . '/../src/PoolService.php';
 require __DIR__ . '/../src/FetchJobService.php';
@@ -1241,6 +1242,11 @@ if ($path === '/home' && $method === 'GET') {
         $ownAvatar = thumb_src((string)($own['avatar_path'] ?? ''));
         if ($ownAvatar === '' && ($own['avatar_url'] ?? '') !== '') $ownAvatar = (string)$own['avatar_url'];
     }
+    // fix54: while any feed/profile video is missing its local file
+    // (a deploy wiped storage/profile-videos/), start the background
+    // warm-up so the reels play instantly instead of each showing
+    // "Loading video…" — a no-op when everything is already warm.
+    FeedWarmupService::maybeRequestWarmup($wid);
     View::render('feed/home', ['hideChrome' => true, 'tab' => $tab,
         'themeColor' => '#000000',
         'items' => FeedService::feedItems($wid, $tab === 'following' ? 'friends' : 'home'),
@@ -1258,6 +1264,8 @@ if ($path === '/friends' && $method === 'GET') {
     // (see above) — the sibling prefetch is gone, so the cache that
     // existed only to make it reusable is gone too.
     $own = FeedService::ownProfile($wid);
+    // fix54: same visit-triggered warm-up as /home (see above).
+    FeedWarmupService::maybeRequestWarmup($wid);
     View::render('feed/friends', ['hideChrome' => true,
         'themeColor' => '#000000',
         'items' => FeedService::feedItems($wid, 'friends'),
@@ -1702,6 +1710,9 @@ if ($path === '/admin/feed' && $method === 'GET') {
     // fix48: the latest avatar-backfill run (if any) + its
     // per-profile rows, so the page shows the run's live progress.
     $avatarRun48 = ProfileService::latestAvatarBackfillRun($wid);
+    // fix54: the latest video warm-up run + live readiness, so the
+    // page shows whether the reels are ready to play instantly.
+    $warmupStatus = FeedWarmupService::status($wid);
     View::render('admin/feed', ['profiles' => $profiles, 'settings' => FeedService::profileSettings($wid),
         'home' => FeedService::dayInfo($wid, 'home'), 'friends' => FeedService::dayInfo($wid, 'friends'),
         'poolAccounts' => PoolService::accountsWithProfiles($wid),
@@ -1710,6 +1721,7 @@ if ($path === '/admin/feed' && $method === 'GET') {
         'avatarMissing' => ProfileService::missingAvatarProfiles($wid),
         'avatarBackfillRun' => $avatarRun48,
         'avatarBackfillResults' => $avatarRun48 !== null ? ProfileService::avatarBackfillRunResults((int)$avatarRun48['id']) : [],
+        'warmupStatus' => $warmupStatus,
         'active' => 'settings'], 'Feed settings');
     exit;
 }
@@ -1808,6 +1820,24 @@ if ($path === '/admin/feed' && $method === 'POST') {
             flash('err', 'The avatar backfill worker could not be started on the server — nothing was downloaded. Try again; if it keeps failing, the server cannot launch background workers.');
         } else {
             flash('ok', 'Avatar backfill started for ' . count($missing) . ' profile(s) — they download one at a time in the background. Watch the run below for live progress (stored / no avatar / failed per profile); the Home/Friends rails pick the photos up automatically.');
+        }
+    } elseif ($action === 'feed_warmup') {
+        // fix54: download today's feed videos (Home 15 + Friends 10)
+        // + the own profile's 25 into local storage, one at a time
+        // in the background (bin/feed-warmup.php), so the reels play
+        // instantly with no "Loading video…". Idempotent: videos
+        // already on disk are skipped. A second click while a run is
+        // in progress is refused (the worker claims the run).
+        $wu = FeedWarmupService::status($wid);
+        if (!empty($wu['running'])) {
+            $run = $wu['run'];
+            flash('ok', 'A video warm-up is already running since ' . (string)($run['started_at'] ?? '') . ' (' . (int)($wu['ready'] ?? 0) . '/' . (int)($wu['total'] ?? 0) . ' videos ready so far) — watch its progress below instead of starting another.');
+        } elseif ((int)($wu['missing'] ?? 0) === 0) {
+            flash('ok', 'Every feed + profile video is already downloaded (' . (int)($wu['total'] ?? 0) . '/' . (int)($wu['total'] ?? 0) . ' ready) — the reels play instantly.');
+        } elseif (!FeedWarmupService::requestWarmup($wid)) {
+            flash('err', 'The video warm-up worker could not be started on the server — nothing was downloaded. Try again; if it keeps failing, the server cannot launch background workers.');
+        } else {
+            flash('ok', 'Video warm-up started for ' . (int)($wu['missing'] ?? 0) . ' missing video(s) — they download one at a time in the background. Watch the run below for live progress; the Home/Friends reels pick the files up automatically.');
         }
     } elseif ($action === 'backfill_profile') {
         // h10: backfill one profile's avatar URL + per-video

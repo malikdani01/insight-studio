@@ -317,6 +317,48 @@
     var i = items.indexOf(item);
     for (var k = 1; k <= (n || 3); k++) queuePrewarm(items[i + k]);
   }
+  // fix54: prewarm the PREVIOUS item too — scrolling BACK was always
+  // cold (the queue only ever ran forward), so a swipe back to a
+  // video whose file had been wiped showed "Loading video…" again.
+  // Same sequential queue, no new concurrency: one yt-dlp at a time.
+  function queuePrewarmPrev(item, n) {
+    var i = items.indexOf(item);
+    for (var k = 1; k <= (n || 1); k++) queuePrewarm(items[i - k]);
+  }
+  // fix54: element-level preload. When a neighbour's local file is
+  // known, point its <video> at it with preload=auto so the browser
+  // buffers the first frames BEFORE the user scrolls to it — the
+  // file route sends Cache-Control: immutable + Range support, so
+  // the bytes are really there when activation plays them. Never
+  // disturbs the currently playing item. Only the immediate
+  // neighbours hold a src (trimSources clears the rest), so at most
+  // 3 video elements buffer at once.
+  function primeItem(item) {
+    if (!item) return;
+    var video = videoOf(item);
+    if (!video) return;
+    var local = item.getAttribute('data-tk-local') || '';
+    if (local === '') return;
+    if ((video.getAttribute('src') || '') === local) { if (video.preload !== 'auto') video.preload = 'auto'; return; }
+    if (active && video === videoOf(active)) return;
+    video.preload = 'auto';
+    video.src = local;
+    video.load();
+  }
+  function primeNeighbours(item) {
+    var i = items.indexOf(item);
+    primeItem(items[i - 1]);
+    primeItem(items[i + 1]);
+  }
+  function trimSources(item) {
+    var i = items.indexOf(item);
+    items.forEach(function (it, j) {
+      if (Math.abs(j - i) > 1) {
+        var v = videoOf(it);
+        if (v && (v.getAttribute('src') || '') !== '') { v.pause(); v.removeAttribute('src'); v.load(); }
+      }
+    });
+  }
   function pumpPrewarm() {
     if (prewarmBusy || prewarmQueue.length === 0 || document.hidden) return;
     prewarmBusy = true;
@@ -342,6 +384,10 @@
     }).then(function (r) {
       if (r.ok && r.data && r.data.ok && r.data.url) {
         item.setAttribute('data-tk-local', r.data.url);
+        // fix54: the file just landed — prime this item's <video> so
+        // its first frames buffer NOW, while the user still watches
+        // the current reel, instead of waiting for its activation.
+        primeItem(item);
       } else if (r.status === 500 && attempt === 0) {
         refreshCsrf(function () { prewarmOne(item, 1); });
         return;
@@ -436,7 +482,14 @@
         goDownload(item);
         return;
       }
-      video.src = urls[idx++];
+      var u = urls[idx++];
+      // fix54: the item may already be PRIMED (primeItem set this
+      // exact local file as src + preload=auto, so the first frames
+      // are buffered) — re-assigning src + load() would throw the
+      // buffer away and start cold again. When the element already
+      // holds this URL with data, just play it.
+      if (u !== '' && (video.currentSrc || '').indexOf(u) !== -1 && video.readyState >= 2) { safePlay(video); return; }
+      video.src = u;
       video.load();
       // cmpdec7: re-call play after EVERY src change — the old code
       // called safePlay() once after the first next(), so a rejected
@@ -533,8 +586,13 @@
   function activate(item) {
     if (active === item) return;
     if (active) {
+      // fix54: pause only — the old code also cleared the src, so a
+      // swipe BACK always re-loaded the video from scratch (fast when
+      // the file is local, cold when it is not). The src is kept for
+      // the just-left item and primed by primeNeighbours below;
+      // trimSources bounds how many elements hold a buffer.
       var av = videoOf(active);
-      av.pause(); av.removeAttribute('src'); av.load();
+      av.pause();
       var ab = playBtnOf(active); if (ab) ab.hidden = true;
       var as = spinnerOf(active); if (as) as.hidden = true;
       var al = loadBtnOf(active); if (al) al.hidden = true;
@@ -559,6 +617,13 @@
     // fix27: fill the prewarm queue (next 2) on every activation so
     // the queue refills as the user advances.
     queuePrewarmNext(item, 2);
+    // fix54: prewarm the previous item too (back-scroll was always
+    // cold), prime both neighbours' <video> elements so their first
+    // frames are buffered before the swipe, and drop sources more
+    // than one item away so at most 3 elements buffer at once.
+    queuePrewarmPrev(item, 1);
+    primeNeighbours(item);
+    trimSources(item);
   }
 
   items.forEach(function (item) {
@@ -865,6 +930,12 @@
     });
   }, { root: list, threshold: [0.6] });
   items.forEach(function (item) { observer.observe(item); });
+
+  // fix54: prime the first two items at startup when their local
+  // files are already known — the first frames buffer before the
+  // observer even fires, so the first reel plays instantly.
+  primeItem(items[0]);
+  primeItem(items[1]);
 
   // h10: pause the active video when the page hides (tab switch /
   // lock screen); the observer resumes it on return.

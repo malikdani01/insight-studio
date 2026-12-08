@@ -235,7 +235,7 @@ final class FeedService {
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if ($row && ($row['payload'] ?? '') !== '') {
             $items = json_decode((string)$row['payload'], true);
-            if (is_array($items)) return self::refreshDims($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, self::dedupeItems($items, false))));
+            if (is_array($items)) return self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, self::dedupeItems($items, false)))));
         }
         $items = self::buildDay($wsId, $kind, $day, '');
         $pdo->prepare(
@@ -246,7 +246,7 @@ final class FeedService {
         // same refresh — otherwise the FIRST visit after a regen shows
         // a silhouette for an avatar-less re-fetch (profile 19) while
         // the SECOND visit shows the photo (stored payload path).
-        return self::refreshDims($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $items)));
+        return self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $items))));
     }
 
     /**
@@ -298,6 +298,70 @@ final class FeedService {
                 [$cw, $ch] = thumb_dims($coverPath);
                 if ($cw && $ch) { $it['video_width'] = $cw; $it['video_height'] = $ch; }
             }
+        }
+        unset($it);
+        return $items;
+    }
+
+
+    /**
+     * fix54 (2026-12-08) — resolve each item's local_path from the
+     * CURRENT profile videos JSON at render time (same pattern as
+     * refreshAvatars/refreshCounts above). The stored day payload
+     * bakes local_path from build time, so after a deploy wipes
+     * storage/profile-videos/ the payload still names files that no
+     * longer exist: the player then tries the stale path (404), then
+     * every dead CDN candidate, then a ~20s on-demand download — the
+     * user's "Loading video…" on every reel. And the reverse: a file
+     * the warm-up downloaded AFTER the build never reached the feed
+     * until the next regen. Resolved from the profile's own row
+     * first, else the freshest same-username row carrying the SAME
+     * video (video_id else video_url) — and kept ONLY when the file
+     * is actually on disk. A stale path is cleared to '' so the
+     * player goes straight to the download/prewarm path instead of
+     * wasting round-trips on a 404 + dead CDN URLs.
+     */
+    public static function refreshLocalPaths(int $wsId, array $items): array {
+        $byId = [];
+        $byKey = [];
+        foreach (self::allProfiles($wsId) as $p) {
+            $pid = (int)$p['id'];
+            $byId[$pid] = $p;
+            $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+            foreach ($videos as $v) {
+                if (!is_array($v)) continue;
+                $key = (string)($v['video_id'] ?? '');
+                if ($key === '') $key = (string)($v['video_url'] ?? '');
+                if ($key === '') continue;
+                $local = (string)($v['local_path'] ?? '');
+                // allProfiles is id ASC, so the last write is the freshest.
+                if ($local !== '') $byKey[$key] = $local;
+            }
+        }
+        if ($byId === []) return $items;
+        foreach ($items as &$it) {
+            if (!is_array($it)) continue;
+            $pid = (int)($it['profile_id'] ?? 0);
+            $idx = (int)($it['video_index'] ?? 0);
+            $local = '';
+            $p = $byId[$pid] ?? null;
+            if ($p !== null) {
+                $vs = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+                $local = (string)($vs[$idx]['local_path'] ?? '');
+            }
+            if ($local === '') {
+                $key = (string)($it['video_id'] ?? '');
+                if ($key === '') $key = (string)($it['video_url'] ?? '');
+                if ($key !== '' && isset($byKey[$key])) $local = $byKey[$key];
+            }
+            if ($local !== '' && str_starts_with($local, '/storage/profile-videos/')) {
+                $fname = substr($local, strlen('/storage/profile-videos/'));
+                if (preg_match('#^[A-Za-z0-9._-]+$#', $fname) && is_file(APP_ROOT . '/storage/profile-videos/' . $fname)) {
+                    $it['local_path'] = $local;
+                    continue;
+                }
+            }
+            $it['local_path'] = '';
         }
         unset($it);
         return $items;

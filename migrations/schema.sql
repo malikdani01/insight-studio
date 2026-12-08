@@ -438,3 +438,29 @@ CREATE TABLE IF NOT EXISTS avatar_backfill_results (
 );
 CREATE INDEX IF NOT EXISTS idx_avatar_runs_ws ON avatar_backfill_runs(workspace_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_avatar_results_run ON avatar_backfill_results(run_id, id);
+
+-- fix54 (2026-12-08) — video warm-up runs (instant playback). One row
+-- per (workspace, day): the worker that downloads today's feed videos
+-- (Home 15 + Friends 10) + the own profile's 25 into
+-- storage/profile-videos/ so reels play instantly with no
+-- "Loading video…". A deploy wipes that directory, so the warm-up
+-- re-runs on boot, after a fetch, and on a Home/Friends visit while
+-- videos are missing. A 'running' row whose updated_at is older than
+-- 30 min means the worker died — a new run may start. The Admin →
+-- Feed page renders the latest run from this row, so progress is
+-- visible while it runs.
+CREATE TABLE IF NOT EXISTS video_warmups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','finished')),
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  finished_at TEXT,
+  total INTEGER NOT NULL DEFAULT 0,
+  done INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0,
+  skipped INTEGER NOT NULL DEFAULT 0,
+  error TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_video_warmups_ws_day ON video_warmups(workspace_id, day, started_at);

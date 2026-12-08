@@ -34,6 +34,7 @@ require __DIR__ . '/../src/ThumbnailStore.php';
 require __DIR__ . '/../src/BoardService.php';
 require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';
+require __DIR__ . '/../src/FeedWarmupService.php';
 require __DIR__ . '/../src/InboxService.php';
 require __DIR__ . '/../src/PoolService.php';
 require __DIR__ . '/../src/FetchJobService.php';
@@ -41,6 +42,10 @@ require __DIR__ . '/../src/VideoDimsBackfill.php';
 require __DIR__ . '/../src/SearchService.php';
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION = [];
+// fix54: the suite drives runJob() with stubbed downloads — a real
+// warm-up worker spawned from complete() would call real yt-dlp
+// against the fixture TikTok URLs. Spawning stays off for the suite.
+FeedWarmupService::$spawnDisabled = true;
 
 Database::migrate();
 check('migrations create users table', Database::tableExists('users'));
@@ -9662,6 +9667,220 @@ check('fix56: the review card renders the per-field source line for a real attri
     })());
 
 @unlink($f52Seed);
+// --- fix54: instant playback — warm the feed + profile videos (2026-12-08) ---
+// Root cause (proven by CDP on the pristine tree, proof/cdp-before.json):
+// after every deploy storage/profile-videos/ is wiped, so every reel
+// goes cold at once; the player then shows "Loading video…" for the
+// full on-demand yt-dlp download (~20s in the fixture, 15–51s live on
+// Render) and the next-2-only prewarm queue cannot keep up with
+// scrolling. Fix: a background worker (bin/feed-warmup.php) downloads
+// today's feed (Home 15 + Friends 10) + the own profile's 25 videos
+// BEFORE scrolling; the feed render re-resolves local_path from the
+// live profile rows (refreshLocalPaths above); the players prime the
+// neighbours' <video> elements. The suite drives the service with a
+// stubbed download runner (a fake yt-dlp that writes a valid webm)
+// and a temp video dir — no network, no real yt-dlp.
+$f54Wid = (function () use ($pdo, $uid): int {
+    $pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix54','fix54')")->execute();
+    $w = (int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$w, $uid, 'owner']);
+    return $w;
+})();
+$f54VidDir = sys_get_temp_dir() . '/insight-fix54-vids-' . bin2hex(random_bytes(4));
+mkdir($f54VidDir, 0770, true);
+$f54TreeDir = APP_ROOT . '/storage/profile-videos';
+@mkdir($f54TreeDir, 0770, true);
+$f54Made = []; // basenames created in the tree storage (cleaned up below)
+// The stub runner writes a minimal valid webm (EBML magic + 2000
+// bytes) for --output and mirrors it into the TREE storage too: in
+// production the temp dir IS the tree dir, and refreshLocalPaths
+// resolves against APP_ROOT — without the mirror a downloaded file
+// would look missing on the next feed render.
+$f54Runner = function (string $cmd) use (&$f54Made, $f54TreeDir): array {
+    if (str_contains($cmd, '--version')) return [0, '2026.12.06'];
+    if (!preg_match("/--output '([^']+)'/", $cmd, $m)) return [1, 'no --output'];
+    $target = str_replace('%(ext)s', 'webm', $m[1]);
+    @mkdir(dirname($target), 0770, true);
+    file_put_contents($target, "\x1A\x45\xDF\xA3" . str_repeat('x', 2000));
+    @copy($target, $f54TreeDir . '/' . basename($target));
+    $f54Made[] = basename($target);
+    return [0, ''];
+};
+$f54FailRunner = function (string $cmd): array { return [1, 'boom']; };
+FeedWarmupService::$videoDir = $f54VidDir;
+FeedWarmupService::$downloadRunner = $f54Runner;
+$f54MkVideo = function (string $id, string $un, ?string $local, bool $withUrl = true): array {
+    return ['title' => 'Fix54 ' . $id, 'cover_url' => '', 'cover_path' => '',
+        'views' => 1000, 'posted_at' => '2026-12-08 10:00:00', 'duration_s' => 3.0,
+        'video_url' => $withUrl ? ('https://www.tiktok.com/@' . $un . '/video/' . $id) : '',
+        'pinned' => false, 'play_urls' => [], 'video_id' => $withUrl ? $id : '',
+        'music' => '', 'music_cover' => '', 'region' => null,
+        'likes' => 10, 'comments' => 0, 'shares' => 0, 'saves' => 0,
+        'author_avatar' => '', 'local_path' => $local ?? ''];
+};
+$f54Ins = function (string $un, array $videos) use ($pdo, $f54Wid, $uid, $f49Cols): int {
+    $pdo->prepare("INSERT INTO profiles $f49Cols VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        ->execute([$f54Wid, $uid, $un, 'Fix54 ' . $un, '', '', '', 0, 0, 0, count($videos), '0',
+            json_encode($videos), 0, '[]', 0, '', 0, '', 0, '', 0, 'integration', 'test']);
+    return (int)$pdo->lastInsertId();
+};
+// Own profile: idx 0 present, idx 1 stale path, idx 2 no path, idx 3
+// no video_id AND no video_url (cannot be downloaded — skipped).
+$f54OwnId = $f54Ins('vaultclips9', [
+    $f54MkVideo('5001', 'vaultclips9', '/storage/profile-videos/f54-present.webm'),
+    $f54MkVideo('5002', 'vaultclips9', '/storage/profile-videos/f54-gone1.webm'),
+    $f54MkVideo('5003', 'vaultclips9', ''),
+    $f54MkVideo('5004', 'vaultclips9', '', false),
+]);
+// Pool profiles: pool1 idx 0 present, idx 1 missing; pool2 idx 0 missing.
+$f54P1Id = $f54Ins('f54pool1', [
+    $f54MkVideo('6001', 'f54pool1', '/storage/profile-videos/f54-present2.webm'),
+    $f54MkVideo('6002', 'f54pool1', ''),
+]);
+$f54P2Id = $f54Ins('f54pool2', [$f54MkVideo('7001', 'f54pool2', '')]);
+foreach (['f54-present.webm', 'f54-present2.webm'] as $f) {
+    file_put_contents($f54VidDir . '/' . $f, "\x1A\x45\xDF\xA3" . str_repeat('x', 2000));
+    file_put_contents($f54TreeDir . '/' . $f, "\x1A\x45\xDF\xA3" . str_repeat('x', 2000));
+    $f54Made[] = $f;
+}
+$f54Dec = function (int $pid) use ($pdo): array {
+    $r = $pdo->query('SELECT * FROM profiles WHERE id=' . $pid)->fetch(PDO::FETCH_ASSOC);
+    $r['videos'] = json_decode((string)$r['videos'], true) ?: [];
+    return $r;
+};
+$f54Day = date('Y-m-d');
+$f54Home = [
+    FeedService::itemFromVideo($f54Dec($f54P1Id), $f54Dec($f54P1Id)['videos'][0], 0, false),
+    FeedService::itemFromVideo($f54Dec($f54P1Id), $f54Dec($f54P1Id)['videos'][1], 1, false),
+];
+$f54Friends = [FeedService::itemFromVideo($f54Dec($f54P2Id), $f54Dec($f54P2Id)['videos'][0], 0, false)];
+$pdo->prepare('INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)')
+    ->execute([$f54Wid, $f54Day, 'home', '', json_encode($f54Home)]);
+$pdo->prepare('INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)')
+    ->execute([$f54Wid, $f54Day, 'friends', '', json_encode($f54Friends)]);
+check('fix54: video_warmups table exists', Database::tableExists('video_warmups'));
+$f54Targets = FeedWarmupService::targets($f54Wid, $f54Day);
+check('fix54: targets are today\'s feed (3) + own profile (3) = 6 — the no-url video is skipped, never faked',
+    count($f54Targets) === 6
+    && count(array_filter($f54Targets, fn($t) => $t['kind'] === 'feed')) === 3
+    && count(array_filter($f54Targets, fn($t) => $t['kind'] === 'profile')) === 3);
+$f54Missing = FeedWarmupService::missingTargets($f54Wid, $f54Day);
+check('fix54: missingTargets counts only the files not on disk (4 of 6)',
+    count($f54Missing) === 4);
+$f54Ready = FeedWarmupService::readiness($f54Wid, $f54Day);
+check('fix54: readiness reports 2/6 ready, 4 missing',
+    ($f54Ready['total'] ?? 0) === 6 && ($f54Ready['ready'] ?? 0) === 2 && ($f54Ready['missing'] ?? 0) === 4);
+$f54P1T1 = null;
+foreach ($f54Targets as $t) if ((int)$t['profile_id'] === $f54P1Id && (int)$t['index'] === 1) $f54P1T1 = $t;
+check('fix54: warmOne with a working runner downloads the video + records local_path + file on disk',
+    (function () use ($f54Wid, $f54P1T1, $f54VidDir, $pdo, $f54P1Id): bool {
+        if ($f54P1T1 === null) return false;
+        if (FeedWarmupService::warmOne($f54Wid, $f54P1T1) !== 'downloaded') return false;
+        $r = $pdo->query('SELECT videos FROM profiles WHERE id=' . $f54P1Id)->fetch(PDO::FETCH_ASSOC);
+        $vs = json_decode((string)$r['videos'], true) ?: [];
+        $lp = (string)($vs[1]['local_path'] ?? '');
+        return $lp !== '' && is_file($f54VidDir . '/' . basename($lp));
+    })());
+$f54P2T0 = null;
+foreach ($f54Targets as $t) if ((int)$t['profile_id'] === $f54P2Id && (int)$t['index'] === 0) $f54P2T0 = $t;
+check('fix54: warmOne with a failing runner reports failed and records nothing',
+    (function () use ($f54Wid, $f54P2T0, $pdo, $f54P2Id, $f54FailRunner, $f54Runner): bool {
+        if ($f54P2T0 === null) return false;
+        FeedWarmupService::$downloadRunner = $f54FailRunner;
+        $r = FeedWarmupService::warmOne($f54Wid, $f54P2T0);
+        FeedWarmupService::$downloadRunner = $f54Runner;
+        if ($r !== 'failed') return false;
+        $row = $pdo->query('SELECT videos FROM profiles WHERE id=' . $f54P2Id)->fetch(PDO::FETCH_ASSOC);
+        $vs = json_decode((string)$row['videos'], true) ?: [];
+        return (string)($vs[0]['local_path'] ?? '') === '';
+    })());
+check('fix54: warmOne with no downloadable URL reports no_url',
+    FeedWarmupService::warmOne($f54Wid, ['profile_id' => $f54OwnId, 'index' => 3, 'video_id' => '', 'video_url' => '']) === 'no_url');
+$f54Run1 = FeedWarmupService::runWarmup($f54Wid, $f54Day, 60);
+check('fix54: runWarmup downloads the rest and finishes (done=6, failed=0, ran=true)',
+    ($f54Run1['ok'] ?? false) === true && ($f54Run1['total'] ?? 0) === 6
+    && ($f54Run1['done'] ?? 0) === 6 && ($f54Run1['failed'] ?? 0) === 0 && ($f54Run1['ran'] ?? false) === true);
+check('fix54: the finished run is recorded (status() shows finished, done=6)',
+    (function () use ($f54Wid): bool {
+        $s = FeedWarmupService::status($f54Wid);
+        $run = $s['run'] ?? null;
+        return is_array($run) && ($run['status'] ?? '') === 'finished' && (int)($run['done'] ?? 0) === 6;
+    })());
+$f54Run2 = FeedWarmupService::runWarmup($f54Wid, $f54Day, 60);
+check('fix54: a second runWarmup is a no-op when everything is warm (ran=false, done=6)',
+    ($f54Run2['ok'] ?? false) === true && ($f54Run2['ran'] ?? true) === false && ($f54Run2['done'] ?? 0) === 6);
+check('fix54: maybeRequestWarmup is a no-op when everything is warm (no worker spawned)',
+    FeedWarmupService::maybeRequestWarmup($f54Wid) === false);
+// Stale-run reclaim: delete one file + clear its path, then leave a
+// running row whose updated_at is 2h old — the next run must sweep
+// it and claim a fresh run instead of reporting already_running.
+$own1Local = (function () use ($pdo, $f54OwnId): string {
+    $r = $pdo->query('SELECT videos FROM profiles WHERE id=' . $f54OwnId)->fetch(PDO::FETCH_ASSOC);
+    $vs = json_decode((string)$r['videos'], true) ?: [];
+    return (string)($vs[1]['local_path'] ?? '');
+})();
+@unlink($f54VidDir . '/' . basename($own1Local));
+@unlink($f54TreeDir . '/' . basename($own1Local));
+ProfileService::setVideoLocalPath($f54Wid, $f54OwnId, 1, '');
+$pdo->prepare("INSERT INTO video_warmups (workspace_id, day, status, started_at, updated_at, total, done) VALUES (?,?, 'running', datetime('now','-2 hours'), datetime('now','-2 hours'), 6, 0)")
+    ->execute([$f54Wid, $f54Day]);
+$f54StaleId = (int)$pdo->lastInsertId();
+$f54Run3 = FeedWarmupService::runWarmup($f54Wid, $f54Day, 60);
+check('fix54: a stale running row is swept so a new run can claim (ran=true, done=6)',
+    ($f54Run3['ok'] ?? false) === true && ($f54Run3['ran'] ?? false) === true && ($f54Run3['done'] ?? 0) === 6
+    && $pdo->query('SELECT status FROM video_warmups WHERE id=' . $f54StaleId)->fetchColumn() === 'finished');
+// Already-running guard: a FRESH running row blocks a new run and a
+// new request (no duplicate yt-dlp bursts).
+$pdo->prepare("INSERT INTO video_warmups (workspace_id, day, status, started_at, updated_at, total, done) VALUES (?,?, 'running', datetime('now'), datetime('now'), 6, 0)")
+    ->execute([$f54Wid, $f54Day]);
+$f54FreshId = (int)$pdo->lastInsertId();
+$p2Local = (function () use ($pdo, $f54P2Id): string {
+    $r = $pdo->query('SELECT videos FROM profiles WHERE id=' . $f54P2Id)->fetch(PDO::FETCH_ASSOC);
+    $vs = json_decode((string)$r['videos'], true) ?: [];
+    return (string)($vs[0]['local_path'] ?? '');
+})();
+@unlink($f54VidDir . '/' . basename($p2Local));
+@unlink($f54TreeDir . '/' . basename($p2Local));
+ProfileService::setVideoLocalPath($f54Wid, $f54P2Id, 0, '');
+$f54Run4 = FeedWarmupService::runWarmup($f54Wid, $f54Day, 60);
+check('fix54: a fresh running row blocks a new run (already_running, no duplicate worker)',
+    ($f54Run4['ok'] ?? true) === false && ($f54Run4['error'] ?? '') === 'already_running');
+check('fix54: maybeRequestWarmup is a no-op while a run is already running',
+    FeedWarmupService::maybeRequestWarmup($f54Wid) === false);
+$pdo->prepare('DELETE FROM video_warmups WHERE id=?')->execute([$f54FreshId]);
+check('fix54: warmOne restores the deleted video after the guard test (downloaded)',
+    $f54P2T0 !== null && FeedWarmupService::warmOne($f54Wid, $f54P2T0) === 'downloaded');
+// refreshLocalPaths (render-time, FeedService): a stale path is
+// cleared, a present file is kept, and a file the warm-up stored
+// AFTER the day payload was built is picked up from the profile row.
+$f54RefId = $f54Ins('f54refresh', [$f54MkVideo('8001', 'f54refresh', '/storage/profile-videos/f54-refresh-present.webm')]);
+$f54StalePid = $f54Ins('f54stale', [$f54MkVideo('8002', 'f54stale', '/storage/profile-videos/f54-gone-refresh.webm')]);
+file_put_contents($f54TreeDir . '/f54-refresh-present.webm', "\x1A\x45\xDF\xA3" . str_repeat('x', 2000));
+$f54Made[] = 'f54-refresh-present.webm';
+$f54RefItems = FeedService::refreshLocalPaths($f54Wid, [
+    ['profile_id' => $f54RefId, 'video_index' => 0, 'local_path' => ''],
+    ['profile_id' => $f54RefId, 'video_index' => 0, 'local_path' => '/storage/profile-videos/f54-refresh-present.webm'],
+    ['profile_id' => $f54StalePid, 'video_index' => 0, 'local_path' => '/storage/profile-videos/f54-gone-refresh.webm'],
+    ['profile_id' => $f54StalePid, 'video_index' => 0, 'local_path' => ''],
+]);
+check('fix54: refreshLocalPaths fills a missing path from the profile row when the file is on disk',
+    (string)($f54RefItems[0]['local_path'] ?? '') === '/storage/profile-videos/f54-refresh-present.webm');
+check('fix54: refreshLocalPaths keeps a present local file',
+    (string)($f54RefItems[1]['local_path'] ?? '') === '/storage/profile-videos/f54-refresh-present.webm');
+check('fix54: refreshLocalPaths clears a stale path whose file is gone (no 404 + dead-CDN round-trips)',
+    (string)($f54RefItems[2]['local_path'] ?? 'x') === '');
+check('fix54: refreshLocalPaths leaves an empty path empty when the profile has no file either',
+    (string)($f54RefItems[3]['local_path'] ?? 'x') === '');
+// Cleanup: the suite's temp DB is discarded, but the tree storage
+// files + temp dir must not leak into the parent's diff.
+FeedWarmupService::$downloadRunner = null;
+FeedWarmupService::$videoDir = null;
+foreach (array_unique($f54Made) as $f) { @unlink($f54VidDir . '/' . $f); @unlink($f54TreeDir . '/' . $f); }
+@unlink($f54VidDir . '/.dl-' . $f54P1Id . '-1.lock');
+@unlink($f54VidDir . '/.dl-' . $f54P2Id . '-0.lock');
+@unlink($f54VidDir . '/.dl-' . $f54OwnId . '-1.lock');
+@unlink($f54VidDir . '/.dl-' . $f54OwnId . '-2.lock');
+@rmdir($f54VidDir);
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

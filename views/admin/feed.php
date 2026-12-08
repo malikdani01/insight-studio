@@ -100,6 +100,30 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
     <?php endif; ?>
   </div>
   <?php endif; ?>
+  <?php /* fix54: video warm-up — visible progress + outcome.
+     $warmupStatus is route-passed: live ready/total/missing counts
+     plus the latest run row (null when no run ever started). Before
+     fix54 this page showed nothing about video readiness, so a Home
+     feed full of "Loading video…" looked identical to a healthy one
+     until the user scrolled it. */ ?>
+  <?php $wu = $warmupStatus ?? ['ready' => 0, 'total' => 0, 'missing' => 0, 'run' => null, 'running' => false]; $wuRun = $wu['run'] ?? null; ?>
+  <div style="border:1px solid var(--hatch-widget-border, #ddd);border-radius:8px;padding:10px;margin-bottom:12px">
+    <p class="small"><b>Video warm-up — instant playback</b><br>
+    <?= (int)($wu['ready'] ?? 0) ?> / <?= (int)($wu['total'] ?? 0) ?> videos ready to play instantly (today's Home 15 + Friends 10 + your profile's 25).
+    <?php if ((int)($wu['missing'] ?? 0) > 0): ?> <?= (int)($wu['missing'] ?? 0) ?> still missing — those reels show "Loading video…" until their file downloads.<?php endif; ?>
+    <?php if ($wuRun !== null): ?><br>
+      <?php if (!empty($wu['running'])): ?>
+        <b style="color:#92400e">Running</b> since <?= e((string)($wuRun['started_at'] ?? '')) ?> — <?= (int)($wuRun['done'] ?? 0) ?> / <?= (int)($wuRun['total'] ?? 0) ?> done (failed <?= (int)($wuRun['failed'] ?? 0) ?> · skipped <?= (int)($wuRun['skipped'] ?? 0) ?>). Reload this page to see it move.
+      <?php else: ?>
+        <b>Finished</b><?php if (($wuRun['finished_at'] ?? '') !== ''): ?> at <?= e((string)$wuRun['finished_at']) ?><?php endif; ?> (started <?= e((string)($wuRun['started_at'] ?? '')) ?>) — <?= (int)($wuRun['total'] ?? 0) ?> videos: ready <?= (int)($wuRun['done'] ?? 0) ?> · failed <?= (int)($wuRun['failed'] ?? 0) ?> · skipped <?= (int)($wuRun['skipped'] ?? 0) ?><?php if (($wuRun['error'] ?? '') !== ''): ?> · <?= e((string)$wuRun['error']) ?><?php endif; ?>.
+      <?php endif; ?>
+    <?php endif; ?></p>
+    <form method="post" action="/admin/feed" style="margin:0">
+      <input type="hidden" name="csrf" value="<?= e(Csrf::token()) ?>">
+      <button type="submit" name="action" value="feed_warmup">Warm up feed + profile videos (one at a time, in the background)</button>
+    </form>
+    <p class="small" style="margin-bottom:0">A deploy wipes the downloaded videos, so the warm-up also runs on its own after every boot and after every profile fetch — this button is for topping it up by hand. Videos already on disk are skipped.</p>
+  </div>
   <?php if ($poolAccounts !== []): ?>
   <div style="overflow-x:auto">
   <table style="width:100%;border-collapse:collapse">

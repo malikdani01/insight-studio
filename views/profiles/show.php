@@ -465,6 +465,30 @@ $tempCls = function (string $field) use ($tempFields): string {
   // change). Disc spin is driven by .pf-playing on #pf-player.
   var pfSoundOn = false;
   var urls = [], urlIdx = 0, videoIdx = -1, swiped = false;
+  // fix54: neighbour preload — the player has ONE visible <video>,
+  // so the next/previous tiles cannot hold their own elements. Two
+  // off-DOM <video preload="auto"> elements buffer the neighbours'
+  // local files instead: the file route sends Cache-Control:
+  // immutable + Range support, so when open() later sets the main
+  // element's src to the same URL, the bytes come from the browser
+  // cache and the swipe plays instantly — forward AND back. No new
+  // downloads are started here (the warm-up worker owns downloads);
+  // a neighbour with no local file is simply not primed, and open()
+  // still auto-downloads it as before.
+  var pfPreloadNext = document.createElement('video');
+  var pfPreloadPrev = document.createElement('video');
+  pfPreloadNext.preload = 'auto'; pfPreloadNext.muted = true;
+  pfPreloadPrev.preload = 'auto'; pfPreloadPrev.muted = true;
+  function pfPrimeNeighbours(idx) {
+    var tiles = grid.querySelectorAll('.pf-tile');
+    var next = tiles[idx + 1], prev = tiles[idx - 1];
+    var nl = next ? (next.getAttribute('data-pf-local') || '') : '';
+    var pl = prev ? (prev.getAttribute('data-pf-local') || '') : '';
+    if (nl !== '') { if (pfPreloadNext.getAttribute('src') !== nl) { pfPreloadNext.src = nl; pfPreloadNext.load(); } }
+    else { pfPreloadNext.removeAttribute('src'); pfPreloadNext.load(); }
+    if (pl !== '') { if (pfPreloadPrev.getAttribute('src') !== pl) { pfPreloadPrev.src = pl; pfPreloadPrev.load(); } }
+    else { pfPreloadPrev.removeAttribute('src'); pfPreloadPrev.load(); }
+  }
   var savesBase = 0, bookmarkSaved = false, loopTimer = null, looping = false;
   var likesBase = 0, videoLiked = false, repostShown = false;
   var lastTap = 0, tapTimer = null, longPressTimer = null, longPressed = false;
@@ -758,6 +782,9 @@ $tempCls = function (string $field) use ($tempFields): string {
       goDownload();
     }
     armStall();
+    // fix54: buffer the neighbours' local files now, so the next
+    // swipe (either direction) plays from the browser cache.
+    pfPrimeNeighbours(idx);
     return true;
   }
   function close() {
