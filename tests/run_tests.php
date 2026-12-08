@@ -7940,7 +7940,13 @@ $f44Tikwm = function (string $username): array {
     if ($username === 'f44fresh') return ['ok' => true, 'data' => ['avatar_url' => 'https://cdn.example.com/f44fresh.jpg']];
     return ['ok' => true, 'data' => []];
 };
-$f44Res = ProfileService::backfillMissingAvatars($wid, $f44Tikwm, $f44Downloader);
+// fix49: the backfill's Novi source must be stubbed too — the fix44
+// job transport set below answers ANY Apify call with canned items,
+// so an unstubbed Novi call would return a URL here and turn the
+// honest no_avatar rows into download failures. 'not_configured'
+// mirrors production with no Apify key set.
+$f44Novi = function (string $username): array { return ['ok' => false, 'error' => 'not_configured']; };
+$f44Res = ProfileService::backfillMissingAvatars($wid, $f44Tikwm, $f44Downloader, null, $f44Novi);
 check('fix44: backfill stores the local avatar from the stored URL, from a fresh TikWM URL when the stored one is dead or missing, and reports no_avatar (never invents) when TikWM has none',
     (function () use ($pdo, $f44Res, $f44StoredId, $f44FreshId, $f44DeadId, $f44NoAvId, $f44HasId, &$f44DlCalls): bool {
         $byId = [];
@@ -7974,7 +7980,7 @@ check('fix44: backfill stores the local avatar from the stored URL, from a fresh
     })());
 check('fix44: backfill is idempotent — a second run stores nothing new and only re-attempts the genuinely avatar-less profile',
     (function () use ($wid, $f44Tikwm, $f44Downloader, $f44NoAvId): bool {
-        $again = ProfileService::backfillMissingAvatars($wid, $f44Tikwm, $f44Downloader);
+        $again = ProfileService::backfillMissingAvatars($wid, $f44Tikwm, $f44Downloader, null, $f44Novi);
         // Scope to f44 profiles: earlier blocks' vaultclips9 rows are
         // still missing (their example.com URLs are dead in the stub
         // world) and are re-attempted too — honestly, not invented.
@@ -8217,7 +8223,7 @@ $f48SimResults = [];
 if ($f48SimRun !== null) {
     $f48SimResults = ProfileService::backfillMissingAvatars($wid, $f48SimTikwm, $f48SimDl, function (array $r) use ($f48SimRun): void {
         ProfileService::recordAvatarBackfillResult($f48SimRun, $r);
-    });
+    }, $f44Novi);
     ProfileService::finishAvatarBackfillRun($f48SimRun);
 }
 check('fix48: live-like simulation — pool profiles stored via the yt-dlp second chance, duplicates honestly no_avatar',
@@ -8292,6 +8298,314 @@ check('fix48: admin feed route + view wire the run card; POST refuses duplicates
     && str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), 'ProfileService::finishAvatarBackfillRun($runId, $error)'));
 foreach (glob(APP_ROOT . '/storage/uploads/f48-*.png') as $f48f) @unlink($f48f);
 @unlink($f48Seed);
+// --- fix49: avatar backfill — find a WORKING avatar source (2026-12-08) ---
+// Live (deploy #38, 19:58 PKT): the fix48 re-run finished in EIGHT
+// seconds for 57 profiles: stored 0 · no_avatar 57 · failed 0, every
+// Detail "TikWM returned no avatar for this account". The fix48 run
+// card worked (it diagnosed this in 8s) — the failure was in the
+// avatar SOURCES, not the plumbing. Diagnosis proven in the fix49
+// tree (~/workspace/.local-test/fix49/proof/fix49-summary.md,
+// experiments E1–E4): (a) the live run's 'no_avatar' branch requires
+// storedUrl==='' AND freshUrl==='' — so the live DB holds avatar_url=''
+// for all 57 AND TikWM returned nothing: the stored-URL download +
+// yt-dlp fallback NEVER ran (no URL to download). E1 reproduces the
+// exact symptom (6 profiles, 0s, 0 downloader calls, all no_avatar);
+// (b) the UPSTREAM drops: ApifyClient::mapProfileItems never tried
+// avatarLarger/avatarMedium/avatarThumb spellings (E2a/E2c) and
+// DROPPED mapItem's author_avatar when building the profile's video
+// rows (E2b) — so the fetch stored no avatar URL anywhere, and the
+// stored videos JSON carried none either; (c) TikWM is unreachable
+// from this VM under ANY UA (E3: api 000, www 403, generic and
+// browser UA alike) — the browser-UA change is unprovable here and
+// stays a live-decider change; (d) the yt-dlp TikTok extractor has
+// NO avatar field (E4: 0 matches in installed 2026.12.06; the user
+// extractor returns a video playlist only) — that lead is dead.
+// The fix: (1) mapProfileItems tries all avatar spellings + carries
+// author_avatar into the video rows; (2) TikWM requests carry a real
+// browser UA + TikTok Referer (Cloudflare blocks generic UAs);
+// (3) the backfill tries, per profile: stored URL → freshest video's
+// author_avatar (in-DB, free) → TikWM → Novi (paid Apify actor run,
+// ~$0.0056/username, last resort only), with one lookup per username
+// (live: 21 vaultclips9 rows share one account) and one download per
+// URL; (4) enrichFromSecondSources calls Novi also when TikWM is ok
+// but carried no avatar; (5) the run Detail names the TikWM/Novi
+// error kinds instead of one collapsed string, so the next live run
+// is diagnosable from the card alone.
+$f49Seed = APP_ROOT . '/storage/uploads/f49-seed.png';
+@copy(APP_ROOT . '/public/assets/img/pf-tab-grid.png', $f49Seed);
+$f49Cols = '(workspace_id, user_id, username, display_name, bio, avatar_path, avatar_url, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, verified, source_type, source_label)';
+$f49Insert = function (string $un, string $path, string $url, string $videosJson = '[]') use ($pdo, $wid, $uid, $f49Cols): int {
+    $pdo->prepare("INSERT INTO profiles $f49Cols VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute([$wid, $uid, $un, 'Fix49 ' . $un, '', $path, $url, 0, 0, 0, 0, '0', $videosJson, 0, '[]', 0, '', 0, '', 0, '', 0, 'integration', 'test']);
+    return (int)$pdo->lastInsertId();
+};
+$f49VideoJson = function (string $authorAvatar): string {
+    $v = ['title' => 't', 'cover_url' => '', 'cover_path' => '', 'views' => 1,
+        'posted_at' => '2026-12-08 10:00:00', 'duration_s' => 10.0,
+        'video_url' => 'https://www.tiktok.com/@x/video/1', 'pinned' => false,
+        'play_urls' => [], 'video_id' => '1', 'music' => '', 'music_cover' => '',
+        'region' => null, 'likes' => 1, 'comments' => 0, 'shares' => 0, 'saves' => 0];
+    if ($authorAvatar !== '') $v['author_avatar'] = $authorAvatar;
+    return json_encode([$v]);
+};
+// (1) mapProfileItems: avatarLarger/avatarMedium/avatarThumb spellings.
+check('fix49: mapProfileItems reads the avatar from avatarLarger spellings (profile row + authorMeta + timeline rows)',
+    (function (): bool {
+        $prof = ApifyClient::mapProfileItems([[
+            'dataType' => 'profile', 'uniqueId' => 'f49a', 'nickName' => 'A',
+            'avatarLarger' => 'https://cdn.example.com/a-lg.jpg',
+            'authorMeta' => ['avatarLarger' => 'https://cdn.example.com/a-meta-lg.jpg'],
+            'videos' => [],
+        ]], 'f49a');
+        $tl = ApifyClient::mapProfileItems([[
+            'id' => '1', 'text' => 't', 'webVideoUrl' => 'https://www.tiktok.com/@f49a/video/1',
+            'createTime' => 1765000000, 'playCount' => 1,
+            'authorMeta' => ['avatarMedium' => 'https://cdn.example.com/a-tl-md.jpg', 'name' => 'f49a'],
+            'covers' => [], 'videoMeta' => ['duration' => 10],
+        ]], 'f49a');
+        return ($prof['avatar_url'] ?? '') === 'https://cdn.example.com/a-lg.jpg'
+            && ($tl['avatar_url'] ?? '') === 'https://cdn.example.com/a-tl-md.jpg';
+    })());
+// (2) mapProfileItems video rows carry author_avatar (mapItem has it).
+check('fix49: mapProfileItems video rows carry author_avatar into the stored videos JSON',
+    (function (): bool {
+        $m = ApifyClient::mapProfileItems([[
+            'dataType' => 'profile', 'uniqueId' => 'f49a', 'nickName' => 'A',
+            'videos' => [[
+                'id' => '1', 'text' => 't', 'webVideoUrl' => 'https://www.tiktok.com/@f49a/video/1',
+                'createTime' => 1765000000, 'playCount' => 1,
+                'authorMeta' => ['avatar' => 'https://cdn.example.com/a-av.jpg', 'name' => 'f49a'],
+                'covers' => [], 'videoMeta' => ['duration' => 10],
+            ]],
+        ]], 'f49a');
+        return ($m['videos'][0]['author_avatar'] ?? '') === 'https://cdn.example.com/a-av.jpg';
+    })());
+// (3) mapItem author avatar also tries avatarLarger/avatarThumb.
+check('fix49: mapItem author avatar tries avatarLarger/avatarThumb spellings',
+    (function (): bool {
+        $mv = ApifyClient::mapItem([
+            'id' => '1', 'text' => 't', 'webVideoUrl' => 'https://www.tiktok.com/@f49a/video/1',
+            'createTime' => 1765000000, 'playCount' => 1,
+            'authorMeta' => ['avatarThumb' => 'https://cdn.example.com/a-th.jpg', 'name' => 'f49a'],
+            'covers' => [], 'videoMeta' => ['duration' => 10],
+        ], 'https://www.tiktok.com/@f49a/video/1');
+        return ($mv['author_avatar'] ?? '') === 'https://cdn.example.com/a-th.jpg';
+    })());
+// (4) TikWM requests carry a real browser UA + TikTok Referer (no more
+// generic 'InsightStudio/1.0' for Cloudflare to block on sight).
+check('fix49: TikWM requests carry a real browser UA + TikTok Referer (Cloudflare blocks generic UAs)',
+    (function (): bool {
+        $h = TikWmClient::requestHeaders();
+        $joined = implode("\n", $h);
+        return str_contains($joined, 'Mozilla/5.0 (Linux; Android 13; Pixel 7)')
+            && str_contains($joined, 'Chrome/120.0.0.0')
+            && str_contains($joined, 'Referer: https://www.tiktok.com/')
+            && !str_contains($joined, 'InsightStudio/1.0');
+    })());
+// (5) enrichFromSecondSources calls Novi when TikWM is ok but carried
+// no avatar (before fix49 the Novi fallback was skipped entirely in
+// that case, so the fetch kept no avatar_url even though Novi had one).
+check('fix49: enrichFromSecondSources calls Novi when TikWM is ok but has no avatar',
+    (function (): bool {
+        $noviCalls = 0;
+        // fetchProfileViaNovi needs an API key (any non-empty one —
+        // the transport below answers instead of the network).
+        Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+        TikWmClient::setTransport(function (string $url): array {
+            if (str_contains($url, '/user/info')) return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['user' => ['unique_id' => 'f49x', 'follower_count' => 10, 'following_count' => 1, 'total_favorited' => 2, 'aweme_count' => 3], 'stats' => []]])];
+            return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['videos' => []]])];
+        });
+        ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use (&$noviCalls): array {
+            $noviCalls++;
+            if ($method === 'POST' && str_contains($path, '/runs')) return ['ok' => true, 'data' => ['data' => ['id' => 'run-f49', 'defaultDatasetId' => 'ds-f49']]];
+            if ($method === 'GET' && str_contains($path, '/actor-runs/')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+            if ($method === 'GET' && str_contains($path, '/datasets/')) return ['ok' => true, 'data' => [['unique_id' => 'f49x', 'avatarLarger' => 'https://cdn.example.com/f49novi.jpg', 'follower_count' => 10]]];
+            return ['ok' => false, 'error' => 'unexpected'];
+        });
+        $d = ProfileService::enrichFromSecondSources(['username' => 'f49x', 'videos' => []], 'f49x', $tikwmCalled, $noviCalled);
+        TikWmClient::setTransport(null);
+        ApifyClient::setApiTransport(null);
+        Settings::delete('apify_api_key');
+        return $tikwmCalled === true && $noviCalled === true && $noviCalls > 0
+            && ($d['avatar_url'] ?? '') === 'https://cdn.example.com/f49novi.jpg';
+    })());
+// (6) enrichFromSecondSources does NOT call Novi when TikWM already
+// supplied an avatar (no wasted paid actor run).
+check('fix49: enrichFromSecondSources skips Novi when TikWM already supplied an avatar',
+    (function (): bool {
+        $noviCalls = 0;
+        // Key set on purpose: if the code regressed and called Novi,
+        // the transport must be reached (and the test must fail) —
+        // without a key it would bail on 'not_configured' unnoticed.
+        Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+        TikWmClient::setTransport(function (string $url): array {
+            if (str_contains($url, '/user/info')) return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['user' => ['unique_id' => 'f49y', 'avatarLarger' => 'https://cdn.example.com/f49tikwm.jpg', 'follower_count' => 10], 'stats' => []]])];
+            return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['videos' => []]])];
+        });
+        ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use (&$noviCalls): array {
+            $noviCalls++;
+            return ['ok' => false, 'error' => 'never_called'];
+        });
+        $d = ProfileService::enrichFromSecondSources(['username' => 'f49y', 'videos' => []], 'f49y', $tikwmCalled, $noviCalled);
+        TikWmClient::setTransport(null);
+        ApifyClient::setApiTransport(null);
+        Settings::delete('apify_api_key');
+        return $noviCalled === false && $noviCalls === 0
+            && ($d['avatar_url'] ?? '') === 'https://cdn.example.com/f49tikwm.jpg';
+    })());
+// (7) Live-like simulation at the backfill level — the deploy #38 shape:
+// stored avatar_url EMPTY for every profile; TikWM unreachable for
+// every account; pool profiles' OWN videos carry author_avatar; the
+// vaultclips9 duplicates' videos carry none. Expected: pool profiles
+// stored via their video author_avatar (no TikWM/Novi call needed for
+// them), duplicates honestly no_avatar with the TikWM error kind in
+// the Detail — and the download is attempted exactly once per URL
+// even though two duplicate profiles share one username's lookup.
+$f49SimIds = [];
+$f49SimIds['pool1'] = $f49Insert('f49pool1', '', '', $f49VideoJson('https://p16-sign-va.tiktokcdn.com/f49pool1-av.jpg'));
+$f49SimIds['pool2'] = $f49Insert('f49pool2', '', '', $f49VideoJson('https://p16-sign-va.tiktokcdn.com/f49pool2-av.jpg'));
+$f49SimIds['dup1'] = $f49Insert('f49vault', '', '', $f49VideoJson(''));
+$f49SimIds['dup2'] = $f49Insert('f49vault', '', '', $f49VideoJson(''));
+$f49SimTikwmByUser = [];
+$f49SimNoviByUser = [];
+$f49SimTikwm = function (string $u) use (&$f49SimTikwmByUser): array {
+    $f49SimTikwmByUser[$u] = ($f49SimTikwmByUser[$u] ?? 0) + 1;
+    return ['ok' => false, 'error' => 'tikwm_unreachable'];
+};
+$f49SimNovi = function (string $u) use (&$f49SimNoviByUser): array {
+    $f49SimNoviByUser[$u] = ($f49SimNoviByUser[$u] ?? 0) + 1;
+    return ['ok' => false, 'error' => 'not_configured'];
+};
+$f49SimDlCalls = [];
+$f49SimDl = function (string $url) use ($f49Seed, &$f49SimDlCalls): ?string {
+    $f49SimDlCalls[] = $url;
+    $dest = 'storage/uploads/f49-sim-' . bin2hex(random_bytes(4)) . '.png';
+    @copy($f49Seed, APP_ROOT . '/' . $dest);
+    return $dest;
+};
+$f49SimRun = ProfileService::startAvatarBackfillRun($wid, count(ProfileService::missingAvatarProfiles($wid)));
+$f49SimResults = [];
+if ($f49SimRun !== null) {
+    $f49SimResults = ProfileService::backfillMissingAvatars($wid, $f49SimTikwm, $f49SimDl, function (array $r) use ($f49SimRun): void {
+        ProfileService::recordAvatarBackfillResult($f49SimRun, $r);
+    }, $f49SimNovi);
+    ProfileService::finishAvatarBackfillRun($f49SimRun);
+}
+check('fix49: live-like simulation — pool profiles stored via their video author_avatar, duplicates honestly no_avatar',
+    (function () use ($f49SimResults, $f49SimIds): bool {
+        $byId = [];
+        foreach ($f49SimResults as $r) $byId[(int)($r['profile_id'] ?? 0)] = (string)($r['status'] ?? '');
+        return ($byId[$f49SimIds['pool1']] ?? '') === 'stored'
+            && ($byId[$f49SimIds['pool2']] ?? '') === 'stored'
+            && ($byId[$f49SimIds['dup1']] ?? '') === 'no_avatar'
+            && ($byId[$f49SimIds['dup2']] ?? '') === 'no_avatar';
+    })());
+check('fix49: simulation details name the source (video author_avatar) and the TikWM error kind (tikwm_unreachable)',
+    (function () use ($f49SimResults, $f49SimIds): bool {
+        $byId = [];
+        foreach ($f49SimResults as $r) $byId[(int)($r['profile_id'] ?? 0)] = (string)($r['detail'] ?? '');
+        return str_contains($byId[$f49SimIds['pool1']] ?? '', 'via video author_avatar')
+            && str_contains($byId[$f49SimIds['dup1']] ?? '', 'tikwm_unreachable')
+            && str_contains($byId[$f49SimIds['dup1']] ?? '', 'Novi: not_configured');
+    })());
+check('fix49: one lookup per username — TikWM + Novi called once for the two f49vault duplicates, download once per URL',
+    (function () use ($f49SimTikwmByUser, $f49SimNoviByUser, $f49SimDlCalls): bool {
+        // The workspace holds other missing profiles from earlier
+        // blocks, so only the f49vault username is counted here:
+        // two duplicate profiles, one TikWM call, one Novi call.
+        // Downloads: one per URL (each pool avatar URL once).
+        $dlCounts = array_count_values($f49SimDlCalls);
+        $poolDl = count(array_filter($f49SimDlCalls, fn($u) => str_contains($u, 'f49pool')));
+        return ($f49SimTikwmByUser['f49vault'] ?? 0) === 1
+            && ($f49SimNoviByUser['f49vault'] ?? 0) === 1
+            && $poolDl === 2
+            && max($dlCounts) === 1; // no URL downloaded twice
+    })());
+check('fix49: after the simulation the missing list holds only the genuinely avatar-less duplicates',
+    (function () use ($wid, $f49SimIds): bool {
+        $ids = array_map(fn($p) => (int)$p['profile_id'], ProfileService::missingAvatarProfiles($wid));
+        return in_array($f49SimIds['dup1'], $ids, true)
+            && in_array($f49SimIds['dup2'], $ids, true)
+            && !in_array($f49SimIds['pool1'], $ids, true)
+            && !in_array($f49SimIds['pool2'], $ids, true);
+    })());
+// (8) Novi as last resort: videos carry no avatar and TikWM is down —
+// a Novi-supplied URL stores the avatar (and the Detail says so).
+$f49NoviIds = [];
+$f49NoviIds['pool'] = $f49Insert('f49novi1', '', '', $f49VideoJson(''));
+$f49NoviTikwm = function (string $u): array { return ['ok' => false, 'error' => 'tikwm_unreachable']; };
+$f49NoviFetch = function (string $u): array {
+    if ($u === 'f49novi1') return ['ok' => true, 'data' => ['avatar_url' => 'https://p16-sign-va.tiktokcdn.com/f49novi1-av.jpg']];
+    return ['ok' => false, 'error' => 'novi_no_data'];
+};
+$f49NoviRes = ProfileService::backfillMissingAvatars($wid, $f49NoviTikwm, $f49SimDl, null, $f49NoviFetch);
+check('fix49: Novi supplies the avatar when the free sources have none (stored via Novi, source named)',
+    (function () use ($f49NoviRes, $f49NoviIds): bool {
+        $byId = [];
+        foreach ($f49NoviRes as $r) $byId[(int)($r['profile_id'] ?? 0)] = $r;
+        $row = $byId[$f49NoviIds['pool']] ?? [];
+        return ($row['status'] ?? '') === 'stored'
+            && str_contains((string)($row['detail'] ?? ''), 'via Novi');
+    })());
+// (9) A URL that exists but fails every download is 'failed' (not
+// no_avatar), and the Detail names the sources that were tried.
+$f49FailId = $f49Insert('f49fail1', '', 'https://p16-sign-va.tiktokcdn.com/f49fail.jpg', $f49VideoJson(''));
+$f49FailDl = function (string $url): ?string { return null; };
+$f49FailRes = ProfileService::backfillMissingAvatars($wid, $f49NoviTikwm, $f49FailDl, null, $f49NoviFetch);
+check('fix49: an existing URL that fails every download is failed (not no_avatar) with the tried sources named',
+    (function () use ($f49FailRes, $f49FailId): bool {
+        $byId = [];
+        foreach ($f49FailRes as $r) $byId[(int)($r['profile_id'] ?? 0)] = $r;
+        $row = $byId[$f49FailId] ?? [];
+        return ($row['status'] ?? '') === 'failed'
+            && str_contains((string)($row['detail'] ?? ''), 'stored URL');
+    })());
+// (10) Idempotency: a second run stores nothing new — the stored
+// profiles are skipped, only the avatar-less duplicates are
+// re-attempted (and stay no_avatar, honestly).
+check('fix49: backfill is idempotent — a second run stores nothing new and only re-attempts the avatar-less profiles',
+    (function () use ($wid, $f49SimTikwm, $f49SimDl, $f49Novi, $f49SimIds, $f49NoviIds): bool {
+        $again = ProfileService::backfillMissingAvatars($wid, $f49SimTikwm, $f49SimDl, null, $f49Novi);
+        $againF49 = array_values(array_filter($again, fn($r) => str_starts_with((string)($r['username'] ?? ''), 'f49')));
+        $byId = [];
+        foreach ($againF49 as $r) $byId[(int)($r['profile_id'] ?? 0)] = (string)($r['status'] ?? '');
+        // f49pool1/pool2 + f49novi1 are stored now (skipped); the two
+        // f49vault duplicates + f49fail1 are re-attempted and stay
+        // no_avatar/failed — nothing new is stored.
+        return !isset($byId[$f49SimIds['pool1']]) && !isset($byId[$f49SimIds['pool2']])
+            && !isset($byId[$f49NoviIds['pool']])
+            && ($byId[$f49SimIds['dup1']] ?? '') === 'no_avatar'
+            && ($byId[$f49SimIds['dup2']] ?? '') === 'no_avatar';
+    })());
+// (11) Fetch pipeline: a fresh fetch persists avatar_url even when the
+// avatar download fails (the backfill exists to retry it later — a
+// fetch must never again create an avatar-less profile with no URL
+// to retry). Proven via reviewFromFetch + createFromReview: the
+// review carries $d['avatar_url'] through to the profile row.
+check('fix49: a fresh fetch persists avatar_url even when the avatar download fails (review carries it to the profile)',
+    (function () use ($wid, $uid): bool {
+        $review = ProfileService::reviewFromFetch(
+            ['username' => 'f49persist', 'display_name' => 'P', 'bio' => '', 'avatar_url' => 'https://p16-sign-va.tiktokcdn.com/f49persist.jpg', 'following' => 1, 'followers' => 2, 'likes' => 3, 'video_count' => 1, 'verified' => false],
+            'f49persist', '', [['title' => 't', 'video_url' => '', 'video_id' => '1']]);
+        $id = ProfileService::createFromReview($wid, $uid, $review);
+        $st = Database::pdo()->prepare('SELECT avatar_url, avatar_path FROM profiles WHERE id=?');
+        $st->execute([$id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+        return ($row['avatar_url'] ?? '') === 'https://p16-sign-va.tiktokcdn.com/f49persist.jpg'
+            && ($row['avatar_path'] ?? 'x') === '';
+    })());
+// (12) Wiring: the backfill passes the Novi seam (5th arg) and the
+// TikWM client sends browser headers; the CLI call is unchanged.
+check('fix49: wiring — backfill accepts the Novi seam, TikWM uses browser headers, CLI unchanged',
+    str_contains(file_get_contents(__DIR__ . '/../src/ProfileService.php'), 'ApifyClient::fetchProfileViaNovi')
+    && str_contains(file_get_contents(__DIR__ . '/../src/ProfileService.php'), 'videoAuthorAvatar')
+    && str_contains(file_get_contents(__DIR__ . '/../src/TikWmClient.php'), 'requestHeaders()')
+    && str_contains(file_get_contents(__DIR__ . '/../src/TikWmClient.php'), 'CURLOPT_HTTPHEADER => self::requestHeaders()')
+    && !str_contains(file_get_contents(__DIR__ . '/../src/TikWmClient.php'), "CURLOPT_USERAGENT => 'InsightStudio/1.0'")
+    && str_contains(file_get_contents(__DIR__ . '/../src/ApifyClient.php'), "avatarLarger")
+    && str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), 'ProfileService::backfillMissingAvatars($wsId, null, null, function'))
+    && str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), "require __DIR__ . '/../src/ApifyClient.php'");
+foreach (glob(APP_ROOT . '/storage/uploads/f49-*.png') as $f49f) @unlink($f49f);
+@unlink($f49Seed);
 
 // --- fix46: FULL profile-page + grid comparison (2026-12-08) ---
 // User 16:50 PKT (two new phone shots 899x2048, scale 2.288): "upar wala theek hai,

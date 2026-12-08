@@ -27,6 +27,7 @@ require __DIR__ . '/../config.php';
 require __DIR__ . '/../src/Database.php';
 require __DIR__ . '/../src/Helpers.php';
 require __DIR__ . '/../src/Settings.php';
+require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/TikWmClient.php';
 require __DIR__ . '/../src/ThumbnailStore.php';
 require __DIR__ . '/../src/YtDlpDownload.php';

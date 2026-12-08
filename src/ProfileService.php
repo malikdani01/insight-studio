@@ -492,9 +492,16 @@ final class ProfileService {
                 $d['videos'] = $videos;
             }
             // Novi is the backup: only when TikWM's profile call failed
-            // or returned nothing usable. (A failed posts call alone
-            // does not trigger Novi — Novi returns no videos.)
-            if (!$tikwmOk) {
+            // or returned nothing usable — OR when TikWM answered but
+            // carried no avatar (fix49: a TikWM "ok" without an avatar
+            // used to skip Novi entirely, so the fetch kept no
+            // avatar_url even though Novi had one; the live pool fetch
+            // stored avatar_url='' for all 57 profiles). A failed
+            // posts call alone does not trigger Novi — Novi returns
+            // no videos. The fill below is empty-only, so widening
+            // the condition only ever ADDS the avatar (and any other
+            // field TikWM left empty) from a real second source.
+            if (!$tikwmOk || $isEmpty($d['avatar_url'] ?? null)) {
                 $noviCalled = true;
                 $novi = ApifyClient::fetchProfileViaNovi($username);
                 if (($novi['ok'] ?? false) === true && !empty($novi['data'])) {
@@ -601,6 +608,24 @@ final class ProfileService {
      * not missing — thumb_src() is the same existence check the rail
      * uses, so the list and the rail can never disagree.
      */
+    /**
+     * fix49 (2026-12-08) — the freshest video's author avatar for a
+     * profile, from its own stored videos JSON (ApifyClient maps
+     * author_avatar per video row; the profile's own avatar is the
+     * same account's photo, never invented). The videos are newest
+     * first, so the first non-empty author_avatar is the freshest.
+     * '' when no video carries one (live pre-fix49 profiles: the
+     * mapper dropped it, so their videos carry none).
+     */
+    public static function videoAuthorAvatar(array $profile): string {
+        foreach (self::decodeVideos($profile) as $v) {
+            if (!is_array($v)) continue;
+            $a = trim((string)($v['author_avatar'] ?? ''));
+            if ($a !== '') return $a;
+        }
+        return '';
+    }
+
     public static function missingAvatarProfiles(int $wsId): array {
         $out = [];
         foreach (FeedService::allProfiles($wsId) as $p) {
@@ -609,82 +634,165 @@ final class ProfileService {
                 'profile_id' => (int)$p['id'],
                 'username' => (string)($p['username'] ?? ''),
                 'avatar_url' => (string)($p['avatar_url'] ?? ''),
+                // fix49: the profile's own videos may carry the
+                // avatar (see videoAuthorAvatar) — a free in-DB
+                // source the backfill tries before any live lookup.
+                'video_avatar_url' => self::videoAuthorAvatar($p),
             ];
         }
         return $out;
     }
 
     /**
-     * fix44 (2026-12-08) — backfill the missing local avatars found
-     * by missingAvatarProfiles(): download each profile's avatar photo
-     * into storage/uploads/ (the backed-up area — never
-     * storage/profile-videos/, which redeploys wipe) and store the
-     * local path on the profile, so the rail serves a durable local
-     * file instead of the expiring remote URL. Per profile, in order:
-     *   (1) try the STORED avatar_url first (3 attempts) — the URL
-     *       TikWM/Apify returned at fetch time may still be alive;
-     *   (2) when there is no stored URL, or its download failed, ask
-     *       TikWM for a FRESH avatar URL (userInfo) and try that —
-     *       a fresh signed URL replaces an expired one;
-     *   (3) when TikWM also has no avatar (BBC News, profile 30 —
-     *       TikWM returns no usable avatar), record 'no_avatar' and
-     *       leave the profile untouched: NO invented face or logo is
-     *       ever stored — the honest silhouette stays for that one.
-     * Idempotent: a profile that already has a valid local avatar is
-     * skipped, so re-running is safe. Videos, counts, bio and every
-     * other field are never touched. Never throws per profile — a
-     * failure lands as status 'failed' with the reason. Returns one
-     * result row per missing profile: ['profile_id','username',
-     * 'status' => 'stored'|'skipped'|'no_avatar'|'failed',
-     * 'detail' => <stored path | reason>]. $tikwmFetcher /
-     * $downloader are the test seams (same callable shapes as
-     * TikWmClient::userInfo / ThumbnailStore::fetchAvatarToStorage);
-     * production passes none. $onResult, when given, is called with
-     * each result row as it is produced (fix48: the CLI records it
-     * into the run row so Admin → Feed shows live progress).
+     * fix44 (2026-12-08) + fix49 (2026-12-08) — backfill the missing
+     * local avatars found by missingAvatarProfiles(): download each
+     * profile's avatar photo into storage/uploads/ (the backed-up
+     * area — never storage/profile-videos/, which redeploys wipe)
+     * and store the local path on the profile, so the rail serves a
+     * durable local file instead of the expiring remote URL. Per
+     * profile, in order (fix49: the live deploy #38 run finished in
+     * 8s with 0/57 stored because the DB held avatar_url='' for all
+     * 57 AND TikWM returned nothing — there was no URL to download
+     * at all, so the yt-dlp fallback never ran):
+     *   (1) the STORED avatar_url first;
+     *   (2) the freshest video's author_avatar from the profile's
+     *       OWN stored videos (free, in-DB — Apify maps it per video
+     *       row since fix49; pre-fix49 profiles have none);
+     *   (3) a FRESH avatar URL from TikWM userInfo (free; browser UA
+     *       since fix49 — Cloudflare blocks the old generic UA);
+     *   (4) Novi (paid Apify actor run, ~$0.0056 per username — last
+     *       resort, only when every free source failed).
+     * One lookup per USERNAME (fix49): the missing list holds many
+     * duplicate profiles of one account (live: 21 vaultclips9 rows)
+     * — TikWM and Novi are account-level lookups, so resolving once
+     * and reusing the URL saves time and Novi credits; the download
+     * is likewise done once per URL and the stored path shared.
+     * When no source yields a URL the profile is honestly
+     * 'no_avatar' (never invented); when URLs exist but every
+     * download fails it is 'failed'. The Detail names the source
+     * that stored the photo, or — for no_avatar/failed — the exact
+     * TikWM/Novi error kinds, so the next live run is diagnosable
+     * from the Admin run card alone. Idempotent: a profile that
+     * already has a valid local avatar is skipped, so re-running is
+     * safe. Videos, counts, bio and every other field are never
+     * touched. Never throws per profile — a failure lands as status
+     * 'failed' with the reason. Returns one result row per missing
+     * profile: ['profile_id','username','status' =>
+     * 'stored'|'skipped'|'no_avatar'|'failed','detail' => <stored
+     * path + source | reason>]. $tikwmFetcher / $downloader /
+     * $noviFetcher are the test seams (same callable shapes as
+     * TikWmClient::userInfo / ThumbnailStore::fetchAvatarToStorage /
+     * ApifyClient::fetchProfileViaNovi); production passes none.
+     * $onResult, when given, is called with each result row as it is
+     * produced (fix48: the CLI records it into the run row so Admin
+     * → Feed shows live progress).
      */
-    public static function backfillMissingAvatars(int $wsId, ?callable $tikwmFetcher = null, ?callable $downloader = null, ?callable $onResult = null): array {
+    public static function backfillMissingAvatars(int $wsId, ?callable $tikwmFetcher = null, ?callable $downloader = null, ?callable $onResult = null, ?callable $noviFetcher = null): array {
         $pdo = Database::pdo();
         $results = [];
         $fetchTikwm = $tikwmFetcher ?? static fn(string $u): array => TikWmClient::userInfo($u);
+        $fetchNovi = $noviFetcher ?? static fn(string $u): array => ApifyClient::fetchProfileViaNovi($u);
         $download = $downloader ?? static fn(string $u): ?string => ThumbnailStore::fetchAvatarToStorage($u);
+        // fix49: per-username lookup memo (see docblock) + per-URL
+        // download memo. $tikwmByUser/$noviByUser hold
+        // ['url' => resolved avatar URL or '', 'error' => TikWM/Novi
+        // error kind or ''].
+        $tikwmByUser = [];
+        $noviByUser = [];
+        $storedByUrl = [];
+        $tryDownload = function (string $url) use (&$storedByUrl, $download): ?string {
+            if (array_key_exists($url, $storedByUrl)) return $storedByUrl[$url];
+            $storedByUrl[$url] = $download($url);
+            return $storedByUrl[$url];
+        };
+        $resolveTikwm = function (string $username) use (&$tikwmByUser, $fetchTikwm): array {
+            if (!array_key_exists($username, $tikwmByUser)) {
+                $info = $fetchTikwm($username);
+                $tikwmByUser[$username] = [
+                    'url' => ($info['ok'] ?? false) === true ? (string)($info['data']['avatar_url'] ?? '') : '',
+                    'error' => ($info['ok'] ?? false) === true ? '' : (string)($info['error'] ?? 'tikwm_error'),
+                ];
+            }
+            return $tikwmByUser[$username];
+        };
+        $resolveNovi = function (string $username) use (&$noviByUser, $fetchNovi): array {
+            if (!array_key_exists($username, $noviByUser)) {
+                $novi = $fetchNovi($username);
+                $noviByUser[$username] = [
+                    'url' => ($novi['ok'] ?? false) === true ? (string)($novi['data']['avatar_url'] ?? '') : '',
+                    'error' => ($novi['ok'] ?? false) === true ? '' : (string)($novi['error'] ?? 'novi_error'),
+                ];
+            }
+            return $noviByUser[$username];
+        };
         foreach (self::missingAvatarProfiles($wsId) as $row) {
             $pid = (int)$row['profile_id'];
             $username = (string)$row['username'];
             $storedUrl = (string)$row['avatar_url'];
+            $videoUrl = (string)($row['video_avatar_url'] ?? '');
             $result = ['profile_id' => $pid, 'username' => $username, 'status' => 'failed', 'detail' => ''];
             try {
                 $stored = null;
                 $usedUrl = '';
+                $via = '';
+                $tried = [];
+                // (1) Stored URL.
                 if ($storedUrl !== '') {
-                    $stored = $download($storedUrl);
-                    if ($stored !== null && $stored !== '') $usedUrl = $storedUrl;
+                    $tried[] = 'stored URL';
+                    $stored = $tryDownload($storedUrl);
+                    if ($stored !== null && $stored !== '') { $usedUrl = $storedUrl; $via = 'stored URL'; }
                     else $stored = null;
                 }
+                // (2) Freshest video's author_avatar (in-DB, free).
+                if ($stored === null && $videoUrl !== '' && $videoUrl !== $storedUrl) {
+                    $tried[] = 'video author_avatar';
+                    $stored = $tryDownload($videoUrl);
+                    if ($stored !== null && $stored !== '') { $usedUrl = $videoUrl; $via = 'video author_avatar'; }
+                    else $stored = null;
+                }
+                // (3) TikWM userInfo (free).
+                $tikwmError = '';
+                $tikwmUrl = '';
                 if ($stored === null) {
-                    // Stored URL missing or dead (expired signature) —
-                    // ask TikWM for a fresh one.
-                    $info = $fetchTikwm($username);
-                    $freshUrl = ($info['ok'] ?? false) === true ? (string)($info['data']['avatar_url'] ?? '') : '';
-                    if ($freshUrl !== '' && $freshUrl !== $storedUrl) {
-                        $stored = $download($freshUrl);
-                        if ($stored !== null && $stored !== '') $usedUrl = $freshUrl;
+                    $tikwm = $resolveTikwm($username);
+                    $tikwmUrl = (string)$tikwm['url'];
+                    $tikwmError = (string)$tikwm['error'];
+                    if ($tikwmUrl !== '' && $tikwmUrl !== $storedUrl && $tikwmUrl !== $videoUrl) {
+                        $tried[] = 'TikWM';
+                        $stored = $tryDownload($tikwmUrl);
+                        if ($stored !== null && $stored !== '') { $usedUrl = $tikwmUrl; $via = 'TikWM'; }
                         else $stored = null;
                     }
-                    if ($stored === null) {
-                        $result['status'] = ($storedUrl === '' && $freshUrl === '') ? 'no_avatar' : 'failed';
-                        $result['detail'] = $result['status'] === 'no_avatar'
-                            ? 'TikWM returned no avatar for this account'
-                            : 'avatar download failed for the stored and the fresh URL';
-                        $results[] = $result;
-                        if ($onResult !== null) $onResult($result);
-                        continue;
+                }
+                // (4) Novi (paid Apify actor run — last resort only).
+                $noviError = '';
+                $noviUrl = '';
+                if ($stored === null) {
+                    $novi = $resolveNovi($username);
+                    $noviUrl = (string)$novi['url'];
+                    $noviError = (string)$novi['error'];
+                    if ($noviUrl !== '' && $noviUrl !== $storedUrl && $noviUrl !== $videoUrl && $noviUrl !== $tikwmUrl) {
+                        $tried[] = 'Novi';
+                        $stored = $tryDownload($noviUrl);
+                        if ($stored !== null && $stored !== '') { $usedUrl = $noviUrl; $via = 'Novi'; }
+                        else $stored = null;
                     }
+                }
+                if ($stored === null) {
+                    $anyUrl = $storedUrl !== '' || $videoUrl !== '' || $tikwmUrl !== '' || $noviUrl !== '';
+                    $result['status'] = !$anyUrl ? 'no_avatar' : 'failed';
+                    $result['detail'] = $result['status'] === 'no_avatar'
+                        ? 'no avatar found (TikWM: ' . ($tikwmError !== '' ? $tikwmError : 'no avatar')
+                            . '; Novi: ' . ($noviError !== '' ? $noviError : 'no avatar') . ')'
+                        : 'avatar download failed for: ' . implode(', ', $tried);
+                    $results[] = $result;
+                    if ($onResult !== null) $onResult($result);
+                    continue;
                 }
                 $upd = $pdo->prepare('UPDATE profiles SET avatar_path = ?, avatar_url = ? WHERE id = ?');
                 $upd->execute([(string)$stored, $usedUrl, $pid]);
                 $result['status'] = 'stored';
-                $result['detail'] = (string)$stored;
+                $result['detail'] = (string)$stored . ' (via ' . $via . ')';
             } catch (Throwable $e) {
                 $result['status'] = 'failed';
                 $result['detail'] = 'backfill error: ' . $e->getMessage();

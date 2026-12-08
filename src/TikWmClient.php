@@ -193,6 +193,29 @@ class TikWmClient {
         return null;
     }
 
+    /**
+     * fix49 (2026-12-08) — the headers TikWM requests carry. TikWM
+     * sits behind Cloudflare, whose Browser Integrity Check rejects
+     * generic/non-browser User-Agents with an immediate 403 — and
+     * the live deploy #38 backfill got NOTHING from TikWM in 8s for
+     * 57 profiles (every call failing fast, ~0.14s each). The old
+     * 'InsightStudio/1.0' UA is exactly the kind Cloudflare blocks.
+     * Send the same real-browser UA + TikTok Referer the thumbnail
+     * downloader (ThumbnailStore::fetchToStorage) already uses to get
+     * through TikTok's infra. Public so tests can assert the policy;
+     * fetchUrl is the only caller. Whether this unblocks TikWM from
+     * Render is a LIVE question (TikWM is unreachable from this VM
+     * under any UA, so the tree cannot prove it) — the backfill's
+     * Novi fallback covers the case where it does not.
+     */
+    public static function requestHeaders(): array {
+        return [
+            'User-Agent: Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+            'Referer: https://www.tiktok.com/',
+            'Accept: application/json, */*;q=0.8',
+        ];
+    }
+
     private static function fetchUrl(string $url): ?string {
         try {
             if (self::$transport !== null) {
@@ -209,7 +232,7 @@ class TikWmClient {
                 CURLOPT_CONNECTTIMEOUT => 5,
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_MAXREDIRS => 2,
-                CURLOPT_USERAGENT => 'InsightStudio/1.0',
+                CURLOPT_HTTPHEADER => self::requestHeaders(),
             ]);
             $raw = curl_exec($ch);
             $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);

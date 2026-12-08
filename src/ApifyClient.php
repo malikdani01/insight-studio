@@ -296,8 +296,22 @@ final class ApifyClient {
             $author['nickName'] ?? null, $author['nickname'] ?? null]);
         $bio = $first([$src['signature'] ?? null, $src['bio'] ?? null,
             $authorMeta['signature'] ?? null, $author['signature'] ?? null]);
+        // fix49 (2026-12-08) — the avatar spellings the actor actually
+        // returns: avatarUrl/avatar (native) AND avatarLarger /
+        // avatarMedium / avatarThumb (TikWM-style, also under
+        // authorMeta/author). Before this fix only the first four were
+        // tried, so an actor row carrying ONLY avatarLarger mapped to
+        // avatar_url='' — and the live pool fetch (2026-12-08) stored
+        // no avatar URL for any of the 57 profiles. Largest first,
+        // same order as mapNoviItem.
         $avatar = $first([$src['avatarUrl'] ?? null, $src['avatar'] ?? null,
-            $authorMeta['avatar'] ?? null, $author['avatar'] ?? null]);
+            $src['avatarLarger'] ?? null, $src['avatar_larger'] ?? null,
+            $src['avatarMedium'] ?? null, $src['avatarThumb'] ?? null,
+            $authorMeta['avatar'] ?? null, $author['avatar'] ?? null,
+            $authorMeta['avatarLarger'] ?? null, $authorMeta['avatar_larger'] ?? null,
+            $authorMeta['avatarMedium'] ?? null, $authorMeta['avatarThumb'] ?? null,
+            $author['avatarLarger'] ?? null, $author['avatar_larger'] ?? null,
+            $author['avatarMedium'] ?? null, $author['avatarThumb'] ?? null]);
         $avatar = is_string($avatar) ? self::firstUrl($avatar) : '';
         $num = function ($v): ?int {
             if ($v === null || $v === '') return null;
@@ -351,6 +365,15 @@ final class ApifyClient {
                 'comments' => $mv['comments'] ?? null,
                 'shares' => $mv['shares'] ?? null,
                 'saves' => $mv['saves'] ?? null,
+                // fix49 (2026-12-08) — the author's avatar, as carried
+                // by the video row (mapItem). It was mapped by mapItem
+                // but DROPPED here, so the stored videos JSON never
+                // carried an avatar URL — and the backfill had no
+                // in-DB source to try when the profile's own
+                // avatar_url was empty (live: all 57). The freshest
+                // video's author_avatar is the profile's own avatar
+                // (same account), never invented.
+                'author_avatar' => (string)($mv['author_avatar'] ?? ''),
             ];
         }
         if ($videoCount === null && $videos !== []) $videoCount = count($videos);
@@ -801,7 +824,11 @@ final class ApifyClient {
         if (!is_string($region)) $region = '';
         $region = strtoupper(trim($region));
         if (!preg_match('/^[A-Z]{2}$/', $region)) $region = '';
-        $aAvatar = $authorMeta['avatar'] ?? $author['avatar'] ?? $authorMeta['avatarMedium'] ?? '';
+        // fix49: same avatarLarger/avatarThumb spellings as the
+        // profile mapper above — the actor's author block varies by
+        // run, so every spelling is tried before the field is left
+        // empty (before this fix only avatar/avatarMedium were tried).
+        $aAvatar = $authorMeta['avatar'] ?? $author['avatar'] ?? $authorMeta['avatarMedium'] ?? $authorMeta['avatarLarger'] ?? $authorMeta['avatarThumb'] ?? $author['avatarLarger'] ?? $author['avatarThumb'] ?? '';
         if (!is_string($aAvatar)) $aAvatar = '';
         $aVerified = $authorMeta['verified'] ?? $author['verified'] ?? null;
         $vid = $item['id'] ?? $item['awemeId'] ?? $item['aweme_id'] ?? null;
