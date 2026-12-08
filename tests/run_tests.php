@@ -8844,12 +8844,17 @@ check('fix50: backfill Detail records the Novi item\'s raw keys when Novi return
             && str_contains((string)($row['detail'] ?? ''), 'Novi item keys:')
             && str_contains((string)($row['detail'] ?? ''), 'unique_id');
     })());
-// (9) Wiring: the CLI requests a backup when a run finishes (run
-// rows survive the next deploy) — Backup is loaded via config.php,
-// NOT required again here (a second plain require fatals the worker:
-// "Cannot declare class Backup", caught by the fix50 web E2E).
-check('fix50: wiring — CLI requests a backup after the run finishes (Backup loaded via config.php, never double-required)',
-    str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), 'Backup::requestBackup()')
+// (9) Wiring: the CLI runs the backup SYNCHRONOUSLY when a run
+// finishes (fix52 supersedes fix50's fire-and-forget requestBackup:
+// the async spawn lost TWO consecutive run rows on deploys — #38's
+// run before the #39 click, #39's run before #40 — each deploy
+// restored a snapshot that predated the run). Backup is loaded via
+// config.php, NOT required again here (a second plain require
+// fatals the worker: "Cannot declare class Backup", caught by the
+// fix50 web E2E).
+check('fix52: wiring — CLI runs the backup synchronously after the run finishes (Backup::runBackup, no async requestBackup call; Backup loaded via config.php, never double-required)',
+    str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), 'Backup::runBackup()')
+    && preg_match('/^\\s*Backup::requestBackup\\(\\);/m', file_get_contents(__DIR__ . '/../bin/avatar-backfill.php')) === 0
     && !str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), "require __DIR__ . '/../src/Backup.php'")
     && str_contains(file_get_contents(__DIR__ . '/../config.php'), "require __DIR__ . '/src/Backup.php'")
     && str_contains(file_get_contents(__DIR__ . '/../src/ApifyClient.php'), "url_list")
@@ -8966,6 +8971,115 @@ check('fix39: grid stays 3 cols, 3:4 tiles, 1px gutters, full width; bottom nav 
     str_contains($fix39Css, '.pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}')
     && str_contains($fix39Css, '.pf-tile{position:relative;aspect-ratio:3/4;')
     && str_contains($fix39Css, '.pf-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px;'));
+
+
+// --- fix52: Friends + Inbox do not pick up stored avatars (2026-12-08) ---
+// Live (deploy #40, 21:14–21:18 PKT): the backfill stored 58/58 via
+// Novi and Home showed 15/15 photo rails — but Friends showed 0/10
+// and Inbox 0/10. Root cause, proven in code + reproduced in the
+// fix52 tree (proof/fix52-diagnose.php): the FEED re-reads avatars
+// from the live profile rows on every view (FeedService::refreshAvatars),
+// so Home/Friends pick a backfill up — but the INBOX roster bakes
+// avatar_url into inbox_chats at fetch time (regenerateOnFetch) and
+// list()/find() returned the stored rows verbatim, so the roster kept
+// the empty values baked at the 16:25 pool fetch. (Friends' live 0/10
+// was NOT a server-side bug — the same code path renders 10/10 in the
+// simulation and the web E2E; the leading live explanation is the
+// service worker's runtime page cache serving the pre-backfill
+// /friends page — see fix52-summary.md §5.) Fix:
+// InboxService::refreshContactAvatars() resolves each 'photo' row's
+// avatar from the CURRENT profiles at render time (pool contacts
+// first, then other fetched profiles, photo-first / freshest — the
+// roster builder's ranking), in-memory only, never wiping a stored
+// value to empty. Proof: ~/workspace/.local-test/fix52/proof/fix52-summary.md
+// (+ fix52-verify.php ALL PASS, fix52-web-e2e.sh, fix52-cli-e2e.sh). ---
+$f52Seed = APP_ROOT . '/storage/uploads/f52-seed.png';
+@copy(APP_ROOT . '/public/assets/img/pf-tab-grid.png', $f52Seed);
+$f52AvatarPath = 'storage/uploads/f52-seed.png';
+// A profile with NO avatar yet + roster rows baked empty for it (the
+// live pre-backfill shape). Rows are inserted directly so the test
+// does not depend on pool seeding or the top-up ranking; the insert
+// makes COUNT(*) > 0 so list()'s lazy-seed never fires a full
+// regenerateOnFetch() for this workspace.
+$f52Pid = $f49Insert('f52pool', '', '', '[]');
+$f52Cols = '(workspace_id, sort, name, avatar_kind, avatar_url, avatar_text, preview, time, unread, right_kind, row_kind, pinned, muted, online, live_ring, messages)';
+$f52InsertRow = function (string $name, string $kind, string $text, string $url, int $sort) use ($pdo, $wid, $f52Cols): int {
+    $pdo->prepare("INSERT INTO inbox_chats $f52Cols VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        ->execute([$wid, $sort, $name, $kind, $url, $text, 'shared a video', '8 Dec', 0, 'camera', 'chat', 0, 0, 0, 0, '[]']);
+    return (int)$pdo->lastInsertId();
+};
+$f52RowId = $f52InsertRow('Fix49 f52pool', 'photo', '', '', 900);
+$f52GhostId = $f52InsertRow('Fix49 f52ghost', 'photo', '', 'https://example.invalid/stale.jpg', 901);
+$f52DemoId = $f52InsertRow('Fix49 f52demo', 'gaming', '', '', 902);
+$f52FindRow = function (int $id) use ($wid): ?array {
+    foreach (InboxService::list($wid) as $r) if ((int)$r['id'] === $id) return $r;
+    return null;
+};
+check('fix52: Inbox list() shows the silhouette while the profile has no avatar (baked-empty roster, live pre-backfill shape)',
+    (function () use ($f52FindRow, $f52RowId): bool {
+        $r = $f52FindRow($f52RowId);
+        return $r !== null && (string)($r['avatar_url'] ?? '') === '';
+    })());
+// The backfill stores the avatar (raw UPDATE = what the backfill's
+// store does to the profile row, without the download).
+$pdo->prepare('UPDATE profiles SET avatar_path=? WHERE id=?')->execute([$f52AvatarPath, $f52Pid]);
+check('fix52: Inbox list() picks the stored avatar up AFTER the backfill — no re-fetch, no roster rebuild',
+    (function () use ($f52FindRow, $f52RowId, $f52AvatarPath): bool {
+        $r = $f52FindRow($f52RowId);
+        return $r !== null && (string)($r['avatar_url'] ?? '') === '/' . $f52AvatarPath;
+    })());
+check('fix52: Inbox find() refreshes the chat header the same way',
+    (function () use ($wid, $f52RowId, $f52AvatarPath): bool {
+        $r = InboxService::find($wid, $f52RowId);
+        return $r !== null && (string)($r['avatar_url'] ?? '') === '/' . $f52AvatarPath;
+    })());
+check('fix52: the refresh is in-memory only — the STORED inbox row still carries the baked-empty value',
+    (function () use ($pdo, $f52RowId): bool {
+        $st = $pdo->prepare('SELECT avatar_url FROM inbox_chats WHERE id=?');
+        $st->execute([$f52RowId]);
+        return (string)$st->fetchColumn() === '';
+    })());
+check('fix52: a photo row whose account has NO current avatar keeps its stored value (never wiped to empty)',
+    (function () use ($f52FindRow, $f52GhostId): bool {
+        $r = $f52FindRow($f52GhostId);
+        return $r !== null && (string)($r['avatar_url'] ?? '') === 'https://example.invalid/stale.jpg';
+    })());
+check('fix52: demo rows are untouched by the refresh (gaming kind keeps its own avatar)',
+    (function () use ($f52FindRow, $f52DemoId): bool {
+        $r = $f52FindRow($f52DemoId);
+        return $r !== null && (string)($r['avatar_kind'] ?? '') === 'gaming' && (string)($r['avatar_url'] ?? '') === '';
+    })());
+// Backup mechanism (secondary): a run row recorded in the DB must
+// reach the backup snapshot, so the next deploy's restore brings the
+// run card back. A local bare repo stands in for the private GitHub
+// repo (file:// needs no network, no token) — the same pattern as
+// the s3 backup tests above.
+$f52BkTmp = sys_get_temp_dir() . '/insight-backup-f52-' . bin2hex(random_bytes(4));
+mkdir($f52BkTmp, 0775, true);
+$f52BkBare = $f52BkTmp . '/remote.git';
+shell_exec('git init --bare ' . escapeshellarg($f52BkBare) . ' 2>/dev/null');
+shell_exec('git --git-dir=' . escapeshellarg($f52BkBare) . ' symbolic-ref HEAD refs/heads/main 2>/dev/null');
+$f52BkWork = $f52BkTmp . '/work'; mkdir($f52BkWork, 0775, true);
+$f52BkUp = $f52BkTmp . '/uploads'; mkdir($f52BkUp, 0775, true);
+file_put_contents($f52BkUp . '/f52-thumb.jpg', str_repeat('z', 1000));
+foreach (['BACKUP_REPO_URL' => 'file://' . $f52BkBare, 'BACKUP_WORK_DIR' => $f52BkWork,
+          'BACKUP_UPLOADS_DIR' => $f52BkUp, 'BACKUP_SYNC' => '1'] as $k => $v) {
+    putenv($k . '=' . $v); $_SERVER[$k] = $v;
+}
+$f52RunId = ProfileService::startAvatarBackfillRun($wid, 1);
+if ($f52RunId !== null) ProfileService::finishAvatarBackfillRun($f52RunId);
+$f52BkRes = Backup::runBackup();
+check('fix52: a finished run row reaches the backup snapshot (the next deploy restores the run card)',
+    (function () use ($f52BkRes, $f52BkBare, $f52BkTmp, $f52RunId): bool {
+        if ($f52RunId === null || ($f52BkRes['ok'] ?? false) !== true || ($f52BkRes['committed'] ?? false) !== true) return false;
+        $chk = $f52BkTmp . '/check';
+        shell_exec('git clone -q ' . escapeshellarg('file://' . $f52BkBare) . ' ' . escapeshellarg($chk) . ' 2>/dev/null');
+        if (!is_file($chk . '/app.sqlite')) return false;
+        $db = new PDO('sqlite:' . $chk . '/app.sqlite');
+        $n = (int)$db->query('SELECT COUNT(*) FROM avatar_backfill_runs WHERE id=' . (int)$f52RunId . " AND status='finished'")->fetchColumn();
+        return $n === 1;
+    })());
+@unlink($f52Seed);
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

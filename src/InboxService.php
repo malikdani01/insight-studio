@@ -50,7 +50,58 @@ final class InboxService {
         // nav badge reads unreadTotal, and the list page reads this),
         // so a seeding failure falls through to whatever rows exist.
         try { self::ensureSeeded($wsId); } catch (Throwable) {}
-        try { return self::rowsFor($wsId); } catch (Throwable) { return []; }
+        try { return self::refreshContactAvatars($wsId, self::rowsFor($wsId)); } catch (Throwable) { return []; }
+    }
+
+    /**
+     * fix52 (2026-12-08) — resolve pool-contact avatars at RENDER
+     * time, from the CURRENT profile rows. The roster bakes
+     * avatar_url into inbox_chats at fetch time (regenerateOnFetch)
+     * and list()/find() used to return the stored rows verbatim —
+     * so a backfill that stored avatars AFTER the roster was built
+     * never showed on /inbox: the 58/58 deploy #40 backfill stored
+     * every pool avatar, but the roster still carried the empty
+     * values baked at the 16:25 pool fetch, and _avatar.php rendered
+     * the grey silhouette. This is the same pattern as
+     * FeedService::refreshAvatars (cmpdec7 P0-3): the feed re-reads
+     * avatars from the live profiles on every view, which is why
+     * Home showed 15/15 photos after the same backfill while Inbox
+     * showed 0/10. Matched by display name (the roster stores
+     * names, not usernames): pool contacts first (each contact
+     * already resolves to its profile's own avatar, else the latest
+     * same-username profile), then any other fetched profile —
+     * photo-carrying first, freshest wins, mirroring the roster
+     * builder's ranking. In-memory only: the stored row is never
+     * rewritten. Only 'photo' rows are touched (demo rows keep
+     * their own initials/generic avatars), and a row whose account
+     * has no current avatar keeps its stored value — never wiped
+     * to empty (no_avatar stays an honest silhouette).
+     */
+    private static function refreshContactAvatars(int $wsId, array $rows): array {
+        $byName = [];
+        foreach (PoolService::poolContacts($wsId) as $c) {
+            $n = strtolower(trim((string)($c['name'] ?? '')));
+            $a = (string)($c['avatar'] ?? '');
+            if ($n !== '' && $a !== '' && !isset($byName[$n])) $byName[$n] = $a;
+        }
+        foreach (FeedService::allProfiles($wsId) as $p) {
+            $dn = trim((string)($p['display_name'] ?? ''));
+            $n = strtolower($dn !== '' ? $dn : '@' . (string)($p['username'] ?? ''));
+            if ($n === '' || isset($byName[$n])) continue;
+            $a = thumb_src((string)($p['avatar_path'] ?? ''));
+            if ($a === '' && (string)($p['avatar_url'] ?? '') !== '') $a = (string)$p['avatar_url'];
+            if ($a === '') continue;
+            // allProfiles is id ASC: overwrite, so the freshest
+            // photo-carrying profile wins for the name.
+            $byName[$n] = $a;
+        }
+        foreach ($rows as &$r) {
+            if (($r['avatar_kind'] ?? '') !== 'photo') continue;
+            $n = strtolower(trim((string)($r['name'] ?? '')));
+            if ($n !== '' && isset($byName[$n])) $r['avatar_url'] = $byName[$n];
+        }
+        unset($r);
+        return $rows;
     }
 
     /** Raw SELECT (no seeding) — the shared read behind list() and
@@ -107,6 +158,11 @@ final class InboxService {
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if (!$row) return null;
         $row['messages'] = self::decodeMessages($row);
+        // fix52 — same render-time avatar refresh as list(): the
+        // chat header must show the current avatar, not the value
+        // baked at the last fetch. Best-effort: a refresh failure
+        // falls back to the stored row, never to a crash.
+        try { $row = self::refreshContactAvatars($wsId, [$row])[0]; } catch (Throwable) {}
         return $row;
     }
 

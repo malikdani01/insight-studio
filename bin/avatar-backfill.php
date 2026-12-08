@@ -62,14 +62,27 @@ try {
     echo 'Insight Studio avatar backfill: ' . $error . PHP_EOL;
 }
 ProfileService::finishAvatarBackfillRun($runId, $error);
-// fix50 (2026-12-08) — a deploy restores the DB from the latest
-// backup snapshot; a 0-stored run writes no profiles, so no backup
-// was requested and the run row was LOST on the next deploy (deploy
-// #38's run card was gone before the deploy #39 click). Request a
-// backup when a run finishes so the run row survives deploys.
-// Best effort: requestBackup() is a no-op when backups are not
-// configured, and it never throws.
-Backup::requestBackup();
+// fix52 (2026-12-08) — run the backup SYNCHRONOUSLY here, instead
+// of fix50's fire-and-forget Backup::requestBackup(). The spawn
+// returns immediately and the spawned backup runs (or silently
+// dies) after this worker exits — and TWO consecutive run rows
+// were lost on deploys (#38's run before the #39 click, #39's run
+// before #40): each deploy restored a snapshot that predated the
+// run, so the spawned backup never got the run row pushed in time
+// (or never ran at all — the spawn is unverifiable, and the
+// failure leaves no trace). The run is already marked finished in
+// the DB above, so a synchronous backup costs nothing
+// user-visible — this worker is detached; it simply stays alive
+// for the backup's duration — and it guarantees the snapshot is
+// taken with the finished run row in it before the worker exits.
+// runBackup() never throws and returns ['ok','message']; the
+// result is echoed to the worker log, so the next failure is
+// VISIBLE instead of silent. Best-effort: a backup failure never
+// changes the run's recorded outcome (finishAvatarBackfillRun
+// already ran) — the echo is only a trail.
+$bk = Backup::runBackup();
+echo 'Insight Studio avatar backfill: backup after run: ' . ($bk['ok'] ? 'OK' : 'FAIL')
+    . ' — ' . (string)($bk['message'] ?? '') . PHP_EOL;
 echo 'Insight Studio avatar backfill: workspace ' . $wsId . ' — done: '
     . $counts['stored'] . ' stored, ' . $counts['no_avatar'] . ' with no avatar available, '
     . $counts['failed'] . ' failed' . PHP_EOL;
