@@ -4208,7 +4208,7 @@ check('p9corr: measured CSS — tabs 34px, mask icons (fix40), active underline 
     && str_contains($p9Css, 'aspect-ratio:3/4')
     && str_contains($p9Css, '.pf-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px')
     && str_contains($p9Css, '.pf-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600')
-    && str_contains($p9Css, '.pf-create{position:relative;width:45.5px;height:21px')
+    && str_contains($p9Css, '.pf-create{position:relative;width:45.5px;height:28px')
     // s9corr (2026-12-07): .pf-create renders ONLY on the dark feed
     // nav (Home/Friends — _nav.php $navDark=true; the profile page
     // uses .tk-create-dark). Real TikTok's dark-nav + button is
@@ -4346,7 +4346,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v84')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v85')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4714,6 +4714,11 @@ $shellHashes = [
     // fix45 (2026-12-08): stats numbers weight 700 → 600 (user-flagged
     // slightly too bold vs real — stems ~2.5 vs real ~2.4) —
     // v84 + new hashes.
+    // fix47 (2026-12-08): bottom nav — icon-to-label gap 5px -> 1px,
+    // Create button 21px -> 28px, Friends/Profile icons 22.5 -> 24px,
+    // Inbox badge top -7px -> -4px —
+    // v85 + new hashes.
+    'insight-studio-v85' => ['app.js' => '0bdb213a4f45578dd9e53db2e0e12c69', 'app.css' => 'aa6dc3f33f79a1dae5487c645642122c'],
     'insight-studio-v84' => ['app.js' => 'f3dd852187f1eb0decfbecec4cf68e5f', 'app.css' => '4aaecd18872f31b8ca6787db9b30d93f'],
     'insight-studio-v83' => ['app.js' => '8bace9b7b7a450a8c3c53c2bb713868d', 'app.css' => '6726dead8d9cb96143e65396a129eca9'],
     'insight-studio-v82' => ['app.js' => 'e8a1e935b13abb3e57f48bfb7d9729f2', 'app.css' => 'eeb01d0f2a9a02a2e9e09fe5edb38045'],
@@ -6057,7 +6062,7 @@ check('s9: profile page nav links to the working sections (shared partial, real 
     && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), '<span class="pf-nav-badge">99+</span>'));
 $s9Css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
 $s9CssBlock = strstr($s9Css, '/* Step 9');
-check('s9: CSS measurements match the spec (nav 49px, rail avatar 44px, inbox avatar 49px, shared card 172×244, disc 42px, create-dark 45.5×21, pf-create 45.5×21 white — fix31 Steer 4: Create height 26.8→21 to match the uniform 21px nav icons)',
+check('s9: CSS measurements match the spec (nav 49px, rail avatar 44px, inbox avatar 49px, shared card 172×244, disc 42px, create-dark 45.5×28, pf-create 45.5×28 white — fix47 (2026-12-08): Create height 21→28 measured from the real shot 96028; fix31 Steer 4\'s 21 was too short)',
     // s9corr (2026-12-07): rail 48→46, inbox avatar 58→56, disc
     // 42→40, both + buttons 40×25.3 (dark-page .pf-create WHITE fill +
     // black +, light-page .tk-create-dark BLACK fill + white +;
@@ -6085,10 +6090,10 @@ check('s9: CSS measurements match the spec (nav 49px, rail avatar 44px, inbox av
     && str_contains($s9Css, '.tk-msg-shared{width:172px')
     && str_contains($s9Css, '.tk-shared-media{') && str_contains($s9Css, 'width:172px;height:244px')
     && str_contains($s9Css, '.tk-disc{width:42px;height:42px')
-    && str_contains($s9Css, '.tk-create-dark{') && str_contains($s9Css, 'width:45.5px;height:21px')
-    && str_contains($s9Css, '.tk-create-dark-main{') && str_contains($s9Css, 'height:21px;background:#000;border-radius:6.9px')
-    && str_contains($s9Css, '.pf-create{') && str_contains($s9Css, 'width:45.5px;height:21px')
-    && str_contains($s9Css, '.pf-create-main{') && str_contains($s9Css, 'height:21px;background:#fff;border-radius:6.9px'));
+    && str_contains($s9Css, '.tk-create-dark{') && str_contains($s9Css, 'width:45.5px;height:28px')
+    && str_contains($s9Css, '.tk-create-dark-main{') && str_contains($s9Css, 'height:28px;background:#000;border-radius:6.9px')
+    && str_contains($s9Css, '.pf-create{') && str_contains($s9Css, 'width:45.5px;height:28px')
+    && str_contains($s9Css, '.pf-create-main{') && str_contains($s9Css, 'height:28px;background:#fff;border-radius:6.9px'));
 check('s9: the Step 9 CSS block adds 0 .bp- rules (board files untouched)',
     $s9CssBlock !== false && !str_contains($s9CssBlock, '.bp-'));
 
@@ -6352,12 +6357,12 @@ check('navhome: Profile IS the Friends icon\'s FRONT person, alone (fix31 Steer 
             && substr_count($onHome, 'r="3.27"') === 0
             && substr_count($onHome, 'viewBox="2.6 4.1 13.8 16.6"') === 1;
     })());
-check('navhome: nav icon sizes are UNIFORM 22.5×22.5 (fix38 item E, 2026-12-08 — user: bottom icons "thora sa little bit sizes bara kro" + "5 icons ka sizes same hon"; 21→22.5, nav height stays 49px: 22.5 + 5px gap + 12px label = 39.5 < 49) and the flex gap + label line-height give a ~5px artwork-to-glyph gap',
+check('navhome: nav icon sizes are PER-ICON (fix47, 2026-12-08 — user 17:16 PKT: measure each icon size exactly; SUPERSEDES fix38 uniform 22.5 — Home 22.5, Friends 24, Inbox 22.5, Profile 24, measured ink vs real 96028 within ~1.5 CSS) and the flex gap is 1px (was 5px — the 5px box gap + ink inset made the visible icon-to-label gap 8.4-10.2 CSS vs real 3.9-5.2; gap 1px brings ink gaps to 4.1-5.8 vs real 3.9-5.2)',
     str_contains($s9Css, '.tk-nav-item:nth-child(1) svg{width:22.5px;height:22.5px}')
-    && str_contains($s9Css, '.tk-nav-item:nth-child(2) svg{width:22.5px;height:22.5px}')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(2) svg{width:24px;height:24px}')
     && str_contains($s9Css, '.tk-nav-item:nth-child(4) svg{width:22.5px;height:22.5px}')
-    && str_contains($s9Css, '.tk-nav-item:nth-child(5) svg{width:22.5px;height:22.5px}')
-    && str_contains($s9Css, 'gap:5px;font-size:10px')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(5) svg{width:24px;height:24px}')
+    && str_contains($s9Css, 'gap:1px;font-size:10px')
     && str_contains($s9Css, '.tk-nav-item>span:last-child{line-height:12px}')
     && str_contains($s9Css, '.tk-nav-item svg{width:24px;height:24px;display:block;overflow:visible}'));
 check('navhome: each nav icon viewBox hugs its artwork (bottom edge = artwork bottom, no padding below) and all 8 nav SVGs use preserveAspectRatio="xMidYMid meet" (fix29 Steer 3/6: "none" let the CSS box SQUEEZE the artwork — the icons looked COMPRESSED/squished/thin and the bar looked FAKE; "meet" scales the artwork uniformly so it is never distorted, and the CSS box is the target size)',
@@ -6373,18 +6378,18 @@ check('navhome: outline stroke-widths render slightly thinner (fix38 item E, 202
     && str_contains($navHomePhp, 'stroke-width="1.45"')
     && substr_count($navHomePhp, 'stroke-width="1.8"') === 2
     && substr_count($navHomePhp, 'translate(12 12) scale(') === 3);
-check('navhome: + button is 45.5×21 (body 36.7×21, radius 6.9, edges 4.4 each side) with an SVG plus 13.5×13.5, bars 2.7 (fix31 Steer 4: height 26.8→21 to match the uniform 21px nav icons; width stays 45.5 — the button is NOT squashed into a square)',
-    str_contains($s9Css, '.pf-create{position:relative;width:45.5px;height:21px')
-    && str_contains($s9Css, '.pf-create-edge{position:absolute;top:0;width:36.7px;height:21px;border-radius:6.9px}')
-    && str_contains($s9Css, '.tk-create-dark{position:relative;width:45.5px;height:21px')
-    && str_contains($s9Css, '.tk-create-dark-main{position:absolute;left:4.4px;right:4.4px;top:0;height:21px;background:#000;border-radius:6.9px')
+check('navhome: + button is 45.5×28 (body 36.7×28, radius 6.9, edges 4.4 each side) with an SVG plus 13.5×13.5, bars 2.7 (fix47, 2026-12-08: height 21→28 measured from real 96028 — light-nav centre 29.8, dark-nav body 26.9-28.2; fix31 Steer 4\'s 21 was too short; width stays 45.5 — the button is NOT squashed into a square)',
+    str_contains($s9Css, '.pf-create{position:relative;width:45.5px;height:28px')
+    && str_contains($s9Css, '.pf-create-edge{position:absolute;top:0;width:36.7px;height:28px;border-radius:6.9px}')
+    && str_contains($s9Css, '.tk-create-dark{position:relative;width:45.5px;height:28px')
+    && str_contains($s9Css, '.tk-create-dark-main{position:absolute;left:4.4px;right:4.4px;top:0;height:28px;background:#000;border-radius:6.9px')
     && str_contains($s9Css, '.tk-nav-item.tk-nav-create svg{width:13.5px;height:13.5px}')
     && str_contains($navHomePhp, 'viewBox="0 0 12.7 12.7"')
     && str_contains($navHomePhp, '<rect x="5" y="0" width="2.7" height="12.7" rx="1.35"')
     && str_contains($navHomePhp, '<rect x="0" y="5" width="12.7" height="2.7" rx="1.35"')
     && !str_contains($navHomePhp, '<span class="pf-create-main">+</span>'));
 check('navhome: + button inverts by page (white body + black plus on dark, black body + white plus on light) and keeps cyan-left / pink-right',
-    str_contains($s9Css, '.pf-create-main{position:absolute;left:4.4px;right:4.4px;top:0;height:21px;background:#fff;border-radius:6.9px;color:#111')
+    str_contains($s9Css, '.pf-create-main{position:absolute;left:4.4px;right:4.4px;top:0;height:28px;background:#fff;border-radius:6.9px;color:#111')
     && str_contains($s9Css, '.pf-create-cyan{left:0;background:#25f4ee}')
     && str_contains($s9Css, '.pf-create-pink{right:0;background:#fe2c55}')
     && str_contains($s9Css, '.tk-create-dark-cyan{left:0;background:#25f4ee}')
@@ -6932,10 +6937,10 @@ check('fix31: feed progress line REMOVED (Steer 2, 2026-12-08 — user saw it li
     && !str_contains($s9HomeView, 'tk-item-progress')
     && !str_contains($s9FriendsView, 'tk-item-progress')
     && str_contains($p9GridView, 'pf-player-progress'));
-check('fix29: rail gap + nav badge + nav labels (Steer 2 item 3, Steer 3 items 4+6, Steer 4 rail gaps, fix28-nav brief) — rail gap 20px (every gap present, equal rhythm, bottom-to-top disc→share→bookmark→comment→heart→avatar); Inbox badge smaller + tucked in (9px, padding 0 3px, top -3, right -8 — was 10px/0 4px/-2/-16, sticking out 16px); nav labels 10px/500, line-height 12px, icon-to-label gap 5px — REVERTED by fix31 (2026-12-08): user saw the before/after — rail gap 20→16px (fix27) and counts 14→12px — fix31 Steer 8 (2026-12-08): user sent the real screenshot — the badge is a RED CIRCLE at the Inbox icon\'s top-right with the count in white; measured real (899 shot): badge Ø 40 device px = 16.0 CSS, digit 8px tall (font ~11px), centre 2.2px right + 1.4px below the bubble\'s top-right corner. So the badge is now a 16px circle (min-width 16, height 16, line-height 16, font 11px, top -7, right -9); single digit = circle, 99+ = pill',
+check('fix29: rail gap + nav badge + nav labels (Steer 2 item 3, Steer 3 items 4+6, Steer 4 rail gaps, fix28-nav brief) — rail gap 20px (every gap present, equal rhythm, bottom-to-top disc→share→bookmark→comment→heart→avatar); Inbox badge smaller + tucked in (9px, padding 0 3px, top -3, right -8 — was 10px/0 4px/-2/-16, sticking out 16px); nav labels 10px/500, line-height 12px, icon-to-label gap 5px (fix47, 2026-12-08: box gap 5→1px, ink gap now 4.1-5.8 vs real 3.9-5.2) — REVERTED by fix31 (2026-12-08): user saw the before/after — rail gap 20→16px (fix27) and counts 14→12px — fix31 Steer 8 (2026-12-08): user sent the real screenshot — the badge is a RED CIRCLE at the Inbox icon\'s top-right with the count in white; measured real (899 shot): badge Ø 40 device px = 16.0 CSS, digit 8px tall (font ~11px), centre 2.2px right + 1.4px below the bubble\'s top-right corner. So the badge is now a 16px circle (min-width 16, height 16, line-height 16, font 11px, top -4, right -9 — fix47: top -7→-4, centre was ~1 CSS below icon top vs real ~3.7); single digit = circle, 99+ = pill',
     str_contains($s9Css, '.tk-rail{position:absolute;right:3px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}')
-    && str_contains($s9Css, '.tk-nav-badge{position:absolute;top:-7px;right:-9px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;min-width:16px;height:16px;padding:0 3px;border-radius:999px;line-height:16px;text-align:center}')
-    && str_contains($s9Css, '.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10px;font-weight:500')
+    && str_contains($s9Css, '.tk-nav-badge{position:absolute;top:-4px;right:-9px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;min-width:16px;height:16px;padding:0 3px;border-radius:999px;line-height:16px;text-align:center}')
+    && str_contains($s9Css, '.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;font-weight:500')
     && str_contains($s9Css, '.tk-rail-count{font-size:12px;font-weight:600'));
 
 // --- fix33: real search (2026-12-08) ---
@@ -7352,9 +7357,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v84 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v84')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=84'));
+check('fix36: no shell file changed — CACHE stays v85 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v85')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=85'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7391,9 +7396,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v84 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v84')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=84'));
+check('fix37: no shell file changed — CACHE stays v85 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v85')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=85'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -7676,11 +7681,11 @@ check('fix38: search tail is shorter (M15.5 15.5L19.2 19.2) on Home, Friends, In
         $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
         return str_contains($css, '.tk-feed-top .tk-top-search{top:11px;right:16px}');
     })());
-check('fix38: bottom-nav icons are slightly bigger (22.5px, uniform) with slightly thinner outlines — nav height still 49px, Create button still 45.5×21',
+check('fix38: bottom-nav icons are slightly bigger (22.5px, uniform) with slightly thinner outlines — nav height still 49px, Create button still 45.5×21 — PARTLY SUPERSEDED by fix47 (2026-12-08): Friends + Profile are now 24px and Create is 45.5×28; the nth-child(1) 22.5 assertion below is still the fix38 value',
     str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-nav-item:nth-child(1) svg{width:22.5px;height:22.5px}')
-    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-nav-item:nth-child(5) svg{width:22.5px;height:22.5px}')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-nav-item:nth-child(5) svg{width:24px;height:24px}')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px;')
-    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-create-dark{position:relative;width:45.5px;height:21px;')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-create-dark{position:relative;width:45.5px;height:28px;')
     && str_contains(file_get_contents(__DIR__ . '/../views/feed/_nav.php'), 'stroke-width="2.05"')
     && str_contains(file_get_contents(__DIR__ . '/../views/feed/_nav.php'), 'stroke-width="1.65"')
     && str_contains(file_get_contents(__DIR__ . '/../views/feed/_nav.php'), 'stroke-width="2.0"')
@@ -7911,6 +7916,39 @@ check('fix46: tile meta VERIFIED matches real (digit-bottom offset 9.0 CDP vs re
     str_contains($fix39Css, '.pf-tile-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.5)}')
     && str_contains($fix39Css, '.pf-tile-views{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}')
     && str_contains($fix39Css, '.pf-tile-play{width:15px;height:15px;flex:none;display:block}'));
+
+// --- fix47: BOTTOM NAVIGATION (2026-12-08) ---
+// User 17:16 PKT (replying to the fix46 lined sheet): analyse + fix the bottom nav line by line,
+// 100% exact same-to-same, not 1% difference — the five icons (Home, Friends, Create/+, Inbox,
+// Profile): sizes, gaps between them, icon-to-label gap, fitting, height, width, length, breadth.
+// Measured from the reference pair (real 96028 vs ours 96027, 899x2048, scale 2.288) + fresh CDP
+// at 393 on this tree. BEFORE (CDP + shot ink): icon-to-label ink gaps 8.4-10.2 CSS vs real
+// 3.9-5.2 (the 5px box gap + ink sitting inside the 22.5px svg / 12px label box); Create 21px tall
+// vs real ~28-29.7 (light-nav centre) / 26.9-28.2 (dark-nav body); Friends ink 22.2x17.5 vs real
+// 24.0x20.1; Profile ink 16.6x19.5 vs real 18.8x20.5; badge centre ~1 CSS below icon top vs real ~3.7.
+// AFTER (hi-res CDP ink, DSF 1 + clip scale 8): ink gaps Home 4.6 (real 5.2), Friends 5.8 (4.8),
+// Inbox 4.1 (3.9), Profile 5.5 (4.8); icon ink Home 21.5x22.2 (20.5x21.9), Friends 23.8x18.8
+// (24.0x20.1), Inbox 20.2x22.2 (21.9x21.9), Profile 17.6x20.8 (18.8x20.5); Create main 36.0x28.0,
+// top nav+11.0 bottom nav+38.9 (real top ~9.2 bottom 38.9); badge centre 4.0 below icon top (real ~3.7).
+// All residuals <=1.8 CSS, most <=1.0. Nav height stays 49px; distribution (icon centre-x within
+// 0.6 CSS of real) unchanged; label 10px/500 (700 active) unchanged; artwork untouched (only the
+// container sizes changed). Badge COUNT value is data — never changed. Proof:
+// ~/workspace/.local-test/fix47/proof/fix47-summary.md (+ fix47-nav-lined.png, fix47-nav-zoom.png,
+// CDP logs cdp-after2.log + cdp-fix47-dark.mjs output). ---
+check('fix47: nav flex gap is 1px (was 5px) and per-icon svg sizes are Home 22.5, Friends 24, Inbox 22.5, Profile 24',
+    str_contains($fix39Css, '.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;font-weight:500')
+    && str_contains($fix39Css, '.tk-nav-item:nth-child(1) svg{width:22.5px;height:22.5px}')
+    && str_contains($fix39Css, '.tk-nav-item:nth-child(2) svg{width:24px;height:24px}')
+    && str_contains($fix39Css, '.tk-nav-item:nth-child(4) svg{width:22.5px;height:22.5px}')
+    && str_contains($fix39Css, '.tk-nav-item:nth-child(5) svg{width:24px;height:24px}'));
+check('fix47: Create button is 45.5x28 on BOTH variants (light .tk-create-dark + dark .pf-create) with the + still 13.5 and radius 6.9',
+    str_contains($fix39Css, '.tk-create-dark{position:relative;width:45.5px;height:28px')
+    && str_contains($fix39Css, '.tk-create-dark-main{position:absolute;left:4.4px;right:4.4px;top:0;height:28px;background:#000;border-radius:6.9px')
+    && str_contains($fix39Css, '.pf-create{position:relative;width:45.5px;height:28px')
+    && str_contains($fix39Css, '.pf-create-main{position:absolute;left:4.4px;right:4.4px;top:0;height:28px;background:#fff;border-radius:6.9px')
+    && str_contains($fix39Css, '.tk-nav-item.tk-nav-create svg{width:13.5px;height:13.5px}'));
+check('fix47: Inbox badge sits lower — top -4px (was -7px), 16px circle, right -9px, 11px/700 — count value untouched',
+    str_contains($fix39Css, '.tk-nav-badge{position:absolute;top:-4px;right:-9px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;min-width:16px;height:16px;padding:0 3px;border-radius:999px;line-height:16px;text-align:center}'));
 
 // --- fix43: RE-VERIFY name-user gap + plus badge (2026-12-08) ---
 // User 16:24 PKT (replying to the fix42 lined sheet): name-user gap STILL there, move the name down;

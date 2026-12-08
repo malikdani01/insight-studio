@@ -1362,15 +1362,15 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-nav-ic-wrap{position:relative;display:flex}
 .pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;padding:1px 5px;border-radius:999px;line-height:1.4}
 .pf-nav-create{justify-content:center}
-.pf-create{position:relative;width:45.5px;height:21px;display:block}
-.pf-create-edge{position:absolute;top:0;width:36.7px;height:21px;border-radius:6.9px}
+.pf-create{position:relative;width:45.5px;height:28px;display:block}
+.pf-create-edge{position:absolute;top:0;width:36.7px;height:28px;border-radius:6.9px}
 .pf-create-cyan{left:0;background:#25f4ee}
 .pf-create-pink{right:0;background:#fe2c55}
 /* s9corr: .pf-create is the DARK-page nav button (see _nav.php) — on
    the black feed nav it is WHITE fill + black +, always 40×25.3
    (navhome 2026-12-07: measured from the user's clean nav strips —
    body 32.3×25.3, cyan left / pink right edges 4.0 CSS each). */
-.pf-create-main{position:absolute;left:4.4px;right:4.4px;top:0;height:21px;background:#fff;border-radius:6.9px;color:#111;display:flex;align-items:center;justify-content:center}
+.pf-create-main{position:absolute;left:4.4px;right:4.4px;top:0;height:28px;background:#fff;border-radius:6.9px;color:#111;display:flex;align-items:center;justify-content:center}
 /* p9corr tap-to-play — TWO-ZONE player (tap-to-play spec §2.2).
    Measurements are device px ÷ 2.62 (412 CSS px wide phone): video
    area 9:16 full-width on top; caption panel black below; back arrow
@@ -2282,7 +2282,15 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px;padding-bottom:env(safe-area-inset-bottom,0px);background:#fff;border-top:1px solid #efefef;display:flex;z-index:40;color:#111}
 @media (min-width:768px){.tk-bottomnav{max-width:720px}}
 .tk-bottomnav-dark{background:#000;border-top:0;color:#fff}
-.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10px;font-weight:500;color:inherit;text-decoration:none}
+/* fix47 (2026-12-08): bottom-nav icon-to-label gap 5px -> 1px.
+   Measured same method both sides (real shot 96028 vs ours 96027,
+   scale 2.288 + CDP ink at 393): real icon-ink->label-ink gap
+   ~4.7 CSS, ours was ~8.4 CSS — the 5px box gap plus ink sitting
+   inside the 22.5px svg / 12px label box made the visible gap too
+   big. 1px closes it (hi-res ink after: Home 4.6, Friends 5.8,
+   Inbox 4.1, Profile 5.5 vs real 5.2/4.8/3.9/4.8).
+   2px was tried first (gaps still +1.0..+2.0); 1px is closer. */
+.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;font-weight:500;color:inherit;text-decoration:none}
 .tk-nav-item>span:last-child{line-height:12px}
 .tk-nav-item svg{width:24px;height:24px;display:block;overflow:visible}
 /* fix38 (E, 2026-12-08): bottom-nav icons a LITTLE bigger (21 → 22.5)
@@ -2290,23 +2298,39 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    untouched). 22.5 + 5px gap + 12px label = 39.5px < 49px nav height,
    so the nav height stays 49px. */
 .tk-nav-item:nth-child(1) svg{width:22.5px;height:22.5px}
-.tk-nav-item:nth-child(2) svg{width:22.5px;height:22.5px}
+/* fix47 (2026-12-08): Friends + Profile icon containers 22.5 -> 24px.
+   Measured ink (CDP, same threshold as the real shot): Friends was
+   22.2x17.5 vs real 24.0x20.1; Profile 16.6x19.5 vs real 18.8x20.5.
+   Home (21.5x22.1 vs real 20.5x21.9) and Inbox (20.2x22.1 vs real
+   21.9x21.9) already match, so they stay 22.5. Artwork untouched. */
+.tk-nav-item:nth-child(2) svg{width:24px;height:24px}
 .tk-nav-item:nth-child(4) svg{width:22.5px;height:22.5px}
-.tk-nav-item:nth-child(5) svg{width:22.5px;height:22.5px}
+.tk-nav-item:nth-child(5) svg{width:24px;height:24px}
 .tk-nav-item.tk-nav-create svg{width:13.5px;height:13.5px}
 .tk-nav-item.on{font-weight:700}
 .tk-nav-ic-wrap{position:relative;display:flex}
-.tk-nav-badge{position:absolute;top:-7px;right:-9px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;min-width:16px;height:16px;padding:0 3px;border-radius:999px;line-height:16px;text-align:center}
+/* fix47 (2026-12-08): badge top -7px -> -4px. Measured from the real
+   dark-nav shot (badge "1", circle 42 shot px = 15.3-16.0 CSS): its
+   centre sits ~3.7 CSS below the Inbox icon's top edge; ours sat only
+   ~1 CSS below. Diameter (16px) and right offset (-9px) already match. */
+.tk-nav-badge{position:absolute;top:-4px;right:-9px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;min-width:16px;height:16px;padding:0 3px;border-radius:999px;line-height:16px;text-align:center}
 .tk-nav-create{justify-content:center}
-.tk-create-dark{position:relative;width:45.5px;height:21px;display:block}
-.tk-create-dark-edge{position:absolute;top:0;width:36.7px;height:21px;border-radius:6.9px}
+/* fix47 (2026-12-08): Create button height 21px -> 28px (both variants:
+   .tk-create-dark on light pages, .pf-create on dark feed pages).
+   Measured: real button is ~28-29 CSS tall at the centre (light nav
+   shot 96028: 1957-2025 shot px = 29.8 CSS at the centre column,
+   24.5-24.9 at the sides from corner rounding; dark nav 2026-12-07
+   white body 26.9-28.2 CSS) vs ours 21px. Width 45.5, main 36.7,
+   edges 4.4, radius 6.9 and + 13.5px already match real. */
+.tk-create-dark{position:relative;width:45.5px;height:28px;display:block}
+.tk-create-dark-edge{position:absolute;top:0;width:36.7px;height:28px;border-radius:6.9px}
 .tk-create-dark-cyan{left:0;background:#25f4ee}
 .tk-create-dark-pink{right:0;background:#fe2c55}
 /* s9corr: .tk-create-dark is the LIGHT-page nav button (see _nav.php)
    — on the white Inbox/profile nav it is BLACK fill + white +, always
    40×25.3 (navhome 2026-12-07: measured from the user's clean nav
    strips — body 32.3×25.3, cyan left / pink right edges 4.0 CSS each). */
-.tk-create-dark-main{position:absolute;left:4.4px;right:4.4px;top:0;height:21px;background:#000;border-radius:6.9px;color:#fff;display:flex;align-items:center;justify-content:center}
+.tk-create-dark-main{position:absolute;left:4.4px;right:4.4px;top:0;height:28px;background:#000;border-radius:6.9px;color:#fff;display:flex;align-items:center;justify-content:center}
 /* Inbox list (spec §3, s9corr 2026-12-07): white page, rows 72 CSS px
    pitch, avatar Ø 56px, name 15px/600, preview 13px grey, right side =
    red pill / grey camera / red dot / chevron. Rows are WHITE (the old

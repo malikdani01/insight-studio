@@ -201,11 +201,15 @@
 // fix45 (2026-12-08): stats numbers weight 700 → 600 (user-flagged
 // slightly too bold vs real — stems ~2.5 vs real ~2.4) —
 // v84 + new hashes.
-const CACHE = 'insight-studio-v84';
+// fix47 (2026-12-08): bottom nav — icon-to-label gap 5px -> 1px,
+// Create button 21px -> 28px, Friends/Profile icons 22.5 -> 24px,
+// Inbox badge top -7px -> -4px —
+// v85 + new hashes.
+const CACHE = 'insight-studio-v85';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=84',
-  '/assets/js/app.js?v=84',
+  '/assets/css/app.css?v=85',
+  '/assets/js/app.js?v=85',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
