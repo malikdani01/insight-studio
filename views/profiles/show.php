@@ -2,14 +2,16 @@
 // Profile Step 1 — whole-profile page (spec §1, frames f_0001–f_0004 +
 // f_0456–f_0467) + the user's 05:04 screenshot correction
 // (2026-12-06 ~15:06 PKT). Layout is measured from the user's own
-// screenshots, not guessed. fix39 (2026-12-08, FIX30): re-measured
-// from the 899x2048 pair (ours 95930 + real 95931, scale 2.50 shot px
-// = 1 CSS px, anchored on the 49px bottom nav): name 31.5px/800,
-// badge pill 27x20px #FE2C55 (value DYNAMIC from badge_count — 4
-// here, 9+ live, never hardcoded), avatar 88px, counts 16px/700 +
-// 13px labels, bio 13px, Studio button = the user's supplied 210x58
-// crop (pf-studio-btn.jpg, height 28px, width auto ~101px — the
-// crop's own aspect, never stretched), plus badge 25px cyan disc,
+// screenshots, not guessed. fix39 (2026-12-08, FIX30) + fix41
+// (2026-12-08, correct scale): re-measured from the 899x2048 pair
+// (ours 95930 + real 95931, scale 2.288 shot px = 1 CSS px — the
+// phone is 393 CSS px wide, 899/393 = 2.288; fix39's 2.50 was WRONG):
+// name 31.5px/800 + letter-spacing -1px, badge pill 28x19px #FE2C55
+// (value DYNAMIC from badge_count — 4 here, 9+ live, never hardcoded),
+// avatar 97px, counts 17.5px/700 + 12px labels, bio 13px, Studio
+// button = the user's supplied 210x58 crop (pf-studio-btn.jpg,
+// height 28px, width auto ~101px — the crop's own aspect, never
+// stretched), plus badge 30px disc (cyan 24px, '+' glyph 11px),
 // tab icons 28px, grid tiles 3 cols, aspect 3:4, gap 1px, bottom nav
 // 49px fixed. Top-bar icons are the user's supplied original PNGs
 // (pf-edit/pf-calendar/pf-add-friends/pf-menu), never redrawn; their

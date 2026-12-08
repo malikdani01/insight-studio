@@ -192,11 +192,14 @@
 // fix40 (2026-12-08): profile tab-bar icons — exact real-strip
 // artwork as CSS masks (grid/repost/lock/bookmark/heart + dropdown),
 // row 34px, underline 40px — v81 + new hashes.
-const CACHE = 'insight-studio-v81';
+// fix41 (2026-12-08): profile vertical layout, correct scale 2.288 —
+// avatar 97, plus 30, badge 28x19, stats 17.5/12, section tops exact —
+// v82 + new hashes.
+const CACHE = 'insight-studio-v82';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=81',
-  '/assets/js/app.js?v=81',
+  '/assets/css/app.css?v=82',
+  '/assets/js/app.js?v=82',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
