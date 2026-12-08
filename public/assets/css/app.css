@@ -1404,22 +1404,28 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-topshade{position:absolute;top:0;left:0;right:0;height:96px;z-index:2;background:linear-gradient(to bottom,rgba(0,0,0,.65),rgba(0,0,0,0));pointer-events:none}
 .pf-player-video{position:relative;width:100%;aspect-ratio:9/16;flex:none;background:#000;overflow:hidden}
 .pf-player-video video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
-/* fix57: back arrow is the real "←" (chevron + horizontal shaft, not
-   the old bare chevron) and bigger — measured real ink 20.4x21.9 CSS
-   centred (30.6, 66.3) screen; the 28px svg fills the 28px button and
-   the button sits at left:17/top:15 so the ink centres on real's. */
-.pf-player-back{position:absolute;left:17px;top:15px;z-index:3;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer}
+/* fix59: back arrow is the real "←" — a compact 45° chevron + long
+   shaft (measured real ink 17.0x17.5 CSS, centre (30.6, 26.0) rel;
+   fix57's claimed 20.4x21.9 / centre 66.3 was wrong, and its wide
+   shallow chevron was the wrong shape). The 28px svg fills the 28px
+   button at left:17/top:12 so the ink centres on real's. */
+.pf-player-back{position:absolute;left:17px;top:12px;z-index:3;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer}
 .pf-player-back svg{width:28px;height:28px;display:block}
-.pf-player-search{position:absolute;left:61px;right:17px;top:12px;z-index:3;height:34px;display:flex;align-items:center;gap:8px;padding:0 12px;background:transparent;border:2px solid rgba(255,255,255,.9);border-radius:999px;color:#fff;font-size:14px;cursor:pointer;text-decoration:none}
+/* fix59: search pill is a ROUNDED RECTANGLE (radius ~8 CSS), not a
+   capsule — measured real (58.3, 8.5 rel) 317.7x35, radius 8.3,
+   border ~1.1. fix57's 999px radius / 2px border / top 12 was wrong. */
+.pf-player-search{position:absolute;left:58px;right:17px;top:8.5px;z-index:3;height:35px;display:flex;align-items:center;gap:8px;padding:0 12px;background:transparent;border:1px solid rgba(255,255,255,.9);border-radius:8px;color:#fff;font-size:14px;cursor:pointer;text-decoration:none}
 .pf-player-search svg{width:18px;height:18px;flex:none;display:block}
 .pf-player-search-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .pf-player-search-div{width:1px;height:18px;background:rgba(255,255,255,.6);flex:none}
 .pf-player-search-go{flex:none;font-weight:600}
-.pf-player-rail{position:absolute;right:8px;bottom:16px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:14px}
-/* fix57: avatar-to-heart gap is 25 CSS in real vs 21 in ours (avatar
-   centre +4.1 CSS low) — +4px bottom margin on the avatar only; the
-   heart/comment/bookmark gaps already match (14px rail gap). */
-.pf-player-rail-avatar{width:44px;height:44px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;margin-bottom:4px}
+/* fix59: rail rhythm from real icon centres (avatar→heart 58.9,
+   heart→comment 59.7, comment→bookmark 59.6): gap 14→15 and avatar
+   margin 4→10, bottom 16→10 so the "9" ink lands on real's line
+   (the video bottom sits +4.1 low in the 9:16 fixture, so the rail
+   anchor is 10, not real's ~9.85 offset). */
+.pf-player-rail{position:absolute;right:8px;bottom:10px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:15px}
+.pf-player-rail-avatar{width:44px;height:44px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;margin-bottom:10px}
 .pf-player-rail-avatar svg{width:33px;height:33px;display:block}
 .pf-player-rail-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .pf-player-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
@@ -1457,13 +1463,6 @@ details.card[open] summary::after{content:" ⌄"}
    big-heart animation is double-tap-only. */
 .pf-player-heart{background:none;border:0;padding:0;cursor:pointer}
 .pf-player-heart-liked .pf-player-rail-ico{background-color:#fe2c55}
-/* h10: player sound toggle — same pattern as the feed (.tk-sound):
-   muted autoplay by default, tap flips the player's sound. */
-.pf-player-sound{position:absolute;left:12px;bottom:12px;z-index:4;width:34px;height:34px;padding:0;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.35);border-radius:50%;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
-.pf-player-sound svg{width:20px;height:20px;display:block}
-.pf-player-sound .pf-sound-on{display:none}
-.pf-player-sound.pf-sound-unmuted .pf-sound-on{display:block}
-.pf-player-sound.pf-sound-unmuted .pf-sound-off{display:none}
 /* Double-tap big heart (spec 3 §4): two phases — one large solid heart,
    then a light-pink heart behind + solid red in front — fading out by
    ~1.5 s. The container pops in; the back heart fades in 0.3 s later. */
@@ -1498,16 +1497,12 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-spinner[hidden]{display:none}
 @keyframes pf-spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
 .pf-player-panel{position:relative;flex:1;min-height:165px;background:#000;color:#fff;padding:8px 16px 10px}
-/* h10: the panel "···" is the ONLY three-dot row in the player
-   (measured from the real 899×2048 player shot: the single "···"
-   sits at the "Vault Clips · 11-18 · 🇺🇸 US" line's height, right
-   side — the video rail ends at the bookmark). It is the user's
-   three-dot PNG (800×190, ratio 4.211) through a mask: measured
-   50×11 file px → 22×5 CSS. top:39px centres it on the who line
-   (panel padding 8 + who margin 24 + half line-height ~10 − half
-   dot ~3). The old "⋯" text button is replaced by this mask span. */
-.pf-player-panel-more{position:absolute;top:23px;right:12px;width:22px;height:5px;background-color:#fff;-webkit-mask-image:url(/assets/img/rail-threedot.png);mask-image:url(/assets/img/rail-threedot.png);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;border:0;padding:0;cursor:pointer}
-.pf-player-who{margin:24px 0 0;font-size:15px;line-height:1.3}
+/* fix59: the panel "···" — measured real centre (362.5, 759.4 abs)
+   = (362.5, 721.8 rel), span 21.5 wide; fix57's top:23/right:12 put
+   ours 7.5 right and 2.4 low (below the guide line while real sits
+   above it). top:20.6/right:19.5 lands the dots on real's line. */
+.pf-player-panel-more{position:absolute;top:20.6px;right:19.5px;width:22px;height:5px;background-color:#fff;-webkit-mask-image:url(/assets/img/rail-threedot.png);mask-image:url(/assets/img/rail-threedot.png);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;border:0;padding:0;cursor:pointer}
+.pf-player-who{margin:30.8px 0 0;font-size:15px;line-height:1.3}
 .pf-player-who b{font-weight:700}
 .pf-player-who-dim{color:#b0b0b0;font-weight:400}
 /* fix57: the caption's margin lives on the WRAPPER now — the disc
@@ -1516,9 +1511,16 @@ details.card[open] summary::after{content:" ⌄"}
    overflow:hidden. The wrapper is the disc's containing block; when
    a disc is present the caption gets right padding so text never
    runs under the disc. */
-.pf-player-caption-wrap{position:relative;margin:4px 0 0}
+/* fix59: panel vertical chain re-measured from real (video bottom
+   732.2 → who top 775.1 → L1 802.2 → L2 823.6 → scrubber 845.0 →
+   stats 863.8; fix57's scrubber 833.0 was wrong — the track is at
+   845.0). who margin 24→30.8, caption-wrap margin 4→7.6,
+   caption line-height 1.35→21.4px, progress margin 6→0,
+   bottom margin 14→6.1 — every row lands on its line and the
+   insights pill top lands on real's 853.0. */
+.pf-player-caption-wrap{position:relative;margin:7.6px 0 0}
 .pf-player-caption-wrap--disc .pf-player-caption{padding-right:52px}
-.pf-player-caption{margin:0;font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pf-player-caption{margin:0;font-size:15px;line-height:21.4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pf-player-caption-full{display:block;-webkit-line-clamp:unset;overflow:visible}
 .pf-player-caption-more{display:inline;cursor:pointer;font-weight:600}
 .pf-player-music{position:relative;margin:2px 0 0;display:flex;align-items:center;gap:6px;font-size:14px;padding-right:52px}
@@ -1526,6 +1528,12 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-music-note{flex:none}
 .pf-player-music-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pf-player-disc{position:absolute;right:0;top:50%;margin-top:-21px;width:42px;height:42px;flex:none;border-radius:50%;background:radial-gradient(circle,#111 0 22%,#555 23% 58%,#222 59% 100%);background-size:cover;background-position:center}
+/* fix59: the CAPTION disc is bigger and further right than the music
+   disc — measured real centre (366.5, 809.5 abs), diameter ~44
+   (ours was 42 at centre x 356). right:-12px + top:-15px (centre
+   3.7 CSS above the caption's first line) lands it on real's line.
+   The music-row disc keeps the base 42px rules above. */
+.pf-player-caption-wrap .pf-player-disc{right:-12px;width:44px;height:44px;top:-15px;margin-top:0}
 .pf-player-disc-img{background-color:#222}
 /* h10: the disc rotates ONLY while its video plays (real TikTok) —
    show.php toggles .pf-playing on #pf-player on play/pause. (The
@@ -1538,20 +1546,26 @@ details.card[open] summary::after{content:" ⌄"}
 /* The music row shows a STATIC round cover (spec 2 §11): recording 2
    has no spinning disc — the cover's orientation is identical across
    frames. Spec 1's spin is version-dependent, not required. */
-.pf-player-progress{position:relative;height:2px;background:rgba(255,255,255,.25);border-radius:2px;margin-top:6px}
+.pf-player-progress{position:relative;height:2px;background:rgba(255,255,255,.25);border-radius:2px;margin-top:0}
 .pf-player-progress-fill{height:100%;width:0;background:#fff;border-radius:2px}
 /* fix57: real scrubber is a thin line (~1.3 CSS) with a tiny dot
    (~3 CSS) — the old 4px track + 10px knob was far too heavy. */
 .pf-player-progress-knob{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:4px;height:4px;border-radius:50%;background:#fff}
-/* fix57: the scrubber-to-bottom-row gap is ~19 CSS in real vs 6px here
-   (the stats/insights row sat ~7-8 CSS too high). margin-top 14px
-   lands the stats exactly on real's 863.8 and the insights pill within
-   ~1 CSS (it compensates for our scrubber sitting ~5 CSS low, a
-   headless-font residual). */
-.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6.1px}
 /* fix57: real stats glyphs AND numbers are GREY (top-decile RGB
    197-199), not white — the whole row is #c6c6c6 (measured 198). */
-.pf-player-stats{display:flex;gap:16px;font-size:14px;color:#c6c6c6}
+.pf-player-stats{display:flex;gap:5px;font-size:14px;color:#c6c6c6}
+/* fix59: the stats share is the real TikTok share icon (compact
+   curved arrow pointing up-right), NOT the "↗" text glyph and NOT
+   the feed's rail-share.png — the PNG is a long horizontal swoosh
+   (1049×815, aspect 1.285) while the real stats icon measures
+   14.0×13.1 (aspect 1.07); the inline SVG in show.php is traced
+   from the real icon's own pixels (row-profile outline).
+   The inter-stat gap is 5px (real ink-to-ink 5.7; fix57's 16px put
+   the icon +11.8 too far right). Stat spans are inline-flex so
+   icon and number share one baseline. */
+.pf-player-stat{display:inline-flex;align-items:center;gap:6px}
+.pf-player-stat-ico{display:block;width:14px;height:13.1px;flex:none}
 .pf-player-stat b{font-weight:600}
 .pf-player-insights{display:inline-flex;align-items:center;gap:6px;background:#2f2f2f;color:#fff;font-size:13px;font-weight:600;text-decoration:none;padding:10px 14px;border-radius:999px}
 .pf-player-insights[hidden]{display:none}

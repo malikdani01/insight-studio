@@ -277,7 +277,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   } ?>
   <div class="pf-player" id="pf-player" hidden data-pf-avatar="<?= e($avatarSrc) ?>">
     <div class="pf-player-topshade" aria-hidden="true"></div>
-    <button type="button" class="pf-player-back" id="pf-player-back" aria-label="Back to profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 4L4 12l15 8M4 12h16"/></svg></button>
+    <button type="button" class="pf-player-back" id="pf-player-back" aria-label="Back to profile"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6.5L6.5 14L13 21.5M6.5 14H21.5"/></svg></button>
     <a href="/search" class="pf-player-search" id="pf-player-search" aria-label="Find related content"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L19.2 19.2"/></svg><span class="pf-player-search-text">Find related content</span><span class="pf-player-search-div"></span><span class="pf-player-search-go">Search</span></a>
     <div class="pf-player-list" id="pf-player-list">
     <?php foreach ($pfSlideData as $si => $s): ?>
@@ -288,7 +288,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       if ($pfFlag !== '') $whoDim .= ' · ' . $pfFlag . ' ' . strtoupper((string)$m['region']); ?>
       <section class="pf-player-slide" data-pf-index="<?= (int)$si ?>"<?php if ($s['local'] !== ''): ?> data-pf-local="<?= e($s['local']) ?>"<?php endif; ?><?php if ($s['play'] !== []): ?> data-pf-play="<?= e(json_encode($s['play'])) ?>"<?php endif; ?>>
         <div class="pf-player-video">
-          <video playsinline muted preload="metadata"<?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>
+          <video playsinline preload="metadata"<?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>
           <div class="pf-player-rail">
             <span class="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php if ($avatarSrc !== ''): ?><img src="<?= e($avatarSrc) ?>" alt="" hidden><?php endif; ?></span>
             <button type="button" class="pf-player-rail-item pf-player-heart<?= !empty($m['liked']) ? ' pf-player-heart-liked' : '' ?>" aria-label="Like video"><span class="pf-player-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="pf-player-rail-likes"><?= e($m['likes']) ?></span></button>
@@ -296,7 +296,6 @@ $tempCls = function (string $field) use ($tempFields): string {
             <button type="button" class="pf-player-rail-item pf-player-bookmark<?= !empty($m['saved']) ? ' pf-player-bookmark-saved' : '' ?>" aria-label="Save video"><span class="pf-player-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="pf-player-rail-saves"><?= e($m['saves']) ?></span></button>
           </div>
           <button type="button" class="pf-player-play" aria-label="Play video" hidden><svg viewBox="0 0 32 38" aria-hidden="true"><path d="M3 2 L29 19 L3 36 Z"/></svg></button>
-          <button type="button" class="pf-player-sound" aria-label="Unmute video" title="Sound off — tap to unmute"><svg class="pf-sound-off" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 9.5v5h3.5L12 19.5v-15L6.5 9.5H3z" fill="#fff" stroke="none"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="pf-sound-on" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 9.5v5h3.5L12 19.5v-15L6.5 9.5H3z" fill="#fff" stroke="none"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></button>
           <span class="pf-player-spinner" hidden></span>
           <span class="pf-player-big-heart" hidden><svg class="pf-player-big-heart-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg><svg class="pf-player-big-heart-front" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg></span>
           <div class="pf-player-toast" hidden><span>✓ Saved</span><button type="button" class="pf-player-toast-view">View ›</button></div>
@@ -310,7 +309,7 @@ $tempCls = function (string $field) use ($tempFields): string {
           <?php if ($hasAuthor): ?><div class="pf-player-music"><span class="pf-player-music-note">♫</span><span class="pf-player-music-title"><?= e($m['music']) ?></span><span class="pf-player-disc<?= $hasDisc ? ' pf-player-disc-img' : '' ?>"<?php if ($hasDisc): ?> style="background-image:url(&quot;<?= e(str_replace('"', '', (string)$m['musicCover'])) ?>&quot;)"<?php endif; ?>></span></div><?php endif; ?>
           <div class="pf-player-progress"><div class="pf-player-progress-fill"></div><span class="pf-player-progress-knob"></span></div>
           <div class="pf-player-bottom">
-            <span class="pf-player-stats"><span class="pf-player-stat">▶ <b><?= e($m['views']) ?></b></span><span class="pf-player-stat">↗ <b><?= e($m['shares']) ?></b></span></span>
+            <span class="pf-player-stats"><span class="pf-player-stat">▶ <b><?= e($m['views']) ?></b></span><span class="pf-player-stat"><svg class="pf-player-stat-ico" viewBox="0 0 14 13.1" fill="#c6c6c6" aria-hidden="true"><path d="M6.6 0.0 L6.6 0.9 L6.6 1.8 L6.1 2.6 L5.7 3.5 L4.4 4.0 L3.5 4.4 L2.6 4.8 L1.8 5.7 L0.9 6.6 L0.5 7.4 L0.5 8.3 L0.0 9.2 L0.0 10.1 L0.0 10.9 L6.6 11.4 L6.6 12.2 L6.6 13.1 L7.4 13.1 L8.3 12.2 L9.2 11.4 L10.1 10.5 L10.9 10.1 L11.8 9.2 L12.7 8.3 L13.6 7.4 L14.0 6.6 L13.6 5.7 L12.7 4.8 L11.8 4.0 L10.9 3.1 L10.1 2.2 L9.2 1.8 L8.3 0.9 L7.4 0.0 Z"/></svg> <b><?= e($m['shares']) ?></b></span></span>
             <a class="pf-player-insights" href="<?= e((string)$m['board'] !== '' ? (string)$m['board'] : '#') ?>"<?= (string)$m['board'] === '' ? ' hidden' : '' ?>><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 15l4-4 3 3 5-6"/><path d="M19 8.5V11h-2.5"/></svg> More insights</a>
           </div>
           <p class="pf-player-status" hidden></p>
@@ -436,13 +435,13 @@ $tempCls = function (string $field) use ($tempFields): string {
   // black while the player is open, restore it on close.
   var themeMeta = document.querySelector('meta[name="theme-color"]');
   var savedThemeColor = themeMeta ? themeMeta.getAttribute('content') : null;
-  // h10: muted autoplay by default (Chrome Android rejects unmuted
-  // autoplay on real TikTok videos, which have audio). The sound
-  // toggle flips the preference for this player session; the <video>
-  // carries the muted attribute and we also set it in JS (the
-  // attribute alone is not honoured by every browser after a src
-  // change). Disc spin is driven by .pf-playing on the SLIDE.
-  var pfSoundOn = false;
+  // fix59: sound ON by default in the player (user direction: the
+  // mute button has no use at all — tap a thumbnail and the video
+  // plays with sound on by itself). No sound-state variable, no sound
+  // button: safePlay sets video.muted = false, with a muted fallback
+  // only if the browser rejects unmuted play. The feed's sound
+  // behaviour is untouched. Disc spin is driven by .pf-playing on
+  // the SLIDE.
   var activeSlide = null, activeIdx = -1, activeSt = null;
   var scrolling = false, scrollTimer = null;
   // fmtCount mirrors ProfileService::fmtCount (1.4M / 14.4K / 9,916).
@@ -474,11 +473,12 @@ $tempCls = function (string $field) use ($tempFields): string {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
     }).catch(function () {});
   }
-  // fix30 (2026-12-08): muted fallback — same as the feed's safePlay.
-  // A rejected unmuted play falls back to MUTED play so the video
-  // still starts; the sound toggle / next tap unmutes the playing video.
+  // fix59: sound ON by default — safePlay unmutes the video, with a
+  // muted fallback ONLY if the browser rejects unmuted play (so the
+  // video still starts; the phone is the final proof of audible
+  // sound). Same fallback shape as the feed's safePlay.
   function safePlay(video) {
-    video.muted = !pfSoundOn;
+    video.muted = false;
     try {
       var pr = video.play();
       if (pr && pr.catch) pr.catch(function () {
@@ -488,19 +488,6 @@ $tempCls = function (string $field) use ($tempFields): string {
         }
       });
     } catch (e) {}
-  }
-  // The sound preference is global for the player session: a tap on any
-  // slide's sound button flips it and syncs EVERY slide's button, so
-  // the next slide already shows the right speaker icon.
-  function syncSoundButtons() {
-    slides.forEach(function (s) {
-      var btn = s.querySelector('.pf-player-sound');
-      if (!btn) return;
-      btn.classList.toggle('pf-sound-unmuted', pfSoundOn);
-      btn.setAttribute('aria-label', pfSoundOn ? 'Mute video' : 'Unmute video');
-      btn.setAttribute('title', pfSoundOn ? 'Sound on — tap to mute' : 'Sound off — tap to unmute');
-    });
-    if (activeSt && activeSt.video) activeSt.video.muted = !pfSoundOn;
   }
   function showStatus(st, msg) { if (st.status) { st.status.textContent = msg; st.status.hidden = false; } }
   function hideStatus(st) { if (st.status) st.status.hidden = true; }
@@ -753,7 +740,6 @@ $tempCls = function (string $field) use ($tempFields): string {
     var spinner = slide.querySelector('.pf-player-spinner');
     var status = slide.querySelector('.pf-player-status');
     var loadBtn = slide.querySelector('.pf-player-load');
-    var soundBtn = slide.querySelector('.pf-player-sound');
     var bigHeart = slide.querySelector('.pf-player-big-heart');
     var repostPill = slide.querySelector('.pf-player-repost');
     var toast = slide.querySelector('.pf-player-toast');
@@ -808,13 +794,6 @@ $tempCls = function (string $field) use ($tempFields): string {
     renderBookmark();
     repostShown = !!m.repostPill;
     if (repostPill) repostPill.hidden = !repostShown;
-    // h10: sound toggle — tap flips the global sound preference for
-    // this player session; the button swaps its speaker icon.
-    if (soundBtn) soundBtn.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      pfSoundOn = !pfSoundOn;
-      syncSoundButtons();
-    });
     // h10: disc spins only while THIS slide's video plays.
     video.addEventListener('play', function () { playBtn.hidden = true; slide.classList.add('pf-playing'); });
     video.addEventListener('pause', function () { if (!video.ended) playBtn.hidden = false; slide.classList.remove('pf-playing'); });

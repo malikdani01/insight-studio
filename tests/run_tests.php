@@ -4343,7 +4343,7 @@ $fix57Css = $p9Css;
 check('fix57: one slide per grid video — slide count matches tile count (3 = 3), each slide carries its own video + rail + panel',
     substr_count($fix57View, '<section class="pf-player-slide"') === 3
     && substr_count($fix57View, '<div class="pf-tile"') === 3
-    && substr_count($fix57View, '<video playsinline muted preload="metadata"') === 3
+    && substr_count($fix57View, '<video playsinline preload="metadata"') === 3
     && substr_count($fix57View, 'class="pf-player-panel"') === 3
     && substr_count($fix57View, 'class="pf-player-rail"') === 3);
 check('fix57: music-row rule — the row shows ONLY when the stored music has an attributed author ("title — author"); a bare title shows NO row, but the disc stays',
@@ -4357,7 +4357,7 @@ check('fix57: music-row rule — the row shows ONLY when the stored music has an
 check('fix57: a bare-title video with a cover keeps its disc, centred on the CAPTION row (caption wrapper, not the music row — the music row does not exist for it)',
     substr_count($fix57View, 'pf-player-caption-wrap--disc') === 1
     && str_contains($fix57View, 'pf-player-caption-wrap--disc')
-    && str_contains($fix57Css, '.pf-player-caption-wrap{position:relative;margin:4px 0 0}')
+    && str_contains($fix57Css, '.pf-player-caption-wrap{position:relative;margin:7.6px 0 0}')
     && str_contains($fix57Css, '.pf-player-caption-wrap--disc .pf-player-caption{padding-right:52px}'));
 check('fix57: feed scroll port — the player is a snap list (same CSS as .tk-feed-list/.tk-item), the observer activates the >=60% slide, keyboard scrolls one slide, NO touch handlers',
     str_contains($fix57Css, '.pf-player-list{flex:1;min-width:0;height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none')
@@ -4381,19 +4381,22 @@ check('fix57: top shade — the player top is BLACK above the search bar (real T
     && str_contains($fix57View, 'savedThemeColor')
     && str_contains($fix57View, 'class="pf-player-topshade"')
     && str_contains($fix57Css, '.pf-player-topshade{position:absolute;top:0;left:0;right:0;height:96px;z-index:2;background:linear-gradient(to bottom,rgba(0,0,0,.65),rgba(0,0,0,0));pointer-events:none}'));
-check('fix57: measured layout residuals — back arrow is the real "←" with shaft (28px svg, left 17/top 15), rail avatar +4px bottom margin, "···" top 23px, stats grey #c6c6c6, scrubber 2px track + 4px knob',
-    str_contains($fix57View, 'M19 4L4 12l15 8M4 12h16')
-    && str_contains($fix57Css, '.pf-player-back{position:absolute;left:17px;top:15px;z-index:3;width:28px;height:28px')
+check('fix59: measured layout residuals — back arrow is the real "←" (compact chevron + shaft, 28px svg, left 17/top 12), rail avatar +10px bottom margin, rail gap 15, rail bottom 10, "···" top 20.6/right 19.5, stats share is a traced SVG of the real icon (NOT the rail-share.png swoosh), stats gap 5, caption line-height 21.4px, scrubber margin 0, bottom margin 6.1',
+    str_contains($fix57View, 'M13 6.5L6.5 14L13 21.5M6.5 14H21.5')
+    && str_contains($fix57Css, '.pf-player-back{position:absolute;left:17px;top:12px;z-index:3;width:28px;height:28px')
     && str_contains($fix57Css, '.pf-player-back svg{width:28px;height:28px;display:block}')
-    && str_contains($fix57Css, 'margin-bottom:4px}')
-    && str_contains($fix57Css, '.pf-player-panel-more{position:absolute;top:23px;right:12px')
-    && str_contains($fix57Css, '.pf-player-stats{display:flex;gap:16px;font-size:14px;color:#c6c6c6}')
+    && str_contains($fix57Css, 'margin-bottom:10px}')
+    && str_contains($fix57Css, '.pf-player-panel-more{position:absolute;top:20.6px;right:19.5px')
+    && str_contains($fix57Css, '.pf-player-stats{display:flex;gap:5px;font-size:14px;color:#c6c6c6}')
     && str_contains($fix57Css, '.pf-player-progress{position:relative;height:2px;')
     && str_contains($fix57Css, 'width:4px;height:4px;border-radius:50%;background:#fff}')
-    // fix57: the scrubber-to-bottom-row gap is ~19 CSS in real vs 6px
-    // here — margin-top 14px lands the stats on real's 863.8 and the
-    // insights pill within ~1 CSS (CDP @393, 2-line caption).
-    && str_contains($fix57Css, '.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}'));
+    && str_contains($fix57Css, '.pf-player-stat-ico{display:block;width:14px;height:13.1px')
+    && str_contains($fix57View, 'viewBox="0 0 14 13.1"')
+    // fix59: the panel chain is re-measured from real (who 775.1,
+    // L1 802.2, L2 823.6, scrubber 845.0, stats 863.8) — scrubber
+    // margin 0 + bottom margin 6.1 land the scrubber, the insights
+    // pill top and the stats on real's lines.
+    && str_contains($fix57Css, '.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6.1px}'));
 check('fix57: insights pill carries the trend-arrow-in-square icon (real TikTok), not the bar chart',
     str_contains($fix57View, 'M7 15l4-4 3 3 5-6')
     && str_contains($fix57View, '<rect x="3" y="3" width="18" height="18" rx="2"/>'));
@@ -4446,7 +4449,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v88')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v89')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4833,6 +4836,13 @@ $shellHashes = [
     // fix57 (2026-12-08): bottom-row margin 6px -> 14px (scrubber-to-
     // stats gap ~19 CSS in real vs 6px here) —
     // v88 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    // fix59 (2026-12-09): player exact-match — back arrow redrawn,
+    // search pill rounded-rect, stats share = traced SVG, rail
+    // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
+    // panel chain re-measured, caption disc 44px, mute button removed
+    // + sound on by default —
+    // v89 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v89' => ['app.js' => 'f1a3accec94b1c76e675fcd4a1ec91a3', 'app.css' => '43d1dd19ddcaa7bd6260bb67989e9ec6'],
     'insight-studio-v88' => ['app.js' => '04cbdb1a93e54cb29f08a9b387f03c52', 'app.css' => '2c22093d3496ef1723f26085ee762f33'],
     'insight-studio-v87' => ['app.js' => '99a325b641122394eb2e0ef094c606cd', 'app.css' => '7b080832c958b756e393fea6448c3552'],
     'insight-studio-v86' => ['app.js' => 'c5efe3ffb3eb1b3288d1fda65110c3ad', 'app.css' => '5a1d9342fc90e33ab1b6c55725ad6a66'],
@@ -6909,17 +6919,22 @@ check('h10: backfillFromFreshest copies avatar + engagement + region/music empty
             && ($v['region'] ?? '') === 'US' && ($v['music'] ?? '') === 'original sound'
             && ($v['music_cover'] ?? '') === 'https://cdn.example.com/disc.jpg';
     })());
-check('h10: player has ONE three-dot row (panel, user PNG mask 22×5.2) — no rail "···", no share slot; rail icons are the feed PNGs; video muted + sound toggle',
-    str_contains($h10PlayerView, '<video playsinline muted preload="metadata"')
+check('h10: player has ONE three-dot row (panel, user PNG mask 22×5.2) — no rail "···", no share slot; rail icons are the feed PNGs; video UNMUTED by default + NO sound button (fix59: the mute button has no use, sound turns on by itself)',
+    str_contains($h10PlayerView, '<video playsinline preload="metadata"')
+    && !str_contains($h10PlayerView, '<video playsinline muted')
     && !str_contains($h10PlayerView, 'pf-player-rail-more')
     && !str_contains($h10PlayerView, '>⋯</button>')
     && str_contains($h10PlayerView, 'class="pf-player-panel-more"')
     && str_contains($h10PlayerView, 'pf-player-rail-ico tk-ico-heart')
     && str_contains($h10PlayerView, 'pf-player-rail-ico tk-ico-comment')
     && str_contains($h10PlayerView, 'pf-player-rail-ico tk-ico-bookmark')
-    && str_contains($h10PlayerView, 'class="pf-player-sound"')
+    && !str_contains($h10PlayerView, 'class="pf-player-sound"')
+    && !str_contains($h10PlayerView, 'pfSoundOn')
+    && !str_contains($h10PlayerView, 'syncSoundButtons')
+    && str_contains($h10PlayerView, 'video.muted = false')
+    && str_contains($h10PlayerView, 'class="pf-player-stat-ico"')
     && str_contains($h10PlayerView, "slide.classList.add('pf-playing')")
-    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:23px;right:12px;width:22px;height:5px')
+    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:20.6px;right:19.5px;width:22px;height:5px')
     && str_contains($s9Css, 'rail-threedot.png')
     && str_contains($s9Css, '.pf-player-rail-avatar{width:44px;height:44px')
     // fix57: the disc spins only while ITS OWN slide plays — the
@@ -7025,11 +7040,11 @@ check('fix30: feed safePlay falls back to MUTED play when the unmuted play() is 
     && str_contains($feedJsSrc, 'if (!video.muted) {')
     && str_contains($feedJsSrc, 'video.muted = true;')
     && str_contains($feedJsSrc, 'var pr2 = video.play();'));
-check('fix30: profile player safePlay has the same muted fallback (the player has the same async-download-then-play path, so the same live failure applies)',
+check('fix30: profile player safePlay has the same muted fallback (the player has the same async-download-then-play path, so the same live failure applies) — fix59 (2026-12-09): sound ON by default now, so safePlay unmutes first and falls back to muted ONLY on a rejected play',
     // fix57: safePlay takes the slide's video as a parameter now
     // (per-slide player — no single global <video> any more).
     str_contains($pfShowSrc, 'function safePlay(video)')
-    && str_contains($pfShowSrc, 'video.muted = !pfSoundOn;')
+    && str_contains($pfShowSrc, 'video.muted = false;')
     && str_contains($pfShowSrc, 'if (!video.muted) {')
     && str_contains($pfShowSrc, 'var pr2 = video.play();'));
 check('fix30: Render-IP yt-dlp probe — admin-only GET /admin/diag/yt-dlp?profile=&index= runs the EXACT same yt-dlp call as the download route (recording runner: preflight + download steps with exit code, elapsed and output tail) and reports timing + stored file; it respects the per-video lock (busy -> lock_held:true, no duplicate yt-dlp) and NEVER writes local_path (only the download route does — substr_count of the call is 2, fix53 (2026-12-08): BOTH call sites are in the download route — the fresh-download write and the cached-file dims capture; the diag route still never writes local_path)',
@@ -7104,10 +7119,10 @@ check('fix27: profile player rail matches the feed rail exactly (Steer 18+19+21+
     && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-comment{width:28px;height:26px')
     && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-bookmark{width:21.5px;height:23.5px')
     && str_contains($s9Css, 'margin-top:-21px;width:42px;height:42px')
-    // fix57: the "···" sits 23px below the video top (measured real
-    // dots centre 27.2 CSS below video bottom vs ours 43.6 — top 39 was
-    // 18.6 CSS too low).
-    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:23px;right:12px;width:22px;height:5px'));
+    // fix59: the "···" sits at top 20.6/right 19.5 (measured real dots
+    // centre (362.5, 759.4 abs); fix57's 23/12 put ours 7.5 right and
+    // 2.4 low — below the guide line while real sits above it).
+    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:20.6px;right:19.5px;width:22px;height:5px'));
 check('fix27: Home top nav only (Steer 17+19+21+23) — tab gaps wider (8px ≤400px; was 9.5 — Steer 23: 9.5px put For You at 322.4 vs search at 318, a 4.4px headless overlap at 360; 8px leaves a 1.6px gap), text + search up 3.5px (padding-top 10.5, search top 8.5), underline fixed (bottom -3.5px), search left 2px (right 14) + bigger (28px); font 14.5px, underline 23×2, letter-spacing -1px and NO header background unchanged; the shared base .tk-top-search top/right are NOT touched (Friends/Inbox) — SUPERSEDED by fix29 (2026-12-08): user-directed (Steer 1+3+4+5) — underline 23×2→38×3, selected tab 14.5→15.5px (slightly bigger when selected), For You word-spacing +1.5px (a little bit, thoda sa), tab gap 8→6px ≤400px (so the wider selected For You still clears the search at 360), search lens r 6.5→6.7 + handle end 21→20.4 (lens a little bigger, handle a little shorter, exact-matched to real; the corrected SVG is shared Home+Friends+Inbox+Player). NOTE: Friends search is a flex item (position:static), so its position comes from the header padding (14px top, 17px right; measured x315 y14) — NOT Home\'s absolute top 8.5/right 14; the icon shape/size (28px, r=6.7, handle 20.4) IS identical on both pages — fix31 (2026-12-08, Steer 1+5): handle 20.4→20.0 (a little shorter still) + search 2px further left — Home right 14→16 (tightest gap 360 Following = 0.5px, still > 0) and Friends right padding 17→19 (x315→x313); Inbox search right 12→14 (same 2px left — it is ABSOLUTE, so it moves via right, not padding; the header padding stays 16); the corrected SVG is identical on Home+Friends+Inbox+Player (handle 20.0) — fix51 (2026-12-08): padding-top 10.5→15px (row down ~4.5 CSS), gap 6→8px ≤400px, underline 38x3→24x2, search 11/16→16/14, tab font +1px ≥385px (real ink ~7% larger)',
     str_contains($s9Css, '.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:15px 12px 0 17px')
     && str_contains($s9Css, '.tk-top-tabs{gap:8px}')
@@ -7680,9 +7695,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v88 (sw.js, app.css, app.js, layout.php untouched by this round; fix57 bumped v87 -> v88)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v88')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=88'));
+check('fix36: no shell file changed — CACHE stays v89 (sw.js, app.css, app.js, layout.php untouched by this round; fix59 bumped v88 -> v89)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v89')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=89'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7719,9 +7734,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v88 (sw.js, app.css, app.js, layout.php untouched by this round; fix57 bumped v87 -> v88)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v88')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=88'));
+check('fix37: no shell file changed — CACHE stays v89 (sw.js, app.css, app.js, layout.php untouched by this round; fix59 bumped v88 -> v89)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v89')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=89'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
