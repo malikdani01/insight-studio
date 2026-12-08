@@ -18,6 +18,7 @@ require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/TikWmClient.php';
 require __DIR__ . '/../src/YtDlpDownload.php';
+require __DIR__ . '/../src/VideoDims.php';
 require __DIR__ . '/../src/ThumbnailStore.php';
 require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';

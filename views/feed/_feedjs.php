@@ -77,6 +77,10 @@
     // stretch it back to the full column height, ignoring this height.
     list.style.flex = 'none';
     list.style.height = Math.max(0, h - navH) + 'px';
+    // fix53: the item height just changed, so re-evaluate each item's
+    // taller-than-item decision against its TRUE aspect (a no-op
+    // before setup — no item carries tkW/tkH yet).
+    reapplyStoredAspects();
   }
   syncFeedHeight();
   window.addEventListener('resize', syncFeedHeight);
@@ -624,11 +628,35 @@
         cover.style.display = 'none';
       }
     });
-    // fix26 (Steer 9): native aspect from the cover (early) and the
-    // video metadata (authoritative, on activation).
+    // fix53 (2026-12-08): the media is sized from the video's TRUE
+    // aspect, in priority order — (1) STORED dims (data-tk-width /
+    // data-tk-height, from the fetch/ffprobe/backfill), applied at
+    // setup so the FIRST paint already has the true aspect; (2) the
+    // video's own metadata (authoritative for the loaded file), on
+    // activation; (3) the COVER, only as a last resort when neither
+    // is known. The cover must NEVER override stored dims or metadata:
+    // TikTok covers are NOT the video's aspect (proven live: 486x648
+    // 3:4 covers for 1080x1920 9:16 videos), so sizing from the cover
+    // is what produced the wild bands (524 CSS for a 9:16 video at
+    // 393). dataset.tkW/tkH remember the dims that sized the item
+    // (for the resize re-apply); dataset.tkArSrc records the source.
+    var storedW = parseInt(item.getAttribute('data-tk-width') || '0', 10) || 0;
+    var storedH = parseInt(item.getAttribute('data-tk-height') || '0', 10) || 0;
+    if (storedW > 0 && storedH > 0) {
+      item.dataset.tkW = String(storedW);
+      item.dataset.tkH = String(storedH);
+      applyAspect(item, storedW, storedH);
+      item.dataset.tkArSrc = 'stored';
+    }
     function aspectFromCover() {
+      // Last resort only: a stored aspect or metadata already sized
+      // this item — the cover's aspect must not override either.
+      if (item.dataset.tkArSrc) return;
       if (cover && cover.naturalWidth > 0 && cover.naturalHeight > 0) {
+        item.dataset.tkW = String(cover.naturalWidth);
+        item.dataset.tkH = String(cover.naturalHeight);
         applyAspect(item, cover.naturalWidth, cover.naturalHeight);
+        item.dataset.tkArSrc = 'cover';
       }
     }
     if (cover) {
@@ -637,7 +665,12 @@
     }
     video.addEventListener('loadedmetadata', function () {
       if (video.videoWidth > 0 && video.videoHeight > 0) {
+        // Authoritative for the loaded file: always re-apply, even
+        // over stored dims (they should agree; the file wins if not).
+        item.dataset.tkW = String(video.videoWidth);
+        item.dataset.tkH = String(video.videoHeight);
         applyAspect(item, video.videoWidth, video.videoHeight);
+        item.dataset.tkArSrc = 'meta';
       }
     });
     // h10: caption "…more" — when the caption overflows its 2 lines,
@@ -755,14 +788,65 @@
     // against the item's own aspect, so any screen size is correct:
     // taller videos still cover-fill, 9:16 and wider get the band.
     var itemAr = item.clientWidth / item.clientHeight;
-    if (itemAr > 0 && ar <= itemAr) return;
     var media = item.querySelector('.tk-item-media');
     if (!media) return;
+    if (itemAr > 0 && ar <= itemAr) {
+      // fix53 (2026-12-08): the video is TALLER than the item, so it
+      // cover-fills (no band). The old code returned here WITHOUT
+      // clearing a previously set aspectRatio — a 3:4 cover that sized
+      // the media first left its band behind even after the video's
+      // own metadata proved it taller (proven in the tree: a 720x1560
+      // video kept its 486x648 cover's 524 CSS band at 393/412). Clear
+      // the aspect so the media returns to flex:1 fill.
+      media.style.aspectRatio = '';
+      media.style.flex = '';
+      media.style.maxHeight = '';
+      media.style.width = '';
+      delete item.dataset.tkAr;
+      return;
+    }
     media.style.aspectRatio = w + ' / ' + h;
     media.style.flex = 'none';
     media.style.maxHeight = '100%';
     media.style.width = '100%';
     item.dataset.tkAr = ar.toFixed(3);
+  }
+
+  // fix53 (2026-12-08): re-apply each item's sizing aspect after the
+  // item height changes (Chrome URL-bar show/hide changes
+  // visualViewport.height, so the taller-than-item decision in
+  // applyAspect can flip). Reads the item aspect ONCE (all feed items
+  // share one size) and only WRITES styles per item — no per-item
+  // layout reads, so a URL-bar resize storm cannot jank the scroll.
+  // dataset.tkW/tkH hold the dims that currently size the item
+  // (stored dims, video metadata, or — last resort — the cover).
+  function reapplyStoredAspects() {
+    if (!items.length) return;
+    var first = items[0];
+    var iw = first.clientWidth, ih = first.clientHeight;
+    if (!iw || !ih) return;
+    var itemAr = iw / ih;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var rw = parseInt(it.dataset.tkW || '0', 10) || 0;
+      var rh = parseInt(it.dataset.tkH || '0', 10) || 0;
+      if (rw <= 0 || rh <= 0) continue;
+      var media = it.querySelector('.tk-item-media');
+      if (!media) continue;
+      if (rw / rh <= itemAr) {
+        media.style.aspectRatio = '';
+        media.style.flex = '';
+        media.style.maxHeight = '';
+        media.style.width = '';
+        delete it.dataset.tkAr;
+      } else {
+        media.style.aspectRatio = rw + ' / ' + rh;
+        media.style.flex = 'none';
+        media.style.maxHeight = '100%';
+        media.style.width = '100%';
+        it.dataset.tkAr = (rw / rh).toFixed(3);
+      }
+    }
   }
 
   // Music marquee: scroll the title only when it overflows its line.

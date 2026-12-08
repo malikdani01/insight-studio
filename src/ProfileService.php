@@ -1468,7 +1468,7 @@ final class ProfileService {
      * triggers a backup like every other ProfileService write.
      * Returns true on success.
      */
-    public static function setVideoLocalPath(int $wsId, int $id, int $index, string $localPath): bool {
+    public static function setVideoLocalPath(int $wsId, int $id, int $index, string $localPath, ?array $dims = null): bool {
         $p = self::find($wsId, $id);
         if ($p === null) return false;
         // find() already decodes videos to an array — json_decode() on
@@ -1478,6 +1478,15 @@ final class ProfileService {
         if (is_string($videos)) $videos = json_decode($videos, true);
         if (!is_array($videos) || !isset($videos[$index]) || !is_array($videos[$index])) return false;
         $videos[$index]['local_path'] = $localPath;
+        // fix53 (2026-12-08): the on-demand download route passes the
+        // ffprobe dimensions of the file it just stored ([w, h]) — the
+        // same write, so the video's TRUE aspect is captured the first
+        // time it is ever downloaded. Null/absent dims leave any
+        // previously stored dims untouched.
+        if (is_array($dims) && count($dims) === 2 && (int)$dims[0] > 0 && (int)$dims[1] > 0) {
+            $videos[$index]['video_width'] = (int)$dims[0];
+            $videos[$index]['video_height'] = (int)$dims[1];
+        }
         $st = Database::pdo()->prepare('UPDATE profiles SET videos=? WHERE id=? AND workspace_id=?');
         $st->execute([json_encode($videos), $id, $wsId]);
         Backup::requestBackup();

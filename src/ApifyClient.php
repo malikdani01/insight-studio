@@ -438,6 +438,11 @@ final class ApifyClient {
                 // uses its own per-range seed — no behaviour change).
                 'play_urls' => array_values(array_filter(array_map('strval', (array)($mv['video_preview_urls'] ?? [])))),
                 'video_id' => $mv['video_id'] ?? null,
+                // fix53 (2026-12-08): the video's TRUE dimensions, as
+                // mapped by mapItem (actor width/height when present,
+                // else null — ffprobe fills them at download time).
+                'video_width' => $mv['video_width'] ?? null,
+                'video_height' => $mv['video_height'] ?? null,
                 'music' => (string)($mv['music'] ?? ''),
                 'music_cover' => (string)($mv['music_cover'] ?? ''),
                 'region' => $mv['region'] ?? null,
@@ -940,11 +945,28 @@ final class ApifyClient {
         ]);
         $aVerified = $authorMeta['verified'] ?? $author['verified'] ?? null;
         $vid = $item['id'] ?? $item['awemeId'] ?? $item['aweme_id'] ?? null;
+        // fix53 (2026-12-08): the video's TRUE dimensions. The TikTok
+        // video object carries width/height (videoMeta/video) — the
+        // feed sizes from THESE (stored at fetch time), NEVER from the
+        // cover: TikTok covers are NOT the video's aspect (proven live
+        // 2026-12-08: 486x648 3:4 covers for 1080x1920 9:16 videos —
+        // Serie A + The Times render 0.68/0.74 instead of 9:16).
+        // Null when the actor does not return them — ffprobe fills
+        // them at download time (FetchJobService). Never invented.
+        $vw = null; $vh = null;
+        foreach ([$videoMeta['width'] ?? null, $video['width'] ?? null, $item['width'] ?? null, $videoMeta['videoWidth'] ?? null, $video['videoWidth'] ?? null] as $c) {
+            if (is_numeric($c) && (int)$c > 0 && (int)$c <= 8192) { $vw = (int)$c; break; }
+        }
+        foreach ([$videoMeta['height'] ?? null, $video['height'] ?? null, $item['height'] ?? null, $videoMeta['videoHeight'] ?? null, $video['videoHeight'] ?? null] as $c) {
+            if (is_numeric($c) && (int)$c > 0 && (int)$c <= 8192) { $vh = (int)$c; break; }
+        }
         return [
             'title' => $item['text'] ?? $item['desc'] ?? '',
             'author' => trim($authorName),
             'video_url' => $url,
             'video_id' => ($vid !== null && $vid !== '') ? (string)$vid : null,
+            'video_width' => $vw,
+            'video_height' => $vh,
             'music' => $music,
             'music_cover' => trim($mCover),
             'region' => $region !== '' ? $region : null,

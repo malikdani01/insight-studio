@@ -200,6 +200,13 @@ final class FeedService {
             'local_path' => (string)($v['local_path'] ?? ''),
             'video_url' => (string)($v['video_url'] ?? ''),
             'video_id' => (string)($v['video_id'] ?? ''),
+            // fix53 (2026-12-08): the video's TRUE dimensions, as
+            // stored on the video row (actor width/height, or ffprobe
+            // at download time). 0 = unknown — the JS then falls back
+            // to cover/metadata, and refreshDims() fills these at
+            // render time from the current profile rows.
+            'video_width' => (int)($v['video_width'] ?? 0),
+            'video_height' => (int)($v['video_height'] ?? 0),
             'is_followed' => $isFollowed,
             // Photo posts (spec §1.3) render in the same feed; the fetch
             // returns videos only, so real items are never photos — the
@@ -228,7 +235,7 @@ final class FeedService {
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if ($row && ($row['payload'] ?? '') !== '') {
             $items = json_decode((string)$row['payload'], true);
-            if (is_array($items)) return self::refreshCounts($wsId, self::refreshAvatars($wsId, self::dedupeItems($items, false)));
+            if (is_array($items)) return self::refreshDims($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, self::dedupeItems($items, false))));
         }
         $items = self::buildDay($wsId, $kind, $day, '');
         $pdo->prepare(
@@ -239,7 +246,61 @@ final class FeedService {
         // same refresh — otherwise the FIRST visit after a regen shows
         // a silhouette for an avatar-less re-fetch (profile 19) while
         // the SECOND visit shows the photo (stored payload path).
-        return self::refreshCounts($wsId, self::refreshAvatars($wsId, $items));
+        return self::refreshDims($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $items)));
+    }
+
+    /**
+     * fix53 (2026-12-08) — fill MISSING video dimensions at render
+     * time from the CURRENT profile rows (same pattern as
+     * refreshAvatars / refreshCounts: the stored day payload bakes
+     * the dims from build time, and rows fetched before fix53 carry
+     * none). Fill empty only — an item that already carries dims is
+     * never touched. Matched by video_id else the canonical video_url
+     * (the same key dedupeItems uses); the freshest non-empty value
+     * wins (allProfiles is id ASC, so the last write wins). Photo
+     * posts carry no video file, so a photo item without stored dims
+     * takes the dimensions of its stored cover file (the cover IS the
+     * photo — the only case where cover dimensions are the content's
+     * true aspect). A video item with no stored dims keeps none — the
+     * JS falls back to cover/metadata, never to a cover-derived fake.
+     */
+    private static function refreshDims(int $wsId, array $items): array {
+        $byKey = [];
+        foreach (self::allProfiles($wsId) as $p) {
+            $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+            foreach ($videos as $v) {
+                if (!is_array($v)) continue;
+                $key = (string)($v['video_id'] ?? '');
+                if ($key === '') $key = (string)($v['video_url'] ?? '');
+                if ($key === '') continue;
+                $w = (int)($v['video_width'] ?? 0);
+                $h = (int)($v['video_height'] ?? 0);
+                $cp = (string)($v['cover_path'] ?? '');
+                if ($w > 0 && $h > 0) { $byKey[$key] = [$w, $h, $cp]; continue; }
+                if (!isset($byKey[$key])) $byKey[$key] = [0, 0, $cp];
+                elseif ($byKey[$key][2] === '' && $cp !== '') $byKey[$key][2] = $cp;
+            }
+        }
+        if ($byKey === []) return $items;
+        foreach ($items as &$it) {
+            if (!is_array($it)) continue;
+            if ((int)($it['video_width'] ?? 0) > 0 && (int)($it['video_height'] ?? 0) > 0) continue;
+            $key = (string)($it['video_id'] ?? '');
+            if ($key === '') $key = (string)($it['video_url'] ?? '');
+            if ($key === '' || !isset($byKey[$key])) continue;
+            [$w, $h, $coverPath] = $byKey[$key];
+            if ($w > 0 && $h > 0) {
+                $it['video_width'] = $w;
+                $it['video_height'] = $h;
+                continue;
+            }
+            if (!empty($it['is_photo']) && $coverPath !== '') {
+                [$cw, $ch] = thumb_dims($coverPath);
+                if ($cw && $ch) { $it['video_width'] = $cw; $it['video_height'] = $ch; }
+            }
+        }
+        unset($it);
+        return $items;
     }
 
     /** cmpdec7 (P0-3): the stored day payload bakes the author avatar

@@ -37,6 +37,7 @@ require __DIR__ . '/../src/FeedService.php';
 require __DIR__ . '/../src/InboxService.php';
 require __DIR__ . '/../src/PoolService.php';
 require __DIR__ . '/../src/FetchJobService.php';
+require __DIR__ . '/../src/VideoDimsBackfill.php';
 require __DIR__ . '/../src/SearchService.php';
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 $_SESSION = [];
@@ -274,6 +275,16 @@ check('mapItem falls back to author.uniqueId', $mB['author'] === 'altuser');
 check('mapItem falls back to video.duration/cover/playAddr', $mB['duration_s'] == 25.7 && $mB['thumbnail_url'] === 'https://cdn.example.com/c2.jpg' && $mB['video_preview_url'] === 'https://cdn.example.com/p2.mp4');
 $mC = ApifyClient::mapItem([], 'https://vm.tiktok.com/z');
 check('mapItem with an empty item invents nothing', $mC['author'] === '' && $mC['duration_s'] === null && $mC['views'] === null && $mC['thumbnail_url'] === '' && $mC['video_preview_url'] === '');
+// fix53 (2026-12-08): the video's TRUE dimensions — the feed sizes
+// from these, never from the cover (covers are not the video's aspect:
+// 486x648 3:4 covers for 1080x1920 9:16 videos, proven live).
+$itemW = ['videoMeta' => ['duration' => 15, 'width' => 1080, 'height' => 1920]];
+$mW = ApifyClient::mapItem($itemW, 'https://vm.tiktok.com/w2');
+check('fix53: mapItem reads videoMeta width/height as the video\'s true dimensions', $mW['video_width'] === 1080 && $mW['video_height'] === 1920);
+$itemW2 = ['video' => ['width' => 720, 'height' => 720]];
+$mW2 = ApifyClient::mapItem($itemW2, 'https://vm.tiktok.com/w3');
+check('fix53: mapItem falls back to video.width/height (square video)', $mW2['video_width'] === 720 && $mW2['video_height'] === 720);
+check('fix53: mapItem leaves dims null when the actor returns none (never invented — ffprobe fills them at download)', $mA['video_width'] === null && $mA['video_height'] === null);
 // --- LEFTOVER 1: preview extraction must survive the actor's real shapes.
 // The live fetch returned no preview even though the actor does return a
 // playable URL — an empty string in an early field must not block later
@@ -5932,6 +5943,92 @@ check('s9: markFollowed flips a creator to followed; markNotInterested hides the
             && $ok2 && ($s2['include_friends'] ?? true) === false
             && FeedService::markFollowed($s9Wid, 999999) === false;
     })());
+// --- fix53: Home video aspect — size from the TRUE video dimensions,
+// never from the cover (2026-12-08). Live proof: Serie A + The Times
+// are 1080x1920 (9:16) but render at 0.68/0.74 because their covers
+// are 486x648 (3:4); Bundesliga renders correctly only because its
+// cover happens to be 9:16. The feed item must carry the stored dims.
+check('fix53: itemFromVideo carries the video\'s true dimensions (and 0 when unknown — never a cover-derived fake)',
+    (function () use ($s9Wid, $s9OwnId, $s9OwnVideos): bool {
+        $own = null;
+        foreach (FeedService::allProfiles($s9Wid) as $p) if ((int)$p['id'] === $s9OwnId) $own = $p;
+        if ($own === null) return false;
+        $withDims = array_merge($s9OwnVideos[0], ['video_width' => 1080, 'video_height' => 1920]);
+        $it = FeedService::itemFromVideo($own, $withDims, 0, false);
+        $noDims = FeedService::itemFromVideo($own, $s9OwnVideos[0], 0, false);
+        return (int)$it['video_width'] === 1080 && (int)$it['video_height'] === 1920
+            && (int)$noDims['video_width'] === 0 && (int)$noDims['video_height'] === 0;
+    })());
+check('fix53: _item.php emits the stored dims as data-tk-width/data-tk-height (the JS sizes from these at setup)',
+    str_contains(file_get_contents(__DIR__ . '/../views/feed/_item.php'), 'data-tk-width')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_item.php'), 'data-tk-height'));
+check('fix53: refreshDims fills a stored day payload\'s missing dims from the current profile row (same render-time pattern as refreshAvatars/refreshCounts) — a row fetched before fix53 renders at its true aspect without a re-fetch',
+    (function () use ($pdo, $uid): bool {
+        $pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix53','fix53')")->execute();
+        $wid = (int)$pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$wid, $uid, 'owner']);
+        $cols = '(workspace_id, user_id, username, display_name, bio, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, source_type, source_label)';
+        $qs = '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+        $videos = [['title' => 'True 9:16 video', 'views' => 100, 'likes' => 1, 'comments' => 0, 'saves' => 0, 'shares' => 0, 'duration_s' => 15, 'posted_at' => '2026-12-08 10:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/c34.jpg', 'cover_path' => '', 'play_urls' => [], 'local_path' => '', 'video_url' => 'https://www.tiktok.com/@fix53a/video/1', 'video_id' => 'fix53a1', 'video_width' => 1080, 'video_height' => 1920]];
+        $pdo->prepare("INSERT INTO profiles $cols VALUES $qs")->execute([$wid, $uid, 'fix53a', 'Fix53 A', '', 0, 0, 0, 1, '0', json_encode($videos), 0, '[]', 0, '', 0, '', 0, '', 'integration', 'test']);
+        $pid = (int)$pdo->lastInsertId();
+        $prof = null;
+        foreach (FeedService::allProfiles($wid) as $p) if ((int)$p['id'] === $pid) $prof = $p;
+        if ($prof === null) return false;
+        // Stored payload built BEFORE fix53: the item carries no dims.
+        $item = FeedService::itemFromVideo($prof, $videos[0], 0, false);
+        unset($item['video_width'], $item['video_height']);
+        $day = date('Y-m-d');
+        $pdo->prepare('INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)')
+            ->execute([$wid, $day, 'home', '', json_encode([$item])]);
+        $items = FeedService::feedItems($wid, 'home');
+        return count($items) === 1 && (int)($items[0]['video_width'] ?? 0) === 1080 && (int)($items[0]['video_height'] ?? 0) === 1920;
+    })());
+check('fix53: refreshDims fills a PHOTO item from its stored cover file (the cover IS the photo — the only case where cover dims are the true aspect) and never fills a video item from its cover',
+    (function () use ($pdo, $uid): bool {
+        $pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix53b','fix53b')")->execute();
+        $wid = (int)$pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$wid, $uid, 'owner']);
+        // Real 720x1080 cover file (GD) in the backed-up uploads area.
+        $coverRel = 'storage/uploads/fix53-photo-cover.jpg';
+        $coverFull = APP_ROOT . '/' . $coverRel;
+        @mkdir(APP_ROOT . '/storage/uploads', 0775, true);
+        $im = imagecreatetruecolor(720, 1080);
+        $red = imagecolorallocate($im, 200, 40, 40);
+        imagefilledrectangle($im, 0, 0, 719, 1079, $red);
+        imagejpeg($im, $coverFull, 85);
+        imagedestroy($im);
+        if (!is_file($coverFull)) return false;
+        $cols = '(workspace_id, user_id, username, display_name, bio, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, source_type, source_label)';
+        $qs = '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+        $photo = ['title' => 'Photo set', 'views' => 100, 'likes' => 1, 'comments' => 0, 'saves' => 0, 'shares' => 0, 'duration_s' => null, 'posted_at' => '2026-12-08 10:00:00', 'region' => '', 'music' => '', 'cover_url' => '', 'cover_path' => $coverRel, 'play_urls' => [], 'local_path' => '', 'video_url' => 'https://www.tiktok.com/@fix53b/video/1', 'video_id' => 'fix53b1', 'is_photo' => true, 'photo_count' => 1, 'photo_index' => 1];
+        $video = ['title' => 'Video with 3:4 cover', 'views' => 100, 'likes' => 1, 'comments' => 0, 'saves' => 0, 'shares' => 0, 'duration_s' => 15, 'posted_at' => '2026-12-08 10:00:00', 'region' => '', 'music' => '', 'cover_url' => '', 'cover_path' => $coverRel, 'play_urls' => [], 'local_path' => '', 'video_url' => 'https://www.tiktok.com/@fix53b/video/2', 'video_id' => 'fix53b2'];
+        $pdo->prepare("INSERT INTO profiles $cols VALUES $qs")->execute([$wid, $uid, 'fix53b', 'Fix53 B', '', 0, 0, 0, 2, '0', json_encode([$photo, $video]), 0, '[]', 0, '', 0, '', 0, '', 'integration', 'test']);
+        $pid = (int)$pdo->lastInsertId();
+        $prof = null;
+        foreach (FeedService::allProfiles($wid) as $p) if ((int)$p['id'] === $pid) $prof = $p;
+        if ($prof === null) { @unlink($coverFull); return false; }
+        $ip = FeedService::itemFromVideo($prof, $photo, 0, false);
+        $iv = FeedService::itemFromVideo($prof, $video, 1, false);
+        unset($ip['video_width'], $ip['video_height'], $iv['video_width'], $iv['video_height']);
+        $day = date('Y-m-d');
+        $pdo->prepare('INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)')
+            ->execute([$wid, $day, 'home', '', json_encode([$ip, $iv])]);
+        $items = FeedService::feedItems($wid, 'home');
+        @unlink($coverFull);
+        return count($items) === 2
+            && (int)($items[0]['video_width'] ?? 0) === 720 && (int)($items[0]['video_height'] ?? 0) === 1080
+            && (int)($items[1]['video_width'] ?? 0) === 0 && (int)($items[1]['video_height'] ?? 0) === 0;
+    })());
+check('fix53: setVideoLocalPath stores ffprobe dims in the same write (no extra Backup call — the profile-write count stays 12)',
+    (function () use ($s9Wid, $s9OwnId): bool {
+        $ok = ProfileService::setVideoLocalPath($s9Wid, $s9OwnId, 0, '/storage/profile-videos/fix53.webm', [1080, 1920]);
+        if (!$ok) return false;
+        $p = ProfileService::find($s9Wid, $s9OwnId);
+        $v = is_array($p['videos'] ?? null) ? ($p['videos'][0] ?? null) : null;
+        return is_array($v) && (string)($v['local_path'] ?? '') === '/storage/profile-videos/fix53.webm'
+            && (int)($v['video_width'] ?? 0) === 1080 && (int)($v['video_height'] ?? 0) === 1920;
+    })());
 check('s9: Inbox roster is 15–20 rows with the fixed system rows present',
     (function () use ($s9Wid): bool {
         InboxService::regenerateOnFetch($s9Wid);
@@ -6760,10 +6857,10 @@ check('fix28: playback retries 1× with backoff (1.5s) + 90s abort timeout (was 
     && str_contains($feedJsSrc, 'r.status === 503')
     && str_contains($feedJsSrc, 'r.status === 422 || r.status === 404')
     && str_contains($feedJsSrc, 'video.readyState >= 2'));
-check('fix26: native aspect ratio — applyAspect sizes the media by width/aspect and only for videos WIDER than the feed item itself (videos taller than the item keep the full-height cover); photos centre via tk-item-photo — fix51 (2026-12-08): threshold was 9/16, but a 9:16 video on the 9:20.5 phone leaves a band (two same-phone real shots)',
+check('fix26: native aspect ratio — applyAspect sizes the media by width/aspect and only for videos WIDER than the feed item itself (videos taller than the item keep the full-height cover); photos centre via tk-item-photo — fix51 (2026-12-08): threshold was 9/16, but a 9:16 video on the 9:20.5 phone leaves a band (two same-phone real shots) — fix53 (2026-12-08): the early return now CLEARS a stale cover aspect before returning (a 720x1560 video kept its 486x648 cover\'s 524 CSS band at 393/412 even after metadata fired, because the old bare return left the cover\'s aspectRatio in place)',
     str_contains($feedJsSrc, 'function applyAspect')
     && str_contains($feedJsSrc, 'var itemAr = item.clientWidth / item.clientHeight;')
-    && str_contains($feedJsSrc, 'if (itemAr > 0 && ar <= itemAr) return;')
+    && str_contains($feedJsSrc, 'if (itemAr > 0 && ar <= itemAr) {')
     && str_contains($feedJsSrc, "media.style.aspectRatio = w + ' / ' + h")
     && str_contains($itemSrc, 'tk-item-photo')
     && str_contains($s9Css, '.tk-item.tk-item-photo{justify-content:center}'));
@@ -6829,13 +6926,13 @@ check('fix30: profile player safePlay has the same muted fallback (the player ha
     && str_contains($pfShowSrc, 'video.muted = !pfSoundOn;')
     && str_contains($pfShowSrc, 'if (!video.muted) {')
     && str_contains($pfShowSrc, 'var pr2 = video.play();'));
-check('fix30: Render-IP yt-dlp probe — admin-only GET /admin/diag/yt-dlp?profile=&index= runs the EXACT same yt-dlp call as the download route (recording runner: preflight + download steps with exit code, elapsed and output tail) and reports timing + stored file; it respects the per-video lock (busy -> lock_held:true, no duplicate yt-dlp) and NEVER writes local_path (only the download route does — substr_count of the call is 1)',
+check('fix30: Render-IP yt-dlp probe — admin-only GET /admin/diag/yt-dlp?profile=&index= runs the EXACT same yt-dlp call as the download route (recording runner: preflight + download steps with exit code, elapsed and output tail) and reports timing + stored file; it respects the per-video lock (busy -> lock_held:true, no duplicate yt-dlp) and NEVER writes local_path (only the download route does — substr_count of the call is 2, fix53 (2026-12-08): BOTH call sites are in the download route — the fresh-download write and the cached-file dims capture; the diag route still never writes local_path)',
     str_contains($idxSrc, "/admin/diag/yt-dlp")
     && str_contains($idxSrc, "Auth::requireRole(['owner', 'admin']);")
     && str_contains($idxSrc, "YtDlpDownload::download(\$url, \$id, \$dir, YtDlpDownload::MAX_BYTES, \$runner)")
     && str_contains($idxSrc, "'lock_held' => true")
     && str_contains($idxSrc, "'output_tail' => array_slice(\$lines, -6)")
-    && substr_count($idxSrc, 'ProfileService::setVideoLocalPath(') === 1);
+    && substr_count($idxSrc, 'ProfileService::setVideoLocalPath(') === 2);
 check('fix32: TikWM enrichment fills video_id + video_url (empty-only) from the matched TikWM post — deploy #29 LIVE proved Farhan\'s profile 4 videos 422 with no_video_url because Apify returned them WITHOUT an id AND without a watch URL, and the enrichment never copied the two fields TikWM\'s mapPost already computes (the canonical watch URL), so the rows stayed un-downloadable forever',
     str_contains($h10ProfileSrc, "\$isEmpty(\$v['video_id'] ?? null) && !empty(\$pv['video_id'])")
     && str_contains($h10ProfileSrc, "\$isEmpty(\$v['video_url'] ?? null) && !empty(\$pv['video_url'])"));
@@ -7300,6 +7397,114 @@ if (is_array($f36Job['review']['videos'] ?? null)) {
         if (str_starts_with($lp, '/storage/profile-videos/')) @unlink(APP_ROOT . '/storage/profile-videos/' . basename($lp));
     }
 }
+// --- fix53: the fetch stores the video's TRUE dimensions (ffprobe on
+// the downloaded file) and the backfill fills rows fetched before
+// fix53. A REAL 9:16 MP4 is generated once here (ffmpeg) so ffprobe
+// runs for real, not through a stub.
+$f53Tmp = sys_get_temp_dir() . '/insight-fix53-' . bin2hex(random_bytes(4));
+mkdir($f53Tmp, 0775, true);
+$f53Mp4 = $f53Tmp . '/video-9x16.mp4';
+shell_exec('ffmpeg -y -v error -f lavfi -i testsrc=duration=0.2:size=720x1280:rate=10 -c:v libx264 -pix_fmt yuv420p ' . escapeshellarg($f53Mp4) . ' 2>/dev/null');
+check('fix53: VideoDims::probeFile reads real dimensions from a real MP4 (720x1280) and returns null for a missing file',
+    is_file($f53Mp4) && VideoDims::probeFile($f53Mp4) === [720, 1280]
+    && VideoDims::probeFile($f53Tmp . '/nope.mp4') === null);
+check('fix53: fetch job stores ffprobe dims on the downloaded videos (the actor returned no width/height — the file is ground truth) and none on the failed video',
+    (function () use ($f36Wid, $f53Mp4): bool {
+        $savedRunner = FetchJobService::$downloadRunner;
+        FetchJobService::$downloadRunner = function (string $cmd) use ($f53Mp4): array {
+            if (str_contains($cmd, '--version')) return [0, ''];
+            if (str_contains($cmd, 'f36jobfail1')) return [1, 'ERROR: Video unavailable'];
+            if (!preg_match("/--output\\s+'([^']+)\\/video\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
+            if (!@copy($f53Mp4, $m[1] . '/video.mp4')) return [1, 'copy failed'];
+            return [0, ''];
+        };
+        try {
+            $id = FetchJobService::create($f36Wid, 1, 'testjobuser', 'testjobuser');
+            FetchJobService::runJob($id);
+            $job = FetchJobService::find($f36Wid, $id);
+            if ($job === null || $job['status'] !== 'complete') return false;
+            $videos = is_array($job['review']['videos'] ?? null) ? $job['review']['videos'] : [];
+            if (count($videos) !== 3) return false;
+            $ok = (int)($videos[0]['video_width'] ?? 0) === 720 && (int)($videos[0]['video_height'] ?? 0) === 1280
+                && (int)($videos[1]['video_width'] ?? 0) === 720 && (int)($videos[1]['video_height'] ?? 0) === 1280
+                && empty($videos[2]['video_width']) && empty($videos[2]['video_height']);
+            // Clean up the real mp4s this run wrote into the tree's storage.
+            foreach ($videos as $v) {
+                $lp = (string)($v['local_path'] ?? '');
+                if (str_starts_with($lp, '/storage/profile-videos/')) @unlink(APP_ROOT . '/storage/profile-videos/' . basename($lp));
+            }
+            return $ok;
+        } finally {
+            FetchJobService::$downloadRunner = $savedRunner;
+        }
+    })());
+check('fix53: VideoDimsBackfill::probeUrlDims parses yt-dlp output and returns null for photo posts (NA/NA), failures, and non-TikTok URLs',
+    VideoDimsBackfill::probeUrlDims('https://www.tiktok.com/@x/video/1', fn($c) => [0, "1080|1920"]) === [1080, 1920]
+    && VideoDimsBackfill::probeUrlDims('https://www.tiktok.com/@x/video/2', fn($c) => [0, "NA|NA"]) === null
+    && VideoDimsBackfill::probeUrlDims('https://www.tiktok.com/@x/video/3', fn($c) => [1, 'ERROR']) === null
+    && VideoDimsBackfill::probeUrlDims('https://example.com/fake/1') === null);
+check('fix53: VideoDimsBackfill::run fills missing dims (ffprobe on disk, yt-dlp stub, photo cover) and is idempotent on re-run',
+    (function () use ($pdo, $uid, $f53Mp4, $f53Tmp): bool {
+        $pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix53c','fix53c')")->execute();
+        $wid = (int)$pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$wid, $uid, 'owner']);
+        // Real files: an MP4 on disk for the ffprobe path, a 720x1080
+        // JPEG cover for the photo path.
+        @mkdir(APP_ROOT . '/storage/profile-videos', 0775, true);
+        @mkdir(APP_ROOT . '/storage/uploads', 0775, true);
+        $diskMp4 = APP_ROOT . '/storage/profile-videos/fix53-backfill.mp4';
+        if (!@copy($f53Mp4, $diskMp4)) return false;
+        $coverRel = 'storage/uploads/fix53-backfill-cover.jpg';
+        $im = imagecreatetruecolor(720, 1080);
+        $red = imagecolorallocate($im, 200, 40, 40);
+        imagefilledrectangle($im, 0, 0, 719, 1079, $red);
+        imagejpeg($im, APP_ROOT . '/' . $coverRel, 85);
+        imagedestroy($im);
+        $cols = '(workspace_id, user_id, username, display_name, bio, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, source_type, source_label)';
+        $qs = '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+        $videos = [
+            ['title' => 'On disk', 'views' => 1, 'likes' => 0, 'comments' => 0, 'saves' => 0, 'shares' => 0, 'duration_s' => 1, 'posted_at' => '2026-12-08 10:00:00', 'region' => '', 'music' => '', 'cover_url' => '', 'cover_path' => '', 'play_urls' => [], 'local_path' => '/storage/profile-videos/fix53-backfill.mp4', 'video_url' => 'https://www.tiktok.com/@fix53c/video/10', 'video_id' => 'fix53c0'],
+            ['title' => 'Only URL', 'views' => 1, 'likes' => 0, 'comments' => 0, 'saves' => 0, 'shares' => 0, 'duration_s' => 1, 'posted_at' => '2026-12-08 10:00:00', 'region' => '', 'music' => '', 'cover_url' => '', 'cover_path' => '', 'play_urls' => [], 'local_path' => '', 'video_url' => 'https://www.tiktok.com/@fix53c/video/11', 'video_id' => 'fix53c1'],
+            ['title' => 'Photo', 'views' => 1, 'likes' => 0, 'comments' => 0, 'saves' => 0, 'shares' => 0, 'duration_s' => null, 'posted_at' => '2026-12-08 10:00:00', 'region' => '', 'music' => '', 'cover_url' => '', 'cover_path' => $coverRel, 'play_urls' => [], 'local_path' => '', 'video_url' => '', 'is_photo' => true, 'photo_count' => 1, 'photo_index' => 1],
+        ];
+        $pdo->prepare("INSERT INTO profiles $cols VALUES $qs")->execute([$wid, $uid, 'fix53c', 'Fix53 C', '', 0, 0, 0, 3, '0', json_encode($videos), 0, '[]', 0, '', 0, '', 0, '', 'integration', 'test']);
+        $pid = (int)$pdo->lastInsertId();
+        VideoDimsBackfill::$probeRunner = fn($c) => [0, "1080|1920"];
+        try {
+            $c1 = VideoDimsBackfill::run($wid);
+            $p = ProfileService::find($wid, $pid);
+            $vs = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+            $ok = ($c1['attempted'] ?? -1) === 3 && ($c1['filled'] ?? -1) === 3 && ($c1['failed'] ?? -1) === 0
+                && count($vs) === 3
+                && (int)($vs[0]['video_width'] ?? 0) === 720 && (int)($vs[0]['video_height'] ?? 0) === 1280
+                && (int)($vs[1]['video_width'] ?? 0) === 1080 && (int)($vs[1]['video_height'] ?? 0) === 1920
+                && (int)($vs[2]['video_width'] ?? 0) === 720 && (int)($vs[2]['video_height'] ?? 0) === 1080;
+            $c2 = VideoDimsBackfill::run($wid);
+            $ok = $ok && ($c2['attempted'] ?? -1) === 0 && ($c2['filled'] ?? -1) === 0 && ($c2['skipped'] ?? -1) === 3;
+            return $ok;
+        } finally {
+            VideoDimsBackfill::$probeRunner = null;
+            @unlink($diskMp4);
+            @unlink(APP_ROOT . '/' . $coverRel);
+        }
+    })());
+check('fix53: feed JS sizes from STORED dims first (data-tk-width/height at setup), the cover only as a last resort (tkArSrc guard), and metadata authoritatively (loadedmetadata re-applies)',
+    str_contains($feedJsSrc, "data-tk-width") && str_contains($feedJsSrc, "data-tk-height")
+    && str_contains($feedJsSrc, "item.dataset.tkArSrc = 'stored'")
+    && str_contains($feedJsSrc, "if (item.dataset.tkArSrc) return;")
+    && str_contains($feedJsSrc, "item.dataset.tkArSrc = 'meta'"));
+check('fix53: feed JS clears a stale cover aspect when the video is taller than the item (the early return used to leave the cover\'s band behind — a 720x1560 video kept its 486x648 cover\'s 524 CSS band at 393/412)',
+    str_contains($feedJsSrc, "media.style.aspectRatio = '';")
+    && str_contains($feedJsSrc, "delete item.dataset.tkAr;"));
+check('fix53: feed JS re-applies the true aspect when the item height changes (URL-bar show/hide) — syncFeedHeight calls reapplyStoredAspects, which reads the item aspect once and only writes styles',
+    str_contains($feedJsSrc, 'reapplyStoredAspects();')
+    && str_contains($feedJsSrc, 'function reapplyStoredAspects()'));
+check('fix53: fetch-worker requires VideoDims exactly once (fix50 lesson — a missing require kills the CLI worker silently, a double require fatals)',
+    substr_count(file_get_contents(__DIR__ . '/../bin/fetch-worker.php'), "require __DIR__ . '/../src/VideoDims.php';") === 1
+    && substr_count(file_get_contents(__DIR__ . '/../bin/video-dims-backfill.php'), "require __DIR__ . '/../src/VideoDims.php';") === 1);
+// Clean up the generated fix53 fixture MP4.
+@unlink($f53Mp4);
+@rmdir($f53Tmp);
 check('fix36: job fail path — an invalid username fails the job with an honest error, never a half review',
     (function () use ($f36Wid): bool {
         $id = FetchJobService::create($f36Wid, 1, '', '!!!');

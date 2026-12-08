@@ -373,6 +373,26 @@ final class FetchJobService {
                     $failedTitles[] = $title;
                     $v['local_path'] = '';
                 }
+                // fix53 (2026-12-08): capture the video's TRUE
+                // dimensions from the downloaded file (ffprobe) — the
+                // feed sizes from these, never from the cover (covers
+                // are not the video's aspect, proven live: 486x648
+                // 3:4 covers for 1080x1920 9:16 videos). ffprobe never
+                // throws; a failure leaves the fields unset and the
+                // feed falls back to cover/metadata. Actor dims
+                // (mapItem) survive a failed probe — only a successful
+                // probe overwrites them (the file on disk is ground
+                // truth). Photo posts have no video file: the cover IS
+                // the photo, so its dimensions ARE the content's true
+                // aspect — capture those instead.
+                if ($stored !== null) {
+                    $dims = VideoDims::probeFile($stored);
+                    if ($dims !== null) { $v['video_width'] = $dims[0]; $v['video_height'] = $dims[1]; }
+                }
+                if (empty($v['video_width']) && !empty($v['is_photo']) && ($v['cover_path'] ?? '') !== '') {
+                    [$cw, $ch] = thumb_dims((string)$v['cover_path']);
+                    if ($cw && $ch) { $v['video_width'] = $cw; $v['video_height'] = $ch; }
+                }
                 $done++;
                 self::progress($jobId, 'downloading', $done, $total, $failed);
                 self::heartbeat($jobId);

@@ -64,6 +64,7 @@ $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
 ?>
 <section class="tk-item<?= !empty($item['is_photo']) ? ' tk-item-photo' : '' ?>" data-tk-index="<?= (int)($item['video_index'] ?? 0) ?>" data-tk-profile="<?= (int)($item['profile_id'] ?? 0) ?>"
   data-tk-play="<?= e(json_encode($playUrls)) ?>" data-tk-local="<?= e((string)($item['local_path'] ?? '')) ?>"
+  data-tk-width="<?= (int)($item['video_width'] ?? 0) ?>" data-tk-height="<?= (int)($item['video_height'] ?? 0) ?>"
   data-tk-liked="<?= !empty($item['liked']) ? '1' : '0' ?>" data-tk-saved="<?= !empty($item['saved']) ? '1' : '0' ?>"
   data-tk-likes-raw="<?= $likesRaw ?>" data-tk-saves-raw="<?= $savesRaw ?>">
   <div class="tk-item-media">

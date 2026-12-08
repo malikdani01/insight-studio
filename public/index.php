@@ -833,6 +833,13 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/download$#', $path, $m) && $metho
     if ($local !== '' && str_starts_with($local, '/storage/profile-videos/')) {
         $fname = substr($local, strlen('/storage/profile-videos/'));
         if (preg_match('#^[A-Za-z0-9._-]+$#', $fname) && is_file(APP_ROOT . '/storage/profile-videos/' . $fname)) {
+            // fix53: a cached file is a free ffprobe — capture the
+            // TRUE dims the first time this video is served, when the
+            // row does not carry them yet (no write when dims exist).
+            if (empty($v['video_width']) || empty($v['video_height'])) {
+                $dims = VideoDims::probeFile(APP_ROOT . '/storage/profile-videos/' . $fname);
+                if ($dims !== null) ProfileService::setVideoLocalPath($wid, $id, $idx, $local, $dims);
+            }
             header('Content-Type: application/json');
             echo json_encode(['ok' => true, 'url' => $local, 'cached' => true]);
             exit;
@@ -942,7 +949,8 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/download$#', $path, $m) && $metho
     // download() returns the absolute path for a custom dir; the web
     // path is /storage/profile-videos/<name>.
     $webPath = '/storage/profile-videos/' . basename($stored);
-    ProfileService::setVideoLocalPath($wid, $id, $idx, $webPath);
+    // fix53: capture the TRUE dims of the file just stored (ffprobe).
+    ProfileService::setVideoLocalPath($wid, $id, $idx, $webPath, VideoDims::probeFile($stored));
     header('Content-Type: application/json');
     echo json_encode(['ok' => true, 'url' => $webPath, 'cached' => false]);
     exit;
