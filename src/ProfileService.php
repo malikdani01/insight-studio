@@ -721,6 +721,12 @@ final class ProfileService {
                 $noviByUser[$username] = [
                     'url' => ($novi['ok'] ?? false) === true ? (string)($novi['data']['avatar_url'] ?? '') : '',
                     'error' => ($novi['ok'] ?? false) === true ? '' : (string)($novi['error'] ?? 'novi_error'),
+                    // fix50: the raw Novi item's keys when the actor
+                    // returned a record with no avatar (see
+                    // ApifyClient::fetchProfileViaNovi) — the Detail
+                    // names them so the next live run reveals Novi's
+                    // real shape instead of a bare 'no avatar'.
+                    'keys' => ($novi['ok'] ?? false) === true ? (string)($novi['debug_keys'] ?? '') : '',
                 ];
             }
             return $noviByUser[$username];
@@ -767,10 +773,12 @@ final class ProfileService {
                 // (4) Novi (paid Apify actor run — last resort only).
                 $noviError = '';
                 $noviUrl = '';
+                $noviKeys = '';
                 if ($stored === null) {
                     $novi = $resolveNovi($username);
                     $noviUrl = (string)$novi['url'];
                     $noviError = (string)$novi['error'];
+                    $noviKeys = (string)($novi['keys'] ?? '');
                     if ($noviUrl !== '' && $noviUrl !== $storedUrl && $noviUrl !== $videoUrl && $noviUrl !== $tikwmUrl) {
                         $tried[] = 'Novi';
                         $stored = $tryDownload($noviUrl);
@@ -784,6 +792,7 @@ final class ProfileService {
                     $result['detail'] = $result['status'] === 'no_avatar'
                         ? 'no avatar found (TikWM: ' . ($tikwmError !== '' ? $tikwmError : 'no avatar')
                             . '; Novi: ' . ($noviError !== '' ? $noviError : 'no avatar') . ')'
+                            . ($noviKeys !== '' ? ' Novi item keys: ' . $noviKeys : '')
                         : 'avatar download failed for: ' . implode(', ', $tried);
                     $results[] = $result;
                     if ($onResult !== null) $onResult($result);

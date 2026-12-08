@@ -8607,6 +8607,247 @@ check('fix49: wiring — backfill accepts the Novi seam, TikWM uses browser head
 foreach (glob(APP_ROOT . '/storage/uploads/f49-*.png') as $f49f) @unlink($f49f);
 @unlink($f49Seed);
 
+// --- fix50: Novi's REAL response shape — nested avatar objects (2026-12-08) ---
+// Live (deploy #39, 20:32–20:35 PKT): the fix49 re-run finished in
+// ~2m44s for 57 profiles: stored 0 · no_avatar 57 · failed 0, every
+// Detail "no avatar found (TikWM: tikwm_unreachable; Novi: no
+// avatar)". Parent-proven: "Novi: no avatar" means the actor returned
+// ok=true with a mapped record containing NO avatar_url (a call
+// failure would show apify_no_data / run_failed / not_configured).
+// Root cause, proven from Novi's OWN docs this round:
+// novidevelop.github.io's Sep 2025 tutorial (full sample record for
+// 'nike') and novihub.net's 2026-11-29 tutorial both show the avatar
+// fields as NESTED objects — {"uri": "tos-useast5-avt-...",
+// "url_list": ["https://p16-sign-va.tiktokcdn.com/...webp?...",
+// "https://...jpeg?..."], "url_prefix": null} — for avatar_larger
+// (1080x1080), avatar_medium (720x720), avatar_300x300, avatar_168x168
+// and avatar_thumb (100x100). mapNoviItem's $firstStr required
+// is_string, so EVERY nested avatar object was dropped. The same
+// string-only drop lived in mapProfileItems (the $first + is_string
+// guard) and mapItem (author avatar, whose trim() would fatal on an
+// array in PHP 8). The fix: firstUrl() learns snake_case url_list and
+// all three mappers route every spelling/size through it (largest
+// first); fetchProfileViaNovi returns debug_keys when the record has
+// no avatar, and the backfill Detail names the raw Novi item keys —
+// so the next live run reveals the exact shape even if this round's
+// guess is still wrong. Plus: the CLI requests a backup when a run
+// finishes, so the run row survives the next deploy (deploy #38's run
+// card was lost that way — a 0-stored run wrote no profiles, so no
+// backup was requested).
+$f50Seed = APP_ROOT . '/storage/uploads/f50-seed.png';
+@copy(APP_ROOT . '/public/assets/img/pf-tab-grid.png', $f50Seed);
+// A REALISTIC Novi item built from the documented nested shape (see
+// header comment): avatar fields are objects, not strings.
+$f50NoviItem = function (string $un, bool $withAvatar = true): array {
+    $obj = function (string $size) use ($un): array {
+        return ['uri' => 'tos-useast5-avt-0068-tx/' . $un . '-' . $size,
+            'url_list' => ['https://p16-sign-va.tiktokcdn.com/tos-useast5-avt-0068-tx/' . $un . '-' . $size . '~c5_1080x1080.webp?x-expires=1&x-signature=abc',
+                'https://p16-sign-va.tiktokcdn.com/tos-useast5-avt-0068-tx/' . $un . '-' . $size . '~c5_1080x1080.jpeg?x-expires=1&x-signature=abc'],
+            'url_prefix' => null];
+    };
+    $item = ['uid' => '7000000000000000001', 'unique_id' => $un, 'nickname' => 'Fix50 ' . $un,
+        'signature' => 'fix50 bio', 'follower_count' => 5229, 'following_count' => 15,
+        'total_favorited' => 83700, 'aweme_count' => 25, 'verified' => false];
+    if ($withAvatar) {
+        $item['avatar_larger'] = $obj('larger');
+        $item['avatar_medium'] = $obj('medium');
+        $item['avatar_300x300'] = $obj('300');
+        $item['avatar_168x168'] = $obj('168');
+        $item['avatar_thumb'] = $obj('thumb');
+    }
+    return $item;
+};
+// (1) mapNoviItem extracts the avatar from Novi's real NESTED
+// avatar_larger object (largest first — the first url_list entry).
+check('fix50: mapNoviItem extracts the avatar from Novi\'s real NESTED avatar_larger object (first url_list entry, largest first)',
+    (function () use ($f50NoviItem): bool {
+        $m = ApifyClient::mapNoviItem($f50NoviItem('f50nike'));
+        return ($m['avatar_url'] ?? '') === 'https://p16-sign-va.tiktokcdn.com/tos-useast5-avt-0068-tx/f50nike-larger~c5_1080x1080.webp?x-expires=1&x-signature=abc'
+            && ($m['username'] ?? '') === 'f50nike' && ($m['display_name'] ?? '') === 'Fix50 f50nike'
+            && (int)($m['followers'] ?? 0) === 5229 && ($m['bio'] ?? '') === 'fix50 bio';
+    })());
+// (2) Fallback through nested sizes when the larger ones are absent.
+check('fix50: mapNoviItem falls back through nested sizes (medium → thumb) when larger is absent',
+    (function (): bool {
+        $m = ApifyClient::mapNoviItem(['unique_id' => 'f50fb',
+            'avatar_medium' => ['uri' => 'u', 'url_list' => ['https://cdn.example.com/f50fb-md.webp?x=1'], 'url_prefix' => null],
+            'avatar_thumb' => ['uri' => 'u', 'url_list' => ['https://cdn.example.com/f50fb-th.webp?x=1'], 'url_prefix' => null]]);
+        $m2 = ApifyClient::mapNoviItem(['unique_id' => 'f50fb2',
+            'avatar_thumb' => ['uri' => 'u', 'url_list' => ['https://cdn.example.com/f50fb2-th.webp?x=1'], 'url_prefix' => null]]);
+        return ($m['avatar_url'] ?? '') === 'https://cdn.example.com/f50fb-md.webp?x=1'
+            && ($m2['avatar_url'] ?? '') === 'https://cdn.example.com/f50fb2-th.webp?x=1';
+    })());
+// (3) Old flat-string shapes still work (backward compatibility with
+// the fix49 tests' fixtures and any simplified Novi payload).
+check('fix50: mapNoviItem still reads flat string avatars (avatarLarger / avatar_url) — old shape keeps working',
+    (function (): bool {
+        $m = ApifyClient::mapNoviItem(['unique_id' => 'f50flat', 'avatarLarger' => 'https://cdn.example.com/f50flat-lg.jpg']);
+        $m2 = ApifyClient::mapNoviItem(['unique_id' => 'f50flat2', 'avatar_url' => 'https://cdn.example.com/f50flat2.jpg']);
+        return ($m['avatar_url'] ?? '') === 'https://cdn.example.com/f50flat-lg.jpg'
+            && ($m2['avatar_url'] ?? '') === 'https://cdn.example.com/f50flat2.jpg';
+    })());
+// (4) mapProfileItems reads a NESTED avatar object from the profile
+// row (actor-1 raw shape) and from authorMeta.
+check('fix50: mapProfileItems reads a NESTED avatar object from the profile row and authorMeta',
+    (function (): bool {
+        $prof = ApifyClient::mapProfileItems([[
+            'dataType' => 'profile', 'uniqueId' => 'f50p', 'nickName' => 'P',
+            'avatar_larger' => ['uri' => 'u', 'url_list' => ['https://cdn.example.com/f50p-lg.webp?x=1'], 'url_prefix' => null],
+            'authorMeta' => ['avatar_medium' => ['uri' => 'u', 'url_list' => ['https://cdn.example.com/f50p-meta-md.webp?x=1'], 'url_prefix' => null]],
+            'videos' => [],
+        ]], 'f50p');
+        $tl = ApifyClient::mapProfileItems([[
+            'id' => '1', 'text' => 't', 'webVideoUrl' => 'https://www.tiktok.com/@f50p/video/1',
+            'createTime' => 1765000000, 'playCount' => 1,
+            'authorMeta' => ['avatar_medium' => ['uri' => 'u', 'url_list' => ['https://cdn.example.com/f50p-tl-md.webp?x=1'], 'url_prefix' => null], 'name' => 'f50p'],
+            'covers' => [], 'videoMeta' => ['duration' => 10],
+        ]], 'f50p');
+        return ($prof['avatar_url'] ?? '') === 'https://cdn.example.com/f50p-lg.webp?x=1'
+            && ($tl['avatar_url'] ?? '') === 'https://cdn.example.com/f50p-tl-md.webp?x=1';
+    })());
+// (5) mapItem author_avatar reads a NESTED avatar object (the old
+// string-only chain dropped it, and trim() would fatal on an array).
+check('fix50: mapItem author_avatar reads a NESTED avatar object (no string-only drop, no trim fatal)',
+    (function (): bool {
+        $mv = ApifyClient::mapItem([
+            'id' => '1', 'text' => 't', 'webVideoUrl' => 'https://www.tiktok.com/@f50p/video/1',
+            'createTime' => 1765000000, 'playCount' => 1,
+            'authorMeta' => ['avatar_larger' => ['uri' => 'u', 'url_list' => ['https://cdn.example.com/f50p-item-lg.webp?x=1'], 'url_prefix' => null], 'name' => 'f50p'],
+            'covers' => [], 'videoMeta' => ['duration' => 10],
+        ], 'https://www.tiktok.com/@f50p/video/1');
+        return ($mv['author_avatar'] ?? '') === 'https://cdn.example.com/f50p-item-lg.webp?x=1';
+    })());
+// (6) Self-diagnosis: fetchProfileViaNovi returns debug_keys when the
+// actor's record carries no avatar — the keys name the shape.
+check('fix50: fetchProfileViaNovi returns debug_keys naming the raw item keys when Novi returns a record with no avatar',
+    (function () use ($f50NoviItem): bool {
+        Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+        $noAv = $f50NoviItem('f50noav', false);
+        ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($noAv): array {
+            if ($method === 'POST' && str_contains($path, '/runs')) return ['ok' => true, 'data' => ['data' => ['id' => 'run-f50', 'defaultDatasetId' => 'ds-f50']]];
+            if ($method === 'GET' && str_contains($path, '/actor-runs/')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+            if ($method === 'GET' && str_contains($path, '/datasets/')) return ['ok' => true, 'data' => [$noAv]];
+            return ['ok' => false, 'error' => 'unexpected'];
+        });
+        $r = ApifyClient::fetchProfileViaNovi('f50noav');
+        ApifyClient::setApiTransport(null);
+        Settings::delete('apify_api_key');
+        return ($r['ok'] ?? false) === true && ($r['data']['avatar_url'] ?? '') === ''
+            && str_contains((string)($r['debug_keys'] ?? ''), 'unique_id')
+            && str_contains((string)($r['debug_keys'] ?? ''), 'nickname')
+            && str_contains((string)($r['debug_keys'] ?? ''), 'follower_count');
+    })());
+// (6b) ...and no debug_keys when the avatar IS found (nothing to
+// diagnose).
+check('fix50: fetchProfileViaNovi carries no debug_keys when the nested avatar IS found',
+    (function () use ($f50NoviItem): bool {
+        Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+        $withAv = $f50NoviItem('f50hasav', true);
+        ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($withAv): array {
+            if ($method === 'POST' && str_contains($path, '/runs')) return ['ok' => true, 'data' => ['data' => ['id' => 'run-f50b', 'defaultDatasetId' => 'ds-f50b']]];
+            if ($method === 'GET' && str_contains($path, '/actor-runs/')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+            if ($method === 'GET' && str_contains($path, '/datasets/')) return ['ok' => true, 'data' => [$withAv]];
+            return ['ok' => false, 'error' => 'unexpected'];
+        });
+        $r = ApifyClient::fetchProfileViaNovi('f50hasav');
+        ApifyClient::setApiTransport(null);
+        Settings::delete('apify_api_key');
+        return ($r['ok'] ?? false) === true && ($r['data']['avatar_url'] ?? '') !== ''
+            && !array_key_exists('debug_keys', $r);
+    })());
+// (7) Live-like simulation through the REAL fetchProfileViaNovi (the
+// backfill's default Novi fetcher, only the HTTP transport stubbed):
+// stored avatar_url EMPTY, videos carry none, TikWM unreachable —
+// the deploy #39 shape. The transport answers each username with
+// its own realistic nested-shape Novi item. Expected: both profiles
+// STORED via Novi, source named.
+$f50SimIds = [];
+$f50SimIds['novi1'] = $f49Insert('f50novi1', '', '', $f49VideoJson(''));
+$f50SimIds['novi2'] = $f49Insert('f50novi2', '', '', $f49VideoJson(''));
+$f50SimTikwm = function (string $u): array { return ['ok' => false, 'error' => 'tikwm_unreachable']; };
+$f50SimDlCalls = [];
+$f50SimDl = function (string $url) use ($f50Seed, &$f50SimDlCalls): ?string {
+    $f50SimDlCalls[] = $url;
+    $dest = 'storage/uploads/f50-sim-' . bin2hex(random_bytes(4)) . '.png';
+    @copy($f50Seed, APP_ROOT . '/' . $dest);
+    return $dest;
+};
+Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($f50NoviItem): array {
+    if ($method === 'POST' && str_contains($path, '/runs')) {
+        // The run input carries the username; the dataset answers it.
+        $un = (string)($body['usernames'][0] ?? 'f50x');
+        $GLOBALS['f50LastNoviUser'] = $un;
+        return ['ok' => true, 'data' => ['data' => ['id' => 'run-f50-' . $un, 'defaultDatasetId' => 'ds-f50-' . $un]]];
+    }
+    if ($method === 'GET' && str_contains($path, '/actor-runs/')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    if ($method === 'GET' && str_contains($path, '/datasets/')) {
+        $un = (string)($GLOBALS['f50LastNoviUser'] ?? 'f50x');
+        // Only f50 usernames carry a nested avatar in this fixture;
+        // anything else (e.g. leftover f49 profiles) honestly has none.
+        return ['ok' => true, 'data' => [$f50NoviItem($un, str_starts_with($un, 'f50novi'))]];
+    }
+    return ['ok' => false, 'error' => 'unexpected'];
+});
+$f50SimRes = ProfileService::backfillMissingAvatars($wid, $f50SimTikwm, $f50SimDl, null, null);
+ApifyClient::setApiTransport(null);
+Settings::delete('apify_api_key');
+check('fix50: live-like simulation — Novi nested-shape avatars stored via Novi (deploy #39 shape, TikWM unreachable, empty stored/video URLs)',
+    (function () use ($f50SimRes, $f50SimIds): bool {
+        $byId = [];
+        foreach ($f50SimRes as $r) $byId[(int)($r['profile_id'] ?? 0)] = $r;
+        $r1 = $byId[$f50SimIds['novi1']] ?? [];
+        $r2 = $byId[$f50SimIds['novi2']] ?? [];
+        return ($r1['status'] ?? '') === 'stored' && str_contains((string)($r1['detail'] ?? ''), 'via Novi')
+            && ($r2['status'] ?? '') === 'stored' && str_contains((string)($r2['detail'] ?? ''), 'via Novi');
+    })());
+check('fix50: simulation stored the Novi avatar URL on the profile rows (not just the Detail text)',
+    (function () use ($f50SimIds): bool {
+        $st = Database::pdo()->prepare('SELECT avatar_url, avatar_path FROM profiles WHERE id=?');
+        foreach (['novi1', 'novi2'] as $k) {
+            $st->execute([$f50SimIds[$k]]);
+            $row = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+            if (!str_contains((string)($row['avatar_url'] ?? ''), 'p16-sign-va.tiktokcdn.com')) return false;
+            if (($row['avatar_path'] ?? '') === '') return false;
+        }
+        return true;
+    })());
+// (8) Self-diagnosing Detail: a profile whose Novi record has NO
+// avatar gets no_avatar with the raw item keys in the Detail.
+$f50DiagId = $f49Insert('f50diag1', '', '', $f49VideoJson(''));
+Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($f50NoviItem): array {
+    if ($method === 'POST' && str_contains($path, '/runs')) return ['ok' => true, 'data' => ['data' => ['id' => 'run-f50d', 'defaultDatasetId' => 'ds-f50d']]];
+    if ($method === 'GET' && str_contains($path, '/actor-runs/')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    if ($method === 'GET' && str_contains($path, '/datasets/')) return ['ok' => true, 'data' => [$f50NoviItem('f50diag1', false)]];
+    return ['ok' => false, 'error' => 'unexpected'];
+});
+$f50DiagRes = ProfileService::backfillMissingAvatars($wid, $f50SimTikwm, $f50SimDl, null, null);
+ApifyClient::setApiTransport(null);
+Settings::delete('apify_api_key');
+check('fix50: backfill Detail records the Novi item\'s raw keys when Novi returns a record with no avatar',
+    (function () use ($f50DiagRes, $f50DiagId): bool {
+        $byId = [];
+        foreach ($f50DiagRes as $r) $byId[(int)($r['profile_id'] ?? 0)] = $r;
+        $row = $byId[$f50DiagId] ?? [];
+        return ($row['status'] ?? '') === 'no_avatar'
+            && str_contains((string)($row['detail'] ?? ''), 'Novi: no avatar')
+            && str_contains((string)($row['detail'] ?? ''), 'Novi item keys:')
+            && str_contains((string)($row['detail'] ?? ''), 'unique_id');
+    })());
+// (9) Wiring: the CLI requests a backup when a run finishes (run
+// rows survive the next deploy) — Backup is loaded via config.php,
+// NOT required again here (a second plain require fatals the worker:
+// "Cannot declare class Backup", caught by the fix50 web E2E).
+check('fix50: wiring — CLI requests a backup after the run finishes (Backup loaded via config.php, never double-required)',
+    str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), 'Backup::requestBackup()')
+    && !str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), "require __DIR__ . '/../src/Backup.php'")
+    && str_contains(file_get_contents(__DIR__ . '/../config.php'), "require __DIR__ . '/src/Backup.php'")
+    && str_contains(file_get_contents(__DIR__ . '/../src/ApifyClient.php'), "url_list")
+    && str_contains(file_get_contents(__DIR__ . '/../src/ProfileService.php'), 'Novi item keys:'));
+foreach (glob(APP_ROOT . '/storage/uploads/f50-*.png') as $f50f) @unlink($f50f);
+@unlink($f50Seed);
+
 // --- fix46: FULL profile-page + grid comparison (2026-12-08) ---
 // User 16:50 PKT (two new phone shots 899x2048, scale 2.288): "upar wala theek hai,
 // neeche video wala section full analysis karo — rows, columns, sizes, gaps, height,

@@ -33,6 +33,10 @@ require __DIR__ . '/../src/ThumbnailStore.php';
 require __DIR__ . '/../src/YtDlpDownload.php';
 require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';
+// NOTE: src/Backup.php is NOT required here — config.php already
+// requires it (line 43), and a second plain require fatals with
+// "Cannot declare class Backup" (caught by the fix50 web E2E: the
+// worker died before processing a single profile).
 set_time_limit(0);
 $missing = ProfileService::missingAvatarProfiles($wsId);
 echo 'Insight Studio avatar backfill: workspace ' . $wsId . ' — ' . count($missing) . ' profile(s) missing a local avatar' . PHP_EOL;
@@ -58,6 +62,14 @@ try {
     echo 'Insight Studio avatar backfill: ' . $error . PHP_EOL;
 }
 ProfileService::finishAvatarBackfillRun($runId, $error);
+// fix50 (2026-12-08) — a deploy restores the DB from the latest
+// backup snapshot; a 0-stored run writes no profiles, so no backup
+// was requested and the run row was LOST on the next deploy (deploy
+// #38's run card was gone before the deploy #39 click). Request a
+// backup when a run finishes so the run row survives deploys.
+// Best effort: requestBackup() is a no-op when backups are not
+// configured, and it never throws.
+Backup::requestBackup();
 echo 'Insight Studio avatar backfill: workspace ' . $wsId . ' — done: '
     . $counts['stored'] . ' stored, ' . $counts['no_avatar'] . ' with no avatar available, '
     . $counts['failed'] . ' failed' . PHP_EOL;

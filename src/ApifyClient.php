@@ -179,7 +179,39 @@ final class ApifyClient {
         if (!is_array($item)) return ['ok' => false, 'error' => 'apify_no_data'];
         $mapped = self::mapNoviItem($item);
         if ($mapped === []) return ['ok' => false, 'error' => 'apify_no_data'];
-        return ['ok' => true, 'data' => $mapped];
+        // fix50: self-diagnosing — when the mapped record carries no
+        // avatar, hand the caller the raw item's keys (truncated) so
+        // the run Detail names exactly what Novi returned. If this
+        // round's shape guess is still wrong, the next live run
+        // reveals the real shape instead of another bare 'no avatar'.
+        $ret = ['ok' => true, 'data' => $mapped];
+        if (($mapped['avatar_url'] ?? '') === '') $ret['debug_keys'] = self::noviDebugKeys($item);
+        return $ret;
+    }
+
+    /**
+     * fix50 — describe a Novi item's shape for the run Detail when no
+     * avatar was found: top-level keys, plus — for any ARRAY value —
+     * the nested keys that contain 'avatar' (or the first few nested
+     * keys when none do). Truncated to ~220 chars; keys only, never
+     * values, so no IDs, URLs or PII leak into the Detail.
+     */
+    private static function noviDebugKeys(array $item): string {
+        $parts = [];
+        foreach ($item as $k => $v) {
+            if (is_array($v)) {
+                $nested = [];
+                foreach (array_keys($v) as $nk) {
+                    if (str_contains((string)$nk, 'avatar')) $nested[] = (string)$nk;
+                }
+                if ($nested === []) $nested = array_slice(array_map('strval', array_keys($v)), 0, 3);
+                $parts[] = (string)$k . '{' . implode(',', $nested) . '}';
+            } else {
+                $parts[] = (string)$k;
+            }
+        }
+        $s = implode(',', $parts);
+        return mb_strlen($s) > 220 ? mb_substr($s, 0, 217) . '...' : $s;
     }
 
     /**
@@ -212,8 +244,22 @@ final class ApifyClient {
         $b = $firstStr([$item['signature'] ?? null, $item['bio'] ?? null]);
         if ($b !== '') $out['bio'] = $b;
         // Avatar: largest first (up to 1080x1080 per Novi's docs).
-        $av = $firstStr([$item['avatarLarger'] ?? null, $item['avatar_larger'] ?? null,
-            $item['avatarMedium'] ?? null, $item['avatarThumb'] ?? null, $item['avatar'] ?? null]);
+        // fix50 (2026-12-08) — Novi returns the avatar as a NESTED
+        // object, not a plain string: {"uri": "...", "url_list":
+        // ["https://...webp?...", "https://...jpeg?..."],
+        // "url_prefix": null} (Novi's own tutorials: novihub.net
+        // 2026-11-29 and novidevelop.github.io Sep 2025 'nike' sample
+        // record). The old $firstStr required is_string, so EVERY
+        // nested avatar object was dropped and the live deploy #39 run
+        // reported "Novi: no avatar" for all 57 profiles even though
+        // the actor returned a full user record. firstUrl() accepts
+        // strings, nested {url_list|urlList} objects and plain lists,
+        // so route every spelling/size through it — largest first.
+        $av = self::firstUrl([$item['avatar_larger'] ?? null, $item['avatarLarger'] ?? null,
+            $item['avatar_medium'] ?? null, $item['avatarMedium'] ?? null,
+            $item['avatar_300x300'] ?? null, $item['avatar_168x168'] ?? null,
+            $item['avatar_thumb'] ?? null, $item['avatarThumb'] ?? null,
+            $item['avatar'] ?? null, $item['avatar_url'] ?? null, $item['avatarUrl'] ?? null]);
         if ($av !== '') $out['avatar_url'] = $av;
         $v = $firstInt([$item['follower_count'] ?? null, $item['followerCount'] ?? null]);
         if ($v !== null) $out['followers'] = $v;
@@ -304,15 +350,26 @@ final class ApifyClient {
         // avatar_url='' — and the live pool fetch (2026-12-08) stored
         // no avatar URL for any of the 57 profiles. Largest first,
         // same order as mapNoviItem.
-        $avatar = $first([$src['avatarUrl'] ?? null, $src['avatar'] ?? null,
-            $src['avatarLarger'] ?? null, $src['avatar_larger'] ?? null,
-            $src['avatarMedium'] ?? null, $src['avatarThumb'] ?? null,
-            $authorMeta['avatar'] ?? null, $author['avatar'] ?? null,
-            $authorMeta['avatarLarger'] ?? null, $authorMeta['avatar_larger'] ?? null,
-            $authorMeta['avatarMedium'] ?? null, $authorMeta['avatarThumb'] ?? null,
-            $author['avatarLarger'] ?? null, $author['avatar_larger'] ?? null,
-            $author['avatarMedium'] ?? null, $author['avatarThumb'] ?? null]);
-        $avatar = is_string($avatar) ? self::firstUrl($avatar) : '';
+        // fix50 (2026-12-08) — the avatar may also be a NESTED object
+        // {uri, url_list:[...]} (TikTok raw API shape, same as Novi).
+        // The string-only $first() above would never return one, so
+        // route every spelling/size through firstUrl(), which accepts
+        // strings, nested objects and plain lists.
+        $avatar = self::firstUrl([$src['avatar_larger'] ?? null, $src['avatarLarger'] ?? null,
+            $src['avatar_medium'] ?? null, $src['avatarMedium'] ?? null,
+            $src['avatar_300x300'] ?? null, $src['avatar_168x168'] ?? null,
+            $src['avatar_thumb'] ?? null, $src['avatarThumb'] ?? null,
+            $src['avatarUrl'] ?? null, $src['avatar'] ?? null,
+            $authorMeta['avatar_larger'] ?? null, $authorMeta['avatarLarger'] ?? null,
+            $authorMeta['avatar_medium'] ?? null, $authorMeta['avatarMedium'] ?? null,
+            $authorMeta['avatar_300x300'] ?? null, $authorMeta['avatar_168x168'] ?? null,
+            $authorMeta['avatar_thumb'] ?? null, $authorMeta['avatarThumb'] ?? null,
+            $authorMeta['avatar'] ?? null,
+            $author['avatar_larger'] ?? null, $author['avatarLarger'] ?? null,
+            $author['avatar_medium'] ?? null, $author['avatarMedium'] ?? null,
+            $author['avatar_300x300'] ?? null, $author['avatar_168x168'] ?? null,
+            $author['avatar_thumb'] ?? null, $author['avatarThumb'] ?? null,
+            $author['avatar'] ?? null]);
         $num = function ($v): ?int {
             if ($v === null || $v === '') return null;
             return is_numeric($v) ? (int)$v : null;
@@ -630,7 +687,14 @@ final class ApifyClient {
             return self::isPageUrl($v) ? '' : $v;
         }
         if (is_array($v)) {
+            // fix50: Novi (and TikTok's raw API) carry the avatar as a
+            // NESTED object {uri, url_list:[...], url_prefix} — the
+            // snake_case url_list spelling is the documented one
+            // (novihub.net tutorial; novidevelop.github.io Sep 2025
+            // sample record). The camelCase urlList spelling is kept
+            // for older payloads.
             if (isset($v['urlList']) && is_array($v['urlList'])) return self::firstUrl($v['urlList']);
+            if (isset($v['url_list']) && is_array($v['url_list'])) return self::firstUrl($v['url_list']);
             foreach ($v as $el) {
                 $u = self::firstUrl($el);
                 if ($u !== '') return $u;
@@ -828,8 +892,23 @@ final class ApifyClient {
         // profile mapper above — the actor's author block varies by
         // run, so every spelling is tried before the field is left
         // empty (before this fix only avatar/avatarMedium were tried).
-        $aAvatar = $authorMeta['avatar'] ?? $author['avatar'] ?? $authorMeta['avatarMedium'] ?? $authorMeta['avatarLarger'] ?? $authorMeta['avatarThumb'] ?? $author['avatarLarger'] ?? $author['avatarThumb'] ?? '';
-        if (!is_string($aAvatar)) $aAvatar = '';
+        // fix50 (2026-12-08) — same nested-object shape as Novi (see
+        // mapNoviItem): the avatar may be {uri, url_list:[...]}, and
+        // the old string-only chain dropped every nested object (and
+        // trim() below would fatal on an array in PHP 8). Route all
+        // spellings/sizes through firstUrl(), largest first.
+        $aAvatar = self::firstUrl([
+            $authorMeta['avatar_larger'] ?? null, $authorMeta['avatarLarger'] ?? null,
+            $authorMeta['avatar_medium'] ?? null, $authorMeta['avatarMedium'] ?? null,
+            $authorMeta['avatar_300x300'] ?? null, $authorMeta['avatar_168x168'] ?? null,
+            $authorMeta['avatar_thumb'] ?? null, $authorMeta['avatarThumb'] ?? null,
+            $authorMeta['avatar'] ?? null,
+            $author['avatar_larger'] ?? null, $author['avatarLarger'] ?? null,
+            $author['avatar_medium'] ?? null, $author['avatarMedium'] ?? null,
+            $author['avatar_300x300'] ?? null, $author['avatar_168x168'] ?? null,
+            $author['avatar_thumb'] ?? null, $author['avatarThumb'] ?? null,
+            $author['avatar'] ?? null,
+        ]);
         $aVerified = $authorMeta['verified'] ?? $author['verified'] ?? null;
         $vid = $item['id'] ?? $item['awemeId'] ?? $item['aweme_id'] ?? null;
         return [
