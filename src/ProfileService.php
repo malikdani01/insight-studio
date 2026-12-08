@@ -639,9 +639,11 @@ final class ProfileService {
      * 'detail' => <stored path | reason>]. $tikwmFetcher /
      * $downloader are the test seams (same callable shapes as
      * TikWmClient::userInfo / ThumbnailStore::fetchAvatarToStorage);
-     * production passes none.
+     * production passes none. $onResult, when given, is called with
+     * each result row as it is produced (fix48: the CLI records it
+     * into the run row so Admin → Feed shows live progress).
      */
-    public static function backfillMissingAvatars(int $wsId, ?callable $tikwmFetcher = null, ?callable $downloader = null): array {
+    public static function backfillMissingAvatars(int $wsId, ?callable $tikwmFetcher = null, ?callable $downloader = null, ?callable $onResult = null): array {
         $pdo = Database::pdo();
         $results = [];
         $fetchTikwm = $tikwmFetcher ?? static fn(string $u): array => TikWmClient::userInfo($u);
@@ -675,6 +677,7 @@ final class ProfileService {
                             ? 'TikWM returned no avatar for this account'
                             : 'avatar download failed for the stored and the fresh URL';
                         $results[] = $result;
+                        if ($onResult !== null) $onResult($result);
                         continue;
                     }
                 }
@@ -687,8 +690,123 @@ final class ProfileService {
                 $result['detail'] = 'backfill error: ' . $e->getMessage();
             }
             $results[] = $result;
+            if ($onResult !== null) $onResult($result);
         }
         return $results;
+    }
+
+    /**
+     * fix48 (2026-12-08) — avatar backfill RUNS (observability).
+     * fix44's backfill was invisible: no run record, an
+     * unconditional "started" flash, and a log file nobody could
+     * read — so a run that finished in seconds with every profile
+     * failed looked identical to a worker that never started (live,
+     * deploy #37: 57 missing at 19:11, still 57 at 19:31, zero
+     * stored). Every run is now a row in avatar_backfill_runs with
+     * live counts + the profile it is currently on, and one row per
+     * profile in avatar_backfill_results (stored / no_avatar /
+     * failed + reason). Admin → Feed renders the latest run from
+     * these rows, so progress is visible while it runs and the
+     * outcome is visible after it finishes. A 'running' row older
+     * than AVATAR_RUN_STALE_SECONDS means the worker died (a deploy
+     * or restart killed it) — it is closed honestly and a new run
+     * may start. The stale window is 2h because a 57-profile
+     * worst-case run (hanging downloads) is ~105 min, so a genuinely
+     * running worker is never mistaken for stale.
+     */
+    public const AVATAR_RUN_STALE_SECONDS = 7200;
+
+    /** Claim a run: returns the new run id, or null when a fresh
+     * running row already exists (duplicate click / duplicate
+     * worker). BEGIN IMMEDIATE serialises two simultaneous claims. */
+    public static function startAvatarBackfillRun(int $wsId, int $total): ?int {
+        $pdo = Database::pdo();
+        // Close stale rows first so a dead run never blocks a new one.
+        self::closeStaleAvatarBackfillRuns($wsId);
+        try {
+            $pdo->beginTransaction();
+            $st = $pdo->prepare("SELECT id FROM avatar_backfill_runs WHERE workspace_id = ? AND status = 'running' AND started_at >= datetime('now', '-" . self::AVATAR_RUN_STALE_SECONDS . " seconds') ORDER BY id DESC LIMIT 1");
+            $st->execute([$wsId]);
+            if ($st->fetchColumn() !== false) { $pdo->rollBack(); return null; }
+            $ins = $pdo->prepare("INSERT INTO avatar_backfill_runs (workspace_id, status, total) VALUES (?, 'running', ?)");
+            $ins->execute([$wsId, $total]);
+            $id = (int)$pdo->lastInsertId();
+            $pdo->commit();
+            return $id;
+        } catch (Throwable) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            return null;
+        }
+    }
+
+    /** The fresh running row for the workspace, or null. */
+    public static function runningAvatarBackfillRun(int $wsId): ?array {
+        $pdo = Database::pdo();
+        $st = $pdo->prepare("SELECT * FROM avatar_backfill_runs WHERE workspace_id = ? AND status = 'running' AND started_at >= datetime('now', '-" . self::AVATAR_RUN_STALE_SECONDS . " seconds') ORDER BY id DESC LIMIT 1");
+        $st->execute([$wsId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) ? $row : null;
+    }
+
+    /** The latest run (any status), closing stale 'running' rows
+     * first so the page never shows a dead run as running forever. */
+    public static function latestAvatarBackfillRun(int $wsId): ?array {
+        self::closeStaleAvatarBackfillRuns($wsId);
+        $pdo = Database::pdo();
+        $st = $pdo->prepare('SELECT * FROM avatar_backfill_runs WHERE workspace_id = ? ORDER BY id DESC LIMIT 1');
+        $st->execute([$wsId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) ? $row : null;
+    }
+
+    /** Per-profile rows of a run, in processing order (capped). */
+    public static function avatarBackfillRunResults(int $runId, int $limit = 200): array {
+        $pdo = Database::pdo();
+        $st = $pdo->prepare('SELECT * FROM avatar_backfill_results WHERE run_id = ? ORDER BY id ASC LIMIT ?');
+        $st->bindValue(1, $runId, PDO::PARAM_INT);
+        $st->bindValue(2, $limit, PDO::PARAM_INT);
+        $st->execute();
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Record one per-profile result and bump the run's live counts
+     * + current profile, so Admin → Feed shows progress as the run
+     * goes. Never throws (a recording failure must not kill the run). */
+    public static function recordAvatarBackfillResult(int $runId, array $result): void {
+        try {
+            $pdo = Database::pdo();
+            $status = (string)($result['status'] ?? 'failed');
+            if (!in_array($status, ['stored', 'no_avatar', 'failed'], true)) $status = 'failed';
+            $pdo->prepare('INSERT INTO avatar_backfill_results (run_id, profile_id, username, status, detail) VALUES (?,?,?,?,?)')
+                ->execute([$runId, (int)($result['profile_id'] ?? 0), (string)($result['username'] ?? ''), $status, (string)($result['detail'] ?? '')]);
+            $col = $status === 'stored' ? 'stored' : ($status === 'no_avatar' ? 'no_avatar' : 'failed');
+            $pdo->prepare("UPDATE avatar_backfill_runs SET {$col} = {$col} + 1, last_profile_id = ?, last_username = ? WHERE id = ?")
+                ->execute([(int)($result['profile_id'] ?? 0), (string)($result['username'] ?? ''), $runId]);
+        } catch (Throwable) {
+            // Recording must never kill the run; the CLI log still
+            // carries the per-profile line.
+        }
+    }
+
+    /** Mark a run finished (with an optional error note). */
+    public static function finishAvatarBackfillRun(int $runId, string $error = ''): void {
+        try {
+            Database::pdo()->prepare("UPDATE avatar_backfill_runs SET status = 'finished', finished_at = datetime('now'), error = ? WHERE id = ? AND status = 'running'")
+                ->execute([$error, $runId]);
+        } catch (Throwable) {
+            // Best effort only.
+        }
+    }
+
+    /** Close 'running' rows older than the stale window — their
+     * worker died (deploy/restart) and will never report again. */
+    public static function closeStaleAvatarBackfillRuns(int $wsId): void {
+        try {
+            Database::pdo()->prepare("UPDATE avatar_backfill_runs SET status = 'finished', finished_at = datetime('now'), error = 'worker stopped before finishing (deploy or restart?)' WHERE workspace_id = ? AND status = 'running' AND started_at < datetime('now', '-" . self::AVATAR_RUN_STALE_SECONDS . " seconds')")
+                ->execute([$wsId]);
+        } catch (Throwable) {
+            // Best effort only.
+        }
     }
 
     /**

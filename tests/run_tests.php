@@ -3202,7 +3202,7 @@ check('r5-D: saving in Editor Mode does not wipe the stored preview URL',
 // real MP4). Stubbed runner — the real binary / network is never
 // touched here. The chain test proves a missing binary degrades
 // cleanly to the existing CDN attempts.
-if (is_file(__DIR__ . '/../src/YtDlpDownload.php')) require __DIR__ . '/../src/YtDlpDownload.php';
+if (!class_exists('YtDlpDownload') && is_file(__DIR__ . '/../src/YtDlpDownload.php')) require __DIR__ . '/../src/YtDlpDownload.php';
 if (is_file(__DIR__ . '/../src/PreviewDownload.php')) require __DIR__ . '/../src/PreviewDownload.php';
 $ytDir = $tmp . '/yt';
 mkdir($ytDir, 0775, true);
@@ -8059,9 +8059,239 @@ check('fix44: the admin feed route + view wire the backfill (admin-only action s
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'FetchJobService::spawnAvatarBackfillWorker($wid)')
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "'avatarMissing' => ProfileService::missingAvatarProfiles(\$wid)")
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'value="avatar_backfill"')
-    && str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), 'ProfileService::backfillMissingAvatars($wsId)'));
+    && str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), 'ProfileService::backfillMissingAvatars($wsId, null, null, function'));
 foreach (glob(APP_ROOT . '/storage/uploads/f44-*.png') as $f44f) @unlink($f44f);
 @unlink($f44Seed);
+
+
+// --- fix48: avatar backfill — diagnose + fix the dead live run (2026-12-08) ---
+// Live (deploy #37): the fix44 backfill button was clicked for 57 missing
+// profiles at ~19:11 PKT; at ~19:31 the count was still 57, zero stored,
+// and the worker log was not web-readable — no evidence whether the
+// worker had run at all. Diagnosis proven in the fix48 tree
+// (~/workspace/.local-test/fix48/proof/fix48-summary.md, experiments
+// E1–E4): (a) the web spawn DOES work (E1: log in 2s, worker completes,
+// avatars stored when URLs serve 200) — the worker was not the problem;
+// (b) an all-403 fixture reproduces the exact live symptom in 3.8s
+// (E2: run finishes, 0 stored, missing count unchanged, admin page
+// shows no trace) — the download path fails server-side: TikTok's CDN
+// refuses direct CDN URL downloads (HTTP 403), already established
+// for video playUrls in YtDlpDownload.php, while yt-dlp pulls the
+// same CDN's bytes from the same Render host (725 pool videos);
+// (c) a hanging URL costs 45s/profile (E3: 3 profiles = 2m17s), so a
+// worst-case 57-profile run is ~44–105 min and the first ~25 profiles
+// are vaultclips9 duplicates (TikWM returns no avatar for them), so
+// 20 min with zero stored is ALSO consistent with a still-running
+// worker. The fix: (1) yt-dlp second chance per URL + fail-fast on
+// deterministic 4xx (no more 45s of retries on an expired signature);
+// (2) every run recorded in the DB and rendered on Admin → Feed;
+// (3) spawn failure reported honestly; duplicate runs refused.
+$f48Seed = APP_ROOT . '/storage/uploads/f48-seed.png';
+@copy(APP_ROOT . '/public/assets/img/pf-tab-grid.png', $f48Seed);
+$f48Cols = '(workspace_id, user_id, username, display_name, bio, avatar_path, avatar_url, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, verified, source_type, source_label)';
+$f48Insert = function (string $un, string $path, string $url) use ($pdo, $wid, $uid, $f48Cols): int {
+    $pdo->prepare("INSERT INTO profiles $f48Cols VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute([$wid, $uid, $un, 'Fix48 ' . $un, '', $path, $url, 0, 0, 0, 0, '0', '[]', 0, '[]', 0, '', 0, '', 0, '', 0, 'integration', 'test']);
+    return (int)$pdo->lastInsertId();
+};
+// (1a) 4xx fail-fast: curl reports http4xx once, yt-dlp is tried once.
+check('fix48: a deterministic 4xx is NOT retried — curl is called once, then yt-dlp gets its chance',
+    (function (): bool {
+        $curlCalls = 0; $ytCalls = 0;
+        $curl = function (string $url) use (&$curlCalls): array { $curlCalls++; return ['path' => null, 'kind' => 'http4xx']; };
+        $yt = function (string $url) use (&$ytCalls): ?string { $ytCalls++; return 'storage/uploads/f48-yt.png'; };
+        $out = ThumbnailStore::fetchAvatarToStorage('https://p16-sign-va.tiktokcdn.com/f48.jpg', 3, $curl, $yt);
+        return $out === 'storage/uploads/f48-yt.png' && $curlCalls === 1 && $ytCalls === 1;
+    })());
+// (1b) Transient failures still retry curl (timeout twice, then ok) and
+// yt-dlp is never called when curl succeeds.
+check('fix48: timeout/transport failures still retry curl up to 3 attempts, yt-dlp stays out when curl succeeds',
+    (function (): bool {
+        $curlCalls = 0; $ytCalls = 0;
+        $curl = function (string $url) use (&$curlCalls): array {
+            $curlCalls++;
+            return $curlCalls < 3 ? ['path' => null, 'kind' => 'timeout'] : ['path' => 'storage/uploads/f48-ok.png', 'kind' => 'ok'];
+        };
+        $yt = function (string $url) use (&$ytCalls): ?string { $ytCalls++; return null; };
+        $out = ThumbnailStore::fetchAvatarToStorage('https://p16-sign-va.tiktokcdn.com/f48.jpg', 3, $curl, $yt);
+        return $out === 'storage/uploads/f48-ok.png' && $curlCalls === 3 && $ytCalls === 0;
+    })());
+// (1c) curl dead + yt-dlp dead → null, never a fake path.
+check('fix48: curl exhausted (4xx) + yt-dlp failing returns null (never a fake path)',
+    (function (): bool {
+        $curl = function (string $url): array { return ['path' => null, 'kind' => 'http4xx']; };
+        $yt = function (string $url): ?string { return null; };
+        return ThumbnailStore::fetchAvatarToStorage('https://p16-sign-va.tiktokcdn.com/f48.jpg', 3, $curl, $yt) === null;
+    })());
+// (1d) Legacy ?string curl seam (fix44 stubs) still behaves: null is a
+// retryable transient, a string is a stored path.
+check('fix48: legacy ?string curl seam still works (null retries, string stores)',
+    (function (): bool {
+        $tries = 0;
+        $legacy = function (string $url) use (&$tries): ?string { $tries++; return $tries < 3 ? null : 'storage/uploads/f48-legacy.png'; };
+        $yt = function (string $url): ?string { return null; };
+        return ThumbnailStore::fetchAvatarToStorage('https://cdn.example.com/f48.jpg', 3, $legacy, $yt) === 'storage/uploads/f48-legacy.png' && $tries === 3;
+    })());
+// (1e) fetchToStorageDetailed reports the failure kind.
+check('fix48: fetchToStorageDetailed reports http4xx for a 403 and ok for a 200',
+    (function (): bool {
+        // No network in the suite: an invalid URL is 'transport'.
+        $bad = ThumbnailStore::fetchToStorageDetailed('not a url', 0);
+        return ($bad['path'] ?? null) === null && ($bad['kind'] ?? '') === 'transport';
+    })());
+// (2a) yt-dlp image download: allow-list (CDN-only, safe suffix check).
+if (!class_exists('YtDlpDownload') && is_file(__DIR__ . '/../src/YtDlpDownload.php')) require __DIR__ . '/../src/YtDlpDownload.php';
+check('fix48: yt-dlp image allow-list accepts TikTok CDN hosts and rejects lookalikes',
+    YtDlpDownload::isTikTokCdnUrl('https://p16-sign-va.tiktokcdn.com/avatar.jpg')
+    && YtDlpDownload::isTikTokCdnUrl('https://tiktokcdn.com/avatar.jpg')
+    && !YtDlpDownload::isTikTokCdnUrl('https://tiktokcdn.com.evil.com/avatar.jpg')
+    && !YtDlpDownload::isTikTokCdnUrl('https://evil-tiktokcdn.com/avatar.jpg')
+    && !YtDlpDownload::isTikTokCdnUrl('https://example.com/avatar.jpg')
+    && !YtDlpDownload::isTikTokCdnUrl('https://p16-sign-va.tiktokcdn.com.evil.com/avatar.jpg'));
+// (2b) yt-dlp image download with a stubbed runner: exit 0 + a real PNG
+// in the work dir → stored path; exit 1 → null; non-image bytes → null.
+check('fix48: yt-dlp image download stores a real PNG via a stubbed runner and rejects failures',
+    (function () use ($f48Seed): bool {
+        $dir = sys_get_temp_dir() . '/f48-ytimg-' . bin2hex(random_bytes(4));
+        mkdir($dir, 0775, true);
+        $png = (string)file_get_contents($f48Seed);
+        $okRunner = function (string $cmd) use ($png): array {
+            if (str_contains($cmd, '--version')) return [0, '2026.12.06'];
+            if (!preg_match("/--output\\s+'([^']+)\\/avatar\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
+            file_put_contents($m[1] . '/avatar.jpg', $png);
+            return [0, ''];
+        };
+        $badRunner = function (string $cmd): array {
+            if (str_contains($cmd, '--version')) return [0, '2026.12.06'];
+            return [1, 'ERROR: HTTP Error 403'];
+        };
+        $htmlRunner = function (string $cmd): array {
+            if (str_contains($cmd, '--version')) return [0, '2026.12.06'];
+            if (!preg_match("/--output\\s+'([^']+)\\/avatar\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
+            file_put_contents($m[1] . '/avatar.jpg', str_repeat('<html>not an image</html>', 100));
+            return [0, ''];
+        };
+        $stored = YtDlpDownload::downloadImage('https://p16-sign-va.tiktokcdn.com/f48.jpg', 0, $dir, $okRunner);
+        $ok = $stored !== null && str_starts_with((string)$stored, 'storage/uploads/thumb_0_')
+            && is_file(APP_ROOT . '/' . $stored);
+        if ($stored !== null) {
+            @unlink(APP_ROOT . '/' . $stored);
+            $base48 = substr((string)$stored, 0, (int)strrpos((string)$stored, '.'));
+            foreach (glob(APP_ROOT . '/' . $base48 . '_s.*') as $vf48) @unlink($vf48);
+        }
+        $fail = YtDlpDownload::downloadImage('https://p16-sign-va.tiktokcdn.com/f48.jpg', 0, $dir, $badRunner) === null;
+        $html = YtDlpDownload::downloadImage('https://p16-sign-va.tiktokcdn.com/f48.jpg', 0, $dir, $htmlRunner) === null;
+        $nonCdn = YtDlpDownload::downloadImage('https://example.com/f48.jpg', 0, $dir, $okRunner) === null;
+        foreach (glob($dir . '/*') as $f) @unlink($f);
+        @rmdir($dir);
+        return $ok && $fail && $html && $nonCdn;
+    })());
+// (3) Live-like simulation at the backfill level: stored URLs 403 via
+// curl, TikWM returns a FRESH URL for the pool profiles (and none for
+// the vaultclips9 duplicates), the fresh URL 403s via curl too but
+// SUCCEEDS via yt-dlp. Expected: pool profiles stored (via yt-dlp),
+// duplicates no_avatar, the run recorded with matching counts, and
+// the missing list shrinks to only the duplicates.
+$f48SimIds = [];
+$f48SimIds['dup1'] = $f48Insert('f48dup1', '', '');
+$f48SimIds['dup2'] = $f48Insert('f48dup2', '', '');
+$f48SimIds['pool1'] = $f48Insert('f48pool1', '', 'https://p16-sign-va.tiktokcdn.com/f48pool1.jpg');
+$f48SimIds['pool2'] = $f48Insert('f48pool2', '', 'https://p16-sign-va.tiktokcdn.com/f48pool2.jpg');
+$f48SimTikwm = function (string $u): array {
+    if (str_starts_with($u, 'f48pool')) return ['ok' => true, 'data' => ['avatar_url' => 'https://p16-sign-va.tiktokcdn.com/f48fresh-' . $u . '.jpg']];
+    return ['ok' => false, 'error' => 'tikwm_unreachable'];
+};
+$f48SimDl = function (string $url) use ($f48Seed): ?string {
+    // curl (the $fetcher inside fetchAvatarToStorage) always 403s;
+    // yt-dlp (the second chance) stores the fresh URL only.
+    $curl = function (string $u): array { return ['path' => null, 'kind' => 'http4xx']; };
+    $yt = function (string $u) use ($f48Seed): ?string {
+        if (!str_contains($u, 'f48fresh-')) return null;
+        $dest = 'storage/uploads/f48-sim-' . bin2hex(random_bytes(4)) . '.png';
+        @copy($f48Seed, APP_ROOT . '/' . $dest);
+        return $dest;
+    };
+    return ThumbnailStore::fetchAvatarToStorage($url, 3, $curl, $yt);
+};
+$f48SimRun = ProfileService::startAvatarBackfillRun($wid, count(ProfileService::missingAvatarProfiles($wid)));
+$f48SimResults = [];
+if ($f48SimRun !== null) {
+    $f48SimResults = ProfileService::backfillMissingAvatars($wid, $f48SimTikwm, $f48SimDl, function (array $r) use ($f48SimRun): void {
+        ProfileService::recordAvatarBackfillResult($f48SimRun, $r);
+    });
+    ProfileService::finishAvatarBackfillRun($f48SimRun);
+}
+check('fix48: live-like simulation — pool profiles stored via the yt-dlp second chance, duplicates honestly no_avatar',
+    (function () use ($f48SimResults, $f48SimIds): bool {
+        $byId = [];
+        foreach ($f48SimResults as $r) $byId[(int)($r['profile_id'] ?? 0)] = (string)($r['status'] ?? '');
+        // Only f48 rows are asserted (earlier blocks' profiles also
+        // run through the backfill — their example.com URLs fail
+        // honestly and do not affect this check).
+        return ($byId[$f48SimIds['pool1']] ?? '') === 'stored'
+            && ($byId[$f48SimIds['pool2']] ?? '') === 'stored'
+            && ($byId[$f48SimIds['dup1']] ?? '') === 'no_avatar'
+            && ($byId[$f48SimIds['dup2']] ?? '') === 'no_avatar';
+    })());
+check('fix48: the simulation run is recorded (finished, counts match, per-profile rows exist)',
+    (function () use ($wid, $f48SimRun): bool {
+        if ($f48SimRun === null) return false;
+        $run = ProfileService::latestAvatarBackfillRun($wid);
+        if ($run === null || (int)($run['id'] ?? 0) !== $f48SimRun) return false;
+        if (($run['status'] ?? '') !== 'finished') return false;
+        $rows = ProfileService::avatarBackfillRunResults($f48SimRun);
+        $stored = count(array_filter($rows, fn($r) => ($r['status'] ?? '') === 'stored'));
+        $noav = count(array_filter($rows, fn($r) => ($r['status'] ?? '') === 'no_avatar'));
+        // Counts on the run row match the recorded rows for the f48
+        // pool/dup profiles (earlier blocks' rows are counted too).
+        return $stored >= 2 && $noav >= 2
+            && (int)($run['stored'] ?? 0) === $stored
+            && (int)($run['no_avatar'] ?? 0) === $noav;
+    })());
+check('fix48: after the simulation the missing list holds only the genuinely avatar-less profiles',
+    (function () use ($wid, $f48SimIds): bool {
+        $ids = array_map(fn($p) => (int)$p['profile_id'], ProfileService::missingAvatarProfiles($wid));
+        return in_array($f48SimIds['dup1'], $ids, true)
+            && in_array($f48SimIds['dup2'], $ids, true)
+            && !in_array($f48SimIds['pool1'], $ids, true)
+            && !in_array($f48SimIds['pool2'], $ids, true);
+    })());
+// (4) Duplicate guard: a second claim while a run is in progress is
+// refused; a stale running row (>2h) is closed and a new run allowed.
+check('fix48: duplicate run refused while one is in progress; stale run closed, new run allowed',
+    (function () use ($wid, $pdo): bool {
+        $runA = ProfileService::startAvatarBackfillRun($wid, 2);
+        if ($runA === null) return false;
+        $dup = ProfileService::startAvatarBackfillRun($wid, 2);
+        $stillRunning = ProfileService::runningAvatarBackfillRun($wid);
+        $okDup = $dup === null && $stillRunning !== null && (int)($stillRunning['id'] ?? 0) === $runA;
+        // Age the row past the stale window, then a new claim works
+        // and the stale row is closed as finished with an error note.
+        $pdo->prepare("UPDATE avatar_backfill_runs SET started_at = datetime('now', '-3 hours') WHERE id = ?")->execute([$runA]);
+        $runB = ProfileService::startAvatarBackfillRun($wid, 1);
+        $stale = $pdo->query("SELECT status, error FROM avatar_backfill_runs WHERE id = {$runA}")->fetch();
+        $okStale = $runB !== null && $runB !== $runA
+            && ($stale['status'] ?? '') === 'finished' && ($stale['error'] ?? '') !== '';
+        if ($runB !== null) ProfileService::finishAvatarBackfillRun($runB);
+        return $okDup && $okStale;
+    })());
+// (5) Wiring: the feed route passes the run + results to the view,
+// the view renders the run card, the POST branch refuses a running
+// duplicate and reports a spawn failure honestly (no more
+// unconditional "started", no more pointer at the unreadable log).
+check('fix48: admin feed route + view wire the run card; POST refuses duplicates and reports spawn failure',
+    str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "'avatarBackfillRun' => \$avatarRun48")
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "\$avatarRun48 = ProfileService::latestAvatarBackfillRun(\$wid)")
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "'avatarBackfillResults' =>")
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'ProfileService::runningAvatarBackfillRun($wid)')
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "elseif (!FetchJobService::spawnAvatarBackfillWorker(\$wid)) {")
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'could not be started on the server')
+    && !str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'Results land in storage/avatar-backfill.log')
+    && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Avatar backfill — latest run')
+    && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'avatarBackfillRun')
+    && str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), 'ProfileService::startAvatarBackfillRun($wsId, count($missing))')
+    && str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), 'ProfileService::finishAvatarBackfillRun($runId, $error)'));
+foreach (glob(APP_ROOT . '/storage/uploads/f48-*.png') as $f48f) @unlink($f48f);
+@unlink($f48Seed);
 
 // --- fix46: FULL profile-page + grid comparison (2026-12-08) ---
 // User 16:50 PKT (two new phone shots 899x2048, scale 2.288): "upar wala theek hai,

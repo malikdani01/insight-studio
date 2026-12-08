@@ -67,6 +67,39 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
   <?php else: ?>
     <p class="small">Every fetched profile has a local avatar photo.</p>
   <?php endif; ?>
+  <?php /* fix48: latest avatar-backfill run — visible progress +
+     outcome. $avatarBackfillRun is route-passed (null when no run
+     ever started); $avatarBackfillResults holds its per-profile
+     rows. Before fix48 this page showed only the missing count, so
+     a run that finished with every profile failed looked identical
+     to a worker that never started. */ ?>
+  <?php $abr = $avatarBackfillRun ?? null; $abrResults = $avatarBackfillResults ?? []; ?>
+  <?php if ($abr !== null): ?>
+  <div style="border:1px solid var(--hatch-widget-border, #ddd);border-radius:8px;padding:10px;margin-bottom:12px">
+    <p class="small"><b>Avatar backfill — latest run</b><br>
+    <?php if (($abr['status'] ?? '') === 'running'): ?>
+      <b style="color:#92400e">Running</b> since <?= e((string)($abr['started_at'] ?? '')) ?> — <?= (int)($abr['stored'] ?? 0) + (int)($abr['no_avatar'] ?? 0) + (int)($abr['failed'] ?? 0) ?> / <?= (int)($abr['total'] ?? 0) ?> done (stored <?= (int)($abr['stored'] ?? 0) ?> · no avatar <?= (int)($abr['no_avatar'] ?? 0) ?> · failed <?= (int)($abr['failed'] ?? 0) ?>)<?php if (($abr['last_username'] ?? '') !== ''): ?> · now on @<?= e((string)$abr['last_username']) ?><?php endif; ?>. Reload this page to see it move.
+    <?php else: ?>
+      <b>Finished</b><?php if (($abr['finished_at'] ?? '') !== ''): ?> at <?= e((string)$abr['finished_at']) ?><?php endif; ?> (started <?= e((string)($abr['started_at'] ?? '')) ?>) — <?= (int)($abr['total'] ?? 0) ?> profiles: stored <?= (int)($abr['stored'] ?? 0) ?> · no avatar <?= (int)($abr['no_avatar'] ?? 0) ?> · failed <?= (int)($abr['failed'] ?? 0) ?><?php if (($abr['error'] ?? '') !== ''): ?> · <?= e((string)$abr['error']) ?><?php endif; ?>.
+    <?php endif; ?></p>
+    <?php if ($abrResults !== []): ?>
+    <div style="overflow-x:auto;max-height:320px;overflow-y:auto">
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="text-align:left"><th>Profile</th><th>Result</th><th>Detail</th></tr></thead>
+      <tbody>
+      <?php foreach ($abrResults as $r): ?>
+        <tr style="border-top:1px solid var(--hatch-widget-border, #ddd)">
+          <td>@<?= e((string)($r['username'] ?? '')) ?></td>
+          <td><?= e((string)($r['status'] ?? '')) ?></td>
+          <td class="small"><?= e((string)($r['detail'] ?? '')) ?></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+    </div>
+    <?php endif; ?>
+  </div>
+  <?php endif; ?>
   <?php if ($poolAccounts !== []): ?>
   <div style="overflow-x:auto">
   <table style="width:100%;border-collapse:collapse">

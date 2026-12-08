@@ -404,3 +404,37 @@ CREATE INDEX IF NOT EXISTS idx_fetch_jobs_ws ON fetch_jobs(workspace_id, status,
 CREATE INDEX IF NOT EXISTS idx_feed_pool_ws ON feed_pool(workspace_id, status);
 CREATE INDEX IF NOT EXISTS idx_feed_shown_ws ON feed_shown(workspace_id, username);
 CREATE INDEX IF NOT EXISTS idx_pool_days_ws ON feed_pool_days(workspace_id, day, salt);
+
+-- fix48 (2026-12-08) — avatar backfill runs: fix44's backfill was
+-- invisible (no run record, unconditional "started" flash, log file
+-- not web-readable), so a run that finished in seconds with every
+-- profile failed looked identical to a worker that never started.
+-- Every run is now a row: started/finished, live counts, the profile
+-- it is currently on, and one result row per profile (stored /
+-- no_avatar / failed + reason) — the Admin → Feed page renders the
+-- latest run from these rows, so progress is visible while it runs.
+CREATE TABLE IF NOT EXISTS avatar_backfill_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','finished')),
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  finished_at TEXT,
+  total INTEGER NOT NULL DEFAULT 0,
+  stored INTEGER NOT NULL DEFAULT 0,
+  no_avatar INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0,
+  last_profile_id INTEGER,
+  last_username TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS avatar_backfill_results (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL REFERENCES avatar_backfill_runs(id) ON DELETE CASCADE,
+  profile_id INTEGER NOT NULL,
+  username TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL CHECK (status IN ('stored','no_avatar','failed')),
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_avatar_runs_ws ON avatar_backfill_runs(workspace_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_avatar_results_run ON avatar_backfill_results(run_id, id);

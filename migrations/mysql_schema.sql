@@ -370,3 +370,32 @@ CREATE TABLE IF NOT EXISTS feed_pool_days (
   UNIQUE KEY uq_pool_day (workspace_id, day, salt),
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- fix48 (2026-12-08) — avatar backfill runs (SQLite mirror above).
+CREATE TABLE IF NOT EXISTS avatar_backfill_runs (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT NOT NULL,
+  status ENUM('running','finished') NOT NULL DEFAULT 'running',
+  started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_at TIMESTAMP NULL,
+  total INT NOT NULL DEFAULT 0,
+  stored INT NOT NULL DEFAULT 0,
+  no_avatar INT NOT NULL DEFAULT 0,
+  failed INT NOT NULL DEFAULT 0,
+  last_profile_id BIGINT NULL,
+  last_username VARCHAR(80) NOT NULL DEFAULT '',
+  error VARCHAR(512) NOT NULL DEFAULT '',
+  INDEX idx_avatar_runs_ws (workspace_id, started_at),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS avatar_backfill_results (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  run_id BIGINT NOT NULL,
+  profile_id BIGINT NOT NULL,
+  username VARCHAR(80) NOT NULL DEFAULT '',
+  status ENUM('stored','no_avatar','failed') NOT NULL,
+  detail VARCHAR(512) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_avatar_results_run (run_id, id),
+  FOREIGN KEY (run_id) REFERENCES avatar_backfill_runs(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

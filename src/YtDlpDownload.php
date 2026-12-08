@@ -207,6 +207,135 @@ final class YtDlpDownload {
         }
     }
 
+    // fix48 (2026-12-08) — download a DIRECT TikTok CDN image URL
+    // (an avatar) with yt-dlp. WHY: fix44's backfill downloads avatar
+    // URLs with plain curl, and on live every one of those downloads
+    // failed — the run finished in minutes with 0 stored (proven in
+    // the fix48 tree: an all-403 fixture reproduces the exact live
+    // symptom, and the admin page showed no trace of the run). This
+    // codebase already establishes for VIDEO playUrls that TikTok's
+    // CDN refuses server-side downloads of a direct CDN URL (HTTP
+    // 403) while yt-dlp — which resolves the link itself and pulls
+    // the bytes with its own client — succeeds from the same Render
+    // host (725 pool videos downloaded that way). Avatar URLs are
+    // the same CDN family, so curl gets the yt-dlp second chance:
+    // ThumbnailStore::fetchAvatarToStorage tries curl first (cheap),
+    // then this. Host allow-list is CDN-only and suffix-checked
+    // SAFELY: the host must be exactly tiktokcdn.com or end with
+    // '.tiktokcdn.com' (with the dot), so tiktokcdn.com.evil.com and
+    // evil-tiktokcdn.com both fail. The produced file is validated
+    // as an image by ThumbnailStore::storeBytes (magic bytes + mime),
+    // so an HTML error page can never be stored as an avatar.
+    // Returns the stored relative path, or null on ANY failure.
+    // Never throws. $runner is the test seam (same shape as
+    // download(): fn(string $cmd): [exitCode, combinedOutput]).
+    public const IMAGE_TIMEOUT_S = 60;
+    public const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+
+    public static function isTikTokCdnUrl(string $url): bool {
+        if (!filter_var($url, FILTER_VALIDATE_URL)) return false;
+        $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+        if ($scheme !== 'http' && $scheme !== 'https') return false;
+        $host = strtolower((string)(parse_url($url, PHP_URL_HOST) ?? ''));
+        return $host === 'tiktokcdn.com' || str_ends_with($host, '.tiktokcdn.com');
+    }
+
+    public static function downloadImage(string $url, int $boardId, ?string $dir = null, ?callable $runner = null, ?string $binary = null): ?string {
+        try {
+            return self::doDownloadImage($url, $boardId, $dir, $runner, $binary);
+        } catch (Throwable) {
+            error_log('Insight Studio yt-dlp image download failed for board ' . $boardId . ': unexpected error.');
+            return null;
+        }
+    }
+
+    private static function doDownloadImage(string $url, int $boardId, ?string $dir, ?callable $runner, ?string $binary): ?string {
+        if (!self::isTikTokCdnUrl($url)) {
+            $host = (string)(parse_url($url, PHP_URL_HOST) ?? '?');
+            error_log('Insight Studio yt-dlp image skipped for board ' . $boardId . ': not a TikTok CDN URL (host ' . $host . ').');
+            return null;
+        }
+        $bin = self::binaryPath($binary);
+        if (!is_executable($bin)) {
+            error_log('Insight Studio yt-dlp image skipped for board ' . $boardId . ': binary not found at ' . $bin . '.');
+            return null;
+        }
+        $dir = $dir ?? (APP_ROOT . '/storage/uploads');
+        if (!self::ensurePreflight($dir, $runner, $binary, $boardId)) return null;
+        if (!is_dir($dir)) return null;
+        $work = sys_get_temp_dir() . '/isytimg_' . bin2hex(random_bytes(6));
+        if (!mkdir($work, 0770, true)) return null;
+        try {
+            $sizeArg = '2M';
+            $cmd = 'timeout ' . self::IMAGE_TIMEOUT_S . ' ' . escapeshellarg($bin)
+                . ' --no-playlist --no-warnings --quiet --no-cache-dir --retries 1 --socket-timeout 10'
+                . ' --max-filesize ' . escapeshellarg($sizeArg)
+                . ' --output ' . escapeshellarg($work . '/avatar.%(ext)s')
+                . ' ' . escapeshellarg($url);
+            [$code, $output] = ($runner ?? self::defaultRunner(...))($cmd);
+            if ($code === 124) {
+                error_log('Insight Studio yt-dlp image download failed for board ' . $boardId . ': timed out after ' . self::IMAGE_TIMEOUT_S . 's.');
+                return null;
+            }
+            if ($code !== 0) {
+                error_log('Insight Studio yt-dlp image download failed for board ' . $boardId . ': exit ' . $code . ' — ' . self::lastLine($output));
+                return null;
+            }
+            $file = self::producedImageFile($work);
+            if ($file === null) {
+                error_log('Insight Studio yt-dlp image download failed for board ' . $boardId . ': no image file produced (exit 0).');
+                return null;
+            }
+            $raw = file_get_contents($file);
+            if ($raw === false) return null;
+            // storeBytes validates the bytes (image magic + mime +
+            // size) and writes the thumb_<id>_<hex>.<ext> file — an
+            // HTML error page is rejected here, never stored.
+            return ThumbnailStore::storeBytes($raw, $boardId);
+        } finally {
+            self::rmDir($work);
+        }
+    }
+
+    // The --version pre-flight, shared with download(): the binary
+    // is a zipapp needing a full python3, and on Render Free the
+    // check alone costs ~19.5s, so a passing result is cached 24h
+    // in a marker file next to the downloads. Only consulted when
+    // no runner is injected (tests inject a runner and always run
+    // the pre-flight through it).
+    private static function ensurePreflight(string $dir, ?callable $runner, ?string $binary, int $boardId): bool {
+        $bin = self::binaryPath($binary);
+        $marker = rtrim($dir, '/') . '/.yt-dlp-preflight-ok';
+        $preflightOk = $runner === null && is_dir($dir) && is_file($marker) && (time() - (int)@filemtime($marker)) < 86400;
+        if ($preflightOk) return true;
+        [$pyCode, $pyOut] = ($runner ?? self::defaultRunner(...))(escapeshellarg($bin) . ' --version');
+        if ($pyCode !== 0) {
+            error_log('Insight Studio yt-dlp image skipped for board ' . $boardId . ': yt-dlp --version pre-flight failed (exit ' . $pyCode . ' — ' . self::lastLine($pyOut) . ').');
+            return false;
+        }
+        if ($runner === null && is_dir($dir)) @file_put_contents($marker, (string)time());
+        return true;
+    }
+
+    // The file yt-dlp produced in the work dir (largest avatar.*
+    // file; .part files from a failed run are ignored). The name's
+    // extension is yt-dlp's guess from the URL/content-type and is
+    // irrelevant — storeBytes re-sniffs the content.
+    private static function producedImageFile(string $work): ?string {
+        $best = null;
+        $bestSize = 0;
+        foreach (scandir($work) ?: [] as $f) {
+            if ($f === '.' || $f === '..') continue;
+            if (!str_starts_with($f, 'avatar.')) continue;
+            if (str_ends_with($f, '.part')) continue;
+            $p = $work . '/' . $f;
+            if (!is_file($p)) continue;
+            $s = filesize($p);
+            if ($s !== false && $s > $bestSize) { $best = $p; $bestSize = $s; }
+        }
+        return $best;
+    }
+
     // The file yt-dlp produced in the work dir (largest video.* file;
     // .part files from a failed run are ignored).
     private static function producedFile(string $work): ?string {

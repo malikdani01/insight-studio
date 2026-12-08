@@ -108,13 +108,24 @@ final class ThumbnailStore {
 
     /**
      * Download a remote image into storage/uploads/ as thumb_<id>_<hex>.<ext>.
-     * Returns the relative path, or null on any failure.
+     * Returns the relative path, or null on any failure. The detailed
+     * form (fetchToStorageDetailed) also reports WHY it failed, so the
+     * avatar retry logic can tell a deterministic 4xx (expired
+     * signature — retries can never help) from a transient failure.
      */
     public static function fetchToStorage(string $url, int $boardId): ?string {
+        return self::fetchToStorageDetailed($url, $boardId)['path'];
+    }
+
+    /** Same download as fetchToStorage, plus the failure kind:
+     * 'ok' | 'http4xx' | 'http5xx' | 'timeout' | 'transport'.
+     * 'timeout' is a curl timeout (the 15s CURLOPT_TIMEOUT); a
+     * 4xx is deterministic for a signed URL (the signature expired). */
+    public static function fetchToStorageDetailed(string $url, int $boardId): array {
         if (!filter_var($url, FILTER_VALIDATE_URL)
             || !preg_match('#^https?://#i', $url)) {
             error_log('InsightStudio thumbnail download skipped: invalid URL for board ' . $boardId);
-            return null;
+            return ['path' => null, 'kind' => 'transport'];
         }
         $ch = curl_init($url);
         // h10: TikTok CDN (same Akamai family as the video play URLs
@@ -134,11 +145,18 @@ final class ThumbnailStore {
         $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $cerr = curl_error($ch);
         curl_close($ch);
-        if ($raw === false || $code !== 200) {
+        if ($raw === false) {
+            $kind = (str_contains($cerr, 'timed out') || str_contains($cerr, 'timeout')) ? 'timeout' : 'transport';
             error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': HTTP ' . $code . ($cerr !== '' ? ' (' . $cerr . ')' : '') . ' — the CDN may block this host; keeping the grey placeholder.');
-            return null;
+            return ['path' => null, 'kind' => $kind];
         }
-        return self::storeBytes((string)$raw, $boardId);
+        if ($code !== 200) {
+            $kind = ($code >= 400 && $code < 500) ? 'http4xx' : (($code >= 500) ? 'http5xx' : 'transport');
+            error_log('InsightStudio thumbnail download failed for board ' . $boardId . ': HTTP ' . $code . ($cerr !== '' ? ' (' . $cerr . ')' : '') . ' — the CDN may block this host; keeping the grey placeholder.');
+            return ['path' => null, 'kind' => $kind];
+        }
+        $path = self::storeBytes((string)$raw, $boardId);
+        return ['path' => $path, 'kind' => $path !== null ? 'ok' : 'transport'];
     }
 
     /**
@@ -155,25 +173,63 @@ final class ThumbnailStore {
      * (transient blips recover; a deterministic 403 still fails fast
      * per attempt) and letting the caller fall back to a FRESH TikWM
      * URL (ProfileService::backfillMissingAvatars) closes both gaps.
-     * $fetcher is the test seam (same shape as YtDlpDownload's
-     * download runner): fn(string $url): ?string; production passes
-     * none and the real fetchToStorage runs. Returns the stored
-     * relative path, or null when every attempt failed.
+     *
+     * fix48 (2026-12-08) — two changes, after the live backfill
+     * stored 0/57 in 20 minutes (deploy #37): (1) a deterministic
+     * 4xx is NOT retried — an expired signature fails the same way
+     * three times, so the old code burned 45 s per dead URL before
+     * even asking TikWM for a fresh one; only timeout/5xx/transport
+     * failures are retried. (2) When curl is exhausted, yt-dlp gets
+     * one attempt at the same URL (YtDlpDownload::downloadImage):
+     * this codebase already establishes that TikTok's CDN refuses
+     * server-side downloads of direct CDN URLs (HTTP 403) while
+     * yt-dlp pulls the same CDN's bytes from the same Render host
+     * (725 pool videos), so the avatar gets the transport that is
+     * proven to work there. $fetcher is the test seam (legacy
+     * fn(string $url): ?string as in fix44, or the detailed
+     * fn(string $url): ['path' => ?string, 'kind' => string]);
+     * $ytDlpFetcher is fn(string $url): ?string. Production passes
+     * none and the real transports run. Returns the stored relative
+     * path, or null when every transport failed.
      */
-    public static function fetchAvatarToStorage(string $url, int $attempts = 3, ?callable $fetcher = null): ?string {
+    public static function fetchAvatarToStorage(string $url, int $attempts = 3, ?callable $fetcher = null, ?callable $ytDlpFetcher = null): ?string {
         $attempts = max(1, $attempts);
-        $doFetch = $fetcher ?? static fn(string $u): ?string => self::fetchToStorage($u, 0);
+        $doCurl = $fetcher ?? static fn(string $u): array => self::fetchToStorageDetailed($u, 0);
+        $doYt = $ytDlpFetcher ?? static fn(string $u): ?string => YtDlpDownload::downloadImage($u, 0);
         for ($i = 1; $i <= $attempts; $i++) {
             try {
-                $stored = $doFetch($url);
+                $res = $doCurl($url);
             } catch (Throwable) {
-                $stored = null;
+                $res = null;
             }
+            [$stored, $kind] = self::normaliseCurlResult($res);
             if ($stored !== null && $stored !== '') return $stored;
+            // A 4xx is deterministic (expired signature) — retrying
+            // the same URL cannot help; go straight to yt-dlp.
+            if ($kind === 'http4xx') break;
             if ($i < $attempts) error_log('InsightStudio avatar download attempt ' . $i . '/' . $attempts . ' failed — retrying.');
         }
+        try {
+            $stored = $doYt($url);
+        } catch (Throwable) {
+            $stored = null;
+        }
+        if ($stored !== null && $stored !== '') return $stored;
         error_log('InsightStudio avatar download failed after ' . $attempts . ' attempt(s) — keeping the remote URL only.');
         return null;
+    }
+
+    // Normalise a curl seam result: the detailed form
+    // ['path' => ?string, 'kind' => string], or the legacy fix44
+    // form ?string (a string is a stored path; null is a retryable
+    // transient failure — the old stubs never reported a kind).
+    private static function normaliseCurlResult(mixed $res): array {
+        if (is_array($res)) {
+            $path = (string)($res['path'] ?? '');
+            return [$path !== '' ? $path : null, (string)($res['kind'] ?? 'transport')];
+        }
+        if (is_string($res) && $res !== '') return [$res, 'ok'];
+        return [null, 'transport'];
     }
 
     /**

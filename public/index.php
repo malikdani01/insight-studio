@@ -1663,12 +1663,17 @@ if ($path === '/admin/feed' && $method === 'GET') {
     $profiles = FeedService::allProfiles($wid);
     // fix36: the feed pool (29 accounts, rotation, refresh) — the
     // view renders the Pool section from these.
+    // fix48: the latest avatar-backfill run (if any) + its
+    // per-profile rows, so the page shows the run's live progress.
+    $avatarRun48 = ProfileService::latestAvatarBackfillRun($wid);
     View::render('admin/feed', ['profiles' => $profiles, 'settings' => FeedService::profileSettings($wid),
         'home' => FeedService::dayInfo($wid, 'home'), 'friends' => FeedService::dayInfo($wid, 'friends'),
         'poolAccounts' => PoolService::accountsWithProfiles($wid),
         'poolRefresh' => PoolService::refreshInfo(),
         'poolMissing' => PoolService::missingProfileAccounts($wid),
         'avatarMissing' => ProfileService::missingAvatarProfiles($wid),
+        'avatarBackfillRun' => $avatarRun48,
+        'avatarBackfillResults' => $avatarRun48 !== null ? ProfileService::avatarBackfillRunResults((int)$avatarRun48['id']) : [],
         'active' => 'settings'], 'Feed settings');
     exit;
 }
@@ -1750,12 +1755,23 @@ if ($path === '/admin/feed' && $method === 'POST') {
         // skipped, so re-running is safe. The rails pick the photos
         // up automatically at render time (refreshAvatars reads the
         // profile's current avatar) — no re-shuffle needed.
+        // fix48: the run is recorded in the DB and shown on this
+        // page (see the run card below) — fix44's run was invisible,
+        // so a run that finished with every profile failed looked
+        // identical to a worker that never started. A second click
+        // while a run is in progress is refused (the worker claims
+        // the run), and a spawn failure is reported honestly instead
+        // of flashing "started".
         $missing = ProfileService::missingAvatarProfiles($wid);
         if ($missing === []) {
             flash('ok', 'Every fetched profile already has a local avatar photo.');
+        } elseif (($running48 = ProfileService::runningAvatarBackfillRun($wid)) !== null) {
+            $done48 = (int)($running48['stored'] ?? 0) + (int)($running48['no_avatar'] ?? 0) + (int)($running48['failed'] ?? 0);
+            flash('ok', 'An avatar backfill is already running since ' . (string)($running48['started_at'] ?? '') . ' (' . $done48 . '/' . (int)($running48['total'] ?? 0) . ' done so far) — watch its progress below instead of starting another.');
+        } elseif (!FetchJobService::spawnAvatarBackfillWorker($wid)) {
+            flash('err', 'The avatar backfill worker could not be started on the server — nothing was downloaded. Try again; if it keeps failing, the server cannot launch background workers.');
         } else {
-            FetchJobService::spawnAvatarBackfillWorker($wid);
-            flash('ok', 'Avatar backfill started for ' . count($missing) . ' profile(s) — they download one at a time in the background (a minute or two). Results land in storage/avatar-backfill.log; the Home/Friends rails pick the photos up automatically.');
+            flash('ok', 'Avatar backfill started for ' . count($missing) . ' profile(s) — they download one at a time in the background. Watch the run below for live progress (stored / no avatar / failed per profile); the Home/Friends rails pick the photos up automatically.');
         }
     } elseif ($action === 'backfill_profile') {
         // h10: backfill one profile's avatar URL + per-video
