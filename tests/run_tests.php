@@ -7662,17 +7662,17 @@ check('fix38: bottom-nav icons are slightly bigger (22.5px, uniform) with slight
     && str_contains(file_get_contents(__DIR__ . '/../views/feed/_nav.php'), 'stroke-width="1.65"')
     && str_contains(file_get_contents(__DIR__ . '/../views/feed/_nav.php'), 'stroke-width="2.0"')
     && str_contains(file_get_contents(__DIR__ . '/../views/feed/_nav.php'), 'stroke-width="1.45"'));
-check('fix38: share icon is the reshaped tail (not the fix26 original) — same 1049×815 RGBA canvas, head region pixel-identical, tail shorter + thinner',
+check('fix38-revert (user 2026-12-08 11:58 PKT: "share icon jasa tha wasa hi krdo"): rail-share.png is the fix26 original again — the reshaped tail is reverted, SHA-256 matches the backed-up original',
     (function (): bool {
         $p = __DIR__ . '/../public/assets/img/rail-share.png';
-        if (hash_file('sha256', $p) === '53d0548dded809aa2193373ef11146cd2c95e11a3f32c6b7c64496959a8a845d') return false;
+        if (hash_file('sha256', $p) !== '53d0548dded809aa2193373ef11146cd2c95e11a3f32c6b7c64496959a8a845d') return false;
         $im = @imagecreatefrompng($p);
         if ($im === false) return false;
         if (imagesx($im) !== 1049 || imagesy($im) !== 815) return false;
         // The fix26 original is backed up in the proof dir; the
-        // installed file must differ from it (tail reshaped).
+        // installed file must be byte-identical to it.
         $orig = __DIR__ . '/../../proof/rail-share-fix26-original.png';
-        if (is_file($orig) && hash_file('sha256', $p) === hash_file('sha256', $orig)) return false;
+        if (is_file($orig) && hash_file('sha256', $p) !== hash_file('sha256', $orig)) return false;
         return true;
     })());
 check('fix38: feed tries the pre-downloaded local file FIRST (no download POST when local_path exists) and the download-failure path never paints an error over a playing video',
