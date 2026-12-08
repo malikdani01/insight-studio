@@ -210,11 +210,21 @@
 // rail up ~5px + left ~5px, avatar margin-bottom 4 -> 14px, + badge bottom
 // -8 -> -10px —
 // v86 + new hashes (app.css only; app.js unchanged).
-const CACHE = 'insight-studio-v86';
+// fix57 (2026-12-08): PLAYER PORT — Home feed scroll system ported
+// into the profile player (snap list + observer + autoplay) + FIX30
+// layout residuals (back arrow shaft, rail avatar +4px, "···" top 23,
+// stats grey #c6c6c6, scrubber 2px/4px, top black shade, music-row rule,
+// disc-in-caption wrapper, insights trend-arrow icon) —
+// v87 + new hashes (app.css + app.js SHELL_VERSION bump).
+// fix57 (2026-12-08): bottom-row margin 6px -> 14px (scrubber-to-
+// stats gap ~19 CSS in real vs 6px here; the stats/insights row sat
+// ~7-8 CSS too high) —
+// v88 + new hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v88';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=86',
-  '/assets/js/app.js?v=86',
+  '/assets/css/app.css?v=88',
+  '/assets/js/app.js?v=88',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

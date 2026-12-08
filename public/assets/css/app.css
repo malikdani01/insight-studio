@@ -1381,20 +1381,45 @@ details.card[open] summary::after{content:" ⌄"}
    covers the bottom nav (z-index 100 > 40). The disc is positioned
    against the music row and overlaps the caption/progress slightly,
    as in real TikTok (it does not drive the row height). */
-.pf-player{position:fixed;inset:0;z-index:100;background:#000;display:flex;justify-content:center;overflow-y:auto}
+/* fix57 (2026-12-08): PLAYER PORT — the Home feed's scrolling system,
+   ported into the profile player (user direction 23:02 PKT). The
+   player is a vertical scroll list (.pf-player-list) with one slide
+   per grid video: the SAME mechanism as .tk-feed-list/.tk-item
+   (overflow-y:auto + scroll-snap-type:y mandatory + snap-stop:always,
+   one slide per snap, native touch scrolling). The player itself no
+   longer scrolls (overflow:hidden); the list is the only scroller.
+   Each slide is exactly one viewport tall (height:100% of the list)
+   and holds the two-zone layout (9:16 video + black caption panel)
+   that used to be the single .pf-player-card. The back arrow, search
+   pill and top shade are FIXED overlays (outside the list) so they
+   stay put while slides move. The top shade is the black gradient
+   over the video top (real TikTok's shade above the search bar —
+   ours was white there, the status-bar/theme-color fix in show.php
+   handles the OS bar itself). */
+.pf-player{position:fixed;inset:0;z-index:100;background:#000;display:flex;justify-content:center;overflow:hidden}
 .pf-player[hidden]{display:none}
-.pf-player-card{width:100%;max-width:560px;min-height:100%;display:flex;flex-direction:column;background:#000}
+.pf-player-list{flex:1;min-width:0;height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;position:relative;display:flex;flex-direction:column;align-items:center}
+.pf-player-list::-webkit-scrollbar{display:none}
+.pf-player-slide{position:relative;width:100%;max-width:560px;height:100%;flex:none;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;background:#000;display:flex;flex-direction:column}
+.pf-player-topshade{position:absolute;top:0;left:0;right:0;height:96px;z-index:2;background:linear-gradient(to bottom,rgba(0,0,0,.65),rgba(0,0,0,0));pointer-events:none}
 .pf-player-video{position:relative;width:100%;aspect-ratio:9/16;flex:none;background:#000;overflow:hidden}
 .pf-player-video video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
-.pf-player-back{position:absolute;left:21px;top:19px;z-index:3;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer}
-.pf-player-back svg{width:21px;height:21px;display:block}
+/* fix57: back arrow is the real "←" (chevron + horizontal shaft, not
+   the old bare chevron) and bigger — measured real ink 20.4x21.9 CSS
+   centred (30.6, 66.3) screen; the 28px svg fills the 28px button and
+   the button sits at left:17/top:15 so the ink centres on real's. */
+.pf-player-back{position:absolute;left:17px;top:15px;z-index:3;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer}
+.pf-player-back svg{width:28px;height:28px;display:block}
 .pf-player-search{position:absolute;left:61px;right:17px;top:12px;z-index:3;height:34px;display:flex;align-items:center;gap:8px;padding:0 12px;background:transparent;border:2px solid rgba(255,255,255,.9);border-radius:999px;color:#fff;font-size:14px;cursor:pointer;text-decoration:none}
 .pf-player-search svg{width:18px;height:18px;flex:none;display:block}
 .pf-player-search-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .pf-player-search-div{width:1px;height:18px;background:rgba(255,255,255,.6);flex:none}
 .pf-player-search-go{flex:none;font-weight:600}
 .pf-player-rail{position:absolute;right:8px;bottom:16px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:14px}
-.pf-player-rail-avatar{width:44px;height:44px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+/* fix57: avatar-to-heart gap is 25 CSS in real vs 21 in ours (avatar
+   centre +4.1 CSS low) — +4px bottom margin on the avatar only; the
+   heart/comment/bookmark gaps already match (14px rail gap). */
+.pf-player-rail-avatar{width:44px;height:44px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;margin-bottom:4px}
 .pf-player-rail-avatar svg{width:33px;height:33px;display:block}
 .pf-player-rail-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .pf-player-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
@@ -1481,11 +1506,19 @@ details.card[open] summary::after{content:" ⌄"}
    50×11 file px → 22×5 CSS. top:39px centres it on the who line
    (panel padding 8 + who margin 24 + half line-height ~10 − half
    dot ~3). The old "⋯" text button is replaced by this mask span. */
-.pf-player-panel-more{position:absolute;top:39px;right:12px;width:22px;height:5px;background-color:#fff;-webkit-mask-image:url(/assets/img/rail-threedot.png);mask-image:url(/assets/img/rail-threedot.png);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;border:0;padding:0;cursor:pointer}
+.pf-player-panel-more{position:absolute;top:23px;right:12px;width:22px;height:5px;background-color:#fff;-webkit-mask-image:url(/assets/img/rail-threedot.png);mask-image:url(/assets/img/rail-threedot.png);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;border:0;padding:0;cursor:pointer}
 .pf-player-who{margin:24px 0 0;font-size:15px;line-height:1.3}
 .pf-player-who b{font-weight:700}
 .pf-player-who-dim{color:#b0b0b0;font-weight:400}
-.pf-player-caption{margin:4px 0 0;font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* fix57: the caption's margin lives on the WRAPPER now — the disc
+   centres on the caption row, and a disc absolutely positioned
+   against the caption <p> would be clipped by its line-clamp
+   overflow:hidden. The wrapper is the disc's containing block; when
+   a disc is present the caption gets right padding so text never
+   runs under the disc. */
+.pf-player-caption-wrap{position:relative;margin:4px 0 0}
+.pf-player-caption-wrap--disc .pf-player-caption{padding-right:52px}
+.pf-player-caption{margin:0;font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pf-player-caption-full{display:block;-webkit-line-clamp:unset;overflow:visible}
 .pf-player-caption-more{display:inline;cursor:pointer;font-weight:600}
 .pf-player-music{position:relative;margin:2px 0 0;display:flex;align-items:center;gap:6px;font-size:14px;padding-right:52px}
@@ -1498,19 +1531,31 @@ details.card[open] summary::after{content:" ⌄"}
    show.php toggles .pf-playing on #pf-player on play/pause. (The
    recording-2 "static disc" note is superseded by the user's 10:49
    direction that the disc rotates while playing.) */
-#pf-player.pf-playing .pf-player-disc{animation:tk-disc-spin 6s linear infinite}
+/* fix57: the disc spins only while ITS OWN slide is playing — the
+   .pf-playing class is per-slide now (was #pf-player), so the
+   selector is per-slide too. */
+.pf-player-slide.pf-playing .pf-player-disc{animation:tk-disc-spin 6s linear infinite}
 /* The music row shows a STATIC round cover (spec 2 §11): recording 2
    has no spinning disc — the cover's orientation is identical across
    frames. Spec 1's spin is version-dependent, not required. */
-.pf-player-progress{position:relative;height:4px;background:rgba(255,255,255,.25);border-radius:2px;margin-top:6px}
+.pf-player-progress{position:relative;height:2px;background:rgba(255,255,255,.25);border-radius:2px;margin-top:6px}
 .pf-player-progress-fill{height:100%;width:0;background:#fff;border-radius:2px}
-.pf-player-progress-knob{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:10px;height:10px;border-radius:50%;background:#fff}
-.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6px}
-.pf-player-stats{display:flex;gap:16px;font-size:14px}
+/* fix57: real scrubber is a thin line (~1.3 CSS) with a tiny dot
+   (~3 CSS) — the old 4px track + 10px knob was far too heavy. */
+.pf-player-progress-knob{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:4px;height:4px;border-radius:50%;background:#fff}
+/* fix57: the scrubber-to-bottom-row gap is ~19 CSS in real vs 6px here
+   (the stats/insights row sat ~7-8 CSS too high). margin-top 14px
+   lands the stats exactly on real's 863.8 and the insights pill within
+   ~1 CSS (it compensates for our scrubber sitting ~5 CSS low, a
+   headless-font residual). */
+.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+/* fix57: real stats glyphs AND numbers are GREY (top-decile RGB
+   197-199), not white — the whole row is #c6c6c6 (measured 198). */
+.pf-player-stats{display:flex;gap:16px;font-size:14px;color:#c6c6c6}
 .pf-player-stat b{font-weight:600}
-.pf-player-insights{display:inline-flex;align-items:center;gap:6px;background:#2f2f2f;color:#fff;font-size:13px;font-weight:600;text-decoration:none;padding:6px 12px;border-radius:999px}
+.pf-player-insights{display:inline-flex;align-items:center;gap:6px;background:#2f2f2f;color:#fff;font-size:13px;font-weight:600;text-decoration:none;padding:10px 14px;border-radius:999px}
 .pf-player-insights[hidden]{display:none}
-.pf-player-insights svg{width:16px;height:16px;display:block}
+.pf-player-insights svg{width:18px;height:18px;display:block}
 .pf-player-status{color:#fff;font-size:13px;text-align:center;margin:10px 0 0}
 .pf-player-load{display:block;margin:12px auto 0;background:#fe2c55;color:#fff;border:0;border-radius:999px;padding:10px 20px;font-size:14px;font-weight:700;cursor:pointer}
 /* Profile Edit Mode inputs (in place, same positions as the texts). */

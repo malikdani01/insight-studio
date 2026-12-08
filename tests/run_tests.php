@@ -4181,13 +4181,15 @@ check('p9corr: player is the two-zone layout (back arrow, search pill, rail, bla
     && str_contains($p9GridView, 'Find related content') && str_contains($p9GridView, 'pf-player-rail')
     && str_contains($p9GridView, 'pf-player-rail-likes') && str_contains($p9GridView, 'pf-player-rail-comments')
     && str_contains($p9GridView, 'pf-player-rail-saves') && str_contains($p9GridView, 'pf-player-panel')
-    && str_contains($p9GridView, 'pf-player-progress-knob') && str_contains($p9GridView, 'id="pf-player-insights"')
-    && str_contains($p9GridView, 'id="pf-player-load"') && str_contains($p9GridView, 'id="pf-player-spinner"'));
+    && str_contains($p9GridView, 'pf-player-progress-knob') && str_contains($p9GridView, 'class="pf-player-insights"')
+    && str_contains($p9GridView, 'class="pf-player-load"') && str_contains($p9GridView, 'class="pf-player-spinner"'));
 check('p9corr: the player rail has NO share button (the recording rail is avatar / heart / comment / bookmark / ⋯)',
-    substr_count($p9GridView, 'pf-player-rail-item') === 3
+    // fix57: the rail is per-slide now — 3 rail-items per slide, so the
+    // 2-video fixture renders 6 (3 heart/comment/bookmark each).
+    substr_count($p9GridView, 'pf-player-rail-item') === 3 * count($p9GridProfile['videos'])
     && !str_contains($p9GridView, 'pf-player-rail-share'));
-check('p9corr: player JS wires swipe (touch) + keyboard nav + tap-to-pause + spinner-only-while-buffering + auto-download on CDN exhaustion',
-    str_contains($p9GridView, "touchstart") && str_contains($p9GridView, "touchend")
+check('p9corr: player JS wires feed-style scroll (IntersectionObserver + scrollIntoView, native touch) + keyboard nav + tap-to-pause + spinner-only-while-buffering + auto-download on CDN exhaustion',
+    str_contains($p9GridView, 'IntersectionObserver') && str_contains($p9GridView, 'scrollIntoView')
     && str_contains($p9GridView, "ArrowUp") && str_contains($p9GridView, "ArrowDown")
     && str_contains($p9GridView, "'waiting'") && str_contains($p9GridView, "/videos/' + idx + '/download")
     && str_contains($p9GridView, 'pf-player-progress-fill'));
@@ -4236,24 +4238,28 @@ check('p9corr: player CSS — two-zone (video 9:16 + black panel), rail avatar 4
     str_contains($p9Css, '.pf-player-video{position:relative;width:100%;aspect-ratio:9/16')
     && str_contains($p9Css, '.pf-player-panel{position:relative;flex:1;min-height:165px;background:#000;color:#fff')
     && str_contains($p9Css, '.pf-player-rail-avatar{width:44px;height:44px;border-radius:50%;background:#8a8a8a')
-    && str_contains($p9Css, "#pf-player.pf-playing .pf-player-disc{animation:tk-disc-spin")
+    // fix57: the disc spins only while ITS OWN slide plays — the
+    // .pf-playing class is per-slide now (was #pf-player).
+    && str_contains($p9Css, ".pf-player-slide.pf-playing .pf-player-disc{animation:tk-disc-spin")
     && str_contains($p9Css, '.pf-player-disc{position:absolute;right:0;top:50%;margin-top:-21px;width:42px;height:42px')
-    && str_contains($p9Css, '.pf-player-progress-knob{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:10px;height:10px;border-radius:50%;background:#fff}'));
+    // fix57: real scrubber is a thin line + tiny dot (measured ~1.3 CSS
+    // track, ~3 CSS knob) — the old 4px track + 10px knob was too heavy.
+    && str_contains($p9Css, '.pf-player-progress-knob{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:4px;height:4px;border-radius:50%;background:#fff}'));
 check('p9corr spec2: pause triangle is a 32x38 SVG, SOLID white (spec 3 §12.5 directs solid — spec 2 read it semi-transparent, spec 3 says build the solid one)',
     str_contains($p9GridView, 'viewBox="0 0 32 38"')
     && str_contains($p9Css, '.pf-player-play svg{width:32px;height:38px;display:block;fill:#fff}'));
 check('p9corr spec2: bookmark is a toggle button — yellow #efd31a saved fill (measured from the recording rail crop), count+1, no toast',
-    str_contains($p9GridView, 'id="pf-player-bookmark"')
+    str_contains($p9GridView, 'class="pf-player-rail-item pf-player-bookmark')
     && str_contains($p9GridView, 'pf-player-bookmark-saved')
     && str_contains($p9Css, '.pf-player-bookmark-saved .pf-player-rail-ico{background-color:#efd31a}')
     && str_contains($p9GridView, "/videos/' + videoIdx + '/saved")
     && !str_contains($p9GridView, 'Removed from favourites'));
-check('p9corr spec2: player JS wires the loop (ended → 0.7 s black gap → restart from frame 0, no spinner) + bookmark toggle + touchmove guard',
+check('p9corr spec2: player JS wires the loop (ended → 0.7 s black gap → restart from frame 0, no spinner) + bookmark toggle + native scroll (fix57: no touchmove guard — the feed port scrolls natively)',
     str_contains($p9GridView, "'ended'") && str_contains($p9GridView, '700')
     && str_contains($p9GridView, "video.style.opacity = '0'")
     && str_contains($p9GridView, "video.currentTime = 0")
     && str_contains($p9GridView, 'pf-player-bookmark')
-    && str_contains($p9GridView, 'touchmove') && str_contains($p9GridView, 'preventDefault'));
+    && !str_contains($p9GridView, 'touchmove'));
 check('p9corr spec2: tile meta carries savesRaw + saved for the bookmark toggle (count = saves + 1 when saved)',
     str_contains($p9GridView, '&quot;savesRaw&quot;:45') && str_contains($p9GridView, '&quot;saved&quot;:false'));
 check('p9corr spec2: the download route reads find() videos as an array — the json_decode-on-array bug 404d every on-demand download',
@@ -4281,26 +4287,26 @@ check('p9corr spec3: tile meta carries likesRaw + liked + repostPill for the hea
     str_contains($p9GridView, '&quot;likesRaw&quot;:120') && str_contains($p9GridView, '&quot;liked&quot;:false')
     && str_contains($p9GridView, '&quot;repostPill&quot;:false'));
 check('p9corr spec3: heart is a toggle button (red #fe2c55 liked fill, count+1, NO big-heart animation on a single tap)',
-    str_contains($p9GridView, 'id="pf-player-heart"')
+    str_contains($p9GridView, 'class="pf-player-rail-item pf-player-heart')
     && str_contains($p9GridView, 'pf-player-heart-liked')
     && str_contains($p9Css, '.pf-player-heart-liked .pf-player-rail-ico{background-color:#fe2c55}')
     && str_contains($p9GridView, "/videos/' + videoIdx + '/liked"));
 check('p9corr spec3: double-tap wires the big red heart (light-pink behind + solid red front, ~1.5 s) + the persistent repost pill',
-    str_contains($p9GridView, 'id="pf-player-big-heart"')
+    str_contains($p9GridView, 'class="pf-player-big-heart"')
     && str_contains($p9GridView, 'pf-player-big-heart-front')
     && str_contains($p9GridView, 'pf-player-big-heart-back')
-    && str_contains($p9GridView, 'id="pf-player-repost"')
+    && str_contains($p9GridView, 'class="pf-player-repost"')
     && str_contains($p9GridView, '🔁 Repost to followers')
     && str_contains($p9Css, '.pf-player-big-heart-front{width:110px;height:110px;margin:-55px 0 0 -55px;fill:#fe2c55}')
     && str_contains($p9Css, '.pf-player-repost{display:block;margin:0 0 8px;background:#1c1c1c'));
 check('p9corr spec3: bookmark save shows the dark "✓ Saved" toast + blue "View ›" (~1 s); unsave shows no toast',
-    str_contains($p9GridView, 'id="pf-player-toast"')
+    str_contains($p9GridView, 'class="pf-player-toast"')
     && str_contains($p9GridView, '✓ Saved')
-    && str_contains($p9GridView, 'id="pf-player-toast-view"')
+    && str_contains($p9GridView, 'class="pf-player-toast-view"')
     && str_contains($p9GridView, 'View ›')
     && str_contains($p9Css, '.pf-player-toast{position:absolute;left:50%;bottom:12px'));
 check('p9corr spec3: long-press heart shows the 7-emoji reaction bar (👀 🥰 ❤️ 😁 😂 😳 😉), auto-dismiss ~11.5 s',
-    str_contains($p9GridView, 'id="pf-player-reactions"')
+    str_contains($p9GridView, 'class="pf-player-reactions"')
     && str_contains($p9GridView, '👀</span><span>🥰</span><span>❤️</span><span>😁</span><span>😂</span><span>😳</span><span>😉</span>')
     && str_contains($p9GridView, 'pointerdown')
     && str_contains($p9GridView, '11500')
@@ -4313,6 +4319,84 @@ check('p9corr spec3: opening a tile with no playable source pauses + clears the 
 check('p9corr spec3: the three sheets are NOT built here (comment sheet, likes list, share sheet are a separate round — no sheet markup in the player)',
     !str_contains($p9GridView, 'pf-comment-sheet') && !str_contains($p9GridView, 'pf-likes-list')
     && !str_contains($p9GridView, 'pf-share-sheet'));
+// ---- fix57 (2026-12-08): PLAYER PORT — the Home feed's scrolling
+// system ported into the profile player + the FIX30 layout residuals.
+// Fixture: 3 videos covering the music-row rule — (A) attributed music
+// + cover, (B) BARE music title + cover, (C) no music, no cover.
+$fix57Profile = $p1Fixed;
+$fix57Profile['videos'] = [
+    ['title' => 'Attributed sound', 'cover_path' => '', 'cover_url' => '', 'views' => 14400,
+     'posted_at' => '2026-11-18 14:55:00', 'duration_s' => 59, 'region' => 'US',
+     'likes' => 120, 'comments' => 3, 'shares' => 14, 'saves' => 45, 'music' => 'DIENAMITE — xikers',
+     'music_cover' => 'https://cdn.example.com/disc-a.jpg', 'play_urls' => ['https://cdn.example.com/play-a.mp4']],
+    ['title' => 'Bare title sound', 'cover_path' => '', 'cover_url' => '', 'views' => 9916,
+     'posted_at' => '2026-11-05 11:40:00', 'duration_s' => 30, 'region' => '',
+     'likes' => 50, 'comments' => 1, 'shares' => 2, 'saves' => 9, 'music' => "Ain't Got Time",
+     'music_cover' => 'https://cdn.example.com/disc-b.jpg', 'play_urls' => ['https://cdn.example.com/play-b.mp4']],
+    ['title' => 'Silent clip', 'cover_path' => '', 'cover_url' => '', 'views' => 1200,
+     'posted_at' => '2026-11-01 09:00:00', 'duration_s' => 15, 'region' => '',
+     'likes' => 10, 'comments' => 0, 'shares' => 0, 'saves' => 1, 'music' => '',
+     'music_cover' => '', 'play_urls' => []],
+];
+$fix57View = $renderProfile($fix57Profile, 'view');
+$fix57Css = $p9Css;
+check('fix57: one slide per grid video — slide count matches tile count (3 = 3), each slide carries its own video + rail + panel',
+    substr_count($fix57View, '<section class="pf-player-slide"') === 3
+    && substr_count($fix57View, '<div class="pf-tile"') === 3
+    && substr_count($fix57View, '<video playsinline muted preload="metadata"') === 3
+    && substr_count($fix57View, 'class="pf-player-panel"') === 3
+    && substr_count($fix57View, 'class="pf-player-rail"') === 3);
+check('fix57: music-row rule — the row shows ONLY when the stored music has an attributed author ("title — author"); a bare title shows NO row, but the disc stays',
+    substr_count($fix57View, '<div class="pf-player-music">') === 1
+    && str_contains($fix57View, 'DIENAMITE — xikers')
+    && !str_contains($fix57View, "Ain't Got Time</span>")
+    // Count the disc SPANS (each span's class list contains the
+    // substring twice — 'pf-player-disc' + 'pf-player-disc-img').
+    && substr_count($fix57View, '<span class="pf-player-disc') === 2
+    && str_contains($fix57View, 'disc-a.jpg') && str_contains($fix57View, 'disc-b.jpg'));
+check('fix57: a bare-title video with a cover keeps its disc, centred on the CAPTION row (caption wrapper, not the music row — the music row does not exist for it)',
+    substr_count($fix57View, 'pf-player-caption-wrap--disc') === 1
+    && str_contains($fix57View, 'pf-player-caption-wrap--disc')
+    && str_contains($fix57Css, '.pf-player-caption-wrap{position:relative;margin:4px 0 0}')
+    && str_contains($fix57Css, '.pf-player-caption-wrap--disc .pf-player-caption{padding-right:52px}'));
+check('fix57: feed scroll port — the player is a snap list (same CSS as .tk-feed-list/.tk-item), the observer activates the >=60% slide, keyboard scrolls one slide, NO touch handlers',
+    str_contains($fix57Css, '.pf-player-list{flex:1;min-width:0;height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none')
+    && str_contains($fix57Css, '.pf-player-slide{position:relative;width:100%;max-width:560px;height:100%;flex:none;scroll-snap-align:start;scroll-snap-stop:always')
+    && str_contains($fix57View, 'new IntersectionObserver')
+    && str_contains($fix57View, "threshold: [0.6]")
+    && str_contains($fix57View, 'entry.intersectionRatio >= 0.6')
+    && str_contains($fix57View, "scrollIntoView({ behavior: 'smooth', block: 'start' })")
+    && !str_contains($fix57View, 'touchstart') && !str_contains($fix57View, 'touchend')
+    && !str_contains($fix57View, 'touchmove'));
+check('fix57: autoplay on arrival — open() jumps the list to the tapped slide and activates it; activate() plays; neighbours are prewarmed (prev 1 + next 2)',
+    str_contains($fix57View, 'list.scrollTop = idx * list.clientHeight')
+    && str_contains($fix57View, 'activate(slides[idx])')
+    && str_contains($fix57View, 'safePlay(video)')
+    && str_contains($fix57View, 'prewarm(st.idx - 1)')
+    && str_contains($fix57View, 'prewarm(st.idx + 1)')
+    && str_contains($fix57View, 'prewarm(st.idx + 2)')
+    && str_contains($fix57View, "video.removeAttribute('src')"));
+check('fix57: top shade — the player top is BLACK above the search bar (real TikTok), not white: theme-color swaps to #000000 on open and restores on close, plus a black gradient overlay',
+    str_contains($fix57View, "themeMeta.setAttribute('content', '#000000')")
+    && str_contains($fix57View, 'savedThemeColor')
+    && str_contains($fix57View, 'class="pf-player-topshade"')
+    && str_contains($fix57Css, '.pf-player-topshade{position:absolute;top:0;left:0;right:0;height:96px;z-index:2;background:linear-gradient(to bottom,rgba(0,0,0,.65),rgba(0,0,0,0));pointer-events:none}'));
+check('fix57: measured layout residuals — back arrow is the real "←" with shaft (28px svg, left 17/top 15), rail avatar +4px bottom margin, "···" top 23px, stats grey #c6c6c6, scrubber 2px track + 4px knob',
+    str_contains($fix57View, 'M19 4L4 12l15 8M4 12h16')
+    && str_contains($fix57Css, '.pf-player-back{position:absolute;left:17px;top:15px;z-index:3;width:28px;height:28px')
+    && str_contains($fix57Css, '.pf-player-back svg{width:28px;height:28px;display:block}')
+    && str_contains($fix57Css, 'margin-bottom:4px}')
+    && str_contains($fix57Css, '.pf-player-panel-more{position:absolute;top:23px;right:12px')
+    && str_contains($fix57Css, '.pf-player-stats{display:flex;gap:16px;font-size:14px;color:#c6c6c6}')
+    && str_contains($fix57Css, '.pf-player-progress{position:relative;height:2px;')
+    && str_contains($fix57Css, 'width:4px;height:4px;border-radius:50%;background:#fff}')
+    // fix57: the scrubber-to-bottom-row gap is ~19 CSS in real vs 6px
+    // here — margin-top 14px lands the stats on real's 863.8 and the
+    // insights pill within ~1 CSS (CDP @393, 2-line caption).
+    && str_contains($fix57Css, '.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}'));
+check('fix57: insights pill carries the trend-arrow-in-square icon (real TikTok), not the bar chart',
+    str_contains($fix57View, 'M7 15l4-4 3 3 5-6')
+    && str_contains($fix57View, '<rect x="3" y="3" width="18" height="18" rx="2"/>'));
 check('p9corr: download route + profile-videos storage route exist (on-demand tap-to-play download, outside uploads/ so the backup never snapshots videos)',
     str_contains($idxSrc, "preg_match('#^/profiles/(\\d+)/videos/(\\d+)/download\$#'")
     && str_contains($idxSrc, "storage/profile-videos")
@@ -4362,7 +4446,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v86')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v88')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4740,6 +4824,17 @@ $shellHashes = [
     // 4 -> 14px, + badge bottom -8 -> -10px; video band via _feedjs
     // applyAspect threshold —
     // v86 + new hashes (app.css only; app.js unchanged).
+    // fix57 (2026-12-08): PLAYER PORT — Home feed scroll system ported
+    // into the profile player (snap list + observer + autoplay) + FIX30
+    // layout residuals (back arrow shaft, rail avatar +4px, "···" top 23,
+    // stats grey, scrubber 2px/4px, top black shade, music-row rule,
+    // disc-in-caption wrapper, insights trend-arrow icon) —
+    // v87 + new hashes (app.css + app.js SHELL_VERSION bump).
+    // fix57 (2026-12-08): bottom-row margin 6px -> 14px (scrubber-to-
+    // stats gap ~19 CSS in real vs 6px here) —
+    // v88 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v88' => ['app.js' => '04cbdb1a93e54cb29f08a9b387f03c52', 'app.css' => '2c22093d3496ef1723f26085ee762f33'],
+    'insight-studio-v87' => ['app.js' => '99a325b641122394eb2e0ef094c606cd', 'app.css' => '7b080832c958b756e393fea6448c3552'],
     'insight-studio-v86' => ['app.js' => 'c5efe3ffb3eb1b3288d1fda65110c3ad', 'app.css' => '5a1d9342fc90e33ab1b6c55725ad6a66'],
     'insight-studio-v85' => ['app.js' => '0bdb213a4f45578dd9e53db2e0e12c69', 'app.css' => 'aa6dc3f33f79a1dae5487c645642122c'],
     'insight-studio-v84' => ['app.js' => 'f3dd852187f1eb0decfbecec4cf68e5f', 'app.css' => '4aaecd18872f31b8ca6787db9b30d93f'],
@@ -6302,10 +6397,12 @@ check('fix38: the feed stall timer guards on playback progress (not paused + cur
     && !str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'if (v && v.readyState >= 2) return;')
     && !str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'spinner.hidden = true; clearStall();'));
 check('cmpdec7: the player stall timer guards on readyState, not paused (same hanging-CDN bug as the feed)',
-    str_contains($p9GridView, 'if (video.readyState >= 2) return;')
+    str_contains($p9GridView, 'st.video.readyState >= 2) return;')
     && !str_contains($p9GridView, 'if (!video.paused) return;'));
 check('cmpdec7: player rail shows "Add 1st" when the opened video has 0 comments (mismatch 8, player side — tile meta carries commentsRaw)',
-    str_contains($p9GridView, "setText(commentsEl, (parseInt(m.commentsRaw, 10) || 0) <= 0 ? 'Add 1st'")
+    // fix57: the rail is server-rendered per slide now — "Add 1st" is
+    // emitted by the PHP markup (commentsRaw <= 0), not by fillPanel JS.
+    str_contains($p9GridView, '>Add 1st</span>')
     && str_contains($p9GridView, '&quot;commentsRaw&quot;:0'));
 
 // --- s9fix: Inbox lazy-seed + profile slide-in / staged load (2026-12-07) ---
@@ -6813,7 +6910,7 @@ check('h10: backfillFromFreshest copies avatar + engagement + region/music empty
             && ($v['music_cover'] ?? '') === 'https://cdn.example.com/disc.jpg';
     })());
 check('h10: player has ONE three-dot row (panel, user PNG mask 22×5.2) — no rail "···", no share slot; rail icons are the feed PNGs; video muted + sound toggle',
-    str_contains($h10PlayerView, '<video id="pf-player-video" playsinline muted preload="metadata"')
+    str_contains($h10PlayerView, '<video playsinline muted preload="metadata"')
     && !str_contains($h10PlayerView, 'pf-player-rail-more')
     && !str_contains($h10PlayerView, '>⋯</button>')
     && str_contains($h10PlayerView, 'class="pf-player-panel-more"')
@@ -6821,11 +6918,13 @@ check('h10: player has ONE three-dot row (panel, user PNG mask 22×5.2) — no r
     && str_contains($h10PlayerView, 'pf-player-rail-ico tk-ico-comment')
     && str_contains($h10PlayerView, 'pf-player-rail-ico tk-ico-bookmark')
     && str_contains($h10PlayerView, 'class="pf-player-sound"')
-    && str_contains($h10PlayerView, "player.classList.add('pf-playing')")
-    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:39px;right:12px;width:22px;height:5px')
+    && str_contains($h10PlayerView, "slide.classList.add('pf-playing')")
+    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:23px;right:12px;width:22px;height:5px')
     && str_contains($s9Css, 'rail-threedot.png')
     && str_contains($s9Css, '.pf-player-rail-avatar{width:44px;height:44px')
-    && str_contains($s9Css, '#pf-player.pf-playing .pf-player-disc{animation:tk-disc-spin'));
+    // fix57: the disc spins only while ITS OWN slide plays — the
+    // .pf-playing class is per-slide now (was #pf-player).
+    && str_contains($s9Css, '.pf-player-slide.pf-playing .pf-player-disc{animation:tk-disc-spin'));
 check('h10: caption "…more" expands inline in the feed (JS appends the span on overflow, tap removes the clamp)',
     str_contains($feedJsSrc, "more.className = 'tk-cap-more'")
     && str_contains($feedJsSrc, "cap.classList.add('tk-cap-full')")
@@ -6927,7 +7026,9 @@ check('fix30: feed safePlay falls back to MUTED play when the unmuted play() is 
     && str_contains($feedJsSrc, 'video.muted = true;')
     && str_contains($feedJsSrc, 'var pr2 = video.play();'));
 check('fix30: profile player safePlay has the same muted fallback (the player has the same async-download-then-play path, so the same live failure applies)',
-    str_contains($pfShowSrc, 'function safePlay()')
+    // fix57: safePlay takes the slide's video as a parameter now
+    // (per-slide player — no single global <video> any more).
+    str_contains($pfShowSrc, 'function safePlay(video)')
     && str_contains($pfShowSrc, 'video.muted = !pfSoundOn;')
     && str_contains($pfShowSrc, 'if (!video.muted) {')
     && str_contains($pfShowSrc, 'var pr2 = video.play();'));
@@ -7003,7 +7104,10 @@ check('fix27: profile player rail matches the feed rail exactly (Steer 18+19+21+
     && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-comment{width:28px;height:26px')
     && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-bookmark{width:21.5px;height:23.5px')
     && str_contains($s9Css, 'margin-top:-21px;width:42px;height:42px')
-    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:39px;right:12px;width:22px;height:5px'));
+    // fix57: the "···" sits 23px below the video top (measured real
+    // dots centre 27.2 CSS below video bottom vs ours 43.6 — top 39 was
+    // 18.6 CSS too low).
+    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:23px;right:12px;width:22px;height:5px'));
 check('fix27: Home top nav only (Steer 17+19+21+23) — tab gaps wider (8px ≤400px; was 9.5 — Steer 23: 9.5px put For You at 322.4 vs search at 318, a 4.4px headless overlap at 360; 8px leaves a 1.6px gap), text + search up 3.5px (padding-top 10.5, search top 8.5), underline fixed (bottom -3.5px), search left 2px (right 14) + bigger (28px); font 14.5px, underline 23×2, letter-spacing -1px and NO header background unchanged; the shared base .tk-top-search top/right are NOT touched (Friends/Inbox) — SUPERSEDED by fix29 (2026-12-08): user-directed (Steer 1+3+4+5) — underline 23×2→38×3, selected tab 14.5→15.5px (slightly bigger when selected), For You word-spacing +1.5px (a little bit, thoda sa), tab gap 8→6px ≤400px (so the wider selected For You still clears the search at 360), search lens r 6.5→6.7 + handle end 21→20.4 (lens a little bigger, handle a little shorter, exact-matched to real; the corrected SVG is shared Home+Friends+Inbox+Player). NOTE: Friends search is a flex item (position:static), so its position comes from the header padding (14px top, 17px right; measured x315 y14) — NOT Home\'s absolute top 8.5/right 14; the icon shape/size (28px, r=6.7, handle 20.4) IS identical on both pages — fix31 (2026-12-08, Steer 1+5): handle 20.4→20.0 (a little shorter still) + search 2px further left — Home right 14→16 (tightest gap 360 Following = 0.5px, still > 0) and Friends right padding 17→19 (x315→x313); Inbox search right 12→14 (same 2px left — it is ABSOLUTE, so it moves via right, not padding; the header padding stays 16); the corrected SVG is identical on Home+Friends+Inbox+Player (handle 20.0) — fix51 (2026-12-08): padding-top 10.5→15px (row down ~4.5 CSS), gap 6→8px ≤400px, underline 38x3→24x2, search 11/16→16/14, tab font +1px ≥385px (real ink ~7% larger)',
     str_contains($s9Css, '.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:15px 12px 0 17px')
     && str_contains($s9Css, '.tk-top-tabs{gap:8px}')
@@ -7576,9 +7680,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v86 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v86')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=86'));
+check('fix36: no shell file changed — CACHE stays v88 (sw.js, app.css, app.js, layout.php untouched by this round; fix57 bumped v87 -> v88)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v88')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=88'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7615,9 +7719,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v86 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v86')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=86'));
+check('fix37: no shell file changed — CACHE stays v88 (sw.js, app.css, app.js, layout.php untouched by this round; fix57 bumped v87 -> v88)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v88')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=88'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
