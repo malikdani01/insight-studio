@@ -375,7 +375,7 @@ check('p1: mapProfileItems leaves missing fields missing (never invents)',
 check('p1: mapProfileItems on empty input keeps the requested username, everything else empty',
     ApifyClient::mapProfileItems([], 'vaultclips9') === ['username' => 'vaultclips9', 'display_name' => '', 'bio' => '',
         'avatar_url' => '', 'following' => null, 'followers' => null, 'likes' => null, 'video_count' => null,
-        'badge_count' => null, 'videos' => []]);
+        'verified' => null, 'badge_count' => null, 'videos' => []]);
 // P2 fetch maximisation (2026-12-06): the actor's author block varies
 // by run — counts may arrive under an `author` object instead of
 // `authorMeta`. The mapping must accept both spellings.
@@ -5669,7 +5669,7 @@ check('p3: update hooks the backup', $p3WriteHasBackup('update'));
 check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
 check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
 check('p7: updateContent hooks the backup', $p3WriteHasBackup('updateContent'));
-check('p5: exactly twelve profile write hooks (Step 7 adds updateContent; p9corr adds setVideoLocalPath + setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 12);
+check('p5: exactly thirteen profile write hooks (Step 7 adds updateContent; p9corr adds setVideoLocalPath + setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; fix55 adds pruneSupersededProfiles; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 13);
 
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);
@@ -8437,14 +8437,16 @@ check('fix49: enrichFromSecondSources calls Novi when TikWM is ok but has no ava
         return $tikwmCalled === true && $noviCalled === true && $noviCalls > 0
             && ($d['avatar_url'] ?? '') === 'https://cdn.example.com/f49novi.jpg';
     })());
-// (6) enrichFromSecondSources does NOT call Novi when TikWM already
-// supplied an avatar (no wasted paid actor run).
-check('fix49: enrichFromSecondSources skips Novi when TikWM already supplied an avatar',
+// (6) fix56 SUPERSEDES the fix49 rule: Novi is now called when
+// TikWM supplied an avatar but left core fields empty (the old
+// test asserted a skip here — that rule left followers/likes/
+// video_count Temporary even though Novi maps them all). The skip
+// case is now "TikWM filled EVERYTHING" (see the fix56 block at
+// the end of this file). Fixture: TikWM gives avatar + followers
+// only; Novi must run and fill following/likes/video_count.
+check('fix56: enrichFromSecondSources calls Novi when TikWM supplied an avatar but left counts empty',
     (function (): bool {
         $noviCalls = 0;
-        // Key set on purpose: if the code regressed and called Novi,
-        // the transport must be reached (and the test must fail) —
-        // without a key it would bail on 'not_configured' unnoticed.
         Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
         TikWmClient::setTransport(function (string $url): array {
             if (str_contains($url, '/user/info')) return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['user' => ['unique_id' => 'f49y', 'avatarLarger' => 'https://cdn.example.com/f49tikwm.jpg', 'follower_count' => 10], 'stats' => []]])];
@@ -8452,14 +8454,19 @@ check('fix49: enrichFromSecondSources skips Novi when TikWM already supplied an 
         });
         ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use (&$noviCalls): array {
             $noviCalls++;
-            return ['ok' => false, 'error' => 'never_called'];
+            if ($method === 'POST' && str_contains($path, '/runs')) return ['ok' => true, 'data' => ['data' => ['id' => 'run-f56', 'defaultDatasetId' => 'ds-f56']]];
+            if ($method === 'GET' && str_contains($path, '/actor-runs/')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+            if ($method === 'GET' && str_contains($path, '/datasets/')) return ['ok' => true, 'data' => [['unique_id' => 'f49y', 'following_count' => 7, 'total_favorited' => 88, 'aweme_count' => 12]]];
+            return ['ok' => false, 'error' => 'unexpected'];
         });
         $d = ProfileService::enrichFromSecondSources(['username' => 'f49y', 'videos' => []], 'f49y', $tikwmCalled, $noviCalled);
         TikWmClient::setTransport(null);
         ApifyClient::setApiTransport(null);
         Settings::delete('apify_api_key');
-        return $noviCalled === false && $noviCalls === 0
-            && ($d['avatar_url'] ?? '') === 'https://cdn.example.com/f49tikwm.jpg';
+        return $noviCalled === true && $noviCalls > 0
+            && ($d['avatar_url'] ?? '') === 'https://cdn.example.com/f49tikwm.jpg'
+            && (int)($d['followers'] ?? 0) === 10 && (int)($d['following'] ?? 0) === 7
+            && (int)($d['likes'] ?? 0) === 88 && (int)($d['video_count'] ?? 0) === 12;
     })());
 // (7) Live-like simulation at the backfill level — the deploy #38 shape:
 // stored avatar_url EMPTY for every profile; TikWM unreachable for
@@ -9079,6 +9086,376 @@ check('fix52: a finished run row reaches the backup snapshot (the next deploy re
         $n = (int)$db->query('SELECT COUNT(*) FROM avatar_backfill_runs WHERE id=' . (int)$f52RunId . " AND status='finished'")->fetchColumn();
         return $n === 1;
     })());
+// --- fix55: auto-delete superseded duplicate profiles on Generate (2026-12-08) ---
+// User rule: "Har baar new create karein to pichla data khatm hota jaya kare."
+// One profile per username: the latest. Missing fetched data is NOT a
+// blocker (Edit Mode exists on every page); user-corrected values must
+// be CARRIED FORWARD into the new profile, never lost.
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix55','f55')")->execute();
+$f55Wid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f55Wid, $uid, 'owner']);
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix55b','f55b')")->execute();
+$f55Wid2 = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f55Wid2, $uid, 'owner']);
+$f55Files = [];
+$f55Hex = bin2hex(random_bytes(4));
+$f55Png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+$f55Put = function (string $webPath, string $bytes) use (&$f55Files): string {
+    $full = APP_ROOT . '/' . $webPath;
+    @mkdir(dirname($full), 0775, true);
+    file_put_contents($full, $bytes);
+    $f55Files[] = $full;
+    return $webPath;
+};
+$f55AvA = $f55Put('storage/uploads/f55-' . $f55Hex . '-avatar-a.png', str_repeat('a', 500));
+$f55VidA = $f55Put('storage/profile-videos/f55-' . $f55Hex . '-video-a.mp4', str_repeat('b', 100));
+$f55CovA = $f55Put('storage/uploads/f55-' . $f55Hex . '-cover-a.png', $f55Png);
+$f55VidB = $f55Put('storage/profile-videos/f55-' . $f55Hex . '-video-b.mp4', str_repeat('c', 600));
+$f55CovB = $f55Put('storage/uploads/f55-' . $f55Hex . '-cover-b.png', $f55Png);
+$f55VidC = $f55Put('storage/profile-videos/f55-' . $f55Hex . '-video-c.mp4', str_repeat('d', 300));
+$f55CovC = $f55Put('storage/uploads/f55-' . $f55Hex . '-cover-c.png', $f55Png);
+$f55VidO = $f55Put('storage/profile-videos/f55-' . $f55Hex . '-video-o.mp4', str_repeat('e', 700));
+$f55VidsA = [['video_id' => 'vid-shared', 'title' => 'Shared video', 'liked' => true, 'saved' => false,
+    'local_path' => '/' . $f55VidA, 'cover_path' => $f55CovA],
+    ['video_id' => 'vid-a2', 'title' => 'Old video 2']];
+$f55VidsB = [['video_id' => 'vid-b', 'title' => 'Board video', 'local_path' => '/' . $f55VidB, 'cover_path' => $f55CovB]];
+$f55VidsC = [['video_id' => 'vid-shared', 'title' => 'Shared video', 'liked' => false,
+    'local_path' => '/' . $f55VidC, 'cover_path' => $f55CovC]];
+// D1: user-corrected duplicate (Edit Mode save in the audit trail).
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f55Wid, $uid, 'dupuser1', 'Dup One', 'My real bio', 15, 5000, 90000, 2, '4', json_encode($f55VidsA), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$f55D1 = (int)$pdo->lastInsertId();
+$pdo->prepare('UPDATE profiles SET avatar_path=?, avatar_url=? WHERE id=?')->execute([$f55AvA, 'https://example.com/avatar-a.jpg', $f55D1]);
+$pdo->prepare('INSERT INTO audit_logs (workspace_id, user_id, action, entity_type, entity_id, detail) VALUES (?,?,?,?,?,?)')
+    ->execute([$f55Wid, $uid, 'profile.edit', 'profile', $f55D1, 'whole-profile Edit Mode save']);
+// D2: board-referenced duplicate (board 4 -> profile 14 live) — must survive.
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f55Wid, $uid, 'dupuser1', 'Dup Two', 'Board bio', 10, 4000, 80000, 1, '9+', json_encode($f55VidsB), 0, json_encode([]), 11000, '+100%', -3, '0%', 50, '-40%', 'integration', 'test']);
+$f55D2 = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO analytics_boards (workspace_id, user_id, title, source_type, source_label, profile_video_ref) VALUES (?,?,?,?,?,?)')
+    ->execute([$f55Wid, $uid, 'Fix55 board', 'integration', 'test', 'profile:' . $f55D2 . ':0']);
+// D3: plain unedited Temporary duplicate (newer than D1 — its missing flag must not block D1's liked flag).
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f55Wid, $uid, 'dupuser1', 'Dup Three', '', 9, 3000, 70000, 1, '9+', json_encode($f55VidsC), 1, json_encode(['followers', 'likes', 'bio']), 10000, '+90%', -2, '0%', 40, '-30%', 'integration', 'test']);
+$f55D3 = (int)$pdo->lastInsertId();
+// Control: another username in the same workspace, and the same username in another workspace.
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f55Wid, $uid, 'otheruser', 'Other', '', 3, 300, 3000, 1, '2', json_encode([['video_id' => 'vid-o', 'local_path' => '/' . $f55VidO]]), 0, json_encode([]), 1000, '+10%', 0, '0%', 5, '-5%', 'integration', 'test']);
+$f55O1 = (int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f55Wid2, $uid, 'dupuser1', 'Other WS', '', 1, 100, 1000, 1, '1', json_encode([]), 0, json_encode([]), 100, '+1%', 0, '0%', 1, '-1%', 'integration', 'test']);
+$f55OWS = (int)$pdo->lastInsertId();
+// Pool account: its profiles are pool-owned and must never be pruned here.
+$pdo->prepare('INSERT INTO feed_pool (workspace_id, username, source, status) VALUES (?,?,?,?)')->execute([$f55Wid, 'pooluser1', 'user', 'active']);
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f55Wid, $uid, 'pooluser1', 'Pool One', '', 5, 5000, 50000, 1, '4', json_encode([]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$f55P1 = (int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f55Wid, $uid, 'pooluser1', 'Pool Two', '', 6, 6000, 60000, 1, '4', json_encode([]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$f55P2 = (int)$pdo->lastInsertId();
+// The new Generate: fresh fetch for dupuser1 — following 16 fetched,
+// followers/likes/bio missing (Temporary), no avatar fetched.
+$f55Review = ProfileService::reviewFromFetch(
+    ['username' => 'dupuser1', 'display_name' => 'Dup New', 'bio' => '', 'following' => 16, 'followers' => null, 'likes' => null],
+    'dupuser1', '',
+    [['video_id' => 'vid-shared', 'title' => 'Shared video', 'liked' => false, 'saved' => false],
+     ['video_id' => 'vid-new', 'title' => 'New video']]);
+$f55New = ProfileService::createFromReview($f55Wid, $uid, $f55Review);
+$f55Prune = ProfileService::pruneSupersededProfiles($f55Wid, $f55New);
+$f55After = ProfileService::find($f55Wid, $f55New);
+check('fix55: carry-forward — user-corrected values (15/5000/90000, bio, badge 4, avatar, studio) move into the new profile and clear their Temporary markers',
+    $f55After !== null && (int)$f55After['following'] === 15 && (int)$f55After['followers'] === 5000
+    && (int)$f55After['likes'] === 90000 && (string)$f55After['bio'] === 'My real bio'
+    && (string)$f55After['badge_count'] === '4' && (string)$f55After['display_name'] === 'Dup One'
+    && (string)$f55After['avatar_path'] === $f55AvA && (string)$f55After['avatar_url'] === 'https://example.com/avatar-a.jpg'
+    && (int)$f55After['studio_post_views'] === 12000
+    && !in_array('followers', ProfileService::decodeTempFields($f55After), true)
+    && !in_array('likes', ProfileService::decodeTempFields($f55After), true)
+    && !in_array('bio', ProfileService::decodeTempFields($f55After), true)
+    && ($f55Prune['carried']['followers'] ?? 0) === $f55D1 && ($f55Prune['carried']['avatar_path'] ?? 0) === $f55D1);
+check('fix55: liked flag carries by video_id even though the NEWER duplicate lacks it (flags OR across duplicates)',
+    $f55After !== null && !empty($f55After['videos'][0]['liked']) && ($f55Prune['carried_flags'] ?? 0) >= 1);
+check('fix55: unedited duplicates are deleted (rows gone), board-referenced duplicate survives',
+    ProfileService::find($f55Wid, $f55D1) === null && ProfileService::find($f55Wid, $f55D3) === null
+    && ProfileService::find($f55Wid, $f55D2) !== null
+    && $f55Prune['deleted'] === [$f55D3, $f55D1] && isset($f55Prune['kept'][$f55D2]));
+check('fix55: stored files of deleted profiles are deleted (4 files, exact bytes), the carried avatar and the board profile files survive',
+    !is_file(APP_ROOT . '/' . $f55VidA) && !is_file(APP_ROOT . '/' . $f55CovA)
+    && !is_file(APP_ROOT . '/' . $f55VidC) && !is_file(APP_ROOT . '/' . $f55CovC)
+    && is_file(APP_ROOT . '/' . $f55AvA) && is_file(APP_ROOT . '/' . $f55VidB) && is_file(APP_ROOT . '/' . $f55CovB)
+    && ($f55Prune['files_deleted'] ?? 0) === 4 && ($f55Prune['bytes_freed'] ?? 0) === 400 + 2 * strlen($f55Png));
+check('fix55: same-username only — another username and the same username in another workspace are untouched',
+    ProfileService::find($f55Wid, $f55O1) !== null && is_file(APP_ROOT . '/' . $f55VidO)
+    && ProfileService::find($f55Wid2, $f55OWS) !== null);
+check('fix55: prune is idempotent — a second run deletes nothing and carries nothing',
+    (function () use ($f55Wid, $f55New): bool {
+        $again = ProfileService::pruneSupersededProfiles($f55Wid, $f55New);
+        return $again['deleted'] === [] && $again['carried'] === [] && ($again['files_deleted'] ?? 0) === 0;
+    })());
+check('fix55: pool profiles are never pruned (skipped=pool, both rows survive)',
+    (function () use ($f55Wid, $uid, $f55P1, $f55P2): bool {
+        $r = ProfileService::reviewFromFetch(['username' => 'pooluser1', 'display_name' => 'Pool New', 'following' => 7], 'pooluser1', '', []);
+        $nid = ProfileService::createFromReview($f55Wid, $uid, $r);
+        $pr = ProfileService::pruneSupersededProfiles($f55Wid, $nid);
+        return ($pr['skipped'] ?? '') === 'pool' && ProfileService::find($f55Wid, $f55P1) !== null && ProfileService::find($f55Wid, $f55P2) !== null;
+    })());
+check('fix55: duplicateAudit lists the remaining dupuser1 group (new + board-kept) with the board flag, and the pooluser1 group flagged pool',
+    (function () use ($f55Wid, $f55D2, $f55New): bool {
+        $groups = ProfileService::duplicateAudit($f55Wid);
+        $byUser = [];
+        foreach ($groups as $g) $byUser[$g['username']] = $g;
+        if (!isset($byUser['dupuser1']) || !isset($byUser['pooluser1'])) return false;
+        $d = $byUser['dupuser1'];
+        if ($d['count'] !== 2) return false;
+        $d2 = null;
+        foreach ($d['profiles'] as $p) { if ($p['id'] === $f55D2) $d2 = $p; }
+        if ($d2 === null || $d2['board_refs'] === [] || $d2['edited']) return false;
+        $pl = $byUser['pooluser1'];
+        return $pl['count'] >= 2 && $pl['profiles'][0]['is_pool'] === true;
+    })());
+check('fix55: ownProfile follows the NEWEST vaultclips9 (not the oldest row), and falls back to the first profile otherwise',
+    (function () use ($f55Wid2, $uid, $pdo, $s9Cols, $s9Qs): bool {
+        if (FeedService::ownProfile($f55Wid2) === null) return false;
+        $first = FeedService::ownProfile($f55Wid2);
+        if ((string)($first['username'] ?? '') !== 'dupuser1') return false;
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f55Wid2, $uid, 'vaultclips9', 'Vault Old', '', 15, 5229, 83700, 1, '4', json_encode([]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $v1 = (int)$pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f55Wid2, $uid, 'vaultclips9', 'Vault New', '', 16, 5229, 83700, 1, '4', json_encode([]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $v2 = (int)$pdo->lastInsertId();
+        $own = FeedService::ownProfile($f55Wid2);
+        return $own !== null && (int)$own['id'] === $v2;
+    })());
+check('fix55: the /profiles/generate route calls the prune, hands its report to the new profile page via the session (flashes are drained-not-rendered on chrome-free pages), and audit-logs it',
+    str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pruneSupersededProfiles($wid, $id)')
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "profile.prune")
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "\$_SESSION['prune_report']")
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'f55-toast'));
+foreach ($f55Files as $f) @unlink($f);
+// --- fix56 (2026-12-08): maximum real-data fetching ---
+// Audit findings (job 37 proved them live: Following 16 imported,
+// Followers/Likes "not provided"): (1) mapProfileItems read profile
+// fields from the FIRST row only; (2) verified was never mapped from
+// the actor; (3) video_count was synthesised from count($videos),
+// blocking the real total from TikWM/Novi; (4) the Novi fallback
+// ran only when TikWM failed or the avatar was empty — a TikWM "ok"
+// that left followers/likes/video_count/bio empty ended the fetch
+// with those fields Temporary; (5) no `stats` sub-object spellings
+// anywhere; (6) nothing recorded which source supplied each field
+// or why a second source failed, so job 37's missing Followers/
+// Likes could not be diagnosed from the job. Transports are
+// injected — no live Apify/Novi calls (usage nearly exhausted).
+check('fix56: mapProfileItems scans LATER rows for counts when the first row carries none',
+    (function (): bool {
+        $rows = [
+            ['text' => 'v1', 'authorMeta' => ['name' => 'f56user', 'nickName' => 'F56'],
+                'videoMeta' => ['duration' => 10], 'createTime' => 1765000000, 'playCount' => 5],
+            ['text' => 'v2', 'authorMeta' => ['name' => 'f56user', 'fans' => 5229, 'heart' => 83700, 'following' => 15],
+                'videoMeta' => ['duration' => 11], 'createTime' => 1765000100, 'playCount' => 6],
+        ];
+        $m = ApifyClient::mapProfileItems($rows, 'f56user');
+        return ($m['display_name'] ?? '') === 'F56' && ($m['followers'] ?? null) === 5229
+            && ($m['likes'] ?? null) === 83700 && ($m['following'] ?? null) === 15;
+    })());
+check('fix56: mapProfileItems reads counts from an authorMeta.stats sub-object (TikTok raw shape)',
+    (function (): bool {
+        $m = ApifyClient::mapProfileItems([['text' => 'v1',
+            'authorMeta' => ['name' => 'f56s', 'stats' => ['followerCount' => 111, 'followingCount' => 22, 'heartCount' => 333, 'videoCount' => 44]],
+            'videoMeta' => ['duration' => 10], 'createTime' => 1765000000, 'playCount' => 5]], 'f56s');
+        return ($m['followers'] ?? null) === 111 && ($m['following'] ?? null) === 22
+            && ($m['likes'] ?? null) === 333 && ($m['video_count'] ?? null) === 44;
+    })());
+check('fix56: mapProfileItems maps verified from the actor (true / false / missing)',
+    (function (): bool {
+        $mk = function ($ver) {
+            $am = ['name' => 'f56v'];
+            if ($ver !== 'absent') $am['verified'] = $ver;
+            return ApifyClient::mapProfileItems([['text' => 'v1', 'authorMeta' => $am,
+                'videoMeta' => ['duration' => 10], 'createTime' => 1765000000, 'playCount' => 5]], 'f56v');
+        };
+        return ($mk(true)['verified'] ?? null) === true && ($mk(false)['verified'] ?? null) === false
+            && ($mk('absent')['verified'] ?? null) === null;
+    })());
+check('fix56: mapProfileItems does NOT synthesise video_count from count($videos) — the real total is left for TikWM/Novi',
+    (function (): bool {
+        $rows = [];
+        for ($i = 0; $i < 3; $i++) {
+            $rows[] = ['text' => 'v' . $i, 'authorMeta' => ['name' => 'f56n'],
+                'videoMeta' => ['duration' => 10], 'createTime' => 1765000000 + $i, 'playCount' => 5];
+        }
+        $m = ApifyClient::mapProfileItems($rows, 'f56n');
+        return ($m['video_count'] ?? null) === null && count($m['videos'] ?? []) === 3;
+    })());
+check('fix56: mapNoviItem reads stats sub-object + followersCount/totalFavorited/awemeCount spellings',
+    (function (): bool {
+        $a = ApifyClient::mapNoviItem(['unique_id' => 'f56n',
+            'stats' => ['followerCount' => 1000, 'followingCount' => 50, 'heartCount' => 9000, 'videoCount' => 77]]);
+        $b = ApifyClient::mapNoviItem(['unique_id' => 'f56n2', 'followersCount' => 2000, 'followingCount' => 60,
+            'totalFavorited' => 7000, 'awemeCount' => 33]);
+        return ($a['followers'] ?? 0) === 1000 && ($a['following'] ?? 0) === 50
+            && ($a['likes'] ?? 0) === 9000 && ($a['video_count'] ?? 0) === 77
+            && ($b['followers'] ?? 0) === 2000 && ($b['following'] ?? 0) === 60
+            && ($b['likes'] ?? 0) === 7000 && ($b['video_count'] ?? 0) === 33;
+    })());
+check('fix56: TikWM userInfo reads camelCase stats keys + nickname as display_name',
+    (function (): bool {
+        TikWmClient::setTransport(function (string $url): array {
+            return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => [
+                'user' => ['nickname' => 'F56 Tik', 'stats' => ['followerCount' => 4321, 'followingCount' => 43, 'heartCount' => 2100, 'videoCount' => 55]],
+                'stats' => []]])];
+        });
+        $info = TikWmClient::userInfo('f56t');
+        TikWmClient::setTransport(null);
+        return ($info['ok'] ?? false) === true && ($info['data']['display_name'] ?? '') === 'F56 Tik'
+            && ($info['data']['followers'] ?? 0) === 4321 && ($info['data']['following'] ?? 0) === 43
+            && ($info['data']['likes'] ?? 0) === 2100 && ($info['data']['video_count'] ?? 0) === 55;
+    })());
+check('fix56: enrichFromSecondSources skips Novi when TikWM filled EVERY core field (no wasted paid run)',
+    (function (): bool {
+        $noviCalls = 0;
+        Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+        TikWmClient::setTransport(function (string $url): array {
+            if (str_contains($url, '/user/info')) return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['user' => [
+                'signature' => 'F56 bio', 'avatarLarger' => 'https://cdn.example.com/f56tikwm.jpg',
+                'follower_count' => 10, 'following_count' => 2, 'total_favorited' => 30, 'aweme_count' => 4, 'verified' => true], 'stats' => []]])];
+            return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['videos' => []]])];
+        });
+        ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use (&$noviCalls): array {
+            $noviCalls++;
+            return ['ok' => false, 'error' => 'never_called'];
+        });
+        $attr = null;
+        $d = ProfileService::enrichFromSecondSources(['username' => 'f56y', 'display_name' => '', 'bio' => '', 'avatar_url' => '',
+            'following' => null, 'followers' => null, 'likes' => null, 'video_count' => null, 'verified' => null, 'videos' => []],
+            'f56y', $tikwmCalled, $noviCalled, $attr);
+        TikWmClient::setTransport(null);
+        ApifyClient::setApiTransport(null);
+        Settings::delete('apify_api_key');
+        return $noviCalled === false && $noviCalls === 0
+            && ($d['bio'] ?? '') === 'F56 bio' && ($attr['source_status']['novi'] ?? '') === 'skipped'
+            && ($attr['field_sources']['followers'] ?? '') === 'tikwm'
+            && ($attr['source_status']['tikwm'] ?? '') === 'ok';
+    })());
+check('fix56: attribution — TikWM fails, Novi fills: field_sources name Novi, source_status names the TikWM failure',
+    (function (): bool {
+        Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+        TikWmClient::setTransport(function (string $url): array { return ['ok' => false, 'code' => 0, 'body' => '']; });
+        $noviItem = ['unique_id' => 'f56z', 'nickname' => 'F56 Zed', 'signature' => 'Zed bio',
+            'follower_count' => 5229, 'following_count' => 15, 'total_favorited' => 83700, 'aweme_count' => 229,
+            'avatarLarger' => 'https://cdn.example.com/f56novi.jpg', 'verified' => false];
+        ApifyClient::setApiTransport(function (string $method, string $path, ?array $body) use ($noviItem): array {
+            if ($method === 'POST' && str_contains($path, '/runs')) return ['ok' => true, 'data' => ['data' => ['id' => 'run-f56', 'defaultDatasetId' => 'ds-f56']]];
+            if ($method === 'GET' && str_contains($path, '/actor-runs/')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+            if ($method === 'GET' && str_contains($path, '/datasets/')) return ['ok' => true, 'data' => [$noviItem]];
+            return ['ok' => false, 'error' => 'unexpected'];
+        });
+        $attr = null;
+        $d = ProfileService::enrichFromSecondSources(['username' => 'f56z', 'display_name' => '', 'bio' => '', 'avatar_url' => '',
+            'following' => null, 'followers' => null, 'likes' => null, 'video_count' => null, 'verified' => null, 'videos' => []],
+            'f56z', $tikwmCalled, $noviCalled, $attr);
+        TikWmClient::setTransport(null);
+        ApifyClient::setApiTransport(null);
+        Settings::delete('apify_api_key');
+        return $tikwmCalled === true && $noviCalled === true
+            && (int)($d['followers'] ?? 0) === 5229 && (int)($d['video_count'] ?? 0) === 229
+            && ($attr['field_sources']['followers'] ?? '') === 'novi'
+            && ($attr['field_sources']['bio'] ?? '') === 'novi'
+            && ($attr['source_status']['tikwm'] ?? '') === 'failed:tikwm_unreachable'
+            && ($attr['source_status']['novi'] ?? '') === 'ok';
+    })());
+check('fix56: attribution — Novi 402s: the review records the failure kind instead of failing silently (job 37 diagnostic)',
+    (function (): bool {
+        Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+        TikWmClient::setTransport(function (string $url): array { return ['ok' => false, 'code' => 0, 'body' => '']; });
+        ApifyClient::setApiTransport(function (string $method, string $path, ?array $body): array {
+            return ['ok' => false, 'error' => 'apify_http_402: usage exhausted'];
+        });
+        $attr = null;
+        $d = ProfileService::enrichFromSecondSources(['username' => 'f56q', 'display_name' => '', 'bio' => '', 'avatar_url' => '',
+            'following' => null, 'followers' => null, 'likes' => null, 'video_count' => null, 'verified' => null, 'videos' => []],
+            'f56q', $tikwmCalled, $noviCalled, $attr);
+        TikWmClient::setTransport(null);
+        ApifyClient::setApiTransport(null);
+        Settings::delete('apify_api_key');
+        return $noviCalled === true && ($d['followers'] ?? null) === null
+            && !isset($attr['field_sources']['followers'])
+            && str_starts_with((string)($attr['source_status']['novi'] ?? ''), 'failed:apify_http_402')
+            && ($attr['source_status']['tikwm'] ?? '') === 'failed:tikwm_unreachable';
+    })());
+check('fix56: reviewFromFetch carries field_sources + source_status into the stored review',
+    (function (): bool {
+        $r = ProfileService::reviewFromFetch(
+            ['username' => 'f56r', 'display_name' => 'F56 R', 'bio' => '', 'following' => 16,
+             'followers' => null, 'likes' => null, 'video_count' => 25, 'verified' => false, 'avatar_url' => ''],
+            'f56r', '', [],
+            ['field_sources' => ['following' => 'apify'], 'source_status' => ['tikwm' => 'failed:tikwm_unreachable', 'novi' => 'failed:apify_http_402: usage exhausted']]);
+        return ($r['field_sources']['following'] ?? '') === 'apify'
+            && ($r['source_status']['tikwm'] ?? '') === 'failed:tikwm_unreachable'
+            && str_starts_with((string)($r['source_status']['novi'] ?? ''), 'failed:apify_http_402');
+    })());
+check('fix56: runJob end to end (job-37 shape) — Apify gives Following only, TikWM unreachable, Novi fills Followers/Likes + attribution lands on the review',
+    (function () use ($wid, $uid): bool {
+        $f56JobItems = [
+            ['text' => 'Job video', 'webVideoUrl' => 'https://www.tiktok.com/@f56job/video/1234567890123456789',
+                'authorMeta' => ['name' => 'f56job', 'nickName' => 'Fix56 Job', 'following' => 16],
+                'videoMeta' => ['duration' => 30], 'createTime' => 1785381300, 'playCount' => 100,
+                'diggCount' => 10, 'commentCount' => 1, 'shareCount' => 0, 'collectCount' => 0],
+        ];
+        $f56NoviItem = ['unique_id' => 'f56job', 'nickname' => 'Fix56 Job', 'signature' => 'Job bio',
+            'follower_count' => 5229, 'following_count' => 16, 'total_favorited' => 83700, 'aweme_count' => 229,
+            'verified' => false];
+        ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($f56JobItems, $f56NoviItem): array {
+            $isNovi = str_contains($path, 'novi');
+            if ($method === 'POST') return ['ok' => true, 'data' => ['data' => ['id' => $isNovi ? 'run-novi' : 'run-apify', 'defaultDatasetId' => $isNovi ? 'ds-novi' : 'ds-apify']]];
+            if (str_contains($path, '/actor-runs/')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+            if (str_contains($path, '/datasets/')) return ['ok' => true, 'data' => str_contains($path, 'ds-novi') ? [$f56NoviItem] : $f56JobItems];
+            return ['ok' => false, 'error' => 'unexpected'];
+        });
+        TikWmClient::setTransport(function (string $url): array { return ['ok' => false, 'code' => 0, 'body' => '']; });
+        FetchJobService::$downloadRunner = function (string $cmd): array {
+            if (str_contains($cmd, '--version')) return [0, ''];
+            if (!preg_match("/--output\\s+'([^']+)\\/video\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
+            file_put_contents($m[1] . '/video.mp4', "\x00\x00\x00\x18ftypisom" . str_repeat("\x00", 2048));
+            return [0, ''];
+        };
+        Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+        Settings::set('apify_actor_id', 'socialscrapers/tiktok-scraper');
+        $jobId = FetchJobService::create($wid, $uid, 'f56job', 'f56job');
+        FetchJobService::runJob($jobId);
+        $job = FetchJobService::find($wid, $jobId);
+        FetchJobService::$downloadRunner = null;
+        TikWmClient::setTransport(null);
+        ApifyClient::setApiTransport(null);
+        Settings::delete('apify_api_key');
+        Settings::delete('apify_actor_id');
+        $ok = $job !== null && $job['status'] === 'complete'
+            && (int)($job['review']['following'] ?? 0) === 16
+            && (int)($job['review']['followers'] ?? 0) === 5229
+            && (int)($job['review']['likes'] ?? 0) === 83700
+            && (int)($job['review']['video_count'] ?? 0) === 229
+            && ($job['review']['field_sources']['following'] ?? '') === 'apify'
+            && ($job['review']['field_sources']['followers'] ?? '') === 'novi'
+            && ($job['review']['field_sources']['likes'] ?? '') === 'novi'
+            && ($job['review']['source_status']['tikwm'] ?? '') === 'failed:tikwm_unreachable'
+            && ($job['review']['source_status']['novi'] ?? '') === 'ok';
+        if (is_array($job['review']['videos'] ?? null)) {
+            foreach ($job['review']['videos'] as $v) {
+                $lp = (string)($v['local_path'] ?? '');
+                if (str_starts_with($lp, '/storage/profile-videos/')) @unlink(APP_ROOT . '/storage/profile-videos/' . basename($lp));
+            }
+        }
+        return $ok;
+    })());
+check('fix56: the review card renders the per-field source line for a real attributed review',
+    (function (): bool {
+        $profileTab = true; $profileJobId = 0; $profileJobStatus = null;
+        $review = null; $profileReview = [
+            'username' => 'f56r', 'display_name' => 'F56 R', 'bio' => '', 'avatar_url' => '', 'avatar_path' => '',
+            'following' => 16, 'followers' => 5229, 'likes' => 83700, 'video_count' => 229, 'verified' => false,
+            'videos' => [],
+            'field_sources' => ['following' => 'apify', 'followers' => 'novi', 'likes' => 'novi'],
+            'source_status' => ['tikwm' => 'failed:tikwm_unreachable', 'novi' => 'ok'],
+        ];
+        ob_start();
+        include __DIR__ . '/../views/boards/new.php';
+        $html = (string)ob_get_clean();
+        return str_contains($html, 'Sources:') && str_contains($html, 'Followers — Novi')
+            && str_contains($html, 'Likes — Novi') && str_contains($html, 'Following — Apify')
+            && str_contains($html, 'Second sources that failed: TikWM tikwm_unreachable');
+    })());
+
 @unlink($f52Seed);
 
 echo "\n{$passed} passed, {$failed} failed.\n";

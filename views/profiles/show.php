@@ -100,6 +100,19 @@ $tempCls = function (string $field) use ($tempFields): string {
 };
 ?>
 <div class="pf-page<?= $edit ? ' pf-edit' : '' ?>">
+  <?php $pruneReport = $pruneReport ?? null; ?>
+  <?php if (is_array($pruneReport) && ($pruneReport['deleted'] !== [] || $pruneReport['kept'] !== [])): ?>
+    <?php // fix55: one-time superseded-duplicate report after Generate.
+          // position:fixed overlay — it never shifts the measured
+          // profile layout; dismissible, shown once (the route clears
+          // it from the session). Inline styles only: no shell change. ?>
+    <?php $f55Kept = [];
+          foreach (($pruneReport['kept'] ?? []) as $f55Kid => $f55Why) $f55Kept[] = 'kept profile ' . (int)$f55Kid . ' (' . $f55Why . ')'; ?>
+    <div class="f55-toast" style="position:fixed;top:0;left:0;right:0;z-index:200;background:#111;color:#fff;font:13px/1.45 Inter,system-ui,sans-serif;padding:10px 36px 10px 14px;box-shadow:0 2px 12px rgba(0,0,0,.45)">
+      <span><?= e('Removed ' . count($pruneReport['deleted']) . ' older @' . ($pruneReport['username'] ?? '') . ' profile(s) (' . (int)$pruneReport['files_deleted'] . ' files, ' . ($pruneReport['bytes_freed_human'] ?? '0 B') . ' freed)' . ($f55Kept !== [] ? '; ' . implode('; ', $f55Kept) : '') . (($pruneReport['carried'] ?? []) !== [] ? ' — your corrected values were carried forward.' : '')) ?></span>
+      <button type="button" aria-label="Dismiss" onclick="this.parentElement.remove()" style="position:absolute;top:6px;right:10px;background:none;border:0;color:#fff;font-size:18px;line-height:1;cursor:pointer">×</button>
+    </div>
+  <?php endif; ?>
   <?php if ($edit): ?><form method="post" action="/profiles/<?= (int)$p['id'] ?>/edit" enctype="multipart/form-data"><?php endif; ?>
   <?php if ($edit): ?><?= Csrf::field() ?><?php endif; ?>
   <div class="pf-top">

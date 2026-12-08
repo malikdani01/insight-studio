@@ -662,6 +662,26 @@ if ($path === '/profiles/generate' && $method === 'POST') {
     }
     $id = ProfileService::createFromReview($wid, (int)$user['id'], $review);
     unset($_SESSION['profile_review']);
+    // fix55: a new Generate supersedes older same-username profiles —
+    // carry the user's corrected values into the new profile, then
+    // delete the older duplicates (data + stored files) and report it.
+    // Board-referenced and pool profiles are never touched (see
+    // ProfileService::pruneSupersededProfiles). Never throws: a prune
+    // failure must not lose the profile that was just created.
+    // The report travels in the session, NOT the flash: the profile
+    // page is chrome-free, and chrome-free pages drain flashes
+    // without rendering them — a flash line here would never be seen.
+    try {
+        $prune = ProfileService::pruneSupersededProfiles($wid, $id);
+        if (($prune['skipped'] ?? '') === '' && ($prune['deleted'] !== [] || $prune['kept'] !== [])) {
+            $_SESSION['prune_report'] = $prune;
+            Audit::log($wid, (int)$user['id'], 'profile.prune', 'profile', $id,
+                'generate superseded cleanup for @' . ($prune['username'] ?? '') . ': deleted [' . implode(',', $prune['deleted']) . '], kept [' . implode(',', array_keys($prune['kept'])) . '], files ' . (int)$prune['files_deleted'] . ', freed ' . (int)$prune['bytes_freed'] . ' bytes');
+        }
+    } catch (Throwable $e) {
+        error_log('fix55 prune failed for profile ' . $id . ': ' . $e->getMessage());
+        Audit::log($wid, (int)$user['id'], 'profile.prune.error', 'profile', $id, 'automatic duplicate cleanup failed: ' . $e->getMessage());
+    }
     // s9corr: a fresh fetch must reach the feeds — drop today's
     // stored picks (home + friends) so the next feed view rebuilds
     // from the newest videos. In the ROUTE, not in createFromReview:
@@ -984,6 +1004,13 @@ if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     $editErrs = $_SESSION['profile_edit_errors'] ?? [];
     $editOld = $_SESSION['profile_edit_old'] ?? null;
     unset($_SESSION['profile_edit_errors'], $_SESSION['profile_edit_old']);
+    // fix55: one-time superseded-duplicate report from the Generate
+    // just before this page (session, not flash — chrome-free pages
+    // drain flashes without rendering them). Shown only on the new
+    // profile it belongs to; anything else discards it.
+    $pruneReport = $_SESSION['prune_report'] ?? null;
+    unset($_SESSION['prune_report']);
+    if (!is_array($pruneReport) || (int)($pruneReport['new_profile_id'] ?? 0) !== (int)$m[1]) $pruneReport = null;
     // Step 10 tap-to-play: "More insights" board links, one resolver
     // URL per real video (see ProfileService::insightsUrlsForVideos) —
     // the first tap lazily creates that video's board from the fetched
@@ -994,6 +1021,7 @@ if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
         'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
         'editErrors' => $editErrs, 'editOld' => $editOld, 'hideChrome' => true,
         'unreadBadge' => InboxService::unreadTotal($wid),
+        'pruneReport' => $pruneReport,
         'boardUrls' => $boardUrls], 'Profile — ' . ($p['display_name'] ?: '@' . $p['username']));
     exit;
 }

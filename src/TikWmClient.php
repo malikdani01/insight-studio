@@ -77,17 +77,35 @@ class TikWmClient {
         $bio = $firstStr([$u['signature'] ?? null, $d['signature'] ?? null, $u['bio'] ?? null]);
         if ($bio !== '') $data['bio'] = $bio;
         if ($avatar !== '') $data['avatar_url'] = $avatar;
+        // fix56 — display_name was never mapped from TikWM: the
+        // user object carries nickname, and it is the only source
+        // that can fill the name when Apify missed it.
+        $nick = $firstStr([$u['nickname'] ?? null, $u['nickName'] ?? null, $d['nickname'] ?? null]);
+        if ($nick !== '') $data['display_name'] = $nick;
+        // fix56 — camelCase spellings + the user object's own `stats`
+        // sub-object: TikWM's shape varies between runs, and a
+        // follower count under stats.followerCount was dropped.
+        $us = is_array($u['stats'] ?? null) ? $u['stats'] : [];
         $v = $firstInt([$u['follower_count'] ?? null, $s['follower_count'] ?? null,
-            $d['follower_count'] ?? null, $u['followerCount'] ?? null]);
+            $d['follower_count'] ?? null, $u['followerCount'] ?? null, $s['followerCount'] ?? null,
+            $d['followerCount'] ?? null, $us['follower_count'] ?? null, $us['followerCount'] ?? null,
+            $u['followersCount'] ?? null, $s['followersCount'] ?? null]);
         if ($v !== null) $data['followers'] = $v;
         $v = $firstInt([$u['following_count'] ?? null, $s['following_count'] ?? null,
-            $d['following_count'] ?? null, $u['followingCount'] ?? null]);
+            $d['following_count'] ?? null, $u['followingCount'] ?? null, $s['followingCount'] ?? null,
+            $d['followingCount'] ?? null, $us['following_count'] ?? null, $us['followingCount'] ?? null]);
         if ($v !== null) $data['following'] = $v;
         $v = $firstInt([$u['total_favorited'] ?? null, $s['total_favorited'] ?? null,
-            $d['total_favorited'] ?? null, $u['heart'] ?? null, $u['heartCount'] ?? null]);
+            $d['total_favorited'] ?? null, $u['heart'] ?? null, $u['heartCount'] ?? null,
+            $u['totalFavorited'] ?? null, $s['totalFavorited'] ?? null, $d['totalFavorited'] ?? null,
+            $us['total_favorited'] ?? null, $us['totalFavorited'] ?? null,
+            $us['heartCount'] ?? null, $us['heart_count'] ?? null]);
         if ($v !== null) $data['likes'] = $v;
         $v = $firstInt([$u['aweme_count'] ?? null, $s['aweme_count'] ?? null,
-            $d['aweme_count'] ?? null, $u['videoCount'] ?? null]);
+            $d['aweme_count'] ?? null, $u['videoCount'] ?? null,
+            $u['awemeCount'] ?? null, $s['awemeCount'] ?? null, $d['awemeCount'] ?? null,
+            $us['aweme_count'] ?? null, $us['awemeCount'] ?? null,
+            $us['videoCount'] ?? null, $us['video_count'] ?? null]);
         if ($v !== null) $data['video_count'] = $v;
         if (is_bool($verified)) $data['verified'] = $verified;
         elseif ($verified === 1 || $verified === 0) $data['verified'] = (bool)$verified;

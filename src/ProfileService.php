@@ -405,29 +405,50 @@ final class ProfileService {
      * (2) TikWM (free, no key) fills what Apify did NOT return — bio,
      * avatar, followers, following, likes, video count, verified, and
      * per-video durations/covers/play URLs; (3) the Novi Apify actor
-     * (same key, ~$0.0056/profile) ONLY when TikWM fails for this
-     * fetch. RULE: a second source fills ONLY a field that is still
-     * empty — Apify wins on conflict. A field filled here is REAL
-     * fetched data, so tempFill() will not list it in temp_fields.
+     * (same key, ~$0.0056/profile) when TikWM fails OR when any core
+     * field is STILL empty after TikWM (fix56: the old trigger —
+     * TikWM failed or avatar empty — never consulted Novi when
+     * TikWM answered OK but left followers/likes/video_count/bio
+     * empty, so those fields stayed Temporary even though Novi maps
+     * them all). RULE: a second source fills ONLY a field that is
+     * still empty — Apify wins on conflict. A field filled here is
+     * REAL fetched data, so tempFill() will not list it in temp_fields.
      * Never throws; a failed source just leaves its fields empty.
-     * $tikwmCalled is an out-param for tests (was TikWM attempted?).
+     * $tikwmCalled/$noviCalled are out-params for tests (was the
+     * source attempted?). $attribution is an out-param for the job
+     * review (fix56): ['field_sources' => field => 'apify'|'tikwm'|
+     * 'novi', 'source_status' => source => 'ok'|'skipped'|
+     * 'failed:<error-kind>'] — so the next "Followers not provided"
+     * is diagnosable from the job card instead of guessed at (job 37
+     * proved the need: nobody could tell whether Novi ran or 402'd).
      */
-    public static function enrichFromSecondSources(array $d, string $username, ?bool &$tikwmCalled = null, ?bool &$noviCalled = null): array {
+    public static function enrichFromSecondSources(array $d, string $username, ?bool &$tikwmCalled = null, ?bool &$noviCalled = null, ?array &$attribution = null): array {
         $tikwmCalled = false;
         $noviCalled = false;
         $isEmpty = function ($v): bool {
             return $v === null || $v === '' || $v === [];
         };
-        $fillField = function (string $key, $value) use (&$d, $isEmpty): void {
-            if ($isEmpty($d[$key] ?? null) && !$isEmpty($value)) $d[$key] = $value;
+        // fix56 — per-field source attribution: a field Apify already
+        // filled is 'apify'; a field a later source fills records
+        // that source. A field no source filled stays absent here
+        // and lands in temp_fields at Generate time (Temporary).
+        $coreFields = ['display_name', 'bio', 'avatar_url', 'following', 'followers', 'likes', 'video_count', 'verified'];
+        $fieldSources = [];
+        foreach ($coreFields as $k) {
+            if (!$isEmpty($d[$k] ?? null)) $fieldSources[$k] = 'apify';
+        }
+        $sourceStatus = ['apify' => 'ok', 'tikwm' => 'skipped', 'tikwm_posts' => 'skipped', 'novi' => 'skipped'];
+        $fillField = function (string $key, $value, string $source) use (&$d, $isEmpty, &$fieldSources): void {
+            if ($isEmpty($d[$key] ?? null) && !$isEmpty($value)) { $d[$key] = $value; $fieldSources[$key] = $source; }
         };
         try {
             $tikwmCalled = true;
             $info = TikWmClient::userInfo($username);
             $tikwmOk = ($info['ok'] ?? false) === true && !empty($info['data']);
+            $sourceStatus['tikwm'] = $tikwmOk ? 'ok' : 'failed:' . (string)($info['error'] ?? 'tikwm_error');
             if ($tikwmOk) {
-                foreach (['bio', 'avatar_url', 'following', 'followers', 'likes', 'video_count', 'verified'] as $k) {
-                    $fillField($k, $info['data'][$k] ?? null);
+                foreach (['display_name', 'bio', 'avatar_url', 'following', 'followers', 'likes', 'video_count', 'verified'] as $k) {
+                    $fillField($k, $info['data'][$k] ?? null, 'tikwm');
                 }
             }
             // Per-video durations/covers/play URLs from TikWM posts.
@@ -435,6 +456,7 @@ final class ProfileService {
             // list position (both lists are newest-first) only when the
             // counts are equal — never guess a pairing.
             $posts = TikWmClient::userPosts($username, 25);
+            $sourceStatus['tikwm_posts'] = ($posts['ok'] ?? false) === true ? 'ok' : 'failed:' . (string)($posts['error'] ?? 'tikwm_error');
             if (($posts['ok'] ?? false) === true && !empty($posts['videos'])) {
                 $byId = [];
                 foreach ($posts['videos'] as $pv) {
@@ -491,28 +513,41 @@ final class ProfileService {
                 unset($v);
                 $d['videos'] = $videos;
             }
-            // Novi is the backup: only when TikWM's profile call failed
-            // or returned nothing usable — OR when TikWM answered but
-            // carried no avatar (fix49: a TikWM "ok" without an avatar
-            // used to skip Novi entirely, so the fetch kept no
-            // avatar_url even though Novi had one; the live pool fetch
-            // stored avatar_url='' for all 57 profiles). A failed
-            // posts call alone does not trigger Novi — Novi returns
-            // no videos. The fill below is empty-only, so widening
-            // the condition only ever ADDS the avatar (and any other
-            // field TikWM left empty) from a real second source.
-            if (!$tikwmOk || $isEmpty($d['avatar_url'] ?? null)) {
+            // Novi is the backup: when TikWM's profile call failed,
+            // OR when any core field is STILL empty after TikWM
+            // (fix56 — the old trigger also fired when TikWM answered
+            // but carried no avatar; the widened rule covers every
+            // field Novi maps, not just the avatar: a TikWM "ok" that
+            // left followers/likes/video_count/bio empty used to end
+            // the fetch with those fields Temporary even though Novi
+            // had them). A failed posts call alone does not trigger
+            // Novi — Novi returns no videos. The fill below is
+            // empty-only, so widening the condition only ever ADDS
+            // real fields from a second source. Cost: at most one
+            // extra Novi run (~$0.0056) per fetch where TikWM left a
+            // core field empty; no Novi call when TikWM filled all.
+            $needsNovi = !$tikwmOk;
+            if (!$needsNovi) {
+                foreach (['bio', 'avatar_url', 'following', 'followers', 'likes', 'video_count'] as $k) {
+                    if ($isEmpty($d[$k] ?? null)) { $needsNovi = true; break; }
+                }
+            }
+            if ($needsNovi) {
                 $noviCalled = true;
                 $novi = ApifyClient::fetchProfileViaNovi($username);
                 if (($novi['ok'] ?? false) === true && !empty($novi['data'])) {
+                    $sourceStatus['novi'] = 'ok';
                     foreach (['bio', 'avatar_url', 'following', 'followers', 'likes', 'video_count', 'verified', 'display_name'] as $k) {
-                        $fillField($k, $novi['data'][$k] ?? null);
+                        $fillField($k, $novi['data'][$k] ?? null, 'novi');
                     }
+                } else {
+                    $sourceStatus['novi'] = 'failed:' . (string)($novi['error'] ?? 'apify_no_data');
                 }
             }
         } catch (Throwable) {
             // Enrichment must never break the fetch: Apify's data stands.
         }
+        $attribution = ['field_sources' => $fieldSources, 'source_status' => $sourceStatus];
         return $d;
     }
 
@@ -594,6 +629,358 @@ final class ProfileService {
             $upd->execute([json_encode($targetVideos), $profileId]);
         }
         return $filled;
+    }
+
+    // --- fix55 (2026-12-08) — auto-delete superseded duplicate profiles ---
+    // User rule: "Har baar new create karein to pichla data khatm hota
+    // jaya kare." When Generate creates a new profile for a username,
+    // the older duplicates of that SAME username are removed
+    // automatically (row + stored files) — one profile per username:
+    // the latest. Old duplicates are never opened, only add load and
+    // waste space. Safeguards, all enforced by pruneSupersededProfiles:
+    //   (a) user-corrected values are CARRIED FORWARD into the new
+    //       profile before anything is deleted (a re-fetch never
+    //       overwrites a user edit; missing fetched data is NOT a
+    //       blocker — Edit Mode exists on every page and the user
+    //       corrects Temporary values himself);
+    //   (b) a profile a board references (profile_video_ref) is KEPT,
+    //       never deleted — boards must not break;
+    //   (c) only the SAME username, and never a pool account's profile
+    //       (the pool owns its profiles);
+    //   (d) stored files are deleted too — that is the space saving —
+    //       but only files no surviving profile or board references,
+    //       and only inside storage/ (app assets are never touched);
+    //   (e) the removal is reported (returned + audit-logged by the
+    //       route), never silent.
+    // Existing duplicates are NOT deleted by this code on its own —
+    // it runs only at Generate time. duplicateAudit() lists what is
+    // there now (used by the fix55 summary + a future admin cleanup).
+
+    /** Normalised username for duplicate matching (case-insensitive, '@'-tolerant). */
+    private static function normUsername(string $u): string {
+        return strtolower(trim(ltrim(trim($u), '@')));
+    }
+
+    /** Board ids referencing each profile id (non-deleted boards only): [profileId => [boardId, ...]]. */
+    private static function boardReferencedProfiles(int $wsId): array {
+        $out = [];
+        $st = Database::pdo()->prepare(
+            "SELECT id, profile_video_ref FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL AND profile_video_ref LIKE 'profile:%'");
+        $st->execute([$wsId]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $b) {
+            if (preg_match('/^profile:(\d+):\d+$/', (string)($b['profile_video_ref'] ?? ''), $m)) {
+                $out[(int)$m[1]][] = (int)$b['id'];
+            }
+        }
+        return $out;
+    }
+
+    /** Profile ids with a user Edit Mode / Studio save in the audit trail (user-approved values). */
+    private static function editedProfileIds(int $wsId, array $ids): array {
+        $out = [];
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($ids === []) return $out;
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $st = Database::pdo()->prepare(
+            "SELECT DISTINCT entity_id FROM audit_logs WHERE workspace_id=? AND entity_type='profile' AND action IN ('profile.edit','profile.studio.edit') AND entity_id IN ($ph)");
+        $st->execute(array_merge([$wsId], $ids));
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $eid) $out[(int)$eid] = true;
+        return $out;
+    }
+
+    /** Active pool usernames, normalised: [username => true]. */
+    private static function poolUsernames(int $wsId): array {
+        $out = [];
+        $st = Database::pdo()->prepare("SELECT username FROM feed_pool WHERE workspace_id=? AND status='active'");
+        $st->execute([$wsId]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) {
+            $n = self::normUsername((string)$u);
+            if ($n !== '') $out[$n] = true;
+        }
+        return $out;
+    }
+
+    /**
+     * A storage path this rule may delete, normalised ('storage/...',
+     * no leading slash), or '' when the path is not ours to delete:
+     * app assets (assets/...) and remote URLs are never deletable,
+     * and only uploads/ thumbnails + profile-videos/ media count.
+     */
+    private static function deletableStoragePath(string $p): string {
+        $p = ltrim(trim($p), '/');
+        if ((bool)preg_match('#^storage/(uploads/[A-Za-z0-9._-]+\.(jpg|jpeg|png|webp|gif)|profile-videos/[A-Za-z0-9._-]+\.(mp4|webm|mov))$#i', $p)) return $p;
+        return '';
+    }
+
+    /** Stored files a profile row references (avatar + per-video local_path/cover_path), normalised. */
+    private static function profileFiles(array $profile): array {
+        $out = [];
+        $ap = self::deletableStoragePath((string)($profile['avatar_path'] ?? ''));
+        if ($ap !== '') $out[] = $ap;
+        foreach (self::decodeVideos($profile) as $v) {
+            if (!is_array($v)) continue;
+            foreach (['local_path', 'cover_path'] as $k) {
+                $p = self::deletableStoragePath((string)($v[$k] ?? ''));
+                if ($p !== '') $out[] = $p;
+            }
+        }
+        return array_values(array_unique($out));
+    }
+
+    private static function humanBytes(int $b): string {
+        if ($b < 1024) return $b . ' B';
+        if ($b < 1024 * 1024) return round($b / 1024, 1) . ' KB';
+        return round($b / (1024 * 1024), 1) . ' MB';
+    }
+
+    /**
+     * All duplicate groups in this workspace (username with >1 profile),
+     * each profile classified for the fix55 cleanup decision: edited
+     * (user Edit Mode save), board_refs (boards that would break),
+     * is_pool (pool-owned), in_feed_today (in today's stored feed).
+     * Read-only — it deletes nothing.
+     */
+    public static function duplicateAudit(int $wsId): array {
+        $pdo = Database::pdo();
+        $st = $pdo->prepare('SELECT * FROM profiles WHERE workspace_id=? ORDER BY id ASC');
+        $st->execute([$wsId]);
+        $all = $st->fetchAll(PDO::FETCH_ASSOC);
+        $boardRefs = self::boardReferencedProfiles($wsId);
+        $allIds = array_map(fn($r) => (int)$r['id'], $all);
+        $edited = self::editedProfileIds($wsId, $allIds);
+        $pool = self::poolUsernames($wsId);
+        $inFeed = [];
+        $fst = $pdo->prepare('SELECT payload FROM feed_days WHERE workspace_id=? AND day=?');
+        $fst->execute([$wsId, date('Y-m-d')]);
+        foreach ($fst->fetchAll(PDO::FETCH_COLUMN) as $payload) {
+            $items = json_decode((string)$payload, true);
+            if (!is_array($items)) continue;
+            foreach ($items as $it) {
+                if (is_array($it) && isset($it['profile_id'])) $inFeed[(int)$it['profile_id']] = true;
+            }
+        }
+        $groups = [];
+        foreach ($all as $r) {
+            $un = self::normUsername((string)($r['username'] ?? ''));
+            if ($un === '') continue;
+            $groups[$un][] = $r;
+        }
+        $out = [];
+        foreach ($groups as $un => $list) {
+            if (count($list) < 2) continue;
+            $profiles = [];
+            foreach ($list as $r) {
+                $id = (int)$r['id'];
+                $profiles[] = [
+                    'id' => $id,
+                    'created_at' => (string)($r['created_at'] ?? ''),
+                    'is_temp' => ((int)($r['is_temp'] ?? 0)) === 1,
+                    'temp_fields' => self::decodeTempFields($r),
+                    'edited' => isset($edited[$id]),
+                    'board_refs' => $boardRefs[$id] ?? [],
+                    'is_pool' => isset($pool[$un]),
+                    'in_feed_today' => isset($inFeed[$id]),
+                    'following' => $r['following'],
+                    'followers' => $r['followers'],
+                    'likes' => $r['likes'],
+                    'has_avatar' => (string)($r['avatar_path'] ?? '') !== '',
+                ];
+            }
+            $out[] = ['username' => $un, 'count' => count($list), 'profiles' => $profiles];
+        }
+        return $out;
+    }
+
+    /**
+     * Delete the older duplicates superseded by a freshly Generated
+     * profile, after carrying the user's corrected values forward.
+     * Called ONLY from the /profiles/generate route — never from
+     * createFromReview itself (pool auto-generate and Step 10 lazy
+     * board creation share that path and must not prune). Returns the
+     * report: username, skipped ('not_found' | 'no_username' | 'pool'
+     * | ''), carried [field => source profile id], carried_flags
+     * (liked/saved flags moved by video_id), deleted [ids], kept
+     * [id => reason], files_deleted, bytes_freed (+ human string).
+     * Never deletes a board-referenced profile, a pool profile, a
+     * profile of another username, or a file a survivor references.
+     */
+    public static function pruneSupersededProfiles(int $wsId, int $newProfileId): array {
+        $pdo = Database::pdo();
+        $report = ['username' => '', 'new_profile_id' => $newProfileId, 'skipped' => '',
+            'carried' => [], 'carried_flags' => 0, 'deleted' => [], 'kept' => [],
+            'files_deleted' => 0, 'bytes_freed' => 0, 'bytes_freed_human' => '0 B'];
+        $new = self::find($wsId, $newProfileId);
+        if ($new === null) { $report['skipped'] = 'not_found'; return $report; }
+        $username = self::normUsername((string)($new['username'] ?? ''));
+        if ($username === '') { $report['skipped'] = 'no_username'; return $report; }
+        $report['username'] = $username;
+        if (isset(self::poolUsernames($wsId)[$username])) { $report['skipped'] = 'pool'; return $report; }
+        $st = $pdo->prepare('SELECT * FROM profiles WHERE workspace_id=? AND LOWER(username)=LOWER(?) AND id<>? ORDER BY id DESC');
+        $st->execute([$wsId, $username, $newProfileId]);
+        $dups = $st->fetchAll(PDO::FETCH_ASSOC);
+        if ($dups === []) return $report;
+        foreach ($dups as &$d) {
+            $d['videos'] = self::decodeVideos($d);
+            $d['_temp'] = self::decodeTempFields($d);
+        }
+        unset($d);
+        $boardRefs = self::boardReferencedProfiles($wsId);
+        $edited = self::editedProfileIds($wsId, array_map(fn($d) => (int)$d['id'], $dups));
+        $newTemp = self::decodeTempFields($new);
+
+        // --- Carry-forward (BEFORE any deletion) ---
+        // Header + Studio fields. Priority per field: (1) the newest
+        // user-corrected source — a re-fetch never overwrites a user
+        // edit; (2) the new profile's own fetched value when it is
+        // real (not Temporary); (3) the newest duplicate's real value
+        // when the new one is Temporary/missing. A Temporary marker
+        // is never carried — a placeholder is not a value.
+        $carryFields = ['following', 'followers', 'likes', 'bio', 'display_name', 'badge_count',
+            'avatar_path', 'avatar_url',
+            'studio_post_views', 'studio_post_views_delta', 'studio_net_followers',
+            'studio_net_followers_delta', 'studio_likes', 'studio_likes_delta'];
+        $isEmpty = static fn($v): bool => $v === null || $v === '';
+        $fieldUsable = static function (array $src, string $f) use ($isEmpty): bool {
+            if (in_array($f, $src['_temp'] ?? [], true)) return false;
+            if ($isEmpty($src[$f] ?? null)) return false;
+            if ($f === 'avatar_path') {
+                $p = self::deletableStoragePath((string)$src[$f]);
+                if ($p === '' || !is_file(APP_ROOT . '/' . $p)) return false;
+            }
+            return true;
+        };
+        $updates = [];
+        $carried = [];
+        $confirmTemp = [];
+        foreach ($carryFields as $f) {
+            $src = null;
+            foreach ($dups as $d) {
+                if (!isset($edited[(int)$d['id']])) continue;
+                if ($fieldUsable($d, $f)) { $src = $d; break; }
+            }
+            if ($src !== null) {
+                if ((string)($new[$f] ?? '') !== (string)$src[$f]) {
+                    $updates[$f] = $src[$f];
+                    $carried[$f] = (int)$src['id'];
+                } elseif (in_array($f, $newTemp, true)) {
+                    // Same value the user already confirmed on the old
+                    // profile (e.g. vaultclips9's seeded 5,229): the
+                    // number is not lost, but its Temporary marker
+                    // would force a pointless re-confirm — clear it.
+                    $confirmTemp[] = $f;
+                    $carried[$f] = (int)$src['id'];
+                }
+                continue;
+            }
+            if (!in_array($f, $newTemp, true) && !$isEmpty($new[$f] ?? null)) continue;
+            foreach ($dups as $d) {
+                if ($fieldUsable($d, $f)) { $src = $d; break; }
+            }
+            if ($src !== null) {
+                $updates[$f] = $src[$f];
+                $carried[$f] = (int)$src['id'];
+            }
+        }
+        // Liked/saved flags are user actions, not fetch data — carry
+        // them by video_id, OR-ed across duplicates (a newer row that
+        // merely lacks the flag must not block an older row that has
+        // it), never clear one.
+        $newVideos = is_array($new['videos'] ?? null) ? $new['videos'] : [];
+        $flagByVideoId = [];
+        foreach ($dups as $d) {
+            foreach ($d['videos'] as $v) {
+                if (!is_array($v) || empty($v['video_id'])) continue;
+                $vid = (string)$v['video_id'];
+                $cur = $flagByVideoId[$vid] ?? ['liked' => false, 'saved' => false, 'repostPill' => false];
+                foreach (['liked', 'saved', 'repostPill'] as $k) {
+                    if (!empty($v[$k])) $cur[$k] = true;
+                }
+                $flagByVideoId[$vid] = $cur;
+            }
+        }
+        $flagsCarried = 0;
+        foreach ($newVideos as $i => $v) {
+            if (!is_array($v) || empty($v['video_id'])) continue;
+            $fl = $flagByVideoId[(string)$v['video_id']] ?? null;
+            if ($fl === null) continue;
+            foreach (['liked', 'saved', 'repostPill'] as $k) {
+                if (!empty($fl[$k]) && empty($v[$k])) { $newVideos[$i][$k] = true; $flagsCarried++; }
+            }
+        }
+        if ($updates !== [] || $flagsCarried > 0 || $confirmTemp !== []) {
+            $set = [];
+            $vals = [];
+            foreach ($updates as $col => $val) { $set[] = $col . '=?'; $vals[] = $val; }
+            $newTempAfter = array_values(array_diff($newTemp, array_keys($updates), $confirmTemp));
+            $set[] = 'is_temp=?';
+            $vals[] = $newTempAfter === [] ? 0 : 1;
+            $set[] = 'temp_fields=?';
+            $vals[] = json_encode($newTempAfter);
+            if ($flagsCarried > 0) { $set[] = 'videos=?'; $vals[] = json_encode($newVideos); }
+            $set[] = "updated_at=datetime('now')";
+            $vals[] = $newProfileId;
+            $vals[] = $wsId;
+            $pdo->prepare('UPDATE profiles SET ' . implode(', ', $set) . ' WHERE id=? AND workspace_id=?')->execute($vals);
+            $new = self::find($wsId, $newProfileId);
+        }
+        $report['carried'] = $carried;
+        $report['carried_flags'] = $flagsCarried;
+
+        // --- Delete (board-referenced duplicates are kept) ---
+        // Files a survivor still references are protected: collect
+        // them AFTER the carry UPDATE, so a carried avatar survives.
+        $protected = [];
+        $collect = static function (?array $profile) use (&$protected): void {
+            if ($profile === null) return;
+            foreach (self::profileFiles($profile) as $f) $protected[$f] = true;
+        };
+        $collect($new);
+        foreach ($dups as $d) {
+            if (isset($boardRefs[(int)$d['id']])) $collect($d);
+        }
+        $dupIds = array_map(fn($d) => (int)$d['id'], $dups);
+        $st = $pdo->prepare('SELECT * FROM profiles WHERE workspace_id=? AND id<>?');
+        $st->execute([$wsId, $newProfileId]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (in_array((int)$row['id'], $dupIds, true)) continue;
+            $collect($row);
+        }
+        $bst = $pdo->prepare('SELECT thumbnail_path, video_path FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL');
+        $bst->execute([$wsId]);
+        foreach ($bst->fetchAll(PDO::FETCH_ASSOC) as $b) {
+            foreach (['thumbnail_path', 'video_path'] as $k) {
+                $p = self::deletableStoragePath((string)($b[$k] ?? ''));
+                if ($p !== '') $protected[$p] = true;
+            }
+        }
+        $filesToDelete = [];
+        foreach ($dups as $d) {
+            $did = (int)$d['id'];
+            if (isset($boardRefs[$did])) {
+                $report['kept'][$did] = 'board ' . implode(', ', $boardRefs[$did]);
+                continue;
+            }
+            foreach (self::profileFiles($d) as $f) {
+                if (!isset($protected[$f])) $filesToDelete[$f] = true;
+            }
+            $pdo->prepare('DELETE FROM profiles WHERE id=? AND workspace_id=?')->execute([$did, $wsId]);
+            $report['deleted'][] = $did;
+        }
+        // Unlink only inside storage/ (realpath guard) — a path that
+        // escapes it is never deleted, however it got stored.
+        $storageRoot = realpath(APP_ROOT . '/storage');
+        foreach (array_keys($filesToDelete) as $f) {
+            $full = realpath(APP_ROOT . '/' . $f);
+            if ($full === false || $storageRoot === false || !str_starts_with($full, $storageRoot . DIRECTORY_SEPARATOR)) continue;
+            $size = filesize($full);
+            if (@unlink($full)) {
+                $report['files_deleted']++;
+                $report['bytes_freed'] += $size === false ? 0 : (int)$size;
+            }
+        }
+        $report['bytes_freed_human'] = self::humanBytes((int)$report['bytes_freed']);
+        if ($report['deleted'] !== []) Backup::requestBackup();
+        return $report;
     }
 
     /**
@@ -984,7 +1371,14 @@ final class ProfileService {
     }
 
     /** Session-review shape from a fetch (same pattern as the video fetch review). */
-    public static function reviewFromFetch(array $d, string $username, string $avatarPath, array $videos): array {
+    /**
+     * fix56 — $attribution (from enrichFromSecondSources) is carried
+     * into the stored review so the job card can say, per field,
+     * which source supplied it — and, when a field is Temporary,
+     * which second source was tried and why it failed. Keys are
+     * source names / short error kinds only, never values or URLs.
+     */
+    public static function reviewFromFetch(array $d, string $username, string $avatarPath, array $videos, ?array $attribution = null): array {
         return [
             'username' => (string)($d['username'] ?? $username),
             'display_name' => (string)($d['display_name'] ?? ''),
@@ -998,6 +1392,8 @@ final class ProfileService {
             'verified' => $d['verified'] ?? null,
             'videos' => $videos,
             'fetched_at' => date('Y-m-d H:i:s'),
+            'field_sources' => is_array($attribution['field_sources'] ?? null) ? $attribution['field_sources'] : [],
+            'source_status' => is_array($attribution['source_status'] ?? null) ? $attribution['source_status'] : [],
         ];
     }
 

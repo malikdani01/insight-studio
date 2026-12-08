@@ -301,9 +301,16 @@ final class FetchJobService {
             $d = $res['data'];
             // p9corr second sources (same as the old synchronous
             // route): TikWM fills what Apify did not return; Novi
-            // backs it up when TikWM fails. Never throws.
+            // backs it up when TikWM fails or leaves a core field
+            // empty. Never throws. The attribution (which source
+            // supplied each field, which second source failed and
+            // why) is logged here and stored on the review — job 37
+            // proved the need: nobody could tell from the job
+            // whether Novi ran or 402'd.
             self::progress($jobId, 'enriching', 0, 0, 0);
-            $d = ProfileService::enrichFromSecondSources($d, $username);
+            $attribution = null;
+            $d = ProfileService::enrichFromSecondSources($d, $username, $tkCalled, $nvCalled, $attribution);
+            error_log('Insight Studio fetch job ' . $jobId . ': @' . $username . ' — sources ' . json_encode($attribution));
             // Avatar + grid covers (same pattern as the old route).
             self::progress($jobId, 'covers', 0, 0, 0);
             $avatarPath = '';
@@ -371,7 +378,7 @@ final class FetchJobService {
                 self::heartbeat($jobId);
             }
             unset($v);
-            $review = ProfileService::reviewFromFetch($d, $username, $avatarPath, $videos);
+            $review = ProfileService::reviewFromFetch($d, $username, $avatarPath, $videos, $attribution);
             self::complete($jobId, $review, $failedTitles);
             error_log('Insight Studio fetch job ' . $jobId . ': complete @' . $username . ' — ' . $done . '/' . $total . ' videos downloaded, ' . $failed . ' failed.');
         } catch (Throwable $e) {

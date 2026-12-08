@@ -261,13 +261,31 @@ final class ApifyClient {
             $item['avatar_thumb'] ?? null, $item['avatarThumb'] ?? null,
             $item['avatar'] ?? null, $item['avatar_url'] ?? null, $item['avatarUrl'] ?? null]);
         if ($av !== '') $out['avatar_url'] = $av;
-        $v = $firstInt([$item['follower_count'] ?? null, $item['followerCount'] ?? null]);
+        // fix56 — the Novi record may also carry its counts under a
+        // `stats` sub-object (TikTok's raw user shape) and under
+        // further spellings (followersCount / totalFavorited /
+        // awemeCount). diggCount is deliberately NOT a likes
+        // candidate: in TikTok's stats it counts the videos the user
+        // LIKED, not the hearts their videos RECEIVED (heartCount /
+        // total_favorited). Nothing is invented — only tried.
+        $st = is_array($item['stats'] ?? null) ? $item['stats'] : [];
+        $v = $firstInt([$item['follower_count'] ?? null, $item['followerCount'] ?? null,
+            $item['followersCount'] ?? null, $item['followers_count'] ?? null,
+            $st['follower_count'] ?? null, $st['followerCount'] ?? null, $st['followers'] ?? null]);
         if ($v !== null) $out['followers'] = $v;
-        $v = $firstInt([$item['following_count'] ?? null, $item['followingCount'] ?? null]);
+        $v = $firstInt([$item['following_count'] ?? null, $item['followingCount'] ?? null,
+            $item['following'] ?? null, $st['following_count'] ?? null,
+            $st['followingCount'] ?? null, $st['following'] ?? null]);
         if ($v !== null) $out['following'] = $v;
-        $v = $firstInt([$item['total_favorited'] ?? null, $item['heartCount'] ?? null, $item['heart_count'] ?? null]);
+        $v = $firstInt([$item['total_favorited'] ?? null, $item['totalFavorited'] ?? null,
+            $item['heartCount'] ?? null, $item['heart_count'] ?? null, $item['heart'] ?? null,
+            $st['total_favorited'] ?? null, $st['totalFavorited'] ?? null,
+            $st['heartCount'] ?? null, $st['heart_count'] ?? null, $st['heart'] ?? null]);
         if ($v !== null) $out['likes'] = $v;
-        $v = $firstInt([$item['aweme_count'] ?? null, $item['videoCount'] ?? null, $item['video_count'] ?? null]);
+        $v = $firstInt([$item['aweme_count'] ?? null, $item['awemeCount'] ?? null,
+            $item['videoCount'] ?? null, $item['video_count'] ?? null, $item['video'] ?? null,
+            $st['aweme_count'] ?? null, $st['awemeCount'] ?? null,
+            $st['videoCount'] ?? null, $st['video_count'] ?? null]);
         if ($v !== null) $out['video_count'] = $v;
         $ver = $item['verified'] ?? null;
         if (is_bool($ver)) $out['verified'] = $ver;
@@ -322,70 +340,75 @@ final class ApifyClient {
         if ($profileRow === null && count($items) === 1 && is_array($items[0]['videos'] ?? null)) {
             $profileRow = $items[0];
         }
-        $src = $profileRow ?? ($videoRows[0] ?? []);
-        $authorMeta = is_array($src['authorMeta'] ?? null) ? $src['authorMeta'] : [];
-        $author = is_array($src['author'] ?? null) ? $src['author'] : [];
-        // Profile-level fields may also live at the item's top level
-        // (native profile rows) — check those before authorMeta.
-        $first = function (array $cands) {
-            foreach ($cands as $c) {
-                if (is_string($c) && trim($c) !== '') return trim($c);
-                if (is_numeric($c)) return $c;
+        // fix56 (2026-12-08) — maximum fetching: profile fields are
+        // scanned across EVERY row, not just the first. The actor's
+        // author block varies by run AND by row: the first row's
+        // authorMeta may carry no counts while a later row does, and
+        // job 37 (2026-12-08) imported Following 16 but Followers/
+        // Likes "not provided" — a first-row-only read drops any
+        // field the first row happens to lack. Tiers, in priority
+        // order: row top-level, authorMeta, author, then each tier's
+        // `stats` sub-object (TikTok's raw user shape: stats:
+        // {followerCount, followingCount, heartCount, videoCount}).
+        // First non-empty value wins; nothing is invented.
+        $rows = [];
+        if ($profileRow !== null) $rows[] = $profileRow;
+        foreach ($videoRows as $vr) $rows[] = $vr;
+        $tiers = [[], [], []];
+        foreach ($rows as $r) {
+            $tiers[0][] = $r;
+            $tiers[1][] = is_array($r['authorMeta'] ?? null) ? $r['authorMeta'] : [];
+            $tiers[2][] = is_array($r['author'] ?? null) ? $r['author'] : [];
+        }
+        $statsTiers = [];
+        foreach ($tiers as $blocks) {
+            $s = [];
+            foreach ($blocks as $b) { if (is_array($b['stats'] ?? null)) $s[] = $b['stats']; }
+            $statsTiers[] = $s;
+        }
+        $pick = function (array $keys) use ($tiers, $statsTiers) {
+            foreach (array_merge($tiers, $statsTiers) as $blocks) {
+                foreach ($blocks as $b) {
+                    foreach ($keys as $k) {
+                        $v = $b[$k] ?? null;
+                        if (is_string($v) && trim($v) !== '') return trim($v);
+                        if (is_numeric($v)) return $v;
+                        if (is_bool($v)) return $v;
+                    }
+                }
             }
             return null;
         };
-        $uname = $first([$src['uniqueId'] ?? null, $src['username'] ?? null,
-            $authorMeta['uniqueId'] ?? null, $authorMeta['name'] ?? null,
-            $author['uniqueId'] ?? null, $username]);
-        $dname = $first([$src['nickname'] ?? null, $src['nickName'] ?? null, $src['displayName'] ?? null,
-            $authorMeta['nickName'] ?? null, $authorMeta['nickname'] ?? null,
-            $author['nickName'] ?? null, $author['nickname'] ?? null]);
-        $bio = $first([$src['signature'] ?? null, $src['bio'] ?? null,
-            $authorMeta['signature'] ?? null, $author['signature'] ?? null]);
-        // fix49 (2026-12-08) — the avatar spellings the actor actually
-        // returns: avatarUrl/avatar (native) AND avatarLarger /
-        // avatarMedium / avatarThumb (TikWM-style, also under
-        // authorMeta/author). Before this fix only the first four were
-        // tried, so an actor row carrying ONLY avatarLarger mapped to
-        // avatar_url='' — and the live pool fetch (2026-12-08) stored
-        // no avatar URL for any of the 57 profiles. Largest first,
-        // same order as mapNoviItem.
-        // fix50 (2026-12-08) — the avatar may also be a NESTED object
-        // {uri, url_list:[...]} (TikTok raw API shape, same as Novi).
-        // The string-only $first() above would never return one, so
-        // route every spelling/size through firstUrl(), which accepts
-        // strings, nested objects and plain lists.
-        $avatar = self::firstUrl([$src['avatar_larger'] ?? null, $src['avatarLarger'] ?? null,
-            $src['avatar_medium'] ?? null, $src['avatarMedium'] ?? null,
-            $src['avatar_300x300'] ?? null, $src['avatar_168x168'] ?? null,
-            $src['avatar_thumb'] ?? null, $src['avatarThumb'] ?? null,
-            $src['avatarUrl'] ?? null, $src['avatar'] ?? null,
-            $authorMeta['avatar_larger'] ?? null, $authorMeta['avatarLarger'] ?? null,
-            $authorMeta['avatar_medium'] ?? null, $authorMeta['avatarMedium'] ?? null,
-            $authorMeta['avatar_300x300'] ?? null, $authorMeta['avatar_168x168'] ?? null,
-            $authorMeta['avatar_thumb'] ?? null, $authorMeta['avatarThumb'] ?? null,
-            $authorMeta['avatar'] ?? null,
-            $author['avatar_larger'] ?? null, $author['avatarLarger'] ?? null,
-            $author['avatar_medium'] ?? null, $author['avatarMedium'] ?? null,
-            $author['avatar_300x300'] ?? null, $author['avatar_168x168'] ?? null,
-            $author['avatar_thumb'] ?? null, $author['avatarThumb'] ?? null,
-            $author['avatar'] ?? null]);
+        $uname = $pick(['uniqueId', 'username', 'name']) ?? $username;
+        $dname = $pick(['nickname', 'nickName', 'displayName']);
+        $bio = $pick(['signature', 'bio']);
+        // fix49/fix50 avatar spellings, now scanned across all rows
+        // (same largest-first order, same firstUrl() nested-object
+        // handling) — the profile row's avatar wins, then the
+        // freshest video row's.
+        $avatarKeys = ['avatar_larger', 'avatarLarger', 'avatar_medium', 'avatarMedium',
+            'avatar_300x300', 'avatar_168x168', 'avatar_thumb', 'avatarThumb', 'avatarUrl', 'avatar'];
+        $avatarCands = [];
+        foreach ($tiers as $blocks) {
+            foreach ($blocks as $b) {
+                foreach ($avatarKeys as $k) $avatarCands[] = $b[$k] ?? null;
+            }
+        }
+        $avatar = self::firstUrl($avatarCands);
         $num = function ($v): ?int {
             if ($v === null || $v === '') return null;
             return is_numeric($v) ? (int)$v : null;
         };
-        $following = $num($first([$src['followingCount'] ?? null, $src['following'] ?? null,
-            $authorMeta['following'] ?? null, $authorMeta['followingCount'] ?? null,
-            $author['following'] ?? null, $author['followingCount'] ?? null]));
-        $followers = $num($first([$src['followerCount'] ?? null, $src['followers'] ?? null,
-            $authorMeta['fans'] ?? null, $authorMeta['followerCount'] ?? null,
-            $author['fans'] ?? null, $author['followerCount'] ?? null]));
-        $likes = $num($first([$src['heartCount'] ?? null, $src['totalLikes'] ?? null, $src['likes'] ?? null,
-            $authorMeta['heart'] ?? null, $authorMeta['heartCount'] ?? null,
-            $author['heart'] ?? null, $author['heartCount'] ?? null]));
-        $videoCount = $num($first([$src['videoCount'] ?? null, $src['videos'] ?? null,
-            $authorMeta['video'] ?? null, $authorMeta['videoCount'] ?? null,
-            $author['video'] ?? null, $author['videoCount'] ?? null]));
+        $following = $num($pick(['followingCount', 'following', 'following_count']));
+        $followers = $num($pick(['followerCount', 'followers', 'followersCount', 'follower_count', 'fans']));
+        $likes = $num($pick(['heartCount', 'heart_count', 'heart', 'totalLikes', 'total_favorited', 'totalFavorited', 'likes']));
+        $videoCount = $num($pick(['videoCount', 'video_count', 'video', 'aweme_count', 'awemeCount']));
+        // fix56 — verified was NEVER mapped from the actor: the
+        // returned array had no 'verified' key at all, so when TikWM
+        // and Novi both failed the review kept verified=null even
+        // when the actor returned it. Bool or 0/1; null when absent.
+        $verRaw = $pick(['verified']);
+        $verified = is_bool($verRaw) ? $verRaw : (($verRaw === 1 || $verRaw === 0) ? (bool)$verRaw : null);
         // Videos: the profile row's own array first, else every video
         // row in run order (the actor returns the timeline newest-first,
         // which is the profile grid's order).
@@ -433,7 +456,12 @@ final class ApifyClient {
                 'author_avatar' => (string)($mv['author_avatar'] ?? ''),
             ];
         }
-        if ($videoCount === null && $videos !== []) $videoCount = count($videos);
+        // fix56 — do NOT synthesise video_count from count($videos):
+        // a derived 25 is not the account's real total (e.g. 229),
+        // and fill-only-missing enrichment would then treat it as
+        // filled and never ask TikWM/Novi for the real total.
+        // tempFill() still falls back to count($videos) at Generate
+        // time when no source supplied a real total.
         return [
             'username' => is_string($uname) ? (string)$uname : '',
             'display_name' => is_string($dname) ? (string)$dname : '',
@@ -443,6 +471,7 @@ final class ApifyClient {
             'followers' => $followers,
             'likes' => $likes,
             'video_count' => $videoCount,
+            'verified' => $verified,
             // The red badge next to the display name is owner-only
             // TikTok data — no fetch source returns it. Null until the
             // user enters it in Edit Mode (never guessed).

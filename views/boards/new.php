@@ -545,6 +545,29 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <div><span class="k">Likes</span><span class="v"><?= ($profileReview['likes'] ?? null) === null ? '—' : e(number_format((int)$profileReview['likes'])) ?></span></div>
       <div><span class="k">Videos fetched</span><span class="v"><?= e((string)count($profileReview['videos'] ?? [])) ?></span></div>
     </div>
+    <?php $prSources = is_array($profileReview['field_sources'] ?? null) ? $profileReview['field_sources'] : [];
+    $prStatus = is_array($profileReview['source_status'] ?? null) ? $profileReview['source_status'] : [];
+    if ($prSources !== []):
+      // fix56 — which source supplied each field, and which second
+      // source failed (with its short error kind). A field no source
+      // supplied reads Temporary; the failed line says why, so the
+      // next "Followers not provided" is diagnosable from this card.
+      $prSrcLabels = ['display_name' => 'Name', 'bio' => 'Bio', 'avatar_url' => 'Avatar', 'following' => 'Following', 'followers' => 'Followers', 'likes' => 'Likes', 'video_count' => 'Video count', 'verified' => 'Verified'];
+      $prSrcNames = ['apify' => 'Apify', 'tikwm' => 'TikWM', 'novi' => 'Novi'];
+      $prParts = [];
+      foreach ($prSrcLabels as $prK => $prLabel) {
+          $prS = (string)($prSources[$prK] ?? '');
+          $prParts[] = $prLabel . ' — ' . ($prS !== '' ? ($prSrcNames[$prS] ?? $prS) : 'Temporary');
+      }
+      $prFailed = [];
+      foreach (['tikwm' => 'TikWM', 'tikwm_posts' => 'TikWM videos', 'novi' => 'Novi'] as $prK => $prLabel) {
+          $prSt = (string)($prStatus[$prK] ?? '');
+          if (str_starts_with($prSt, 'failed:')) $prFailed[] = $prLabel . ' ' . substr($prSt, 7, 120);
+      }
+    ?>
+      <p class="small" style="margin:8px 0 0">Sources: <?= e(implode(' · ', $prParts)) ?></p>
+      <?php if ($prFailed !== []): ?><p class="small" style="margin:2px 0 0">Second sources that failed: <?= e(implode('; ', $prFailed)) ?> — those fields stay Temporary until corrected in Edit Mode.</p><?php endif; ?>
+    <?php endif; ?>
     <?php if ($jobStatus !== null && ($jobStatus['videos_failed'] ?? 0) > 0): ?>
       <p class="small" style="margin:8px 0 0"><?= (int)$jobStatus['videos_failed'] ?> video(s) could not be downloaded and were skipped: <?= e(implode(', ', array_slice($jobStatus['failed_titles'] ?? [], 0, 5))) ?><?= count($jobStatus['failed_titles'] ?? []) > 5 ? '…' : '' ?></p>
     <?php endif; ?>

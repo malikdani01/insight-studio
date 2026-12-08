@@ -42,14 +42,20 @@ final class FeedService {
         return $rows;
     }
 
-    /** The user's own profile: vaultclips9 first, else the first profile. */
+    /** The user's own profile: the NEWEST vaultclips9 row, else the first profile.
+        fix55 (2026-12-08): Generate supersedes older duplicates, so the
+        latest row is the canonical one — the nav Profile link must
+        follow the newest Generate, not the oldest row (which may be a
+        board-kept older duplicate). allProfiles is id ASC, so the last
+        vaultclips9 match wins. */
     public static function ownProfile(int $wsId): ?array {
         $all = self::allProfiles($wsId);
         if ($all === []) return null;
+        $own = null;
         foreach ($all as $p) {
-            if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) return $p;
+            if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) $own = $p;
         }
-        return $all[0];
+        return $own ?? $all[0];
     }
 
     /** s9corr: drop today's stored picks (both kinds) so the next
