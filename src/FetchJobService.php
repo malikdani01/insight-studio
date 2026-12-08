@@ -94,6 +94,19 @@ final class FetchJobService {
         return $rows;
     }
 
+    /** fix38: true when the account already has a QUEUED or RUNNING
+        job. The pool queue's dedupe (PoolService::
+        enqueueMissingFetches) uses this so a re-click of "Fetch
+        missing" after a dead worker never creates a duplicate job
+        for the same account. A FAILED job is not live — it is
+        re-queued on the next click (the retry path). */
+    public static function hasLiveJob(int $wsId, string $username): bool {
+        $st = Database::pdo()->prepare(
+            "SELECT COUNT(*) FROM fetch_jobs WHERE workspace_id=? AND LOWER(username)=LOWER(?) AND status IN ('queued','running')");
+        $st->execute([$wsId, $username]);
+        return (int)$st->fetchColumn() > 0;
+    }
+
     /** The UI-facing status shape (never exposes the review until the
         job is complete — Generate is gated on review_ready). */
     public static function publicStatus(array $job): array {

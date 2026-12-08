@@ -16,7 +16,7 @@ $feedKind = 'friends';
   <header class="tk-friends-head">
     <span class="tk-friends-own"><?php if ($ownAvatar !== ''): ?><img src="<?= e($ownAvatar) ?>" alt="" loading="lazy"><?php else: ?><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php endif; ?><span class="tk-friends-own-plus">+</span></span>
     <h1>Friends</h1>
-    <a href="/search" class="tk-top-search tk-top-search-static" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L20 20"/></svg></a>
+    <a href="/search" class="tk-top-search tk-top-search-static" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L19.2 19.2"/></svg></a>
   </header>
   <div class="tk-feed-list" id="tk-feed-list">
     <?php if ($items === []): ?>

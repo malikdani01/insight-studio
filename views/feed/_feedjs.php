@@ -113,6 +113,14 @@
   function coverOf(item) { return item.querySelector('.tk-cover-blur'); }
   function showStatus(item, msg) { var s = statusOf(item); if (s) { s.textContent = msg; s.hidden = false; } }
   function hideStatus(item) { var s = statusOf(item); if (s) s.hidden = true; }
+  // fix38: a late download failure must not paint "Could not load
+  // this video." over a video that has STARTED playing from a CDN
+  // URL meanwhile (the stall fires while the video is stuck; the CDN
+  // can un-stick mid-download). Only show the error when the video
+  // genuinely is not playing.
+  function isPlaying(video) {
+    return !!video && video.readyState >= 2 && !video.paused && (video.currentTime || 0) > 0;
+  }
   // fix30 (2026-12-08): muted fallback. Deploy #28 LIVE proved Home #1
   // never autoplays after a slow download: the user taps while waiting
   // ("Loading video…" 20–30s), the first tap turns sound ON globally,
@@ -221,7 +229,7 @@
         // means the row is gone). Retrying them only spun the
         // spinner for ~9s on videos that can never load.
         if (r.status === 422 || r.status === 404) {
-          showStatus(item, 'Could not load this video.');
+          if (!isPlaying(video)) showStatus(item, 'Could not load this video.');
           finish(false);
           return;
         }
@@ -242,7 +250,7 @@
           }
           return;
         }
-        showStatus(item, 'Could not load this video.');
+        if (!isPlaying(video)) showStatus(item, 'Could not load this video.');
         finish(false);
       }).catch(function () {
         if (dlTimer) clearTimeout(dlTimer);
@@ -251,7 +259,7 @@
           setTimeout(function () { if (active === item) postDownload(attempt + 1); else finish(true); }, DL_BACKOFF[attempt] || 5000);
           return;
         }
-        showStatus(item, 'Could not load this video.');
+        if (!isPlaying(video)) showStatus(item, 'Could not load this video.');
         finish(false);
       });
     }
@@ -443,18 +451,34 @@
   // cmpdec7: stall timeout — a hanging CDN (no error, no progress)
   // used to stall forever on "Loading video…". 8s without playing /
   // canplay jumps to the download path (unless a download is already
-  // in flight, which takes ~15s of its own). The guard is readyState,
-  // NOT paused: paused is already false while play() awaits data, so
-  // a hanging video would pass a paused check and the timer would
-  // never fire (caught by the CDP stall test, 2026-12-07).
-  var stallTimer = null;
+  // in flight, which takes ~15s of its own).
+  // fix38 (2026-12-08): the guard is PLAYBACK PROGRESS, not
+  // readyState. The old guard returned early when readyState >= 2 —
+  // but a video can load ONE frame (readyState 2) and then never
+  // play (a CDN chunk 403s mid-stream): the live Friends #1 froze
+  // on one still frame for 40s with NO "Loading video…" text,
+  // because canplay had ALSO cleared this timer (below) and the
+  // guard assumed "has data = playing". Stuck is now: the video is
+  // NOT paused (it should be playing) and currentTime has not
+  // advanced since arming. A user-paused video is left alone (the
+  // play triangle is the affordance there). The timer is cleared
+  // on 'playing' only — never on canplay (one buffered frame is not
+  // playback). The old cmpdec7 warning still holds — paused alone
+  // would never fire, because paused is already false while play()
+  // awaits data — so paused is only the "user paused" half of the
+  // check, never the whole guard.
+  var stallTimer = null, stallAtTime = 0;
   function armStall(item) {
     clearStall();
+    var v0 = videoOf(item);
+    stallAtTime = v0 ? (v0.currentTime || 0) : 0;
     stallTimer = setTimeout(function () {
       stallTimer = null;
       if (active !== item) return;
       var v = videoOf(item);
-      if (v && v.readyState >= 2) return;
+      if (!v) return;
+      if (v.paused) return; // the user paused it — leave it paused
+      if ((v.currentTime || 0) > stallAtTime + 0.25) return; // actually playing
       if (item.dataset.tkDlBusy) return;
       goDownload(item);
     }, 8000);
@@ -485,7 +509,12 @@
       loopStallTimer = null;
       if (active !== item) return;
       var v = videoOf(item);
-      if (!v || v.readyState >= 2) return;
+      if (!v) return;
+      // fix38: same progress guard as armStall (above) — a loop that
+      // loaded one frame but never resumed (readyState >= 2, frozen
+      // currentTime) must re-run the download path, not sit black.
+      if (v.paused) return;
+      if ((v.currentTime || 0) > 0.25) return; // the loop is playing (restart resets currentTime to 0)
       if (item.dataset.tkDlBusy) { return; }
       var loc = item.getAttribute('data-tk-local') || '';
       if (loc !== '' && (v.currentSrc || '').indexOf(loc) === -1) {
@@ -543,7 +572,7 @@
     var spinTimer = null;
     video.addEventListener('waiting', function () { if (looping) return; if (spinTimer) return; spinTimer = setTimeout(function () { spinTimer = null; if (!looping && active === item) spinner.hidden = false; }, 500); });
     video.addEventListener('playing', function () { if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; } spinner.hidden = true; looping = false; clearStall(); clearLoopStall(); bgDownloadActive(item); if (cover) cover.classList.add('tk-cover-hidden'); });
-    video.addEventListener('canplay', function () { if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; } spinner.hidden = true; clearStall(); if (cover) cover.classList.add('tk-cover-hidden'); });
+    video.addEventListener('canplay', function () { if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; } spinner.hidden = true; if (cover) cover.classList.add('tk-cover-hidden'); });
     // overlay (2026-12-07): NO progress bar in real TikTok Home —
     // the timeupdate progress-fill/knob updates are deleted with it.
     video.addEventListener('play', function () { playBtn.hidden = true; item.classList.add('tk-playing'); });

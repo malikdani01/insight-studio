@@ -29,7 +29,7 @@ $renderAvatar = function (array $r): string {
   <header class="tk-inbox-head">
     <span class="tk-add-friends" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.4"/><path d="M3.5 19.5c.6-3.2 3.2-5 6.5-5s5.9 1.8 6.5 5"/><path d="M18.5 8.5v5M16 11h5"/></svg></span>
     <h1>Inbox <span class="tk-inbox-filter" aria-hidden="true"><span class="tk-inbox-dot"></span>▾</span></h1>
-    <a href="/search" class="tk-top-search tk-top-search-dark" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L20 20"/></svg></a>
+    <a href="/search" class="tk-top-search tk-top-search-dark" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L19.2 19.2"/></svg></a>
   </header>
   <div class="tk-create-row">
     <span class="tk-create-tip" id="tk-create-tip" aria-hidden="true">Coffee or tea?</span>

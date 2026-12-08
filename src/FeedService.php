@@ -10,13 +10,18 @@ declare(strict_types=1);
 //     (one seeded shuffle, no repeats, rotation) — and SHARED by
 //     both feeds: Home = first 15, Friends = last 10. The per-kind
 //     profile settings (include_home/include_friends, followed)
-//     filter the shared pick before slicing; when the pool is short
-//     (pool accounts not yet fetched live) the legacy pool tops up
-//     (see legacyPoolItems) so today's behaviour is preserved until
-//     the pool is live. The selection for a day is stored in feed_days
-//     (one row per workspace/day/kind) and reused all day; it is never
-//     re-picked per load. The pool pick itself is cached in
-//     feed_pool_days and cleared alongside feed_days by
+//     filter the shared pick before slicing.
+//   fix38 (2026-12-08): the legacy backfill is GONE — the user's
+//     instruction (11:12 PKT): his own videos show ONLY in his
+//     Profile, NEVER on Home/Friends. The fix36 backfill (own videos
+//     for Home, all profiles for Friends) was the transition
+//     behaviour that kept serving Vault Clips while the pool was
+//     unfetched — it is what the user complained about, so it is
+//     removed outright: a short pool means a SHORT feed (honest),
+//     never own videos. The selection for a day is stored in
+//     feed_days (one row per workspace/day/kind) and reused all day;
+//     it is never re-picked per load. The pool pick itself is cached
+//     in feed_pool_days and cleared alongside feed_days by
 //     invalidateToday(). Videos carry the same fields the profile
 //     player uses (play_urls, local_path, video_url, cover, counts,
 //     music, region) so the feed player reuses the on-demand download
@@ -45,26 +50,6 @@ final class FeedService {
             if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) return $p;
         }
         return $all[0];
-    }
-
-    /** s9corr: the FRESHEST own profile — the LAST vaultclips9 row
-        (highest id). Home must show the newest fetch, not the oldest:
-        profile 1 was fetched Dec 6 pre-p9corr (no play_urls, no
-        engagement), while profiles 8/14 carry 25/25 real CDN play
-        URLs. ownProfile() is untouched — the nav Profile link + the
-        Friends/Inbox own avatar keep profile 1 (user-corrected). */
-    public static function freshestOwnProfile(int $wsId): ?array {
-        $own = null;
-        foreach (self::allProfiles($wsId) as $p) {
-            if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) $own = $p;
-        }
-        return $own;
-    }
-
-    /** s9corr: ANY vaultclips9 profile counts as "own" — a re-fetch
-        must not show a + badge or a Follow row in Friends. */
-    public static function isOwnProfile(array $p): bool {
-        return strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0;
     }
 
     /** s9corr: drop today's stored picks (both kinds) so the next
@@ -237,7 +222,7 @@ final class FeedService {
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if ($row && ($row['payload'] ?? '') !== '') {
             $items = json_decode((string)$row['payload'], true);
-            if (is_array($items)) return self::refreshAvatars($wsId, self::dedupeItems($items, false));
+            if (is_array($items)) return self::refreshCounts($wsId, self::refreshAvatars($wsId, self::dedupeItems($items, false)));
         }
         $items = self::buildDay($wsId, $kind, $day, '');
         $pdo->prepare(
@@ -248,7 +233,7 @@ final class FeedService {
         // same refresh — otherwise the FIRST visit after a regen shows
         // a silhouette for an avatar-less re-fetch (profile 19) while
         // the SECOND visit shows the photo (stored payload path).
-        return self::refreshAvatars($wsId, $items);
+        return self::refreshCounts($wsId, self::refreshAvatars($wsId, $items));
     }
 
     /** cmpdec7 (P0-3): the stored day payload bakes the author avatar
@@ -294,6 +279,70 @@ final class FeedService {
         return $items;
     }
 
+    /**
+     * fix38 (B) — fill EMPTY rail counts from the SAME video in
+     * another fetch of the SAME account. The live Friends rail showed
+     * heart "—", bookmark "0", share "Share" while Home showed real
+     * numbers (24 / 54 / 57): the Friends item came from a stored
+     * row whose video carries no engagement (an older/pre-enrichment
+     * fetch), while the SAME video_id in a fresher same-username row
+     * carries the real counts. Same pattern as refreshAvatars above
+     * and ProfileService::backfillFromFreshest: EMPTY-ONLY (an item
+     * whose count is already set is never touched), matched by
+     * video_id else the canonical video_url (the same key
+     * dedupeItems uses), never invented — a video with no sibling
+     * row keeps its honest "—" / "0" / "Share" / "Add 1st". Only
+     * POSITIVE sibling values fill (a sibling 0 is as empty as a
+     * null here — the rail's zero rules in _item.php render 0 as
+     * "0"/"Share"/"Add 1st" anyway). The freshest non-empty value
+     * wins (allProfiles is id ASC, so the last write wins). Updates
+     * BOTH the formatted string the rail renders and the _raw int
+     * _item.php derives its zero rules from (likes_raw /
+     * comments_raw / saves_raw); shares has no _raw on the item.
+     */
+    private static function refreshCounts(int $wsId, array $items): array {
+        $byKey = [];
+        foreach (self::allProfiles($wsId) as $p) {
+            $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+            foreach ($videos as $v) {
+                if (!is_array($v)) continue;
+                $key = (string)($v['video_id'] ?? '');
+                if ($key === '') $key = (string)($v['video_url'] ?? '');
+                if ($key === '') continue;
+                foreach (['likes', 'comments', 'saves', 'shares'] as $f) {
+                    $val = $v[$f] ?? null;
+                    if ($val === null || $val === '' || (int)$val <= 0) continue;
+                    $byKey[$key][$f] = (int)$val;
+                }
+            }
+        }
+        if ($byKey === []) return $items;
+        foreach ($items as &$it) {
+            if (!is_array($it)) continue;
+            $key = (string)($it['video_id'] ?? '');
+            if ($key === '') $key = (string)($it['video_url'] ?? '');
+            if ($key === '' || !isset($byKey[$key])) continue;
+            $fill = $byKey[$key];
+            if ((string)($it['likes'] ?? '') === '—' && isset($fill['likes'])) {
+                $it['likes'] = ProfileService::fmtCount($fill['likes']);
+                $it['likes_raw'] = $fill['likes'];
+            }
+            if ((string)($it['comments'] ?? '') === '—' && isset($fill['comments'])) {
+                $it['comments'] = ProfileService::fmtCount($fill['comments']);
+                $it['comments_raw'] = $fill['comments'];
+            }
+            if ((string)($it['saves'] ?? '') === '—' && isset($fill['saves'])) {
+                $it['saves'] = ProfileService::fmtCount($fill['saves']);
+                $it['saves_raw'] = $fill['saves'];
+            }
+            if (in_array((string)($it['shares'] ?? ''), ['', '—', '0'], true) && isset($fill['shares'])) {
+                $it['shares'] = ProfileService::fmtCount($fill['shares']);
+            }
+        }
+        unset($it);
+        return $items;
+    }
+
     /** Re-pick today's feed with a fresh salt (Admin "Regenerate"). */
     public static function regenerateDay(int $wsId, string $kind, ?string $day = null): array {
         $kind = $kind === 'friends' ? 'friends' : 'home';
@@ -330,20 +379,21 @@ final class FeedService {
      * shuffle, no repeats) and SHARED by both feeds — Home takes the
      * first 15 of the shared pick, Friends the next 10. The per-kind
      * profile settings filter the shared pick BEFORE slicing, so an
-     * excluded profile never occupies a slot in that feed. When the
-     * pool is short (pool accounts not yet fetched live, or filtered
-     * down), the legacy pool tops each feed up TO ITS OWN TARGET
-     * (Home 15, Friends 10) — this preserves today's behaviour until
-     * the pool is live (a backfill-only workspace still shows Home 3
-     * own videos / Friends 5 all videos, as before). The pool's
-     * single seeded shuffle IS the day's order: buildDay must NOT
-     * re-shuffle, or Home/Friends would split the 25 differently.
+     * excluded profile never occupies a slot in that feed.
+     * fix38: NO BACKFILL — the legacy pool (own videos for Home, all
+     * profiles for Friends) is removed outright. The user's
+     * instruction (2026-12-08 11:12 PKT): his own videos show ONLY
+     * in his Profile, NEVER on Home/Friends. A short pool therefore
+     * means a SHORT feed (Home takes the first 15 of the shared
+     * pick, Friends the next 10 — so Friends stays empty until 16+
+     * pool accounts are fetched), never padded with own videos.
+     * The pool's single seeded shuffle IS the day's order: buildDay
+     * must NOT re-shuffle, or Home/Friends would split the 25
+     * differently.
      */
     public static function buildDay(int $wsId, string $kind, string $day, string $salt): array {
         $kind = $kind === 'friends' ? 'friends' : 'home';
-        $target = $kind === 'home' ? PoolService::HOME_COUNT : PoolService::FRIENDS_COUNT;
         $settings = self::profileSettings($wsId);
-        $profiles = self::allProfiles($wsId);
         $filtered = [];
         foreach (PoolService::dailyPicks($wsId, $day, $salt) as $pick) {
             if (!is_array($pick)) continue;
@@ -359,74 +409,14 @@ final class FeedService {
             $filtered[] = $pick;
         }
         // This feed's slice of the SHARED pick: Home = first 15,
-        // Friends = next 10. (A short pick must not push Friends'
-        // slice past the end of the list — the backfill below, not
-        // the slice offset, fills a short feed.)
+        // Friends = next 10. A short pick slices short (fix38: no
+        // backfill fills it — the feed is honest about the pool).
         $take = $kind === 'home'
             ? array_slice($filtered, 0, PoolService::HOME_COUNT)
             : array_slice($filtered, PoolService::HOME_COUNT, PoolService::FRIENDS_COUNT);
-        // Backfill when the pool is short: the legacy pool tops this
-        // feed up to its target, skipping video_ids already picked.
-        $taken = [];
-        foreach ($take as $it) {
-            $k = (string)($it['video_id'] ?? '');
-            if ($k === '') $k = (string)($it['video_url'] ?? '');
-            if ($k !== '') $taken[$k] = true;
-        }
-        if (count($take) < $target) {
-            foreach (self::legacyPoolItems($wsId, $kind, $profiles, $settings, $day, $salt) as $it) {
-                if (count($take) >= $target) break;
-                $k = (string)($it['video_id'] ?? '');
-                if ($k === '') $k = (string)($it['video_url'] ?? '');
-                if ($k !== '' && isset($taken[$k])) continue;
-                if ($k !== '') $taken[$k] = true;
-                $take[] = $it;
-            }
-        }
         // fix26 (P2) safety net: same video in several same-username
         // fetches — dedupe by video_id, keeping the freshest.
         return self::dedupeItems($take, true);
-    }
-
-    /** The pre-fix36 pool (used as backfill while the feed pool is
-        not yet fetched live, or when a feed's per-kind settings
-        filter drops pool picks). Home = freshest own profile's videos
-        (or all profiles when there is no own profile); Friends =
-        every included profile's videos. Seeded shuffle on
-        day|kind|salt (the old buildDay behaviour, unchanged). */
-    private static function legacyPoolItems(int $wsId, string $kind, array $profiles, array $settings, string $day, string $salt): array {
-        $pool = [];
-        // s9corr: Home pools the FRESHEST own fetch (not the oldest);
-        // ownProfile() stays the nav/avatar profile (profile 1).
-        $own = null;
-        foreach ($profiles as $p) {
-            if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) $own = $p;
-        }
-        foreach ($profiles as $p) {
-            $pid = (int)$p['id'];
-            $s = $settings[$pid] ?? ['include_home' => true, 'include_friends' => true, 'friends_status' => 'suggested'];
-            if ($kind === 'home') {
-                // Home is the user's own videos; other profiles only
-                // when there is no own profile at all.
-                if ($own !== null && $pid !== (int)$own['id']) continue;
-                if (!$s['include_home']) continue;
-                $followed = false; // For You: creators are unfollowed (rail + badge).
-            } else {
-                if (!$s['include_friends']) continue;
-                $followed = $s['friends_status'] === 'followed'
-                    || self::isOwnProfile($p); // own videos: no + badge (any re-fetch).
-            }
-            $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
-            foreach ($videos as $i => $v) {
-                if (!is_array($v)) continue;
-                $pool[] = self::itemFromVideo($p, $v, (int)$i, $followed);
-            }
-        }
-        $pool = self::dedupeItems($pool, true);
-        mt_srand(crc32($day . '|' . $kind . '|' . $salt));
-        shuffle($pool);
-        mt_srand(); // restore non-deterministic seeding for the rest of the request
-        return $pool;
     }
 
     /**

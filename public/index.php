@@ -1712,17 +1712,31 @@ if ($path === '/admin/feed' && $method === 'POST') {
             flash('ok', $msg);
         }
     } elseif ($action === 'pool_fetch_missing') {
+        // fix38: revive a DEAD queue before enqueueing. The live
+        // 28-job pool fetch (started 04:34 PKT 2026-12-08) DIED with
+        // 0/29 fetched and no job running: its 'running' job kept a
+        // stale heartbeat and the rest sat 'queued' forever, because
+        // nothing re-triggered the worker — and this button only
+        // spawned one when it enqueued NEW jobs, so a click on the
+        // dead queue reported "already fetched" and did nothing.
+        // Sweep the stale job to failed (so it re-queues below),
+        // then ALWAYS (re)start the worker while ANY job is queued.
+        FetchJobService::sweepStale($wid);
         // fix36: enqueue a background fetch job for every pool
         // account with no stored profile yet; one worker runs them
         // SEQUENTIALLY (bin/pool-fetch.php) so TikTok never sees a
         // concurrent yt-dlp burst.
         $ids = PoolService::enqueueMissingFetches($wid, (int)$user['id']);
         $n = count($ids);
-        if ($n === 0) {
+        $queued = count(FetchJobService::queuedJobs($wid));
+        if ($queued === 0) {
             flash('ok', 'Every pool account already has a fetched profile.');
         } else {
             FetchJobService::spawnPoolWorker($wid);
-            flash('ok', $n . ' pool fetch job(s) queued — they run one at a time in the background (a full 25-account fetch takes a while). Check the Inbox/Home feeds after they finish.');
+            $msg = $n > 0
+                ? $n . ' pool fetch job(s) queued'
+                : 'No new jobs — ' . $queued . ' pool fetch job(s) already queued, restarting the worker';
+            flash('ok', $msg . ' — they run one at a time in the background (a full 25-account fetch takes a while). Check the Inbox/Home feeds after they finish.');
         }
     } elseif ($action === 'backfill_profile') {
         // h10: backfill one profile's avatar URL + per-video

@@ -11,10 +11,21 @@ declare(strict_types=1);
 // invented counts/DPs/captions: a pool account only enters the feed
 // once it has been FETCHED as a profile (its real videos, real name,
 // real DP, real counts, real caption, real music cover). An account
-// with no stored profile contributes nothing — the feed backfills
-// from the legacy pool (own videos for Home, all profiles for
-// Friends) until it is fetched, so the feed never shrinks during the
-// transition and never shows invented data.
+// with no stored profile contributes nothing — the feed shows ONLY
+// pool videos (fix38: the legacy backfill is GONE — the user's own
+// videos show only in his Profile, never on Home/Friends — so the
+// feed is short until the pool is fetched, never padded with own
+// videos).
+//
+// fix38 (2026-12-08) — the pool fetch AUTO-GENERATES: a completed
+// pool job creates its profile at once (PoolService::
+// generateCompletedJob, called by bin/pool-fetch.php after each
+// runJob). The fix36 design left the review sitting on the job row
+// until a human clicked Generate 28 times — the live 28-job pool
+// fetch (started 04:34 PKT) produced ZERO pool profiles for exactly
+// this reason, and Home/Friends kept serving the stale backfill.
+// A completed pool job now also invalidates today's picks, so the
+// next feed view rebuilds with the new account in it.
 //
 // Rotation: feed_shown records every (username, video) the day-pick
 // served. Each build picks the NEWEST unshown video per account; when
@@ -243,7 +254,12 @@ final class PoolService {
      * (workspace, day, salt) in feed_pool_days and shared by Home
      * and Friends — the split is one shuffle, so the two feeds never
      * repeat a video on the same day. Accounts with no stored profile
-     * contribute nothing (no invented data); the caller backfills.
+     * contribute nothing (no invented data). An EMPTY pick is NEVER
+     * cached (fix38): the fix36 code stored '[]' for the whole day,
+     * so a feed built before the pool was fetched kept serving the
+     * stale backfill even after accounts were fetched — the cache
+     * only cleared on a manual Generate. With no empty cache, every
+     * build re-picks until accounts exist.
      * Every picked video is recorded in feed_shown the day it is
      * picked — the day's pick IS the day's 25 videos.
      */
@@ -300,10 +316,17 @@ final class PoolService {
         shuffle($picks);
         mt_srand();
         $picks = array_slice($picks, 0, self::POOL_SIZE);
-        $pdo->prepare(
-            'INSERT INTO feed_pool_days (workspace_id, day, salt, payload) VALUES (?,?,?,?)
-             ON CONFLICT(workspace_id, day, salt) DO UPDATE SET payload=excluded.payload')
-            ->execute([$wsId, $day, $salt, json_encode($picks)]);
+        // fix38: never cache an EMPTY pick — a stored '[]' would be
+        // returned all day (the read path above treats any non-empty
+        // payload as a hit), so a feed built before the pool was
+        // fetched would keep serving the stale backfill after
+        // accounts were fetched. Uncached, every build re-picks.
+        if ($picks !== []) {
+            $pdo->prepare(
+                'INSERT INTO feed_pool_days (workspace_id, day, salt, payload) VALUES (?,?,?,?)
+                 ON CONFLICT(workspace_id, day, salt) DO UPDATE SET payload=excluded.payload')
+                ->execute([$wsId, $day, $salt, json_encode($picks)]);
+        }
         foreach ($picks as $it) {
             if (!is_array($it)) continue;
             $key = (string)($it['video_id'] ?? '') !== '' ? 'id:' . (string)$it['video_id']
@@ -464,13 +487,60 @@ final class PoolService {
      * caller spawns the pool worker (bin/pool-fetch.php), which runs
      * them SEQUENTIALLY — one yt-dlp stream at a time, so the
      * concurrent-download burst fix28 proved trips TikTok's challenge
-     * never happens.
+     * never happens. fix38: an account with a QUEUED or RUNNING job
+     * is skipped — the pool worker is one-shot, so the admin
+     * re-clicks "Fetch missing" after a dead worker, and without
+     * this the same account would be fetched twice (two jobs, two
+     * profiles, hours of duplicate downloads). A FAILED job is not
+     * live, so it is re-queued on the next click (the retry path).
      */
     public static function enqueueMissingFetches(int $wsId, int $userId): array {
         $ids = [];
         foreach (self::missingProfileAccounts($wsId) as $username) {
+            if (FetchJobService::hasLiveJob($wsId, $username)) continue;
             $ids[] = FetchJobService::create($wsId, $userId, $username, 'https://www.tiktok.com/@' . $username);
         }
         return $ids;
+    }
+
+    /**
+     * fix38 — AUTO-GENERATE a completed pool job: create the profile
+     * from the job's review at once, invalidate today's picks so the
+     * next feed view rebuilds with the new account, and delete the
+     * consumed job. Returns the new profile id, or null when the job
+     * is not a completed job with a review (not complete / no review
+     * / wrong workspace — the caller just moves on) or when creation
+     * fails (the job is LEFT complete with its review intact, so a
+     * human can still Generate it by hand — a failed auto-generate
+     * must never lose the fetched data). Mirrors the
+     * /profiles/generate route's post-steps (createFromReview +
+     * invalidateToday + Audit log), minus the session/flash — the
+     * pool worker has no session. The single-fetch worker
+     * (bin/fetch-worker.php) never calls this: a manual fetch keeps
+     * its human review step.
+     */
+    public static function generateCompletedJob(int $wsId, int $jobId): ?int {
+        $job = FetchJobService::findAny($jobId);
+        if ($job === null) return null;
+        if ((int)($job['workspace_id'] ?? 0) !== $wsId) return null;
+        if ((string)($job['status'] ?? '') !== 'complete') return null;
+        $review = $job['review'] ?? null;
+        if (!is_array($review)) return null;
+        try {
+            $id = ProfileService::createFromReview($wsId, (int)($job['user_id'] ?? 0), $review);
+        } catch (Throwable $e) {
+            error_log('Insight Studio pool fetch: auto-generate failed for job ' . $jobId . ': ' . $e->getMessage());
+            return null;
+        }
+        FeedService::invalidateToday($wsId);
+        try {
+            Audit::log($wsId, (int)($job['user_id'] ?? 0), 'profile.create', 'profile', $id,
+                'pool fetch auto-generate; @' . ($review['username'] ?? ''));
+        } catch (Throwable) {
+            // The profile already exists — a failed audit row must
+            // not block the consume below.
+        }
+        FetchJobService::delete($jobId);
+        return $id;
     }
 }

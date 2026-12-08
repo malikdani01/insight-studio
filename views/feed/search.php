@@ -19,7 +19,7 @@ $personSvg = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx
   <header class="tk-search-head">
     <button type="button" class="tk-search-back" id="tk-search-back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
     <form class="tk-search-form" method="get" action="/search" role="search">
-      <span class="tk-search-mag" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L20 20"/></svg></span>
+      <span class="tk-search-mag" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L19.2 19.2"/></svg></span>
       <input class="tk-search-input" type="search" name="q" value="<?= e($q) ?>" placeholder="Search" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus aria-label="Search">
       <?php if ($q !== ''): ?><a class="tk-search-clear" href="/search" aria-label="Clear search">✕</a><?php endif; ?>
     </form>

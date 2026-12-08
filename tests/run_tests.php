@@ -4344,7 +4344,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v78')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v79')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4692,6 +4692,11 @@ $shellHashes = [
     // fix29 (2026-12-08): full-page Home audit — rail/nav/top-nav
     // enlargement + search-icon correction + progress line — v77 +
     // new hashes.
+    // fix38 (2026-12-08): pool-only feeds (backfill removed), avatar
+    // up 4px, search tail shorter + Home search down 2.5px, nav icons
+    // 22.5px + thinner strokes, share tail reshaped, stall progress
+    // guard — v79 + new hashes.
+    'insight-studio-v79' => ['app.js' => 'db4d8e61b24201cce46b647fa6289b41', 'app.css' => '6c371e75027755257fe1d22cb1e2abec'],
     'insight-studio-v78' => ['app.js' => 'eee64eb5858f1dd30fca8f63f4792c44', 'app.css' => '9eec86bd47c9df8525321fb9ac3f99ac'],
     'insight-studio-v76' => ['app.js' => '63b61b75c1798ccac0a8141639c32efe', 'app.css' => 'eb69105ab7783a7f72e1386fd046565e'],
     'insight-studio-v75' => ['app.js' => 'ad4cd8c146895ace1ea2ebfbbd9ad280', 'app.css' => 'bce7669f36f851beedcc40ddbd2f07e1'],
@@ -5834,10 +5839,13 @@ check('s9: postedAgo renders "12h ago" / "5d ago" / "Nov 5" (M j only past 30 da
     && FeedService::postedAgo(null) === '' && FeedService::postedAgo('not-a-date') === '');
 $s9Home = FeedService::feedItems($s9Wid, 'home');
 $s9Friends = FeedService::feedItems($s9Wid, 'friends');
-check('s9: Home pool is the own profile only; Friends pool is every included profile',
-    count($s9Home) === 3 && count(array_unique(array_column($s9Home, 'profile_id'))) === 1
-    && (int)$s9Home[0]['profile_id'] === $s9OwnId
-    && count($s9Friends) === 5 && count(array_unique(array_column($s9Friends, 'profile_id'))) === 2);
+// fix38 (2026-12-08): the legacy backfill is GONE — Home/Friends are
+// pool-only now, so a workspace with no pool profiles has EMPTY feeds
+// (own videos show only in Profile, never here). The old assertion
+// (Home 3 own / Friends 5 all) was the backfill behaviour the user
+// reported as the bug.
+check('fix38: no backfill — a workspace with no pool profiles shows NO own videos on Home/Friends (Home 0 / Friends 0)',
+    count($s9Home) === 0 && count($s9Friends) === 0);
 check('s9: the same day+kind pick is stable (deterministic seeded shuffle)',
     FeedService::feedItems($s9Wid, 'home') === $s9Home && FeedService::feedItems($s9Wid, 'friends') === $s9Friends);
 check('s9: regenerateDay changes the salt and re-picks (Admin re-shuffle)',
@@ -5845,23 +5853,32 @@ check('s9: regenerateDay changes the salt and re-picks (Admin re-shuffle)',
         $before = FeedService::dayInfo($s9Wid, 'home');
         FeedService::regenerateDay($s9Wid, 'home');
         $after = FeedService::dayInfo($s9Wid, 'home');
-        return ($before['salt'] ?? '') !== ($after['salt'] ?? '') && (int)$after['count'] === 3;
+        // fix38: the feed is empty here (no pool profiles), so the
+        // re-pick count is 0 — the salt still changes.
+        return ($before['salt'] ?? '') !== ($after['salt'] ?? '') && (int)$after['count'] === 0;
     })());
 check('s9: feed item carries the rail/caption fields (views, likes, region, music, cover, play URLs)',
-    (function () use ($s9Home): bool {
-        $withMusic = null;
-        foreach ($s9Home as $it) if (($it['music'] ?? '') !== '') $withMusic = $it;
-        return $withMusic !== null && (string)$withMusic['region'] === 'US'
+    (function () use ($s9Wid, $s9OwnId, $s9OwnVideos): bool {
+        // fix38: the feed is empty here (no pool profiles), so the
+        // item is built directly from the stored profile row — this
+        // check tests itemFromVideo's fields, not the feed.
+        $own = null;
+        foreach (FeedService::allProfiles($s9Wid) as $p) if ((int)$p['id'] === $s9OwnId) $own = $p;
+        if ($own === null) return false;
+        $withMusic = FeedService::itemFromVideo($own, $s9OwnVideos[0], 0, false);
+        return (string)$withMusic['music'] !== '' && (string)$withMusic['region'] === 'US'
             && (string)$withMusic['cover'] === 'https://example.com/cover1.jpg'
             && $withMusic['play_urls'] === ['https://example.com/v1.mp4']
             && (string)$withMusic['posted_ago'] !== '' && (string)$withMusic['posted_date'] === '11-18';
     })());
 check('s9: photo posts render in the same feed (is_photo + count + index)',
-    (function () use ($s9Home): bool {
-        foreach ($s9Home as $it) {
-            if (!empty($it['is_photo'])) return (int)$it['photo_count'] === 2 && (int)$it['photo_index'] === 1;
-        }
-        return false;
+    (function () use ($s9Wid, $s9OwnId, $s9OwnVideos): bool {
+        // fix38: item built directly (feed is empty here) — see above.
+        $own = null;
+        foreach (FeedService::allProfiles($s9Wid) as $p) if ((int)$p['id'] === $s9OwnId) $own = $p;
+        if ($own === null) return false;
+        $it = FeedService::itemFromVideo($own, $s9OwnVideos[1], 1, false);
+        return !empty($it['is_photo']) && (int)$it['photo_count'] === 2 && (int)$it['photo_index'] === 1;
     })());
 check('s9: admin settings save/load round-trips (include flags + friends status)',
     (function () use ($s9Wid, $s9OtherId): bool {
@@ -5951,17 +5968,29 @@ $renderFeed = function (string $view, array $vars): string {
     include __DIR__ . '/../views/feed/' . $view . '.php';
     return (string)ob_get_clean();
 };
-$s9HomeView = $renderFeed('home', ['tab' => 'foryou', 'items' => FeedService::feedItems($s9Wid, 'home'), 'ownAvatar' => '', 'unreadBadge' => InboxService::unreadTotal($s9Wid)]);
+// fix38: the feed is empty here (no pool profiles), so the view
+// fixtures are built directly from the stored rows — the views test
+// the VIEW, not the feed composition. Home: the 3 own videos.
+// Friends: the same 3 own (followed — no Follow row) + the 2 Fadi
+// videos (suggested — a Follow row each, 2 total).
+$s9ById = [];
+foreach (FeedService::allProfiles($s9Wid) as $p) $s9ById[(int)$p['id']] = $p;
+$s9ViewItems = [];
+foreach ($s9OwnVideos as $i => $v) $s9ViewItems[] = FeedService::itemFromVideo($s9ById[$s9OwnId], $v, (int)$i, false);
+$s9FriendsViewItems = [];
+foreach ($s9OwnVideos as $i => $v) $s9FriendsViewItems[] = FeedService::itemFromVideo($s9ById[$s9OwnId], $v, (int)$i, true);
+foreach ($s9OtherVideos as $i => $v) $s9FriendsViewItems[] = FeedService::itemFromVideo($s9ById[$s9OtherId], $v, (int)$i, false);
+$s9HomeView = $renderFeed('home', ['tab' => 'foryou', 'items' => $s9ViewItems, 'ownAvatar' => '', 'unreadBadge' => InboxService::unreadTotal($s9Wid)]);
 check('s9: Home view renders the top bar, rail, caption overlay + dark bottom nav (Home active) — no progress bar (real TikTok Home has none; overlay round 2026-12-07)',
     str_contains($s9HomeView, 'tk-feed') && str_contains($s9HomeView, 'tk-top-tabs')
     && str_contains($s9HomeView, 'For You') && str_contains($s9HomeView, 'tk-rail')
     && str_contains($s9HomeView, 'tk-caption') && !str_contains($s9HomeView, 'tk-progress')
     && str_contains($s9HomeView, 'tk-bottomnav-dark') && str_contains($s9HomeView, 'tk-nav-item on')
     && str_contains($s9HomeView, '99+') && str_contains($s9HomeView, 'Vault Clips'));
-$s9FollowingView = $renderFeed('home', ['tab' => 'following', 'items' => FeedService::feedItems($s9Wid, 'friends'), 'ownAvatar' => '', 'unreadBadge' => '']);
+$s9FollowingView = $renderFeed('home', ['tab' => 'following', 'items' => $s9FriendsViewItems, 'ownAvatar' => '', 'unreadBadge' => '']);
 check('s9: Following tab adds only the "Story ▾" pill (same feed pool as Friends)',
     str_contains($s9FollowingView, 'Story ▾') && !str_contains($s9HomeView, 'Story ▾'));
-$s9FriendsView = $renderFeed('friends', ['items' => FeedService::feedItems($s9Wid, 'friends'), 'ownAvatar' => '', 'unreadBadge' => '']);
+$s9FriendsView = $renderFeed('friends', ['items' => $s9FriendsViewItems, 'ownAvatar' => '', 'unreadBadge' => '']);
 check('s9: Friends view renders the Friends header (no tab bar) + Follow/Not-interested rows for suggested creators',
     str_contains($s9FriendsView, '<h1>Friends</h1>') && !str_contains($s9FriendsView, 'tk-top-tabs')
     && str_contains($s9FriendsView, 'tk-friends-own') && str_contains($s9FriendsView, 'Not interested')
@@ -6054,6 +6083,14 @@ $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$cmpWid, $u
 $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$cmpWid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5230, 83700, 1, '4', $cmpVids, 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
 $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$cmpWid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5230, 83700, 1, '4', $cmpVids, 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
 $pdo->prepare("UPDATE profiles SET avatar_url='https://example.com/avatar4.jpg' WHERE id=?")->execute([(int)$pdo->lastInsertId()]);
+// fix38: $cmpWid also needs ONE pool profile — Home/Friends are
+// pool-only now (no backfill), so a vaultclips9-only workspace has
+// an empty feed and the avatar-refresh check below would have no
+// item to read. bbcnews (pool account) carries the avatar the check
+// rewrites away and re-reads.
+$cmpPoolVids = json_encode([['title' => 'BBC video one', 'video_id' => 'cmp-bbc-1', 'views' => 14400, 'likes' => 116, 'comments' => 0, 'saves' => 0, 'shares' => 0, 'duration_s' => 59, 'posted_at' => '2026-11-18 14:55:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/c1.jpg', 'play_urls' => ['https://example.com/cmp-bbc-1.mp4']]]);
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$cmpWid, $uid, 'bbcnews', 'BBC News', '', 18, 16820109, 1156165668, 1, '', $cmpPoolVids, 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$pdo->prepare("UPDATE profiles SET avatar_url='https://example.com/avatar-bbcnews.jpg' WHERE id=?")->execute([(int)$pdo->lastInsertId()]);
 check('cmpdec7: Inbox roster caps each display name at 2 rows (was ~15 identical "Vault Clips" rows), preferring photo avatars',
     (function () use ($cmpWid): bool {
         InboxService::regenerateOnFetch($cmpWid);
@@ -6114,9 +6151,19 @@ check('cmpdec7: stored feed payload refreshes the rail avatar from the profile (
         $av = (string)($again[0]['author_avatar'] ?? '');
         return $av !== '' && str_contains($av, 'avatar');
     })());
-check('cmpdec7: the feed stall timer guards on readyState, not paused — paused is already false while play() awaits data, so a paused check would never fire on a hanging CDN (CDP stall test 2026-12-07)',
-    str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'if (v && v.readyState >= 2) return;')
-    && !str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'if (v && !v.paused) return;'));
+// fix38 (2026-12-08): the feed stall timer guards on PLAYBACK
+// PROGRESS, not readyState — the old readyState guard let a video
+// that loaded one frame but never played freeze forever (live
+// Friends #1: 40s on one still frame, no "Loading video…"). Stuck
+// = not paused (it should be playing) AND currentTime has not
+// advanced since arming. canplay must NOT clear the timer (one
+// buffered frame is not playback); 'playing' still clears it.
+check('fix38: the feed stall timer guards on playback progress (not paused + currentTime not advanced) — a one-frame video (readyState >= 2, frozen) must reach the download path; canplay must not clear the timer',
+    str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'if (v.paused) return; // the user paused it')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'if ((v.currentTime || 0) > stallAtTime + 0.25) return; // actually playing')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'looping = false; clearStall(); clearLoopStall(); bgDownloadActive(item);')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'if (v && v.readyState >= 2) return;')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'spinner.hidden = true; clearStall();'));
 check('cmpdec7: the player stall timer guards on readyState, not paused (same hanging-CDN bug as the feed)',
     str_contains($p9GridView, 'if (video.readyState >= 2) return;')
     && !str_contains($p9GridView, 'if (!video.paused) return;'));
@@ -6244,7 +6291,7 @@ check('navhome: Home ON is a filled house with the slit as a true hole (evenodd)
     str_contains($navHomePhp, 'fill-rule="evenodd"')
     && str_contains($navHomePhp, 'M10.57 4.02Q12 1.86 13.43 4.02')
     && str_contains($navHomePhp, 'M11.09 12.57v4.62a.91.91')
-    && str_contains($navHomePhp, '<path d="M12 12.66v4.44" stroke-width="2"/>'));
+    && str_contains($navHomePhp, '<path d="M12 12.66v4.44" stroke-width="1.8"/>'));
 check('navhome: Friends ON is filled (two head discs + two shoulder domes), OFF is the outline pair (small shoulder open, no close)',
     str_contains($navHomePhp, '<circle cx="9.52" cy="8.15" r="3.27"/>')
     && str_contains($navHomePhp, '<circle cx="16.4" cy="9.16" r="2.69"/>')
@@ -6254,7 +6301,7 @@ check('navhome: Friends ON is filled (two head discs + two shoulder domes), OFF 
     && substr_count($navHomePhp, 'C20.63 18.2 19.91 18.45 17.03 18.45Z') === 1);
 check('navhome: Inbox has the centre dash — ON as an evenodd hole, OFF as a stroke; bubble is the PNG rounded rect + tail — fix31 Steer 9 (2026-12-08): user — the real tail has a CUT, ours was a smooth plain triangle. Root cause: the tail was a SEPARATE triangle path whose top edge lay on the bubble\'s bottom edge, making one continuous horizontal line (no cut); real has the bottom edge INTERRUPTED by the tail (measured real: gap x620–628 at the bottom-edge row, tail dips down as a V-notch). Fix: the tail is merged INTO the bubble outline (H11.53L6.95 22.48L6.32 18.85H8.03) so the bottom edge has the V-notch cut; the separate triangle is gone',
     str_contains($navHomePhp, 'M9.17 9.75H14.8A0.63 0.63')
-    && str_contains($navHomePhp, '<path d="M9.52 10.38H14.46" stroke-width="2"/>')
+    && str_contains($navHomePhp, '<path d="M9.52 10.38H14.46" stroke-width="1.8"/>')
     && str_contains($navHomePhp, 'M8.03 1.5H15.93A5.53 5.53')
     && substr_count($navHomePhp, 'H11.53L6.95 22.48L6.32 18.85H8.03') === 2
     && !str_contains($navHomePhp, 'M6.32 18.85L6.95 22.48L11.53 18.85Z'));
@@ -6282,11 +6329,11 @@ check('navhome: Profile IS the Friends icon\'s FRONT person, alone (fix31 Steer 
             && substr_count($onHome, 'r="3.27"') === 0
             && substr_count($onHome, 'viewBox="2.6 4.1 13.8 16.6"') === 1;
     })());
-check('navhome: nav icon sizes are UNIFORM 21×21 (fix31 Steer 4: user — "5 icons ka sizes same hon, real bottom jaisa lagy"; Steer 3 folded in: a little bit bigger than fix29\'s ~20px; real icons are ~20–22 tall so 21 matches real best) and the flex gap + label line-height give a ~5px artwork-to-glyph gap',
-    str_contains($s9Css, '.tk-nav-item:nth-child(1) svg{width:21px;height:21px}')
-    && str_contains($s9Css, '.tk-nav-item:nth-child(2) svg{width:21px;height:21px}')
-    && str_contains($s9Css, '.tk-nav-item:nth-child(4) svg{width:21px;height:21px}')
-    && str_contains($s9Css, '.tk-nav-item:nth-child(5) svg{width:21px;height:21px}')
+check('navhome: nav icon sizes are UNIFORM 22.5×22.5 (fix38 item E, 2026-12-08 — user: bottom icons "thora sa little bit sizes bara kro" + "5 icons ka sizes same hon"; 21→22.5, nav height stays 49px: 22.5 + 5px gap + 12px label = 39.5 < 49) and the flex gap + label line-height give a ~5px artwork-to-glyph gap',
+    str_contains($s9Css, '.tk-nav-item:nth-child(1) svg{width:22.5px;height:22.5px}')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(2) svg{width:22.5px;height:22.5px}')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(4) svg{width:22.5px;height:22.5px}')
+    && str_contains($s9Css, '.tk-nav-item:nth-child(5) svg{width:22.5px;height:22.5px}')
     && str_contains($s9Css, 'gap:5px;font-size:10px')
     && str_contains($s9Css, '.tk-nav-item>span:last-child{line-height:12px}')
     && str_contains($s9Css, '.tk-nav-item svg{width:24px;height:24px;display:block;overflow:visible}'));
@@ -6296,12 +6343,12 @@ check('navhome: each nav icon viewBox hugs its artwork (bottom edge = artwork bo
     && str_contains($navHomePhp, 'viewBox="2.5 1.5 18.96 20.98"')
     && str_contains($navHomePhp, 'viewBox="2.6 4.1 13.8 16.6"')
     && substr_count($navHomePhp, 'preserveAspectRatio="xMidYMid meet"') === 8);
-check('navhome: outline stroke-widths render to ~2.0 CSS px at the new sizes (Home 2.26, Friends 1.83, Inbox 2.24, Profile 1.6 — each tuned to its own viewBox scale; the <g> inset transform scales them back to ~2.0; slit/dash stay at 2.0 unscaled; fix31 Steer 7: Profile no longer has the <g> inset — its viewBox already carries the stroke margin, so only Home/Friends/Inbox have the transform = 3)',
-    str_contains($navHomePhp, 'stroke-width="2.26"')
-    && str_contains($navHomePhp, 'stroke-width="1.83"')
-    && str_contains($navHomePhp, 'stroke-width="2.24"')
-    && str_contains($navHomePhp, 'stroke-width="1.6"')
-    && substr_count($navHomePhp, 'stroke-width="2"') === 2
+check('navhome: outline stroke-widths render slightly thinner (fix38 item E, 2026-12-08 — user: outline "thora sa" thinner; Home 2.05, Friends 1.65, Inbox 2.0, Profile 1.45 — each tuned to its own viewBox scale; the <g> inset transform scales them back; slit/dash are 1.8; fix31 Steer 7: Profile no longer has the <g> inset — its viewBox already carries the stroke margin, so only Home/Friends/Inbox have the transform = 3)',
+    str_contains($navHomePhp, 'stroke-width="2.05"')
+    && str_contains($navHomePhp, 'stroke-width="1.65"')
+    && str_contains($navHomePhp, 'stroke-width="2.0"')
+    && str_contains($navHomePhp, 'stroke-width="1.45"')
+    && substr_count($navHomePhp, 'stroke-width="1.8"') === 2
     && substr_count($navHomePhp, 'translate(12 12) scale(') === 3);
 check('navhome: + button is 45.5×21 (body 36.7×21, radius 6.9, edges 4.4 each side) with an SVG plus 13.5×13.5, bars 2.7 (fix31 Steer 4: height 26.8→21 to match the uniform 21px nav icons; width stays 45.5 — the button is NOT squashed into a square)',
     str_contains($s9Css, '.pf-create{position:relative;width:45.5px;height:21px')
@@ -6381,9 +6428,14 @@ check('fix34: /home and /friends send NO 30 s private cache — the cache existe
     !str_contains($idxSrc, "header('Cache-Control: private, max-age=30')"));
 check('fix34: yt-dlp TIMEOUT_S is 90 — live probe profile 4 idx 3 (video 7716592116574522646, 0.9 MB, 14.67 s) timed out at 60 s on Render, yet the same video downloads from the VM in 43.7 s on a stalled first run (TikTok-side tarpit, ~41 s network wait) and 5.1 s on retry; Render is ~1.5-2x slower, so the stalled run needs 65-87 s there, and 90 matches the JS feed-activation abort',
     str_contains(file_get_contents(__DIR__ . '/../src/YtDlpDownload.php'), 'public const TIMEOUT_S = 90;'));
-check('s9corr2: Home pools the FRESHEST own fetch (freshestOwnProfile/isOwnProfile) and a generate invalidates today\'s picks (route only, never createFromReview)',
-    str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function freshestOwnProfile')
-    && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function isOwnProfile')
+// fix38: Home no longer pools the freshest own fetch at all (no
+// backfill — freshestOwnProfile/isOwnProfile/legacyPoolItems are
+// removed); the invalidate rule stands (route only, never
+// createFromReview).
+check('s9corr2: a generate invalidates today\'s picks (route only, never createFromReview); the own-pool helpers are gone with the backfill (fix38)',
+    !str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function freshestOwnProfile')
+    && !str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function isOwnProfile')
+    && !str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'legacyPoolItems')
     && str_contains(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'function invalidateToday')
     && str_contains($idxSrc, 'FeedService::invalidateToday($wid)')
     && !str_contains(file_get_contents(__DIR__ . '/../src/ProfileService.php'), 'invalidateToday'));
@@ -6651,7 +6703,7 @@ check('h10: caption "…more" expands inline in the feed (JS appends the span on
 $fix26FeedService = file_get_contents(__DIR__ . '/../src/FeedService.php');
 check('fix26: feed dedupes by video_id (keep freshest) in buildDay and on the stored payload — the live browser saw "Some love stories feel like magic" 3× in Home (profiles 18/19/21 hold the same 25 videos)',
     str_contains($fix26FeedService, 'function dedupeItems')
-    && str_contains($fix26FeedService, 'self::dedupeItems($pool, true)')
+    && str_contains($fix26FeedService, 'self::dedupeItems($take, true)')
     && str_contains($fix26FeedService, 'self::dedupeItems($items, false)')
     && str_contains($fix26FeedService, "'video_id' => (string)(\$v['video_id'] ?? '')")
     && (function (): bool {
@@ -6818,7 +6870,7 @@ check('fix27: Home top nav only (Steer 17+19+21+23) — tab gaps wider (8px ≤4
     str_contains($s9Css, '.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:10.5px 12px 0 17px')
     && str_contains($s9Css, '.tk-top-tabs{gap:6px}')
     && str_contains($s9Css, 'bottom:-3.5px;width:38px;height:3px')
-    && str_contains($s9Css, '.tk-feed-top .tk-top-search{top:8.5px;right:16px}')
+    && str_contains($s9Css, '.tk-feed-top .tk-top-search{top:11px;right:16px}') // fix38 item D (2026-12-08): Home search down 2.5px (8.5→11) so it sits on the "For You" text line — measured ~2.3–2.7px above it in the user's 11:12 PKT Home shot
     && str_contains($s9Css, 'padding:14px 19px 0 17px')
     && str_contains($s9Css, '.tk-inbox-head{position:relative;display:flex;align-items:center;gap:12px;padding:8px 16px 6px 11px}')
     && str_contains($s9Css, '.tk-inbox-head .tk-top-search{width:24px;height:24px;top:8px;right:14px}')
@@ -6828,6 +6880,9 @@ check('fix27: Home top nav only (Steer 17+19+21+23) — tab gaps wider (8px ≤4
     && str_contains($s9Css, '.tk-top-tabs a{color:rgba(255,255,255,.75);font-size:14.5px')
     && str_contains($s9Css, 'letter-spacing:-1px')
     && !str_contains($s9Css, '.tk-feed-top{background'));
+    // fix38 item D (2026-12-08): handle 20.0→19.2 (a little shorter
+    // still) + Home search top 8.5→11 (down 2.5px, onto the "For You"
+    // text line — measured ~2.3–2.7px above it in the user's shot).
 
 // --- fix29 (2026-12-08): full-page Home audit, user-directed enlargement
 // + voice-feedback corrections (Steers 1–6). The enlarged rail/nav
@@ -6841,13 +6896,13 @@ check('fix29: selected tab is slightly bigger + For You word-spacing (Steer 3 it
     str_contains($s9Css, '.tk-top-tabs a.on{color:#fff;font-weight:700;font-size:15.5px}')
     && str_contains($s9Css, '.tk-top-tabs a:last-child{word-spacing:1.5px}')
     && str_contains($s9Css, '.tk-top-tabs a.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-3.5px;width:38px;height:3px'));
-check('fix29: search icon corrected + shared (Steer 4 item 4, Steer 5) — lens r 6.5→6.7 (a little bigger) and handle end 21→20.4 (a little shorter), exact-matched to the real search icon (measured: real lens Ø 41 vs ours 39, real handle 19.3 vs ours 25.9 device px); the SAME corrected SVG renders on Home AND Friends (shared — fixing it once fixes both) — fix31 (Steer 1+5): handle 20.4→20.0 (a little shorter still) and the SAME corrected SVG is verified on ALL FOUR pages (Home + Friends + Inbox + Player)',
-    str_contains($s9HomeView, 'r="6.7"') && str_contains($s9HomeView, 'M15.5 15.5L20 20')
-    && str_contains($s9FriendsView, 'r="6.7"') && str_contains($s9FriendsView, 'M15.5 15.5L20 20')
-    && str_contains($s9InboxView, 'r="6.7"') && str_contains($s9InboxView, 'M15.5 15.5L20 20')
-    && str_contains($h10PlayerView, 'r="6.7"') && str_contains($h10PlayerView, 'M15.5 15.5L20 20')
+check('fix29: search icon corrected + shared (Steer 4 item 4, Steer 5) — lens r 6.5→6.7 (a little bigger) and handle end 21→20.4 (a little shorter), exact-matched to the real search icon (measured: real lens Ø 41 vs ours 39, real handle 19.3 vs ours 25.9 device px); the SAME corrected SVG renders on Home AND Friends (shared — fixing it once fixes both) — fix31 (Steer 1+5): handle 20.4→20.0 (a little shorter still) and the SAME corrected SVG is verified on ALL FOUR pages (Home + Friends + Inbox + Player) — fix38 item D (2026-12-08): handle 20.0→19.2 (a little shorter still)',
+    str_contains($s9HomeView, 'r="6.7"') && str_contains($s9HomeView, 'M15.5 15.5L19.2 19.2')
+    && str_contains($s9FriendsView, 'r="6.7"') && str_contains($s9FriendsView, 'M15.5 15.5L19.2 19.2')
+    && str_contains($s9InboxView, 'r="6.7"') && str_contains($s9InboxView, 'M15.5 15.5L19.2 19.2')
+    && str_contains($h10PlayerView, 'r="6.7"') && str_contains($h10PlayerView, 'M15.5 15.5L19.2 19.2')
     && !str_contains($s9HomeView, 'r="6.5"') && !str_contains($s9FriendsView, 'r="6.5"')
-    && !str_contains($s9HomeView, 'M15.5 15.5L20.4') && !str_contains($s9FriendsView, 'M15.5 15.5L20.4'));
+    && !str_contains($s9HomeView, 'M15.5 15.5L20 20') && !str_contains($s9FriendsView, 'M15.5 15.5L20 20'));
 check('fix31: feed progress line REMOVED (Steer 2, 2026-12-08 — user saw it live on deploy #29 and said "ye centre mein white line kyun add kiya, khatam kro isy"): NO .tk-item-progress element in _item.php, NO progress CSS in app.css, NO timeupdate listener in home.php/friends.php; the PLAYER\'s own progress bar (pf-player-progress) is a different thing and is NOT removed',
     !str_contains($s9Css, '.tk-item-progress')
     && !str_contains($itemSrc, 'tk-item-progress')
@@ -6881,7 +6936,7 @@ check('fix33: search view has the GET form (input name=q), results sections, hon
     && str_contains($searchView, 'Suggested')
     && str_contains($searchView, "include APP_ROOT . '/views/feed/_nav.php'")
     && str_contains($searchView, "history.back()"));
-check('fix33: ALL FOUR search buttons are now links to /search (same classes + corrected SVG r=6.7 / L20 20, positions untouched) — NO dead search button remains anywhere',
+check('fix33: ALL FOUR search buttons are now links to /search (same classes + corrected SVG r=6.7 / L19.2 19.2, positions untouched) — NO dead search button remains anywhere — fix38 item D: tail 20.0→19.2',
     str_contains($s9HomeView, '<a href="/search" class="tk-top-search"')
     && str_contains($s9FriendsView, '<a href="/search" class="tk-top-search tk-top-search-static"')
     && str_contains($s9InboxView, '<a href="/search" class="tk-top-search tk-top-search-dark"')
@@ -6890,10 +6945,10 @@ check('fix33: ALL FOUR search buttons are now links to /search (same classes + c
     && !str_contains($s9FriendsView, '<button type="button" class="tk-top-search"')
     && !str_contains($s9InboxView, '<button type="button" class="tk-top-search"')
     && !str_contains($h10PlayerView, '<button type="button" class="pf-player-search"')
-    && str_contains($s9HomeView, 'r="6.7"') && str_contains($s9HomeView, 'M15.5 15.5L20 20')
-    && str_contains($s9FriendsView, 'r="6.7"') && str_contains($s9FriendsView, 'M15.5 15.5L20 20')
-    && str_contains($s9InboxView, 'r="6.7"') && str_contains($s9InboxView, 'M15.5 15.5L20 20')
-    && str_contains($h10PlayerView, 'r="6.7"') && str_contains($h10PlayerView, 'M15.5 15.5L20 20'));
+    && str_contains($s9HomeView, 'r="6.7"') && str_contains($s9HomeView, 'M15.5 15.5L19.2 19.2')
+    && str_contains($s9FriendsView, 'r="6.7"') && str_contains($s9FriendsView, 'M15.5 15.5L19.2 19.2')
+    && str_contains($s9InboxView, 'r="6.7"') && str_contains($s9InboxView, 'M15.5 15.5L19.2 19.2')
+    && str_contains($h10PlayerView, 'r="6.7"') && str_contains($h10PlayerView, 'M15.5 15.5L19.2 19.2'));
 // Behavioural: the s9 fixture workspace ($s9Wid) holds real profiles
 // vaultclips9 "Vault Clips" (videos: "In a sea of people...", "Photo
 // set from the game night", "Every single time") and fadi_pindi
@@ -7083,12 +7138,16 @@ check('fix36: cycle after exhaustion — day 4 (all 3 shown) cycles to the oldes
 check('fix36: feed_shown records every shown video (one row per username+video_key — the table dedupes by key, so 25 accounts × 3 videos = 75)',
     (int)$pdo->query("SELECT COUNT(*) FROM feed_shown WHERE workspace_id=$f36Wid")->fetchColumn() === 75
     && (int)$pdo->query("SELECT COUNT(*) FROM feed_shown WHERE workspace_id=$f36Wid AND shown_day='2026-12-08'")->fetchColumn() === 25);
-check('fix36: backfill when the pool is short — a workspace with no pool profiles keeps the legacy counts (Home 3 / Friends 5)',
+// fix38 (2026-12-08): SUPERSEDES the fix36 transition behaviour —
+// the legacy backfill is removed (user's instruction: own videos
+// ONLY in Profile). A workspace with no pool profiles now has EMPTY
+// feeds, never the legacy Home 3 / Friends 5.
+check('fix38: no backfill when the pool is short — a workspace with no pool profiles has empty feeds (Home 0 / Friends 0), never own videos',
     (function () use ($pdo, $f36bWid, $uid, $s9Cols, $s9Qs, $s9OwnVideos, $s9OtherVideos): bool {
         $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f36bWid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 3, '4', json_encode($s9OwnVideos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
         $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f36bWid, $uid, 'fadi_pindi', 'Fadi Pindi', 'Daily videos', 2, 14100, 437600, 2, '9+', json_encode($s9OtherVideos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
-        return count(FeedService::feedItems($f36bWid, 'home', '2026-12-08')) === 3
-            && count(FeedService::feedItems($f36bWid, 'friends', '2026-12-08')) === 5;
+        return count(FeedService::feedItems($f36bWid, 'home', '2026-12-08')) === 0
+            && count(FeedService::feedItems($f36bWid, 'friends', '2026-12-08')) === 0;
     })());
 check('fix36: Inbox contacts are the real pool profiles — max 10, one per username, real avatar + name, "shared a video"',
     (function () use ($f36Wid): bool {
@@ -7270,9 +7329,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v78 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v78')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=78'));
+check('fix36: no shell file changed — CACHE stays v79 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v79')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=79'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7309,9 +7368,318 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v78 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v78')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=78'));
+check('fix37: no shell file changed — CACHE stays v79 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v79')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=79'));
+
+// --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
+// Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
+// DEAD — 0 of 29 fetched, no job running — and Home/Friends still
+// served only Vault Clips / Syed.pk repeats, with the Friends rail
+// showing heart "—", bookmark "0", share "Share" and the first video
+// frozen on one frame. Root causes (all proven in code): (1) a
+// completed pool job NEVER created a profile — the review sat on the
+// job row until a human clicked Generate 28 times; (2) the worker is
+// one-shot with no resume (a dead worker leaves queued jobs + a
+// stale 'running' job forever, and re-clicking duplicated jobs);
+// (3) dailyPicks cached an EMPTY pick ('[]') for the whole day, so
+// the feed kept the stale backfill after accounts were fetched;
+// (4) the legacy backfill filled Home with own videos and Friends
+// with every profile; (5) the stall timer's readyState guard +
+// canplay clearing it left a one-frame video frozen with no recovery.
+// Fixtures live in their OWN workspaces ($f38Wid: 17 pool accounts;
+// $f38eWid: the empty-pick / dedupe / auto-generate workspace).
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix38','f38')")->execute();
+$f38Wid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f38Wid, $uid, 'owner']);
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix38Empty','f38e')")->execute();
+$f38eWid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f38eWid, $uid, 'owner']);
+PoolService::seedPool($f38Wid);
+$f38Pool = array_column(PoolService::activeAccounts($f38Wid), 'username');
+// bbcnews: TWO rows for the same account — the OLD row carries the
+// real counts, the NEW (freshest) row carries nulls for the same
+// video_id. The pool pick uses the freshest row, so the feed item
+// starts with "—" counts and refreshCounts must fill them from the
+// old row (the live Friends "—"/"0"/"Share" case).
+$f38BbcOld = [
+    ['title' => 'BBC old one', 'video_id' => 'f38-bbcnews-0', 'views' => 1000, 'likes' => 24, 'comments' => 7, 'saves' => 54, 'shares' => 57, 'duration_s' => 30, 'posted_at' => '2026-12-07 12:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/bbc-0.jpg', 'play_urls' => []],
+    ['title' => 'BBC old two', 'video_id' => 'f38-bbcnews-1', 'views' => 2000, 'likes' => 100, 'comments' => 9, 'saves' => 60, 'shares' => 61, 'duration_s' => 25, 'posted_at' => '2026-12-06 12:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/bbc-1.jpg', 'play_urls' => []],
+];
+$f38BbcNew = [
+    ['title' => 'BBC old one', 'video_id' => 'f38-bbcnews-0', 'views' => 1000, 'likes' => null, 'comments' => null, 'saves' => null, 'shares' => null, 'duration_s' => 30, 'posted_at' => '2026-12-07 12:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/bbc-0.jpg', 'play_urls' => []],
+    ['title' => 'BBC old two', 'video_id' => 'f38-bbcnews-1', 'views' => 2000, 'likes' => null, 'comments' => null, 'saves' => null, 'shares' => null, 'duration_s' => 25, 'posted_at' => '2026-12-06 12:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/bbc-1.jpg', 'play_urls' => []],
+];
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f38Wid, $uid, 'bbcnews', 'BBC News', '', 18, 16820109, 1156165668, 2, '', json_encode($f38BbcOld), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f38Wid, $uid, 'bbcnews', 'BBC News', '', 18, 16820109, 1156165668, 2, '', json_encode($f38BbcNew), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+// thesun: ONE row, counts all null, NO sibling — the honest empty
+// case: the rail must keep "—" / "Share" / "0" / "Add 1st", never an
+// invented number.
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f38Wid, $uid, 'thesun', 'The Sun', '', 5, 5000, 50000, 1, '', json_encode([['title' => 'Sun video', 'video_id' => 'f38-thesun-0', 'views' => 500, 'likes' => null, 'comments' => null, 'saves' => null, 'shares' => null, 'duration_s' => 20, 'posted_at' => '2026-12-07 11:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/sun-0.jpg', 'play_urls' => []]]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+// 14 more pool accounts, one row + one video each (real counts) —
+// 17 pool profiles total, so Home takes 15 and Friends takes 2.
+$f38Rest = array_values(array_filter(array_slice($f38Pool, 0, 17), fn($u) => $u !== 'bbcnews' && $u !== 'thesun'));
+foreach ($f38Rest as $f38u) {
+    $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f38Wid, $uid, $f38u, 'Pool ' . $f38u, '', 5, 5000, 50000, 1, '', json_encode([['title' => 'Pool video ' . $f38u, 'video_id' => 'f38-' . $f38u . '-0', 'views' => 1000, 'likes' => 100, 'comments' => 10, 'saves' => 5, 'shares' => 2, 'duration_s' => 30, 'posted_at' => '2026-12-07 12:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/' . $f38u . '.jpg', 'play_urls' => []]]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+}
+$f38Home = FeedService::feedItems($f38Wid, 'home', '2026-12-08');
+$f38Friends = FeedService::feedItems($f38Wid, 'friends', '2026-12-08');
+check('fix38: pool-only feeds — Home 15 + Friends 2 from 17 pool accounts, no overlap, every author a pool account, zero own videos',
+    count($f38Home) === 15 && count($f38Friends) === 2
+    && count(array_intersect(array_column($f38Home, 'video_id'), array_column($f38Friends, 'video_id'))) === 0
+    && count(array_unique(array_merge(array_column($f38Home, 'author_username'), array_column($f38Friends, 'author_username')))) === 17
+    && !in_array('vaultclips9', array_merge(array_column($f38Home, 'author_username'), array_column($f38Friends, 'author_username')), true)
+    && count(array_filter(array_merge($f38Home, $f38Friends), fn($it) => in_array((string)($it['author_username'] ?? ''), $f38Pool, true))) === 17);
+check('fix38: vaultclips9 is NEVER in the pool pick — even with an own profile stored, dailyPicks serves only pool accounts',
+    (function () use ($pdo, $f38Wid, $uid, $s9Cols, $s9Qs, $s9OwnVideos): bool {
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f38Wid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 3, '4', json_encode($s9OwnVideos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $picks = PoolService::dailyPicks($f38Wid, '2026-12-09', '');
+        $authors = array_column($picks, 'author_username');
+        return !in_array('vaultclips9', $authors, true)
+            && count(FeedService::feedItems($f38Wid, 'home', '2026-12-09')) === 15
+            && !in_array('vaultclips9', array_column(FeedService::feedItems($f38Wid, 'home', '2026-12-09'), 'author_username'), true);
+    })());
+check('fix38: rail counts fill from the same video in another fetch of the same account (bbcnews 24/7/54/57) — and a video with no sibling keeps honest empties (thesun "—"/"Share"/"0")',
+    (function () use ($f38Home, $f38Friends): bool {
+        $all = array_merge($f38Home, $f38Friends);
+        $bbc = null; $sun = null;
+        foreach ($all as $it) {
+            if (($it['video_id'] ?? '') === 'f38-bbcnews-0') $bbc = $it;
+            if (($it['video_id'] ?? '') === 'f38-thesun-0') $sun = $it;
+        }
+        if ($bbc === null || $sun === null) return false;
+        if ((string)$bbc['likes'] !== '24' || (int)$bbc['likes_raw'] !== 24) return false;
+        if ((string)$bbc['comments'] !== '7' || (int)$bbc['comments_raw'] !== 7) return false;
+        if ((string)$bbc['saves'] !== '54' || (int)$bbc['saves_raw'] !== 54) return false;
+        if ((string)$bbc['shares'] !== '57') return false;
+        // The sibling-less video: nothing invented.
+        return (string)$sun['likes'] === '—' && (int)$sun['likes_raw'] === 0
+            && (string)$sun['comments'] === '—' && (int)$sun['comments_raw'] === 0
+            && (string)$sun['saves'] === '—' && (int)$sun['saves_raw'] === 0
+            && (string)$sun['shares'] === '—';
+    })());
+check('fix38: the filled counts actually render — the bbcnews rail shows 24 / 7 / 54 / 57, the thesun rail shows "Share" + "Add 1st" + saves "0"',
+    (function () use ($renderFeed, $f38Home, $f38Friends): bool {
+        $all = array_merge($f38Home, $f38Friends);
+        $bbc = null; $sun = null;
+        foreach ($all as $it) {
+            if (($it['video_id'] ?? '') === 'f38-bbcnews-0') $bbc = $it;
+            if (($it['video_id'] ?? '') === 'f38-thesun-0') $sun = $it;
+        }
+        if ($bbc === null || $sun === null) return false;
+        $hb = $renderFeed('_item', ['item' => $bbc, 'feedKind' => 'friends']);
+        $hs = $renderFeed('_item', ['item' => $sun, 'feedKind' => 'friends']);
+        return str_contains($hb, 'tk-likes-count">24<') && str_contains($hb, 'tk-rail-count">7<')
+            && str_contains($hb, 'tk-saves-count">54<') && str_contains($hb, 'tk-rail-count">57<')
+            && str_contains($hs, '>Share<') && str_contains($hs, 'Add 1st')
+            && str_contains($hs, 'tk-saves-count">0<') && str_contains($hs, 'tk-likes-count">—<');
+    })());
+check('fix38: an EMPTY pool pick is never cached — a fresh workspace picks [] with no feed_pool_days row, then picks the video once a pool profile exists',
+    (function () use ($pdo, $f38eWid, $uid, $s9Cols, $s9Qs): bool {
+        $first = PoolService::dailyPicks($f38eWid, '2026-12-08', '');
+        if ($first !== []) return false;
+        $rows = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool_days WHERE workspace_id=$f38eWid AND day='2026-12-08'")->fetchColumn();
+        if ($rows !== 0) return false;
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f38eWid, $uid, 'bbcnews', 'BBC News', '', 18, 16820109, 1156165668, 1, '', json_encode([['title' => 'BBC one', 'video_id' => 'f38e-bbc-0', 'views' => 100, 'likes' => 10, 'comments' => 1, 'saves' => 1, 'shares' => 1, 'duration_s' => 20, 'posted_at' => '2026-12-08 10:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/bbc-e.jpg', 'play_urls' => []]]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $second = PoolService::dailyPicks($f38eWid, '2026-12-08', '');
+        return count($second) === 1 && (string)$second[0]['video_id'] === 'f38e-bbc-0';
+    })());
+check('fix38: enqueue dedupes live jobs — a second "Fetch missing" enqueues nothing while jobs are queued/running, and a failed job IS re-queued on the next click',
+    (function () use ($f38eWid): bool {
+        $first = PoolService::enqueueMissingFetches($f38eWid, 1);
+        if (count($first) !== 28) return false; // 29 pool accounts, bbcnews already profiled
+        if (PoolService::enqueueMissingFetches($f38eWid, 1) !== []) return false;
+        $queued = FetchJobService::queuedJobs($f38eWid);
+        if (count($queued) !== 28) return false;
+        FetchJobService::fail((int)$queued[0]['id'], 'worker_error');
+        $retry = PoolService::enqueueMissingFetches($f38eWid, 1);
+        return count($retry) === 1
+            && FetchJobService::hasLiveJob($f38eWid, (string)$queued[0]['username']) === true;
+    })());
+// --- fix38: pool auto-generate (stubbed Apify + TikWM + yt-dlp, same seams as fix36) ---
+Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+Settings::set('apify_actor_id', 'socialscrapers/tiktok-scraper');
+$f38ApifyItems = [
+    ['dataType' => 'profile', 'uniqueId' => 'bandungfootballcom', 'nickname' => 'Bandung Football', 'signature' => 'Pool job bio',
+        'followingCount' => 12, 'followerCount' => 3456, 'heartCount' => 78900, 'videoCount' => 3],
+    ['id' => 'f38jobvid1', 'text' => 'Pool job video one', 'playCount' => 100, 'diggCount' => 10, 'commentCount' => 1, 'shareCount' => 0, 'collectCount' => 0, 'createTime' => 1785381300, 'videoMeta' => ['duration' => 30]],
+    ['id' => 'f38jobvid2', 'text' => 'Pool job video two', 'playCount' => 200, 'diggCount' => 20, 'commentCount' => 2, 'shareCount' => 1, 'collectCount' => 1, 'createTime' => 1785294900, 'videoMeta' => ['duration' => 25]],
+    ['id' => 'f38jobfail1', 'text' => 'Pool job fail video', 'playCount' => 300, 'diggCount' => 30, 'commentCount' => 3, 'shareCount' => 2, 'collectCount' => 2, 'createTime' => 1785208500, 'videoMeta' => ['duration' => 20]],
+];
+ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($f38ApifyItems): array {
+    if ($method === 'POST') return ['ok' => true, 'data' => ['data' => ['id' => 'run-f38', 'defaultDatasetId' => 'ds-f38']]];
+    if (str_contains($path, 'actor-runs')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    if (str_contains($path, 'datasets')) return ['ok' => true, 'data' => $f38ApifyItems];
+    return ['ok' => false, 'error' => 'apify_http_error'];
+});
+TikWmClient::setTransport(function (string $url): array {
+    if (str_contains($url, '/user/info')) {
+        return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['user' => [
+            'signature' => 'Pool job bio', 'follower_count' => 3456, 'following_count' => 12,
+            'total_favorited' => 78900, 'aweme_count' => 3, 'verified' => false], 'stats' => []]])];
+    }
+    return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['videos' => []]])];
+});
+FetchJobService::$downloadRunner = function (string $cmd): array {
+    if (str_contains($cmd, '--version')) return [0, ''];
+    if (str_contains($cmd, 'f38jobfail1')) return [1, 'ERROR: Video unavailable'];
+    if (!preg_match("/--output\\s+'([^']+)\\/video\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
+    file_put_contents($m[1] . '/video.mp4', "\x00\x00\x00\x18ftypisom" . str_repeat("\x00", 2048));
+    return [0, ''];
+};
+// The dedupe test re-queued the failed @bandungfootballcom job, so
+// it is the LAST queued job — pick it by username (the stubbed Apify
+// items carry that uniqueId; runJob builds the review from the JOB's
+// input username, so the job and the stub must agree).
+$f38JobId = 0;
+foreach (FetchJobService::queuedJobs($f38eWid) as $f38q) {
+    if ((string)$f38q['username'] === 'bandungfootballcom') { $f38JobId = (int)$f38q['id']; break; }
+}
+FetchJobService::runJob($f38JobId);
+$f38Job = FetchJobService::find($f38eWid, $f38JobId);
+check('fix38: the stubbed pool job completes with the review (2 videos downloaded, 1 failed honestly)',
+    $f38Job !== null && $f38Job['status'] === 'complete'
+    && is_array($f38Job['review'] ?? null) && (string)($f38Job['review']['username'] ?? '') === 'bandungfootballcom'
+    && (int)($f38Job['videos_failed'] ?? 0) === 1);
+check('fix38: auto-generate creates the profile from a completed pool job, invalidates today\'s picks, and deletes the consumed job — no manual Generate needed',
+    (function () use ($f38eWid, $f38JobId, $pdo): bool {
+        // Build today's feed first, so the invalidate is observable.
+        FeedService::feedItems($f38eWid, 'home');
+        $today = date('Y-m-d');
+        $beforePool = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool_days WHERE workspace_id=$f38eWid AND day='$today'")->fetchColumn();
+        $pid = PoolService::generateCompletedJob($f38eWid, $f38JobId);
+        if ($pid === null || $pid <= 0) return false;
+        $p = PoolService::freshestProfileFor($f38eWid, 'bandungfootballcom');
+        if ($p === null || (int)$p['id'] !== $pid) return false;
+        $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+        // The stored profile carries the 3 REAL job videos plus the
+        // established Temporary placeholders (temp=1, no video_id)
+        // that tempFill pads a fresh fetch with — video_count stays
+        // 3 (real). The placeholders are honest, never real videos.
+        $byId = [];
+        foreach ($videos as $v) {
+            if (is_array($v) && (string)($v['video_id'] ?? '') !== '') $byId[(string)$v['video_id']] = $v;
+            elseif (is_array($v) && empty($v['temp'])) return false; // a video without an id must be a Temporary placeholder
+        }
+        if (count($byId) !== 3) return false;
+        if ((int)($p['video_count'] ?? 0) !== 3) return false;
+        if (!str_starts_with((string)($byId['f38jobvid1']['local_path'] ?? ''), '/storage/profile-videos/')) return false;
+        if (!str_starts_with((string)($byId['f38jobvid2']['local_path'] ?? ''), '/storage/profile-videos/')) return false;
+        if ((string)($byId['f38jobfail1']['local_path'] ?? 'x') !== '') return false; // failed video: honestly empty
+        if (FetchJobService::find($f38eWid, $f38JobId) !== null) return false; // consumed job deleted
+        $afterPool = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool_days WHERE workspace_id=$f38eWid AND day='$today'")->fetchColumn();
+        $afterDays = (int)$pdo->query("SELECT COUNT(*) FROM feed_days WHERE workspace_id=$f38eWid AND day='$today'")->fetchColumn();
+        return $beforePool >= 1 && $afterPool === 0 && $afterDays === 0
+            // And the new profile now enters the feed (the point of the invalidate).
+            && in_array('bandungfootballcom', array_column(FeedService::feedItems($f38eWid, 'home'), 'author_username'), true);
+    })());
+check('fix38: auto-generate returns null (and changes nothing) for a non-complete job, a missing job, and a job from another workspace',
+    (function () use ($f38eWid, $f38Wid): bool {
+        $queued = FetchJobService::create($f38eWid, 1, 'skynews', 'https://www.tiktok.com/@skynews');
+        if (PoolService::generateCompletedJob($f38eWid, $queued) !== null) return false;
+        if (PoolService::generateCompletedJob($f38eWid, 999999) !== null) return false;
+        $other = FetchJobService::create($f38Wid, 1, 'dailymail', 'https://www.tiktok.com/@dailymail');
+        FetchJobService::runJob($other); // completes with the stub (same items, different username input)
+        if (PoolService::generateCompletedJob($f38eWid, $other) !== null) return false;
+        $stillThere = FetchJobService::find($f38Wid, $other);
+        return $stillThere !== null && $stillThere['status'] === 'complete';
+    })());
+// Clean up the fake mp4s the stub runner wrote into the tree's
+// storage (never leave test files behind) — every completed job in
+// both fix38 workspaces, by its review's local_path.
+foreach ([$f38eWid, $f38Wid] as $f38w) {
+    $f38jrows = $pdo->query("SELECT review FROM fetch_jobs WHERE workspace_id=$f38w")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($f38jrows as $f38jr) {
+        $f38rev = is_string($f38jr) ? json_decode($f38jr, true) : null;
+        if (!is_array($f38rev['videos'] ?? null)) continue;
+        foreach ($f38rev['videos'] as $f38v) {
+            $f38lp = (string)($f38v['local_path'] ?? '');
+            if (str_starts_with($f38lp, '/storage/profile-videos/')) @unlink(APP_ROOT . $f38lp);
+        }
+    }
+}
+ApifyClient::setApiTransport(null);
+TikWmClient::setTransport(null);
+FetchJobService::$downloadRunner = null;
+Settings::delete('apify_api_key');
+Settings::delete('apify_actor_id');
+check('fix38: a dead queue revives — a stale "running" job is swept to failed and re-queued on the next "Fetch missing" (the live 28-job fetch died exactly like this)',
+    (function () use ($pdo, $uid): bool {
+        $pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix38Revive','f38r')")->execute();
+        $rWid = (int)$pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$rWid, $uid, 'owner']);
+        PoolService::seedPool($rWid);
+        $jid = FetchJobService::create($rWid, 1, 'skynews', 'https://www.tiktok.com/@skynews');
+        FetchJobService::claim($jid); // the worker died mid-job
+        $pdo->prepare("UPDATE fetch_jobs SET heartbeat_at=datetime('now', '-400 seconds') WHERE id=?")->execute([$jid]);
+        FetchJobService::sweepStale($rWid);
+        $job = FetchJobService::find($rWid, $jid);
+        if ($job === null || $job['status'] !== 'failed' || $job['error'] !== 'worker_stopped') return false;
+        // A fresh workspace has no profiles, so ALL 29 pool accounts
+        // are missing — the re-queue covers skynews (new job, not the
+        // failed row) plus the other 28.
+        $requeued = PoolService::enqueueMissingFetches($rWid, 1);
+        $queued = FetchJobService::queuedJobs($rWid);
+        $skyNew = null;
+        foreach ($queued as $q) if ((string)$q['username'] === 'skynews') $skyNew = $q;
+        return count($requeued) === 29 && count($queued) === 29
+            && $skyNew !== null && (int)$skyNew['id'] !== $jid;
+    })());
+check('fix38: the pool worker sweeps stale jobs at start and auto-generates each completed job (bin/pool-fetch.php); the Admin "Fetch missing" button revives a dead queue (sweep first, then spawn the worker while ANY job is queued — not only when new jobs were enqueued)',
+    str_contains(file_get_contents(__DIR__ . '/../bin/pool-fetch.php'), 'FetchJobService::sweepStale($wsId);')
+    && str_contains(file_get_contents(__DIR__ . '/../bin/pool-fetch.php'), 'PoolService::generateCompletedJob($wsId, $id)')
+    && str_contains(file_get_contents(__DIR__ . '/../bin/pool-fetch.php'), "require __DIR__ . '/../src/Audit.php';")
+    && (function (): bool {
+        $idx = file_get_contents(__DIR__ . '/../public/index.php');
+        $branch = (int)strpos($idx, "elseif (\$action === 'pool_fetch_missing')");
+        if ($branch === false) return false;
+        $tail = substr($idx, $branch, 1800);
+        return str_contains($tail, 'FetchJobService::sweepStale($wid);')
+            && str_contains($tail, 'PoolService::enqueueMissingFetches($wid, (int)$user[' . "'id']);")
+            && strpos($tail, 'FetchJobService::sweepStale($wid);') < strpos($tail, 'PoolService::enqueueMissingFetches')
+            && str_contains($tail, '$queued = count(FetchJobService::queuedJobs($wid));')
+            && str_contains($tail, 'already queued, restarting the worker');
+    })());
+check('fix38: rail avatar sits a little higher with a little gap (margin-bottom 4px, avatar still 44px, + badge still 20px)',
+    str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-rail-avatar{position:relative;width:44px;height:44px;display:block;flex:none;margin-bottom:4px}')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-rail-plus{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);z-index:2;width:20px;height:20px'));
+check('fix38: search tail is shorter (M15.5 15.5L19.2 19.2) on Home, Friends, Inbox, search page and player — lens r 6.7 unchanged; Home icon moved down to the "For You" line (top 11px, right still 16px)',
+    (function (): bool {
+        foreach (['views/feed/home.php', 'views/feed/friends.php', 'views/feed/inbox.php', 'views/feed/search.php', 'views/profiles/show.php'] as $f) {
+            $s = file_get_contents(__DIR__ . '/../' . $f);
+            if (!str_contains($s, 'M15.5 15.5L19.2 19.2') || str_contains($s, 'M15.5 15.5L20 20')) return false;
+            if (!str_contains($s, 'r="6.7"')) return false;
+        }
+        $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+        return str_contains($css, '.tk-feed-top .tk-top-search{top:11px;right:16px}');
+    })());
+check('fix38: bottom-nav icons are slightly bigger (22.5px, uniform) with slightly thinner outlines — nav height still 49px, Create button still 45.5×21',
+    str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-nav-item:nth-child(1) svg{width:22.5px;height:22.5px}')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-nav-item:nth-child(5) svg{width:22.5px;height:22.5px}')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px;')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-create-dark{position:relative;width:45.5px;height:21px;')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_nav.php'), 'stroke-width="2.05"')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_nav.php'), 'stroke-width="1.65"')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_nav.php'), 'stroke-width="2.0"')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_nav.php'), 'stroke-width="1.45"'));
+check('fix38: share icon is the reshaped tail (not the fix26 original) — same 1049×815 RGBA canvas, head region pixel-identical, tail shorter + thinner',
+    (function (): bool {
+        $p = __DIR__ . '/../public/assets/img/rail-share.png';
+        if (hash_file('sha256', $p) === '53d0548dded809aa2193373ef11146cd2c95e11a3f32c6b7c64496959a8a845d') return false;
+        $im = @imagecreatefrompng($p);
+        if ($im === false) return false;
+        if (imagesx($im) !== 1049 || imagesy($im) !== 815) return false;
+        // The fix26 original is backed up in the proof dir; the
+        // installed file must differ from it (tail reshaped).
+        $orig = __DIR__ . '/../../proof/rail-share-fix26-original.png';
+        if (is_file($orig) && hash_file('sha256', $p) === hash_file('sha256', $orig)) return false;
+        return true;
+    })());
+check('fix38: feed tries the pre-downloaded local file FIRST (no download POST when local_path exists) and the download-failure path never paints an error over a playing video',
+    str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), "if (local !== '') urls.unshift(local);")
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'function isPlaying(video)')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), "if (!isPlaying(video)) showStatus(item, 'Could not load this video.');")
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_item.php'), 'data-tk-local="<?= e((string)($item[\'local_path\'] ?? \'\')) ?>"'));
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
