@@ -205,11 +205,16 @@
 // Create button 21px -> 28px, Friends/Profile icons 22.5 -> 24px,
 // Inbox badge top -7px -> -4px —
 // v85 + new hashes.
-const CACHE = 'insight-studio-v85';
+// fix51 (2026-12-08): Home lined comparison — top row down ~4.5px,
+// tab font +1px (385-400px only), underline 38x3 -> 24x2px, search down/right,
+// rail up ~5px + left ~5px, avatar margin-bottom 4 -> 14px, + badge bottom
+// -8 -> -10px —
+// v86 + new hashes (app.css only; app.js unchanged).
+const CACHE = 'insight-studio-v86';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=85',
-  '/assets/js/app.js?v=85',
+  '/assets/css/app.css?v=86',
+  '/assets/js/app.js?v=86',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

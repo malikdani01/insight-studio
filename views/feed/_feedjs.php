@@ -729,9 +729,13 @@
   // vertical space is BLACK and the caption sits at the bottom of
   // the feed area. The media container is sized by aspect-ratio
   // (width / aspect) so a short video leaves a black band below it;
-  // a tall video (aspect <= 9:16) is capped at full height by
+  // a video TALLER than the feed item is capped at full height by
   // max-height and cover-fills exactly like now. Photos centre
   // (black above and below) via the tk-item-photo class on the item.
+  // fix51 (2026-12-08): "taller than the item" is judged against the
+  // item's own aspect, not 9/16 — a 9:16 video on a 9:20.5 phone
+  // leaves a ~110 CSS black band (two same-phone real shots prove
+  // it), so only videos taller than the item cover-fill.
   // Fallback when the aspect is unknown: no aspect set, flex:1 fills
   // (the current 9:16 cover behaviour). The cover thumbnail is a
   // proportional resize (ThumbnailStore preserves aspect), so its
@@ -740,10 +744,18 @@
   function applyAspect(item, w, h) {
     if (!w || !h || w <= 0 || h <= 0) return;
     var ar = w / h;
-    // Tall (9:16 or taller, ar <= 9/16): full-height cover, as now —
-    // a 9:16 video fills the screen with the caption on it (deploy
-    // #23). Only WIDER videos get the native-aspect black band.
-    if (ar <= 9 / 16) return;
+    // fix51 (2026-12-08): the video fills the screen ONLY when it is
+    // TALLER than the feed item itself. A 9:16 video on the user's
+    // 9:20.5 phone (item 393x812.5 CSS, aspect 0.484) is WIDER than the
+    // item, so it leaves a black band below it — exactly like real
+    // TikTok (two same-phone real shots: Noordin + jet-ski, both 9:16,
+    // video ends ~736 CSS, band ~110 CSS, caption in the band). The
+    // old ar <= 9/16 threshold treated 9:16 as "fills the screen"
+    // (deploy #23, 15:21 shot) — true only on a 9:16 screen. Compare
+    // against the item's own aspect, so any screen size is correct:
+    // taller videos still cover-fill, 9:16 and wider get the band.
+    var itemAr = item.clientWidth / item.clientHeight;
+    if (itemAr > 0 && ar <= itemAr) return;
     var media = item.querySelector('.tk-item-media');
     if (!media) return;
     media.style.aspectRatio = w + ' / ' + h;

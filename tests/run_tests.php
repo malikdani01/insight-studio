@@ -4346,7 +4346,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v85')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v86')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4718,6 +4718,13 @@ $shellHashes = [
     // Create button 21px -> 28px, Friends/Profile icons 22.5 -> 24px,
     // Inbox badge top -7px -> -4px —
     // v85 + new hashes.
+    // fix51 (2026-12-08): Home lined comparison — top row down ~4.5px,
+    // tab font +1px (385-400px only), underline 38x3 -> 24x2px, search
+    // down/right, rail up ~5px + left ~5px, avatar margin-bottom
+    // 4 -> 14px, + badge bottom -8 -> -10px; video band via _feedjs
+    // applyAspect threshold —
+    // v86 + new hashes (app.css only; app.js unchanged).
+    'insight-studio-v86' => ['app.js' => 'c5efe3ffb3eb1b3288d1fda65110c3ad', 'app.css' => '5a1d9342fc90e33ab1b6c55725ad6a66'],
     'insight-studio-v85' => ['app.js' => '0bdb213a4f45578dd9e53db2e0e12c69', 'app.css' => 'aa6dc3f33f79a1dae5487c645642122c'],
     'insight-studio-v84' => ['app.js' => 'f3dd852187f1eb0decfbecec4cf68e5f', 'app.css' => '4aaecd18872f31b8ca6787db9b30d93f'],
     'insight-studio-v83' => ['app.js' => '8bace9b7b7a450a8c3c53c2bb713868d', 'app.css' => '6726dead8d9cb96143e65396a129eca9'],
@@ -6405,7 +6412,7 @@ $idxSrc = file_get_contents(__DIR__ . '/../public/index.php');
 $feedJsSrc = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
 $itemSrc = file_get_contents(__DIR__ . '/../views/feed/_item.php');
 $pfShowSrc = file_get_contents(__DIR__ . '/../views/profiles/show.php');
-check('cmpdec7: Home has 5 tabs (STEM | Community | Nearby | Following | For You — user FINAL decision 2026-12-07 ~14:29, Dec 7 14:06 recording), left start x~17, 14.5px (fix26 Steer 13: user asked for a bit bigger), underline 23px, gap 10px; /home whitelists stem/nearby (tv/local gone)',
+check('cmpdec7: Home has 5 tabs (STEM | Community | Nearby | Following | For You — user FINAL decision 2026-12-07 ~14:29, Dec 7 14:06 recording), left start x~17, 14.5px (fix26 Steer 13: user asked for a bit bigger), underline 23px, gap 10px; /home whitelists stem/nearby (tv/local gone) — fix51 (2026-12-08): padding-top 15px, underline 24x2, gap 8px ≤400px, tab font 15.5px ≥385px (same-phone real shot)',
     str_contains($s9HomeView, '>STEM</a>') && str_contains($s9HomeView, '>Community</a>')
     && str_contains($s9HomeView, '>Nearby</a>') && str_contains($s9HomeView, '>Following</a>')
     && str_contains($s9HomeView, '>For You</a>') && !str_contains($s9HomeView, 'tk-tab-tv')
@@ -6416,13 +6423,13 @@ check('cmpdec7: Home has 5 tabs (STEM | Community | Nearby | Following | For You
     && str_contains($s9Css, '.tk-top-tabs{display:flex;gap:10px}')
     && !str_contains($s9Css, '.tk-tab-tv{margin-right:13px')
     && str_contains($s9Css, 'white-space:nowrap;flex:none')
-    && str_contains($s9Css, 'width:38px;height:3px')
-    && str_contains($s9Css, 'padding:10.5px 12px 0 17px')
-    && str_contains($s9Css, '@media (max-width:400px)') && str_contains($s9Css, '.tk-top-tabs{gap:6px}'));
-check('instant: tab row at ≤400px (fix27 Steer 17+19+23: 14.5px tabs, 8px gaps (was 9.5 — Steer 23: 9.5px put For You at 322.4 vs search at 318, a 4.4px headless overlap; 8px leaves a 1.6px gap at 360), 16px left padding, 28px search at right 14px + top 8.5px so the row clears the search at 360 CSS)',
+    && str_contains($s9Css, 'width:24px;height:2px')
+    && str_contains($s9Css, 'padding:15px 12px 0 17px')
+    && str_contains($s9Css, '@media (max-width:400px)') && str_contains($s9Css, '.tk-top-tabs{gap:8px}'));
+check('instant: tab row at ≤400px (fix27 Steer 17+19+23: 14.5px tabs, 8px gaps (was 9.5 — Steer 23: 9.5px put For You at 322.4 vs search at 318, a 4.4px headless overlap; 8px leaves a 1.6px gap at 360), 16px left padding, 28px search at right 14px + top 8.5px so the row clears the search at 360 CSS) — fix51 (2026-12-08): padding-left 12px (row shifts left 4px so the wider gaps still clear the search at 360)',
     str_contains($s9Css, '.tk-feed-top .tk-top-tabs a{padding-left:1px;padding-right:1px;letter-spacing:-1px}')
     && !str_contains($s9Css, '.tk-top-tabs a{font-size:13px')
-    && str_contains($s9Css, '.tk-feed-top{padding-left:16px}')
+    && str_contains($s9Css, '.tk-feed-top{padding-left:12px}')
     && str_contains($s9Css, '.tk-feed-top .tk-top-search{width:28px;height:28px}')
     && str_contains($s9Css, '.tk-feed-top .tk-top-search svg{width:28px;height:28px}'));
 check('instant: refreshAvatars falls back to the LATEST same-username avatar — a fresh fetch creates an avatar-less profile row (profile 19: TikWM returns no avatar for vaultclips9) while the older row (profile 18) carries the avatar the user uploaded; the rail must show the photo, not a silhouette (live Home showed 25/25 silhouettes, 2026-12-07 ~15:24 PKT)',
@@ -6441,13 +6448,13 @@ check('instant: the FIRST feed item\'s cover loads eager with high priority (the
     str_contains($itemSrc, 'fetchpriority="high"') && str_contains($itemSrc, '$itemFirst'));
 check('instant: fonts.gstatic.com is preconnected (the font files come from there, not googleapis.com — the missing preconnect cost a DNS+TLS round-trip before the first glyph)',
     str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'https://fonts.gstatic.com" crossorigin'));
-check('overlay: feed item is the OVERLAY layout (video cover-fills the whole item, caption is an absolute overlay at the bottom, NO black caption band, NO progress bar, NO sound button); rail 46, disc 37, rail right 3px, share shows the count or the word "Share" (2026-12-07 user decision on the 15:21 real shot — supersedes the s9corr two-zone); fix26 Steer 9: a video WIDER than 9:16 shows at its native aspect with a black band BELOW it (the video band, not a caption band) — the 9:16 cover behaviour is unchanged',
+check('overlay: feed item is the OVERLAY layout (video cover-fills the whole item, caption is an absolute overlay at the bottom, NO black caption band, NO progress bar, NO sound button); rail 46, disc 37, rail right 8px + bottom 13px (fix51), share shows the count or the word "Share" (2026-12-07 user decision on the 15:21 real shot — supersedes the s9corr two-zone); fix26 Steer 9: a video WIDER than 9:16 shows at its native aspect with a black band BELOW it (the video band, not a caption band) — fix51 (2026-12-08): the 9:16 cover behaviour is SUPERSEDED — two same-phone real shots prove a 9:16 video leaves a ~110 CSS black band on the 9:20.5 phone (caption in the band); only videos TALLER than the item cover-fill (applyAspect threshold is now the item aspect, not 9/16)',
     str_contains($itemSrc, 'tk-item-media') && !str_contains($itemSrc, 'tk-caption-band')
     && !str_contains($itemSrc, 'tk-progress') && !str_contains($itemSrc, 'tk-sound')
     && str_contains($s9Css, '.tk-item{') && str_contains($s9Css, 'display:flex;flex-direction:column')
     && !str_contains($s9Css, '.tk-caption-band{') && !str_contains($s9Css, 'min-height:104px')
     && str_contains($s9Css, '.tk-caption{position:absolute;left:12px;right:76px;bottom:10px')
-    && str_contains($s9Css, '.tk-rail{position:absolute;right:3px;bottom:8px')
+    && str_contains($s9Css, '.tk-rail{position:absolute;right:8px;bottom:13px')
     && str_contains($itemSrc, "\$sharesLabel") && str_contains($itemSrc, "'Share'"));
 check('overlay: who-line is the NAME ONLY — no "· date" (real shows just "SoTa Brand"); the verified check and the region-flag logic stay',
     !str_contains($itemSrc, "posted_ago") && str_contains($itemSrc, 'tk-verified')
@@ -6753,18 +6760,19 @@ check('fix28: playback retries 1× with backoff (1.5s) + 90s abort timeout (was 
     && str_contains($feedJsSrc, 'r.status === 503')
     && str_contains($feedJsSrc, 'r.status === 422 || r.status === 404')
     && str_contains($feedJsSrc, 'video.readyState >= 2'));
-check('fix26: native aspect ratio — applyAspect sizes the media by width/aspect and only for videos WIDER than 9:16 (tall videos keep the full-height cover); photos centre via tk-item-photo',
+check('fix26: native aspect ratio — applyAspect sizes the media by width/aspect and only for videos WIDER than the feed item itself (videos taller than the item keep the full-height cover); photos centre via tk-item-photo — fix51 (2026-12-08): threshold was 9/16, but a 9:16 video on the 9:20.5 phone leaves a band (two same-phone real shots)',
     str_contains($feedJsSrc, 'function applyAspect')
-    && str_contains($feedJsSrc, 'if (ar <= 9 / 16) return;')
+    && str_contains($feedJsSrc, 'var itemAr = item.clientWidth / item.clientHeight;')
+    && str_contains($feedJsSrc, 'if (itemAr > 0 && ar <= itemAr) return;')
     && str_contains($feedJsSrc, "media.style.aspectRatio = w + ' / ' + h")
     && str_contains($itemSrc, 'tk-item-photo')
     && str_contains($s9Css, '.tk-item.tk-item-photo{justify-content:center}'));
 check('fix26: feed avatar has an onerror fallback to the silhouette (the live 22:03 shot showed an empty avatar circle when the photo 404d) and the cover keeps its retry-then-hide handler',
     str_contains($itemSrc, 'onerror="this.remove()"')
     && str_contains($feedJsSrc, "cover.addEventListener('error'"));
-check('fix27: rail — disc stays 37 (NOT shrunk to 32: the agent\'s precise measurement on FIVE shots — old 720 real 70px, new 1080 HOME/FRIENDS/PLAYER 102–105px — shows the real disc is 9.35–9.72% of width and ours is 9.34%, so it already matches; the Steer 18 8.3% figure was a coarse-map underestimate), rail right 3, white avatar ring removed, + badge 20px with no black border, count line-height 16 (Steer 16: real rail pitch ~60) — SUPERSEDED by fix29 (2026-12-08): user-directed enlargement (Steer 1+3+4) — disc 37→42 (low end of 42–46, "a little bit bigger"), counts 12px/16lh→14px/18lh; + badge stays 20px (Steer 3 item 7) — REVERTED by fix31 (2026-12-08): user saw the before/after and reverted the counts to fix27 — counts 14px/18lh→12px/16lh (disc 42 + avatar 44 are KEPT)',
+check('fix27: rail — disc stays 37 (NOT shrunk to 32: the agent\'s precise measurement on FIVE shots — old 720 real 70px, new 1080 HOME/FRIENDS/PLAYER 102–105px — shows the real disc is 9.35–9.72% of width and ours is 9.34%, so it already matches; the Steer 18 8.3% figure was a coarse-map underestimate), rail right 8 + bottom 13 (fix51, 2026-12-08: rail ~5 CSS too low + ~5.3 too far right vs same-phone real), white avatar ring removed, + badge 20px with no black border, count line-height 16 (Steer 16: real rail pitch ~60) — SUPERSEDED by fix29 (2026-12-08): user-directed enlargement (Steer 1+3+4) — disc 37→42 (low end of 42–46, "a little bit bigger"), counts 12px/16lh→14px/18lh; + badge stays 20px (Steer 3 item 7) — REVERTED by fix31 (2026-12-08): user saw the before/after and reverted the counts to fix27 — counts 14px/18lh→12px/16lh (disc 42 + avatar 44 are KEPT)',
     str_contains($s9Css, '.tk-disc{width:42px;height:42px')
-    && str_contains($s9Css, '.tk-rail{position:absolute;right:3px;bottom:8px')
+    && str_contains($s9Css, '.tk-rail{position:absolute;right:8px;bottom:13px')
     && !str_contains($s9Css, 'box-shadow:0 0 0 1.5px #fff')
     && str_contains($s9Css, '.tk-rail-plus{') && str_contains($s9Css, 'width:20px;height:20px')
     && str_contains($s9Css, '.tk-rail-count{font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);line-height:16px}'));
@@ -6879,14 +6887,14 @@ check('fix27: the active video is background-downloaded while it plays from a CD
     && str_contains($feedJsSrc, 'loopStallTimer')
     && str_contains($feedJsSrc, '}, 4000);')
     && str_contains($feedJsSrc, 'video.src = local; video.load();'));
-check('fix27: rail sizes (Steer 18+22+24, agent-measured on FIVE shots) — avatar 35, heart 28×24, comment 28×26, disc stays 37; bookmark stays 21.5×23.5 and share stays 29.5×22.5 (the agent\'s own measurement: real bookmark 37px/5.14% old and 56px/5.19% new vs ours 42px/4.67%, real share 48px/6.67% old and 73px/6.76% new vs ours 66px/7.34%, real disc 70px/9.72% old and 102–105px/9.35–9.72% new vs ours 84px/9.34% — narrowing the bookmark/share boxes would also shrink the rendered height under mask-size:contain, and the disc already matches, so the current boxes are the best compromise); + badge stays 20px but now z-index:2 so the full red circle renders ON TOP of the avatar photo (Steer 20) — SUPERSEDED by fix29 (2026-12-08): user-directed enlargement (Steer 1+3+4) — avatar 35→44, heart 28×24→34×32, comment 28×26→35×34, bookmark 21.5×23.5→28×34, share 29.5×22.5→38×36, disc 37→42, counts 12px→14px, rail gap 16→20px (every gap present, equal rhythm, bottom-to-top: disc→share→bookmark→comment→heart→avatar) — PARTLY REVERTED by fix31 (2026-12-08): user saw the before/after — the FOUR icons revert to fix27 (heart 34×32→28×24, comment 35×34→28×26, bookmark 28×34→21.5×23.5, share 38×36→29.5×22.5); avatar 44 + disc 42 are KEPT',
+check('fix27: rail sizes (Steer 18+22+24, agent-measured on FIVE shots) — avatar 35, heart 28×24, comment 28×26, disc stays 37; bookmark stays 21.5×23.5 and share stays 29.5×22.5 (the agent\'s own measurement: real bookmark 37px/5.14% old and 56px/5.19% new vs ours 42px/4.67%, real share 48px/6.67% old and 73px/6.76% new vs ours 66px/7.34%, real disc 70px/9.72% old and 102–105px/9.35–9.72% new vs ours 84px/9.34% — narrowing the bookmark/share boxes would also shrink the rendered height under mask-size:contain, and the disc already matches, so the current boxes are the best compromise); + badge stays 20px but now z-index:2 so the full red circle renders ON TOP of the avatar photo (Steer 20) — SUPERSEDED by fix29 (2026-12-08): user-directed enlargement (Steer 1+3+4) — avatar 35→44, heart 28×24→34×32, comment 28×26→35×34, bookmark 21.5×23.5→28×34, share 29.5×22.5→38×36, disc 37→42, counts 12px→14px, rail gap 16→20px (every gap present, equal rhythm, bottom-to-top: disc→share→bookmark→comment→heart→avatar) — PARTLY REVERTED by fix31 (2026-12-08): user saw the before/after — the FOUR icons revert to fix27 (heart 34×32→28×24, comment 35×34→28×26, bookmark 28×34→21.5×23.5, share 38×36→29.5×22.5); avatar 44 + disc 42 are KEPT — fix51 (2026-12-08): + badge bottom -8→-10px (real badge is centred on the photo\'s bottom edge)',
     str_contains($s9Css, '.tk-rail-avatar{position:relative;width:44px;height:44px')
     && str_contains($s9Css, '.tk-ico-heart{width:28px;height:24px')
     && str_contains($s9Css, '.tk-ico-comment{width:28px;height:26px')
     && str_contains($s9Css, '.tk-disc{width:42px;height:42px')
     && str_contains($s9Css, '.tk-ico-bookmark{width:21.5px;height:23.5px')
     && str_contains($s9Css, '.tk-ico-share{width:29.5px;height:22.5px')
-    && str_contains($s9Css, '.tk-rail-plus{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);z-index:2;width:20px;height:20px'));
+    && str_contains($s9Css, '.tk-rail-plus{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);z-index:2;width:20px;height:20px'));
 check('fix27: profile player rail matches the feed rail exactly (Steer 18+19+21+24) — avatar 35, heart 28×24, comment 28×26, bookmark 21.5×23.5, disc 35 (was 40; real player disc 105px in the new PLAYER shot = 9.72% of width = 35.0 CSS, and the player disc renders at its box size); three-dot stays 22×5 proportional (never forced square) — SUPERSEDED by fix29 (2026-12-08): user-directed enlargement, shared rail — avatar 35→44, heart 28×24→34×32, comment 28×26→35×34, bookmark 21.5×23.5→28×34, disc 35→42, rail gap 14→20 — PARTLY REVERTED by fix31 (2026-12-08): user — the player rail reverts the SAME way as the feed rail (heart/comment/bookmark back to fix27; avatar 44 + disc 42 KEPT; player gap 20→14, player rail-item font 14→12)',
     str_contains($s9Css, '.pf-player-rail-avatar{width:44px;height:44px')
     && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-heart{width:28px;height:24px')
@@ -6894,11 +6902,11 @@ check('fix27: profile player rail matches the feed rail exactly (Steer 18+19+21+
     && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-bookmark{width:21.5px;height:23.5px')
     && str_contains($s9Css, 'margin-top:-21px;width:42px;height:42px')
     && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:39px;right:12px;width:22px;height:5px'));
-check('fix27: Home top nav only (Steer 17+19+21+23) — tab gaps wider (8px ≤400px; was 9.5 — Steer 23: 9.5px put For You at 322.4 vs search at 318, a 4.4px headless overlap at 360; 8px leaves a 1.6px gap), text + search up 3.5px (padding-top 10.5, search top 8.5), underline fixed (bottom -3.5px), search left 2px (right 14) + bigger (28px); font 14.5px, underline 23×2, letter-spacing -1px and NO header background unchanged; the shared base .tk-top-search top/right are NOT touched (Friends/Inbox) — SUPERSEDED by fix29 (2026-12-08): user-directed (Steer 1+3+4+5) — underline 23×2→38×3, selected tab 14.5→15.5px (slightly bigger when selected), For You word-spacing +1.5px (a little bit, thoda sa), tab gap 8→6px ≤400px (so the wider selected For You still clears the search at 360), search lens r 6.5→6.7 + handle end 21→20.4 (lens a little bigger, handle a little shorter, exact-matched to real; the corrected SVG is shared Home+Friends+Inbox+Player). NOTE: Friends search is a flex item (position:static), so its position comes from the header padding (14px top, 17px right; measured x315 y14) — NOT Home\'s absolute top 8.5/right 14; the icon shape/size (28px, r=6.7, handle 20.4) IS identical on both pages — fix31 (2026-12-08, Steer 1+5): handle 20.4→20.0 (a little shorter still) + search 2px further left — Home right 14→16 (tightest gap 360 Following = 0.5px, still > 0) and Friends right padding 17→19 (x315→x313); Inbox search right 12→14 (same 2px left — it is ABSOLUTE, so it moves via right, not padding; the header padding stays 16); the corrected SVG is identical on Home+Friends+Inbox+Player (handle 20.0)',
-    str_contains($s9Css, '.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:10.5px 12px 0 17px')
-    && str_contains($s9Css, '.tk-top-tabs{gap:6px}')
-    && str_contains($s9Css, 'bottom:-3.5px;width:38px;height:3px')
-    && str_contains($s9Css, '.tk-feed-top .tk-top-search{top:11px;right:16px}') // fix38 item D (2026-12-08): Home search down 2.5px (8.5→11) so it sits on the "For You" text line — measured ~2.3–2.7px above it in the user's 11:12 PKT Home shot
+check('fix27: Home top nav only (Steer 17+19+21+23) — tab gaps wider (8px ≤400px; was 9.5 — Steer 23: 9.5px put For You at 322.4 vs search at 318, a 4.4px headless overlap at 360; 8px leaves a 1.6px gap), text + search up 3.5px (padding-top 10.5, search top 8.5), underline fixed (bottom -3.5px), search left 2px (right 14) + bigger (28px); font 14.5px, underline 23×2, letter-spacing -1px and NO header background unchanged; the shared base .tk-top-search top/right are NOT touched (Friends/Inbox) — SUPERSEDED by fix29 (2026-12-08): user-directed (Steer 1+3+4+5) — underline 23×2→38×3, selected tab 14.5→15.5px (slightly bigger when selected), For You word-spacing +1.5px (a little bit, thoda sa), tab gap 8→6px ≤400px (so the wider selected For You still clears the search at 360), search lens r 6.5→6.7 + handle end 21→20.4 (lens a little bigger, handle a little shorter, exact-matched to real; the corrected SVG is shared Home+Friends+Inbox+Player). NOTE: Friends search is a flex item (position:static), so its position comes from the header padding (14px top, 17px right; measured x315 y14) — NOT Home\'s absolute top 8.5/right 14; the icon shape/size (28px, r=6.7, handle 20.4) IS identical on both pages — fix31 (2026-12-08, Steer 1+5): handle 20.4→20.0 (a little shorter still) + search 2px further left — Home right 14→16 (tightest gap 360 Following = 0.5px, still > 0) and Friends right padding 17→19 (x315→x313); Inbox search right 12→14 (same 2px left — it is ABSOLUTE, so it moves via right, not padding; the header padding stays 16); the corrected SVG is identical on Home+Friends+Inbox+Player (handle 20.0) — fix51 (2026-12-08): padding-top 10.5→15px (row down ~4.5 CSS), gap 6→8px ≤400px, underline 38x3→24x2, search 11/16→16/14, tab font +1px ≥385px (real ink ~7% larger)',
+    str_contains($s9Css, '.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:15px 12px 0 17px')
+    && str_contains($s9Css, '.tk-top-tabs{gap:8px}')
+    && str_contains($s9Css, 'bottom:-3.5px;width:24px;height:2px')
+    && str_contains($s9Css, '.tk-feed-top .tk-top-search{top:16px;right:14px}') // fix51 (2026-12-08): Home search down 5px + right 2px (11→16, 16→14) onto the real tab line (same-phone real: search ink top 56.8 vs ours 52.0, left 354.9 vs 352.3); fix38 item D had it at 11/16
     && str_contains($s9Css, 'padding:14px 19px 0 17px')
     && str_contains($s9Css, '.tk-inbox-head{position:relative;display:flex;align-items:center;gap:12px;padding:8px 16px 6px 11px}')
     && str_contains($s9Css, '.tk-inbox-head .tk-top-search{width:24px;height:24px;top:8px;right:14px}')
@@ -6920,10 +6928,11 @@ check('fix27: Home top nav only (Steer 17+19+21+23) — tab gaps wider (8px ≤4
 // plainly with the measured real-vs-ours table + fresh screenshots
 // (Steer 2 KEY CONDITION) — the sizes are NOT claimed correct just
 // because the user directed them.
-check('fix29: selected tab is slightly bigger + For You word-spacing (Steer 3 item 3, Steer 4 item 1) — a.on is 15.5px (unselected stay 14.5px) so whichever tab is selected (For You or Following) renders slightly bigger; For You gets +1.5px word-spacing (a LITTLE BIT, thoda sa — not a big gap); underline is 38×3 (Steer 1 item 4)',
+check('fix29: selected tab is slightly bigger + For You word-spacing (Steer 3 item 3, Steer 4 item 1) — a.on is 15.5px (unselected stay 14.5px) so whichever tab is selected (For You or Following) renders slightly bigger; For You gets +1.5px word-spacing (a LITTLE BIT, thoda sa — not a big gap); underline is 24×2 (fix51, 2026-12-08: real underline is a 23.6 CSS bar, not 38) + a.on is 16.5px at 385-400px only (fix51: real ink ~7% larger; 360 keeps 15.5px so the row clears the search, and 412+ keeps it too — the base 10px gap already overlaps the search at 412 in main)',
     str_contains($s9Css, '.tk-top-tabs a.on{color:#fff;font-weight:700;font-size:15.5px}')
     && str_contains($s9Css, '.tk-top-tabs a:last-child{word-spacing:1.5px}')
-    && str_contains($s9Css, '.tk-top-tabs a.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-3.5px;width:38px;height:3px'));
+    && str_contains($s9Css, '.tk-top-tabs a.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-3.5px;width:24px;height:2px')
+    && str_contains($s9Css, '@media (min-width:385px) and (max-width:400px)') && str_contains($s9Css, '.tk-top-tabs a.on{font-size:16.5px}'));
 check('fix29: search icon corrected + shared (Steer 4 item 4, Steer 5) — lens r 6.5→6.7 (a little bigger) and handle end 21→20.4 (a little shorter), exact-matched to the real search icon (measured: real lens Ø 41 vs ours 39, real handle 19.3 vs ours 25.9 device px); the SAME corrected SVG renders on Home AND Friends (shared — fixing it once fixes both) — fix31 (Steer 1+5): handle 20.4→20.0 (a little shorter still) and the SAME corrected SVG is verified on ALL FOUR pages (Home + Friends + Inbox + Player) — fix38 item D (2026-12-08): handle 20.0→19.2 (a little shorter still)',
     str_contains($s9HomeView, 'r="6.7"') && str_contains($s9HomeView, 'M15.5 15.5L19.2 19.2')
     && str_contains($s9FriendsView, 'r="6.7"') && str_contains($s9FriendsView, 'M15.5 15.5L19.2 19.2')
@@ -6937,8 +6946,8 @@ check('fix31: feed progress line REMOVED (Steer 2, 2026-12-08 — user saw it li
     && !str_contains($s9HomeView, 'tk-item-progress')
     && !str_contains($s9FriendsView, 'tk-item-progress')
     && str_contains($p9GridView, 'pf-player-progress'));
-check('fix29: rail gap + nav badge + nav labels (Steer 2 item 3, Steer 3 items 4+6, Steer 4 rail gaps, fix28-nav brief) — rail gap 20px (every gap present, equal rhythm, bottom-to-top disc→share→bookmark→comment→heart→avatar); Inbox badge smaller + tucked in (9px, padding 0 3px, top -3, right -8 — was 10px/0 4px/-2/-16, sticking out 16px); nav labels 10px/500, line-height 12px, icon-to-label gap 5px (fix47, 2026-12-08: box gap 5→1px, ink gap now 4.1-5.8 vs real 3.9-5.2) — REVERTED by fix31 (2026-12-08): user saw the before/after — rail gap 20→16px (fix27) and counts 14→12px — fix31 Steer 8 (2026-12-08): user sent the real screenshot — the badge is a RED CIRCLE at the Inbox icon\'s top-right with the count in white; measured real (899 shot): badge Ø 40 device px = 16.0 CSS, digit 8px tall (font ~11px), centre 2.2px right + 1.4px below the bubble\'s top-right corner. So the badge is now a 16px circle (min-width 16, height 16, line-height 16, font 11px, top -4, right -9 — fix47: top -7→-4, centre was ~1 CSS below icon top vs real ~3.7); single digit = circle, 99+ = pill',
-    str_contains($s9Css, '.tk-rail{position:absolute;right:3px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}')
+check('fix29: rail gap + nav badge + nav labels (Steer 2 item 3, Steer 3 items 4+6, Steer 4 rail gaps, fix28-nav brief) — rail gap 20px (every gap present, equal rhythm, bottom-to-top disc→share→bookmark→comment→heart→avatar); fix51 (2026-12-08): rail right 3→8px + bottom 8→13px (gap stays 16px); Inbox badge smaller + tucked in (9px, padding 0 3px, top -3, right -8 — was 10px/0 4px/-2/-16, sticking out 16px); nav labels 10px/500, line-height 12px, icon-to-label gap 5px (fix47, 2026-12-08: box gap 5→1px, ink gap now 4.1-5.8 vs real 3.9-5.2) — REVERTED by fix31 (2026-12-08): user saw the before/after — rail gap 20→16px (fix27) and counts 14→12px — fix31 Steer 8 (2026-12-08): user sent the real screenshot — the badge is a RED CIRCLE at the Inbox icon\'s top-right with the count in white; measured real (899 shot): badge Ø 40 device px = 16.0 CSS, digit 8px tall (font ~11px), centre 2.2px right + 1.4px below the bubble\'s top-right corner. So the badge is now a 16px circle (min-width 16, height 16, line-height 16, font 11px, top -4, right -9 — fix47: top -7→-4, centre was ~1 CSS below icon top vs real ~3.7); single digit = circle, 99+ = pill',
+    str_contains($s9Css, '.tk-rail{position:absolute;right:8px;bottom:13px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}')
     && str_contains($s9Css, '.tk-nav-badge{position:absolute;top:-4px;right:-9px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700;min-width:16px;height:16px;padding:0 3px;border-radius:999px;line-height:16px;text-align:center}')
     && str_contains($s9Css, '.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;font-weight:500')
     && str_contains($s9Css, '.tk-rail-count{font-size:12px;font-weight:600'));
@@ -7357,9 +7366,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v85 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v85')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=85'));
+check('fix36: no shell file changed — CACHE stays v86 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v86')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=86'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7396,9 +7405,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v85 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v85')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=85'));
+check('fix37: no shell file changed — CACHE stays v86 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v86')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=86'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -7668,10 +7677,10 @@ check('fix38: the pool worker sweeps stale jobs at start and auto-generates each
             && str_contains($tail, '$queued = count(FetchJobService::queuedJobs($wid));')
             && str_contains($tail, 'already queued, restarting the worker');
     })());
-check('fix38: rail avatar sits a little higher with a little gap (margin-bottom 4px, avatar still 44px, + badge still 20px)',
-    str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-rail-avatar{position:relative;width:44px;height:44px;display:block;flex:none;margin-bottom:4px}')
-    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-rail-plus{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);z-index:2;width:20px;height:20px'));
-check('fix38: search tail is shorter (M15.5 15.5L19.2 19.2) on Home, Friends, Inbox, search page and player — lens r 6.7 unchanged; Home icon moved down to the "For You" line (top 11px, right still 16px)',
+check('fix38: rail avatar sits a little higher with a little gap (margin-bottom 4px, avatar still 44px, + badge still 20px) — fix51 (2026-12-08): margin-bottom 4→14px (real avatar centre 13.9 CSS higher, badge→heart gap 5.7 wider; avatar stays 44px — real photo is ~45 CSS, not 42) + badge bottom -8→-10px (real badge is centred on the photo\'s bottom edge)',
+    str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-rail-avatar{position:relative;width:44px;height:44px;display:block;flex:none;margin-bottom:14px}')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-rail-plus{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);z-index:2;width:20px;height:20px'));
+check('fix38: search tail is shorter (M15.5 15.5L19.2 19.2) on Home, Friends, Inbox, search page and player — lens r 6.7 unchanged; Home icon moved down to the "For You" line (top 11px, right still 16px) — fix51 (2026-12-08): top 11→16px, right 16→14px (same-phone real: search ink top 56.8 vs ours 52.0, left 354.9 vs 352.3)',
     (function (): bool {
         foreach (['views/feed/home.php', 'views/feed/friends.php', 'views/feed/inbox.php', 'views/feed/search.php', 'views/profiles/show.php'] as $f) {
             $s = file_get_contents(__DIR__ . '/../' . $f);
@@ -7679,7 +7688,7 @@ check('fix38: search tail is shorter (M15.5 15.5L19.2 19.2) on Home, Friends, In
             if (!str_contains($s, 'r="6.7"')) return false;
         }
         $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
-        return str_contains($css, '.tk-feed-top .tk-top-search{top:11px;right:16px}');
+        return str_contains($css, '.tk-feed-top .tk-top-search{top:16px;right:14px}');
     })());
 check('fix38: bottom-nav icons are slightly bigger (22.5px, uniform) with slightly thinner outlines — nav height still 49px, Create button still 45.5×21 — PARTLY SUPERSEDED by fix47 (2026-12-08): Friends + Profile are now 24px and Create is 45.5×28; the nth-child(1) 22.5 assertion below is still the fix38 value',
     str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-nav-item:nth-child(1) svg{width:22.5px;height:22.5px}')

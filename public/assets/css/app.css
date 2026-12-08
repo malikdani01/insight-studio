@@ -2077,7 +2077,11 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-load{position:absolute;left:50%;top:58%;transform:translateX(-50%);z-index:3;background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer}
 .tk-status{position:absolute;left:0;right:0;top:64%;text-align:center;color:rgba(255,255,255,.85);font-size:13px;z-index:3;margin:0}
 .tk-photo-pill{position:absolute;top:14px;right:12px;z-index:3;background:rgba(0,0,0,.5);color:#fff;font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px}
-.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:10.5px 12px 0 17px;pointer-events:none}
+/* fix51 (2026-12-08): top row sits ~4.5 CSS too high vs the same-phone
+   real shot (tab text top 57.3 vs real 61.2 CSS; search ink top 52.0 vs
+   56.8; both centred on ~62.2 vs real ~66.9). padding-top 10.5 -> 15px
+   drops the whole tab row to real's line. */
+.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:15px 12px 0 17px;pointer-events:none}
 .tk-top-tabs{display:flex;gap:10px}
 /* cmpdec7 (2026-12-07): the tab set is STEM | Community | Nearby |
    Following | For You (user's FINAL decision ~14:29 PKT — the Dec 7
@@ -2110,8 +2114,16 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    ≤400px so 393 CSS phones get the same fit; 412+ keeps the
    measured 14px row. */
 @media (max-width:400px){
-  .tk-feed-top{padding-left:16px}
-  .tk-top-tabs{gap:6px}
+  /* fix51 (2026-12-08): real inter-tab ink gaps are ~14 CSS vs ours
+     ~9.6, and real's "For You" ends at ~330 CSS with a ~25 CSS gap to
+     the search (ours ends ~310 with a ~42 CSS gap). Gap 6 -> 8px and
+     padding-left 16 -> 12px: the row shifts left 4px and widens 8px,
+     so "For You" lands at ~329 CSS on the 393 phone while the 360
+     phone keeps ~4px clearance to the search (row width is fixed px,
+     so 360 is the binding width — do NOT widen further without
+     re-checking the For You/search gap at 360 in CDP). */
+  .tk-feed-top{padding-left:12px}
+  .tk-top-tabs{gap:8px}
   /* fix27 Steer 23 (2026-12-07): gap 9.5px put the For You ink end at
      322.4 CSS (360 headless) while the 28px search starts at 318 —
      a 4.4px OVERLAP in headless (the phone font is narrower, so the
@@ -2141,8 +2153,24 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    font-cut difference, not a size error. */
 .tk-top-tabs a{color:rgba(255,255,255,.75);font-size:14.5px;font-weight:600;text-decoration:none;padding:4px 2px 6px;position:relative;pointer-events:auto;white-space:nowrap;flex:none}
 .tk-top-tabs a.on{color:#fff;font-weight:700;font-size:15.5px}
+/* fix51 (2026-12-08): real tab ink is ~7% taller/wider than ours at
+   the same nominal size (For You 55.1 vs 49.8 CSS wide, 11.4 vs 10.5
+   CSS tall) — the in-app font renders ~1px larger than the web cut.
+   +1px at 385-400px only (the 393 phone): the 360 phone keeps the
+   smaller size because the row is fixed-px wide and 360 is the
+   binding width (a +1px font there would push "For You" into the
+   search icon). 412+ ALSO keeps the smaller size: the base 10px gap
+   already puts "For You" 8.6px INTO the search box at 412 in main
+   (pre-existing overlap, not a fix51 regression) — a +1px font there
+   would widen it to ~27px. */
+@media (min-width:385px) and (max-width:400px){
+  .tk-top-tabs a{font-size:15.5px}
+  .tk-top-tabs a.on{font-size:16.5px}
+}
 .tk-top-tabs a:last-child{word-spacing:1.5px}
-.tk-top-tabs a.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-3.5px;width:38px;height:3px;background:#fff;border-radius:2px}
+/* fix51 (2026-12-08): real underline is a short bar, 23.6 x 1.75 CSS,
+   centred under "For You" — ours was 36.7 x 2.2 CSS (38x3px). 24x2px. */
+.tk-top-tabs a.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-3.5px;width:24px;height:2px;background:#fff;border-radius:2px}
 .tk-top-search{position:absolute;top:12px;right:12px;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer;pointer-events:auto;text-decoration:none}
 .tk-top-search svg{width:24px;height:24px;display:block}
 /* fix27 Steer 17+21 (HOME only): the search icon sits 3.5px higher
@@ -2157,7 +2185,11 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    line-box centre — move it down a little (top 8.5 → 11) so it sits
    exactly on the same line as "For You", facing it. Right stays
    16px; the lens (r 6.7) is unchanged. */
-.tk-feed-top .tk-top-search{top:11px;right:16px}
+/* fix51 (2026-12-08): real search ink sits at left 354.9 / top 56.8
+   CSS vs ours 352.3 / 52.0 — same 20 CSS ink size, just ~2.6 right and
+   ~4.8 lower. top 11 -> 16px, right 16 -> 14px (Home only; the base
+   .tk-top-search top/right are NOT changed — Friends/Inbox share them). */
+.tk-feed-top .tk-top-search{top:16px;right:14px}
 .tk-top-search-static{position:static;flex:none}
 .tk-top-search-dark{color:#111}
 .tk-story-pill{position:absolute;top:56px;right:12px;z-index:5;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:12px}
@@ -2168,15 +2200,30 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-friends-own-plus{position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#25f4ee;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
 .tk-friends-head .tk-top-search{width:28px;height:28px}
 .tk-friends-head .tk-top-search svg{width:28px;height:28px}
-.tk-rail{position:absolute;right:3px;bottom:8px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}
+/* fix51 (2026-12-08): rail sits ~5 CSS too low and ~5.3 CSS too far
+   right vs the same-phone real shot (heart top 560.0 vs real 554.3,
+   comment 618.9 vs ~614, bookmark 679.8 vs 674.0, share 738.6 vs 734.4;
+   rail centre 367.8 vs real 362.5). bottom 8 -> 13px lifts every icon
+   ~5 CSS; right 3 -> 8px moves the column ~5 CSS left. Gap stays 16px
+   (the icon-to-icon pitches already match real). */
+.tk-rail{position:absolute;right:8px;bottom:13px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:16px}
 /* fix38 (C, 2026-12-08): the rail avatar sits a LITTLE higher with a
    LITTLE gap to the heart — margin-bottom:4px on the avatar (the rail
    is bottom-anchored, so the extra 4px lifts the avatar while the
    heart/disc stay put: avatar→heart edge gap 16px → 20px, avatar
    centre → heart centre 50px → 54px). Avatar stays 44px, + badge
    stays 20px (it hangs 8px below the avatar, so its gap to the heart
-   grows 8px → 12px). */
-.tk-rail-avatar{position:relative;width:44px;height:44px;display:block;flex:none;margin-bottom:4px}
+   grows 8px → 12px).
+   fix51 (2026-12-08): the same-phone real shot puts the avatar centre
+   13.9 CSS higher than ours and the badge→heart gap 5.7 CSS wider
+   (real 18.8 vs ours 13.1) — margin-bottom 4 -> 14px lifts the
+   avatar+badge ~10 CSS more relative to the icons (avatar centre
+   lands ~343 CSS above the nav vs real ~344; badge→heart gap ~19 vs
+   real 18.8). Avatar stays 44px: the real photo measures ~45 CSS, not
+   42 — the old "44 vs 42" residual was a different-shot artefact.
+   The + badge hangs 10px below the avatar (was 8px): in real TikTok
+   the badge is centred ON the photo's bottom edge, not 2px above it. */
+.tk-rail-avatar{position:relative;width:44px;height:44px;display:block;flex:none;margin-bottom:14px}
 .tk-rail-avatar img,.tk-rail-avatar svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-rail-avatar img{position:absolute;inset:0;z-index:1}
 .tk-item.tk-item-photo{justify-content:center}
@@ -2187,7 +2234,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    + white + renders ON TOP of the photo, overlapping the bottom edge.
    Size stays 20px (Steer 20: the user's "chhota sa" size overrides
    Steer 18's 13–14px measurement target for the badge only). */
-.tk-rail-plus{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);z-index:2;width:20px;height:20px;border-radius:50%;background:#fe2c55;color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
+.tk-rail-plus{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);z-index:2;width:20px;height:20px;border-radius:50%;background:#fe2c55;color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
 .tk-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:0;color:#fff;cursor:pointer;text-decoration:none}
 /* h10 (2026-12-07): rail icons are the USER's exact PNGs
    (public/assets/img/rail-*.png — white artwork on a transparent
