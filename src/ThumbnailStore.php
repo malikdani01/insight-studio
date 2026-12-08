@@ -142,6 +142,41 @@ final class ThumbnailStore {
     }
 
     /**
+     * fix44 (2026-12-08) — download a profile AVATAR with retries.
+     * Root cause of the missing feed-rail avatars: the only place a
+     * local avatar file is ever created is FetchJobService::runJob,
+     * and it called fetchToStorage ONCE (15 s, no retry). When that
+     * single attempt failed — a slow/challenge-y CDN, or TikWM
+     * returning no avatar_url at all (BBC News, profile 30) — the
+     * profile kept only the remote TikTok CDN URL, a signed URL that
+     * expires; the rail's <img> then 403s in the browser and
+     * onerror="this.remove()" deletes it, leaving the grey silhouette
+     * for every reel. Retrying the same URL up to $attempts times
+     * (transient blips recover; a deterministic 403 still fails fast
+     * per attempt) and letting the caller fall back to a FRESH TikWM
+     * URL (ProfileService::backfillMissingAvatars) closes both gaps.
+     * $fetcher is the test seam (same shape as YtDlpDownload's
+     * download runner): fn(string $url): ?string; production passes
+     * none and the real fetchToStorage runs. Returns the stored
+     * relative path, or null when every attempt failed.
+     */
+    public static function fetchAvatarToStorage(string $url, int $attempts = 3, ?callable $fetcher = null): ?string {
+        $attempts = max(1, $attempts);
+        $doFetch = $fetcher ?? static fn(string $u): ?string => self::fetchToStorage($u, 0);
+        for ($i = 1; $i <= $attempts; $i++) {
+            try {
+                $stored = $doFetch($url);
+            } catch (Throwable) {
+                $stored = null;
+            }
+            if ($stored !== null && $stored !== '') return $stored;
+            if ($i < $attempts) error_log('InsightStudio avatar download attempt ' . $i . '/' . $attempts . ' failed — retrying.');
+        }
+        error_log('InsightStudio avatar download failed after ' . $attempts . ' attempt(s) — keeping the remote URL only.');
+        return null;
+    }
+
+    /**
      * Extract the TRUE first frame (t=0) of a stored video and store it
      * as the thumbnail. Returns the relative path, or null when ffmpeg
      * is missing, the video is unreadable, or the frame is not a valid

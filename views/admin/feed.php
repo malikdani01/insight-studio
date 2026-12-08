@@ -57,6 +57,16 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
   <?php else: ?>
     <p class="small">Every pool account has a fetched profile.</p>
   <?php endif; ?>
+  <?php if (!empty($avatarMissing)): ?>
+  <form method="post" action="/admin/feed" style="margin-bottom:12px">
+    <input type="hidden" name="csrf" value="<?= e(Csrf::token()) ?>">
+    <p class="small"><b><?= count($avatarMissing) ?> fetched profile(s) have no local avatar photo yet:</b> <?= e(implode(', ', array_map(fn($u) => '@' . $u['username'], $avatarMissing))) ?></p>
+    <p class="small">Their rails fall back to the remote TikTok photo URL, which expires — then the avatar shows as a grey silhouette on Home/Friends. This downloads each missing photo once into local storage (safe to re-run; profiles with a photo are skipped). Accounts TikTok has no photo for keep the honest silhouette.</p>
+    <button type="submit" name="action" value="avatar_backfill">Backfill missing avatars (one at a time, in the background)</button>
+  </form>
+  <?php else: ?>
+    <p class="small">Every fetched profile has a local avatar photo.</p>
+  <?php endif; ?>
   <?php if ($poolAccounts !== []): ?>
   <div style="overflow-x:auto">
   <table style="width:100%;border-collapse:collapse">

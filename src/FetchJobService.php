@@ -43,6 +43,12 @@ final class FetchJobService {
         YtDlpDownload's $runner). Null = real downloads. */
     public static $downloadRunner = null;
 
+    /** fix44 — test seam: when set, the avatar download in runJob
+        runs through this fetcher instead of the real CDN fetch (same
+        shape as ThumbnailStore::fetchAvatarToStorage's $fetcher).
+        Null = real download. */
+    public static $avatarFetcher = null;
+
     public static function videoDownloadDir(): string {
         return APP_ROOT . '/storage/profile-videos';
     }
@@ -253,6 +259,23 @@ final class FetchJobService {
         }
     }
 
+    /** fix44 — spawn the detached avatar-backfill worker (downloads
+        each fetched profile's missing avatar photo, one at a time).
+        Returns false only when exec() itself is unavailable. */
+    public static function spawnAvatarBackfillWorker(int $wsId): bool {
+        $php = (PHP_BINARY !== '' ? PHP_BINARY : 'php');
+        $log = APP_ROOT . '/storage/avatar-backfill.log';
+        $cmd = escapeshellarg($php) . ' ' . escapeshellarg(APP_ROOT . '/bin/avatar-backfill.php')
+            . ' ' . escapeshellarg((string)$wsId)
+            . ' >> ' . escapeshellarg($log) . ' 2>&1 &';
+        try {
+            @exec($cmd, $out, $code);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     /**
      * Run one job to completion in THIS process (the detached worker
      * calls this; tests call it with stubbed transports). Never
@@ -285,7 +308,11 @@ final class FetchJobService {
             self::progress($jobId, 'covers', 0, 0, 0);
             $avatarPath = '';
             if (!empty($d['avatar_url'])) {
-                $avatarPath = ThumbnailStore::fetchToStorage((string)$d['avatar_url'], 0) ?? '';
+                // fix44: retry the avatar download (3 attempts) — the
+                // old single attempt left every pool profile with only
+                // the expiring remote URL when it failed, so the rail
+                // showed a silhouette for every reel.
+                $avatarPath = ThumbnailStore::fetchAvatarToStorage((string)$d['avatar_url'], 3, self::$avatarFetcher) ?? '';
             }
             $videos = $d['videos'] ?? [];
             $dlOk = 0;

@@ -590,6 +590,108 @@ final class ProfileService {
     }
 
     /**
+     * fix44 (2026-12-08) — profiles whose rail avatar has no usable
+     * LOCAL file (avatar_path empty, or the file gone/invalid), so the
+     * feed rail falls back to the remote TikTok CDN URL — a signed URL
+     * that expires, and the rail's <img onerror="this.remove()"> then
+     * deletes it, leaving the grey silhouette for every reel. Used by
+     * the Admin → Feed avatar backfill (count for the button, list
+     * for the worker). Returns id/username/avatar_url rows, id ASC.
+     * A profile whose avatar_path points at a VALID stored file is
+     * not missing — thumb_src() is the same existence check the rail
+     * uses, so the list and the rail can never disagree.
+     */
+    public static function missingAvatarProfiles(int $wsId): array {
+        $out = [];
+        foreach (FeedService::allProfiles($wsId) as $p) {
+            if (thumb_src((string)($p['avatar_path'] ?? '')) !== '') continue;
+            $out[] = [
+                'profile_id' => (int)$p['id'],
+                'username' => (string)($p['username'] ?? ''),
+                'avatar_url' => (string)($p['avatar_url'] ?? ''),
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * fix44 (2026-12-08) — backfill the missing local avatars found
+     * by missingAvatarProfiles(): download each profile's avatar photo
+     * into storage/uploads/ (the backed-up area — never
+     * storage/profile-videos/, which redeploys wipe) and store the
+     * local path on the profile, so the rail serves a durable local
+     * file instead of the expiring remote URL. Per profile, in order:
+     *   (1) try the STORED avatar_url first (3 attempts) — the URL
+     *       TikWM/Apify returned at fetch time may still be alive;
+     *   (2) when there is no stored URL, or its download failed, ask
+     *       TikWM for a FRESH avatar URL (userInfo) and try that —
+     *       a fresh signed URL replaces an expired one;
+     *   (3) when TikWM also has no avatar (BBC News, profile 30 —
+     *       TikWM returns no usable avatar), record 'no_avatar' and
+     *       leave the profile untouched: NO invented face or logo is
+     *       ever stored — the honest silhouette stays for that one.
+     * Idempotent: a profile that already has a valid local avatar is
+     * skipped, so re-running is safe. Videos, counts, bio and every
+     * other field are never touched. Never throws per profile — a
+     * failure lands as status 'failed' with the reason. Returns one
+     * result row per missing profile: ['profile_id','username',
+     * 'status' => 'stored'|'skipped'|'no_avatar'|'failed',
+     * 'detail' => <stored path | reason>]. $tikwmFetcher /
+     * $downloader are the test seams (same callable shapes as
+     * TikWmClient::userInfo / ThumbnailStore::fetchAvatarToStorage);
+     * production passes none.
+     */
+    public static function backfillMissingAvatars(int $wsId, ?callable $tikwmFetcher = null, ?callable $downloader = null): array {
+        $pdo = Database::pdo();
+        $results = [];
+        $fetchTikwm = $tikwmFetcher ?? static fn(string $u): array => TikWmClient::userInfo($u);
+        $download = $downloader ?? static fn(string $u): ?string => ThumbnailStore::fetchAvatarToStorage($u);
+        foreach (self::missingAvatarProfiles($wsId) as $row) {
+            $pid = (int)$row['profile_id'];
+            $username = (string)$row['username'];
+            $storedUrl = (string)$row['avatar_url'];
+            $result = ['profile_id' => $pid, 'username' => $username, 'status' => 'failed', 'detail' => ''];
+            try {
+                $stored = null;
+                $usedUrl = '';
+                if ($storedUrl !== '') {
+                    $stored = $download($storedUrl);
+                    if ($stored !== null && $stored !== '') $usedUrl = $storedUrl;
+                    else $stored = null;
+                }
+                if ($stored === null) {
+                    // Stored URL missing or dead (expired signature) —
+                    // ask TikWM for a fresh one.
+                    $info = $fetchTikwm($username);
+                    $freshUrl = ($info['ok'] ?? false) === true ? (string)($info['data']['avatar_url'] ?? '') : '';
+                    if ($freshUrl !== '' && $freshUrl !== $storedUrl) {
+                        $stored = $download($freshUrl);
+                        if ($stored !== null && $stored !== '') $usedUrl = $freshUrl;
+                        else $stored = null;
+                    }
+                    if ($stored === null) {
+                        $result['status'] = ($storedUrl === '' && $freshUrl === '') ? 'no_avatar' : 'failed';
+                        $result['detail'] = $result['status'] === 'no_avatar'
+                            ? 'TikWM returned no avatar for this account'
+                            : 'avatar download failed for the stored and the fresh URL';
+                        $results[] = $result;
+                        continue;
+                    }
+                }
+                $upd = $pdo->prepare('UPDATE profiles SET avatar_path = ?, avatar_url = ? WHERE id = ?');
+                $upd->execute([(string)$stored, $usedUrl, $pid]);
+                $result['status'] = 'stored';
+                $result['detail'] = (string)$stored;
+            } catch (Throwable $e) {
+                $result['status'] = 'failed';
+                $result['detail'] = 'backfill error: ' . $e->getMessage();
+            }
+            $results[] = $result;
+        }
+        return $results;
+    }
+
+    /**
      * fix32 (2026-12-08) — resolve the downloadable URL for a profile
      * video, falling back to the freshest fetch of the SAME username
      * when the stored row cannot be trusted. A stored video with NO

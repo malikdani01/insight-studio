@@ -1668,6 +1668,7 @@ if ($path === '/admin/feed' && $method === 'GET') {
         'poolAccounts' => PoolService::accountsWithProfiles($wid),
         'poolRefresh' => PoolService::refreshInfo(),
         'poolMissing' => PoolService::missingProfileAccounts($wid),
+        'avatarMissing' => ProfileService::missingAvatarProfiles($wid),
         'active' => 'settings'], 'Feed settings');
     exit;
 }
@@ -1737,6 +1738,24 @@ if ($path === '/admin/feed' && $method === 'POST') {
                 ? $n . ' pool fetch job(s) queued'
                 : 'No new jobs — ' . $queued . ' pool fetch job(s) already queued, restarting the worker';
             flash('ok', $msg . ' — they run one at a time in the background (a full 25-account fetch takes a while). Check the Inbox/Home feeds after they finish.');
+        }
+    } elseif ($action === 'avatar_backfill') {
+        // fix44: download the avatar photo of every fetched profile
+        // that has no usable LOCAL avatar file, one at a time in the
+        // background (bin/avatar-backfill.php). The rail falls back
+        // to the remote TikTok URL when the local file is missing —
+        // a signed URL that expires, so the <img> 403s and
+        // onerror="this.remove()" leaves the grey silhouette for
+        // every reel. Idempotent: profiles with a local avatar are
+        // skipped, so re-running is safe. The rails pick the photos
+        // up automatically at render time (refreshAvatars reads the
+        // profile's current avatar) — no re-shuffle needed.
+        $missing = ProfileService::missingAvatarProfiles($wid);
+        if ($missing === []) {
+            flash('ok', 'Every fetched profile already has a local avatar photo.');
+        } else {
+            FetchJobService::spawnAvatarBackfillWorker($wid);
+            flash('ok', 'Avatar backfill started for ' . count($missing) . ' profile(s) — they download one at a time in the background (a minute or two). Results land in storage/avatar-backfill.log; the Home/Friends rails pick the photos up automatically.');
         }
     } elseif ($action === 'backfill_profile') {
         // h10: backfill one profile's avatar URL + per-video

@@ -7891,6 +7891,178 @@ check('fix42: avatar (97px, top 83, right gap 16.0) and plus badge (disc 30, cya
     && str_contains($fix39Css, '.pf-avatar{width:97px;height:97px;')
     && str_contains($fix39Css, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px;'));
 
+// --- fix44: feed-rail avatars — download + store locally, backfill missing (2026-12-08) ---
+// Root cause (proven in the tree: fix38 CDP fixture + fresh CDP in
+// fix44 — before-state: Home idx 0-4 <img> already removed from the
+// DOM by onerror, idx 5-14 img present but naturalWidth 0, silhouette
+// SVG visible on every rail): pool profiles carry avatar_path='' +
+// a remote TikTok CDN avatar_url ONLY. The rail renders
+// <img src=remote onerror="this.remove()">; the signed URL expires /
+// 403s, the img is deleted, every reel shows the grey silhouette.
+// The only local download was ONE fetchToStorage attempt in runJob —
+// no retry, no backfill — and TikWM returns no avatar at all for
+// some accounts (BBC News, profile 30). Fix: retry the download (3x),
+// backfill missing avatars from a fresh TikWM URL when the stored one
+// is dead, store under storage/uploads/ (backed up), never invent a
+// photo for an account TikWM has none for. Proof:
+// ~/workspace/.local-test/fix44/proof/fix44-summary.md.
+$f44Seed = APP_ROOT . '/storage/uploads/f44-seed.png';
+@copy(APP_ROOT . '/public/assets/img/pf-tab-grid.png', $f44Seed);
+$f44Cols = '(workspace_id, user_id, username, display_name, bio, avatar_path, avatar_url, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, verified, source_type, source_label)';
+$f44Insert = function (string $un, string $path, string $url) use ($pdo, $wid, $uid, $f44Cols): int {
+    $pdo->prepare("INSERT INTO profiles $f44Cols VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute([$wid, $uid, $un, 'Fix44 ' . $un, '', $path, $url, 0, 0, 0, 0, '0', '[]', 0, '[]', 0, '', 0, '', 0, '', 0, 'integration', 'test']);
+    return (int)$pdo->lastInsertId();
+};
+$f44StoredId = $f44Insert('f44stored', '', 'https://cdn.example.com/f44stored.jpg');
+$f44FreshId = $f44Insert('f44fresh', '', '');
+$f44DeadId = $f44Insert('f44dead', '', 'https://cdn.example.com/f44dead.jpg');
+$f44NoAvId = $f44Insert('f44noav', '', '');
+$f44HasId = $f44Insert('f44has', 'storage/uploads/f44-seed.png', '');
+check('fix44: missingAvatarProfiles lists exactly the profiles with no usable local avatar (stored-URL, no-URL, dead-URL) and skips the one with a valid local file',
+    (function () use ($wid, $f44StoredId, $f44FreshId, $f44DeadId, $f44NoAvId, $f44HasId): bool {
+        $ids = array_column(ProfileService::missingAvatarProfiles($wid), 'profile_id');
+        return in_array($f44StoredId, $ids, true) && in_array($f44FreshId, $ids, true)
+            && in_array($f44DeadId, $ids, true) && in_array($f44NoAvId, $ids, true)
+            && !in_array($f44HasId, $ids, true);
+    })());
+$f44DlCalls = [];
+$f44Downloader = function (string $url) use (&$f44DlCalls, $f44Seed): ?string {
+    $f44DlCalls[] = $url;
+    if (!str_contains($url, 'f44')) return null; // other test profiles' URLs are dead in this stub world
+    if ($url === 'https://cdn.example.com/f44dead.jpg') return null; // stored URL dead (expired signature)
+    $name = 'f44-' . md5($url) . '.png';
+    @copy($f44Seed, APP_ROOT . '/storage/uploads/' . $name);
+    return 'storage/uploads/' . $name;
+};
+$f44Tikwm = function (string $username): array {
+    if ($username === 'f44noav') return ['ok' => false, 'error' => 'tikwm_empty'];
+    if ($username === 'f44dead') return ['ok' => true, 'data' => ['avatar_url' => 'https://cdn.example.com/f44dead-fresh.jpg']];
+    if ($username === 'f44fresh') return ['ok' => true, 'data' => ['avatar_url' => 'https://cdn.example.com/f44fresh.jpg']];
+    return ['ok' => true, 'data' => []];
+};
+$f44Res = ProfileService::backfillMissingAvatars($wid, $f44Tikwm, $f44Downloader);
+check('fix44: backfill stores the local avatar from the stored URL, from a fresh TikWM URL when the stored one is dead or missing, and reports no_avatar (never invents) when TikWM has none',
+    (function () use ($pdo, $f44Res, $f44StoredId, $f44FreshId, $f44DeadId, $f44NoAvId, $f44HasId, &$f44DlCalls): bool {
+        $byId = [];
+        foreach ($f44Res as $r) $byId[(int)$r['profile_id']] = $r;
+        if (($byId[$f44StoredId]['status'] ?? '') !== 'stored') return false;
+        if (($byId[$f44FreshId]['status'] ?? '') !== 'stored') return false;
+        if (($byId[$f44DeadId]['status'] ?? '') !== 'stored') return false;
+        if (($byId[$f44NoAvId]['status'] ?? '') !== 'no_avatar') return false;
+        if (isset($byId[$f44HasId])) return false; // already has a local avatar: skipped, never in results
+        // Only f44 URLs are counted: earlier test blocks left other
+        // vaultclips9 profiles in this workspace with dead example.com
+        // avatar URLs, and the stub fails those too (honestly).
+        if (count(array_filter($f44DlCalls, fn($u) => str_contains($u, 'f44'))) !== 4) return false; // stored 1 + fresh 1 + dead 2 (stored fail + fresh ok) + noav 0
+        $row = function (int $id) use ($pdo): array {
+            $st = $pdo->prepare('SELECT avatar_path, avatar_url FROM profiles WHERE id=?');
+            $st->execute([$id]);
+            return $st->fetch(PDO::FETCH_ASSOC) ?: [];
+        };
+        $stored = $row($f44StoredId);
+        $fresh = $row($f44FreshId);
+        $dead = $row($f44DeadId);
+        $noav = $row($f44NoAvId);
+        return str_starts_with((string)($stored['avatar_path'] ?? ''), 'storage/uploads/f44-')
+            && is_file(APP_ROOT . '/' . (string)($stored['avatar_path'] ?? ''))
+            && ($stored['avatar_url'] ?? '') === 'https://cdn.example.com/f44stored.jpg' // stored URL kept when it worked
+            && str_starts_with((string)($fresh['avatar_path'] ?? ''), 'storage/uploads/f44-')
+            && ($fresh['avatar_url'] ?? '') === 'https://cdn.example.com/f44fresh.jpg' // fresh URL saved
+            && str_starts_with((string)($dead['avatar_path'] ?? ''), 'storage/uploads/f44-')
+            && ($dead['avatar_url'] ?? '') === 'https://cdn.example.com/f44dead-fresh.jpg' // dead URL replaced by the fresh one
+            && ($noav['avatar_path'] ?? 'x') === '' && ($noav['avatar_url'] ?? 'x') === ''; // untouched, honest silhouette
+    })());
+check('fix44: backfill is idempotent — a second run stores nothing new and only re-attempts the genuinely avatar-less profile',
+    (function () use ($wid, $f44Tikwm, $f44Downloader, $f44NoAvId): bool {
+        $again = ProfileService::backfillMissingAvatars($wid, $f44Tikwm, $f44Downloader);
+        // Scope to f44 profiles: earlier blocks' vaultclips9 rows are
+        // still missing (their example.com URLs are dead in the stub
+        // world) and are re-attempted too — honestly, not invented.
+        $againF44 = array_values(array_filter($again, fn($r) => str_starts_with((string)($r['username'] ?? ''), 'f44')));
+        return count($againF44) === 1 && (int)($againF44[0]['profile_id'] ?? 0) === $f44NoAvId
+            && ($againF44[0]['status'] ?? '') === 'no_avatar';
+    })());
+check('fix44: fetchAvatarToStorage retries a failing download and returns the stored path on the third attempt',
+    (function (): bool {
+        $tries = 0;
+        $flaky = function (string $url) use (&$tries): ?string {
+            $tries++;
+            return $tries < 3 ? null : 'storage/uploads/f44-flaky.png';
+        };
+        return ThumbnailStore::fetchAvatarToStorage('https://cdn.example.com/flaky.jpg', 3, $flaky) === 'storage/uploads/f44-flaky.png' && $tries === 3;
+    })());
+check('fix44: fetchAvatarToStorage gives up after 3 failed attempts and returns null (never a fake path)',
+    (function (): bool {
+        $tries = 0;
+        $dead = function (string $url) use (&$tries): ?string { $tries++; return null; };
+        return ThumbnailStore::fetchAvatarToStorage('https://cdn.example.com/dead.jpg', 3, $dead) === null && $tries === 3;
+    })());
+// fix44: runJob now retries the avatar download (stubbed transports +
+// avatar fetcher that fails once, then stores) — the review carries
+// the local avatar_path instead of only the remote URL.
+$f44JobItems = [
+    ['dataType' => 'profile', 'uniqueId' => 'f44jobuser', 'nickname' => 'Fix44 Job', 'signature' => 'Job bio',
+        'avatar' => 'https://cdn.example.com/f44job.jpg', 'followingCount' => 1, 'followerCount' => 2, 'heartCount' => 3, 'videoCount' => 1],
+    ['id' => 'f44jobvid1', 'text' => 'Job video', 'playCount' => 100, 'diggCount' => 10, 'commentCount' => 1, 'shareCount' => 0, 'collectCount' => 0, 'createTime' => 1785381300, 'videoMeta' => ['duration' => 30]],
+];
+ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($f44JobItems): array {
+    if ($method === 'POST') return ['ok' => true, 'data' => ['data' => ['id' => 'run-f44', 'defaultDatasetId' => 'ds-f44']]];
+    if (str_contains($path, 'actor-runs')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    if (str_contains($path, 'datasets')) return ['ok' => true, 'data' => $f44JobItems];
+    return ['ok' => false, 'error' => 'apify_http_error'];
+});
+TikWmClient::setTransport(function (string $url): array {
+    // userInfo carries NO avatar here — the avatar must come from the
+    // Apify profile row, proving the fetch-time path end to end.
+    if (str_contains($url, '/user/info')) {
+        return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['user' => [
+            'signature' => 'Job bio', 'follower_count' => 2, 'following_count' => 1,
+            'total_favorited' => 3, 'aweme_count' => 1, 'verified' => false], 'stats' => []]])];
+    }
+    return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['videos' => []]])];
+});
+FetchJobService::$downloadRunner = function (string $cmd): array {
+    if (str_contains($cmd, '--version')) return [0, ''];
+    if (!preg_match("/--output\\s+'([^']+)\\/video\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
+    file_put_contents($m[1] . '/video.mp4', "\x00\x00\x00\x18ftypisom" . str_repeat("\x00", 2048));
+    return [0, ''];
+};
+$f44AvTries = 0;
+FetchJobService::$avatarFetcher = function (string $url) use (&$f44AvTries, $f44Seed): ?string {
+    $f44AvTries++;
+    if ($f44AvTries < 2) return null; // first attempt fails (slow/challenge-y CDN)
+    @copy($f44Seed, APP_ROOT . '/storage/uploads/f44-job-avatar.png');
+    return 'storage/uploads/f44-job-avatar.png';
+};
+// Later blocks deleted the API key (line ~3135) — runJob refuses
+// unconfigured jobs, so set it here like the fix36 block does.
+Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+Settings::set('apify_actor_id', 'socialscrapers/tiktok-scraper');
+$f44JobId = FetchJobService::create($wid, $uid, 'f44jobuser', 'f44jobuser');
+FetchJobService::runJob($f44JobId);
+$f44Job = FetchJobService::find($wid, $f44JobId);
+check('fix44: runJob retries the avatar download — the review carries the LOCAL avatar_path after one failed attempt, not only the remote URL',
+    $f44Job !== null && $f44Job['status'] === 'complete'
+    && ($f44Job['review']['avatar_path'] ?? '') === 'storage/uploads/f44-job-avatar.png'
+    && ($f44Job['review']['avatar_url'] ?? '') === 'https://cdn.example.com/f44job.jpg'
+    && $f44AvTries === 2);
+if (is_array($f44Job['review']['videos'] ?? null)) {
+    foreach ($f44Job['review']['videos'] as $v) {
+        $lp = (string)($v['local_path'] ?? '');
+        if (str_starts_with($lp, '/storage/profile-videos/')) @unlink(APP_ROOT . '/storage/profile-videos/' . basename($lp));
+    }
+}
+FetchJobService::$avatarFetcher = null;
+FetchJobService::$downloadRunner = null;
+check('fix44: the admin feed route + view wire the backfill (admin-only action spawns the worker; the button lists the missing profiles)',
+    str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "} elseif (\$action === 'avatar_backfill') {")
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'FetchJobService::spawnAvatarBackfillWorker($wid)')
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "'avatarMissing' => ProfileService::missingAvatarProfiles(\$wid)")
+    && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'value="avatar_backfill"')
+    && str_contains(file_get_contents(__DIR__ . '/../bin/avatar-backfill.php'), 'ProfileService::backfillMissingAvatars($wsId)'));
+foreach (glob(APP_ROOT . '/storage/uploads/f44-*.png') as $f44f) @unlink($f44f);
+@unlink($f44Seed);
+
 // --- fix46: FULL profile-page + grid comparison (2026-12-08) ---
 // User 16:50 PKT (two new phone shots 899x2048, scale 2.288): "upar wala theek hai,
 // neeche video wala section full analysis karo — rows, columns, sizes, gaps, height,
