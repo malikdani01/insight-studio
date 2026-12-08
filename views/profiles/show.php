@@ -1,18 +1,28 @@
 <?php
 // Profile Step 1 — whole-profile page (spec §1, frames f_0001–f_0004 +
 // f_0456–f_0467) + the user's 05:04 screenshot correction
-// (2026-12-06 ~15:06 PKT). Layout is measured from the recording
-// frames + the 05:04 screenshot, not guessed: name 26px/800, badge
-// 27x17px #FE2C55, avatar ~84px, counts 14px/700 + 12px labels, bio
-// 12px (both references agree ~11.5px, was 14px), Studio pill 29px,
-// plus badge 27px (measured ~23.6px cyan disc, was 23px), tab icons
-// 28px, grid tiles 3 cols, aspect 3:4, gap 1px (tap-to-play spec §3.2:
-// 358×478 @1080w, 3px gutters), bottom nav 49px fixed.
-// GRID TILES (cmpdec7, 2026-12-07): the overlay shows "▷ 14.4K"
-// bottom-left ONLY — the real grid tiles carry no date and no
-// duration pill (real Dec 7 14:06 frame f130s: "▷ 14.4K", "▷ 13.8K",
-// "▷ 12.9K" — count only). The date still travels in the tile meta
-// for the player's who-line. The triangle is a HOLLOW outline (▷,
+// (2026-12-06 ~15:06 PKT). Layout is measured from the user's own
+// screenshots, not guessed. fix39 (2026-12-08, FIX30): re-measured
+// from the 899x2048 pair (ours 95930 + real 95931, scale 2.50 shot px
+// = 1 CSS px, anchored on the 49px bottom nav): name 31.5px/800,
+// badge pill 27x20px #FE2C55 (value DYNAMIC from badge_count — 4
+// here, 9+ live, never hardcoded), avatar 88px, counts 16px/700 +
+// 13px labels, bio 13px, Studio button = the user's supplied 210x58
+// crop (pf-studio-btn.jpg, height 28px, width auto ~101px — the
+// crop's own aspect, never stretched), plus badge 25px cyan disc,
+// tab icons 28px, grid tiles 3 cols, aspect 3:4, gap 1px, bottom nav
+// 49px fixed. Top-bar icons are the user's supplied original PNGs
+// (pf-edit/pf-calendar/pf-add-friends/pf-menu), never redrawn; their
+// sizes/gaps are measured from the real screenshot (ink 19-21px,
+// gaps 19px). The "What's good?" tooltip above the avatar is a
+// transient TikTok tip — deliberately NOT built.
+// GRID TILES (fix39, 2026-12-08): the overlay shows "▷ 14.4K"
+// bottom-left ONLY — no duration pill, no date on tiles. The user
+// RULED duration/date OUT explicitly (12:43 PKT, binding): the
+// FIX30 brief's duration/date section is overruled. Duration and
+// posted_at ARE stored per video and travel in the tile meta for
+// the player's who-line — they are simply never rendered on tiles.
+// The triangle is a HOLLOW outline (▷,
 // rounded joins), not the filled ▶ — drawn as an inline SVG so it
 // renders identically in every font. A tile with no views shows "—",
 // never an invented count.
@@ -92,16 +102,16 @@ $tempCls = function (string $field) use ($tempFields): string {
     <?php if ($edit): ?>
       <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>" aria-label="Cancel editing" title="Cancel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></a>
     <?php else: ?>
-      <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3.5l3.5 3.5L8 19.5l-4.5 1 1-4.5L17 3.5z"/><path d="M14.5 6l3.5 3.5"/></svg></a>
+      <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-edit" src="/assets/img/pf-edit.png" alt="" aria-hidden="true"></a>
     <?php endif; ?>
     <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></span>
     <span class="pf-top-right">
-      <span class="pf-ic-btn" aria-hidden="true" title="Calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="16" rx="2"/><path d="M12 8.2l.85 1.72 1.9.28-1.38 1.34.33 1.9L12 12.6l-1.7.84.33-1.9-1.38-1.34 1.9-.28L12 8.2z"/></svg></span>
-      <span class="pf-ic-btn" aria-hidden="true" title="Add friends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.4"/><path d="M3.5 19.5c.6-3.2 3.2-5 6.5-5s5.9 1.8 6.5 5"/><path d="M18.5 8.5v5M16 11h5"/></svg></span>
+      <span class="pf-ic-btn" aria-hidden="true" title="Calendar"><img class="pf-ic-cal" src="/assets/img/pf-calendar.png" alt="" aria-hidden="true"></span>
+      <span class="pf-ic-btn" aria-hidden="true" title="Add friends"><img class="pf-ic-add" src="/assets/img/pf-add-friends.png" alt="" aria-hidden="true"></span>
       <?php if ($edit): ?>
         <button class="pf-save-btn" type="submit">Save</button>
       <?php else: ?>
-        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></a>
+        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-menu" src="/assets/img/pf-menu.png" alt="" aria-hidden="true"></a>
       <?php endif; ?>
     </span>
   </div>
@@ -145,7 +155,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php if (($p['bio'] ?? '') !== ''): ?><p class="pf-bio"><?= e($p['bio']) ?></p><?php endif; ?>
     <?php endif; ?>
     <div class="pf-actions">
-      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio"><svg viewBox="0 0 24 24" fill="#fe2c55" aria-hidden="true"><path d="M12 12a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 12 12zm0 1.6c-2.9 0-6.5 1.5-6.5 3.2v1.2h13v-1.2c0-1.7-3.6-3.2-6.5-3.2z"/><path d="M19 1.43 L20.04 4.16 L22.9 4.29 L20.56 6.11 L21.47 8.97 L19 7.28 L16.53 8.97 L17.44 6.11 L15.1 4.29 L17.96 4.16 Z"/></svg> TikTok Studio</a>
+      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img src="/assets/img/pf-studio-btn.jpg" alt="TikTok Studio"></a>
       <?php if ($isTemp): ?><span class="pf-temp-pill" title="Temporary — some values are placeholders. Correct them in Edit Mode from your real TikTok profile.">Temporary</span><?php endif; ?>
     </div>
   </section>
@@ -154,7 +164,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   <nav class="pf-tabs" aria-label="Profile tabs">
     <span class="pf-tab on" aria-current="true" title="Videos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg><svg class="pf-tab-drop" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4z" fill="currentColor"/></svg></span>
     <span class="pf-tab" title="Private videos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8.5a3.5 3.5 0 0 1 7 0V10.5"/></svg></span>
-    <span class="pf-tab" title="Reposts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17V12a4 4 0 0 1 4-4H15.5L19.5 5"/><path d="M16 5L19.5 5L19.5 8.5"/><path d="M20.5 7v5a4 4 0 0 1-4 4H8.5L4.5 19"/><path d="M8 19L4.5 19L4.5 15.5"/></svg></span>
+    <span class="pf-tab" title="Reposts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5.5V15.5Q7 18.5 10 18.5H13"/><path d="M4.6 8.2L7 5.5L9.4 8.2"/><path d="M17 18.5V8.5Q17 5.5 14 5.5H11"/><path d="M14.6 15.8L17 18.5L19.4 15.8"/></svg></span>
     <span class="pf-tab" title="Saved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h14V19.5L12 15.8 5 19.5Z"/></svg></span>
     <span class="pf-tab" title="Liked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg></span>
   </nav>
@@ -197,6 +207,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       </div>
     <?php endforeach; ?>
   </div>
+  <div class="pf-empty" hidden></div>
 
   <?php /* Step 9 — the profile page's bottom nav is now the shared
      partial, so Home/Friends/Inbox link to the working sections and
@@ -275,6 +286,40 @@ $tempCls = function (string $field) use ($tempFields): string {
   function onScroll() { page.classList.toggle('pf-scrolled', window.scrollY > 120); }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+})();
+/* fix39 (FIX30) — profile grid tabs actually switch. The five tabs
+   were visual-only spans with no handler: a tap never moved .on.
+   A tap now moves .on + aria-current and filters the grid by the
+   tab's criterion, using ONLY the stored per-video flags in each
+   tile's data-pf-meta blob (liked / saved / repostPill). No private
+   flag is stored, so Private is always empty — honest, never
+   invented. Empty tabs show one neutral line, never fake tiles. The
+   player keeps its full-grid list (video system untouched): swiping
+   in the player still walks the whole grid. */
+(function () {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.pf-tab'));
+  var grid = document.querySelector('.pf-grid');
+  var empty = document.querySelector('.pf-empty');
+  if (!tabs.length || !grid) return;
+  var labels = ['No videos here yet', 'No private videos', 'No reposts yet', 'No saved videos', 'No liked videos'];
+  function metaOf(tile) { try { return JSON.parse(tile.getAttribute('data-pf-meta') || '{}'); } catch (e) { return {}; } }
+  function showTab(i) {
+    tabs.forEach(function (t, j) {
+      var on = j === i;
+      t.classList.toggle('on', on);
+      if (on) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current');
+    });
+    var tiles = grid.querySelectorAll('.pf-tile');
+    var shown = 0;
+    Array.prototype.forEach.call(tiles, function (tile) {
+      var m = metaOf(tile);
+      var keep = i === 0 || (i === 2 && !!m.repostPill) || (i === 3 && !!m.saved) || (i === 4 && !!m.liked);
+      tile.hidden = !keep;
+      if (keep) shown++;
+    });
+    if (empty) { empty.textContent = labels[i] || labels[0]; empty.hidden = shown !== 0; }
+  }
+  tabs.forEach(function (t, i) { t.addEventListener('click', function () { showTab(i); }); });
 })();
 /* Profile Step 8-thumb — grid thumbnails on slow links: the user's
    phone runs ~16-20 KB/s and Chrome sometimes gives up on a tile,

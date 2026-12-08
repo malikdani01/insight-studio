@@ -183,11 +183,17 @@
 // search 26, no rail +), rail count line-height 16, bookmark/share
 // PNGs refined, playback retries ×3 + aspect-ratio black band +
 // feed dedupe + avatar onerror — v75 + new hashes.
-const CACHE = 'insight-studio-v79';
+// fix38 (2026-12-08): pool-only feeds, avatar up 4px, search tail,
+// nav 22.5px + thinner strokes, share tail, stall guard — v79.
+// fix39 (2026-12-08): FIX30 Profile page — supplied PNG header
+// icons, title 31.5, badge pill, avatar 88/plus 25, stats 16/13,
+// Studio button supplied 210x58 crop, repost icon, tabs switch —
+// v80 + new hashes.
+const CACHE = 'insight-studio-v80';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=79',
-  '/assets/js/app.js?v=79',
+  '/assets/css/app.css?v=80',
+  '/assets/js/app.js?v=80',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
