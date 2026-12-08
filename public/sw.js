@@ -195,11 +195,14 @@
 // fix41 (2026-12-08): profile vertical layout, correct scale 2.288 —
 // avatar 97, plus 30, badge 28x19, stats 17.5/12, section tops exact —
 // v82 + new hashes.
-const CACHE = 'insight-studio-v82';
+// fix42 (2026-12-08): header icons all 21.5px, Studio button =
+// composite crop (118px), title 700/−1, name–user gap closed —
+// v83 + new hashes.
+const CACHE = 'insight-studio-v83';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=82',
-  '/assets/js/app.js?v=82',
+  '/assets/css/app.css?v=83',
+  '/assets/js/app.js?v=83',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

@@ -9,9 +9,11 @@
 // name 31.5px/800 + letter-spacing -1px, badge pill 28x19px #FE2C55
 // (value DYNAMIC from badge_count — 4 here, 9+ live, never hardcoded),
 // avatar 97px, counts 17.5px/700 + 12px labels, bio 13px, Studio
-// button = the user's supplied 210x58 crop (pf-studio-btn.jpg,
-// height 28px, width auto ~101px — the crop's own aspect, never
-// stretched), plus badge 30px disc (cyan 24px, '+' glyph 11px),
+// button = the composite's button crop (pf-studio-btn2.png, 610x154,
+// capsule extracted from the user's supplied composite 95938, width
+// 118px, height auto ~30px — matches real 118.4x29.3 within ~0.7px;
+// the standalone 210x58 crop (pf-studio-btn.jpg) was 17px too narrow
+// and is kept only as a backup, never stretched), plus badge 30px disc
 // tab icons 28px, grid tiles 3 cols, aspect 3:4, gap 1px, bottom nav
 // 49px fixed. Top-bar icons are the user's supplied original PNGs
 // (pf-edit/pf-calendar/pf-add-friends/pf-menu), never redrawn; their
@@ -157,7 +159,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php if (($p['bio'] ?? '') !== ''): ?><p class="pf-bio"><?= e($p['bio']) ?></p><?php endif; ?>
     <?php endif; ?>
     <div class="pf-actions">
-      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img src="/assets/img/pf-studio-btn.jpg" alt="TikTok Studio"></a>
+      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img src="/assets/img/pf-studio-btn2.png" alt="TikTok Studio"></a>
       <?php if ($isTemp): ?><span class="pf-temp-pill" title="Temporary — some values are placeholders. Correct them in Edit Mode from your real TikTok profile.">Temporary</span><?php endif; ?>
     </div>
   </section>
