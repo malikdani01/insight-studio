@@ -216,19 +216,15 @@
 // stats grey #c6c6c6, scrubber 2px/4px, top black shade, music-row rule,
 // disc-in-caption wrapper, insights trend-arrow icon) —
 // v87 + new hashes (app.css + app.js SHELL_VERSION bump).
-// fix59 (2026-12-09): player exact-match — back arrow redrawn +
-// top 12, search pill rounded-rect (radius 8, border 1, top 8.5),
-// stats share = traced SVG of the real icon, rail gap 15 / avatar margin
-// 10 / bottom 10, "···" top 20.6/right 19.5, panel chain
-// re-measured (who 30.8, caption 7.6/21.4px, scrubber 1.2,
-// bottom 7.3), caption disc 44px right -12, mute button REMOVED +
-// sound on by default —
-// v89 + new hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v89';
+// fix60+fix61 (2026-12-09): player header — region flag REMOVED from the
+// who-line (name · date only, even with region in data) + search pill
+// REMOVED, magnifier icon only (Home feed's icon, 28x28, top-right) —
+// v90 + new hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v90';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=89',
-  '/assets/js/app.js?v=89',
+  '/assets/css/app.css?v=90',
+  '/assets/js/app.js?v=90',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

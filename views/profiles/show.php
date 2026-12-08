@@ -32,10 +32,10 @@
 // never an invented count.
 // TAP-TO-PLAY (p9corr, tap-to-play spec §2): tap a tile → the TWO-ZONE
 // player: video 9:16 on top + BLACK caption panel below ("Vault Clips
-// · 11-18 · 🇺🇸 US", 2-line caption + "…more", music row + spinning
+// · 11-18", 2-line caption + "…more", music row + spinning
 // disc, thin display-only progress bar with a dot knob, bottom row
-// "▶ views ↗ shares" + "More insights" pill). Back arrow + "Find
-// related content" search pill overlay the video top; right rail =
+// "▶ views ↗ shares" + "More insights" pill). Back arrow + magnifier
+// search icon (fix61: no search pill) overlay the video top; right rail =
 // avatar / heart / comment / bookmark / "⋯" (NO share button). The
 // <video> plays the stored CDN URL directly; when every candidate has
 // expired, "Tap to load video" downloads that ONE video on demand.
@@ -258,34 +258,30 @@ $tempCls = function (string $field) use ($tempFields): string {
      Each slide carries its OWN video + rail + caption panel, so the
      caption always belongs to the visible video (no fillPanel lag)
      and the rail/disc/progress slide with the video, like real
-     TikTok. Back arrow + search pill + top shade are FIXED overlays
+     TikTok. Back arrow + magnifier search icon (fix61: no search pill)
+     + top shade are FIXED overlays
      (outside the scroll list) so they stay put while slides move.
      The slides are rendered server-side from the same $pfSlideData
      the grid tiles use (meta computed once). Music row: shown ONLY
      when the stored music has an attributed author ("title — author");
      a bare title shows NO music row, but the disc stays (in the
      caption wrapper, centred on the caption) whenever a music cover
-     exists. The region flag is NOT rendered (fetched tiles carry no
-     region — known non-bug, never invented). */ ?>
+     exists. The region flag is NEVER rendered in the player who-line
+     (fix60, user direction 2026-12-09: name · date only, even when the
+     stored data HAS a region — the fixture carries region US and the
+     who-line still shows no flag). */ ?>
   <?php $pfDisplayName = $f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']; ?>
-  <?php if (!function_exists('pf_flag_emoji')) {
-    function pf_flag_emoji(string $code): string {
-      $code = strtoupper($code);
-      if (!preg_match('/^[A-Z]{2}$/', $code)) return '';
-      return mb_chr(0x1F1E6 + ord($code[0]) - 65) . mb_chr(0x1F1E6 + ord($code[1]) - 65);
-    }
-  } ?>
   <div class="pf-player" id="pf-player" hidden data-pf-avatar="<?= e($avatarSrc) ?>">
     <div class="pf-player-topshade" aria-hidden="true"></div>
     <button type="button" class="pf-player-back" id="pf-player-back" aria-label="Back to profile"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6.5L6.5 14L13 21.5M6.5 14H21.5"/></svg></button>
-    <a href="/search" class="pf-player-search" id="pf-player-search" aria-label="Find related content"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L19.2 19.2"/></svg><span class="pf-player-search-text">Find related content</span><span class="pf-player-search-div"></span><span class="pf-player-search-go">Search</span></a>
+    <a href="/search" class="pf-player-search" id="pf-player-search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L19.2 19.2"/></svg></a>
     <div class="pf-player-list" id="pf-player-list">
     <?php foreach ($pfSlideData as $si => $s): ?>
       <?php $m = $s['meta']; $hasAuthor = str_contains((string)$m['music'], ' — '); $hasDisc = (string)$m['musicCover'] !== ''; $discInCaption = !$hasAuthor && $hasDisc;
       $whoDim = '';
       if ((string)$m['date'] !== '') $whoDim .= ' · ' . $m['date'];
-      $pfFlag = pf_flag_emoji((string)$m['region']);
-      if ($pfFlag !== '') $whoDim .= ' · ' . $pfFlag . ' ' . strtoupper((string)$m['region']); ?>
+      // fix60: no region flag in the player who-line, ever (user
+      // direction) — name · date only, even when $m['region'] is set. ?>
       <section class="pf-player-slide" data-pf-index="<?= (int)$si ?>"<?php if ($s['local'] !== ''): ?> data-pf-local="<?= e($s['local']) ?>"<?php endif; ?><?php if ($s['play'] !== []): ?> data-pf-play="<?= e(json_encode($s['play'])) ?>"<?php endif; ?>>
         <div class="pf-player-video">
           <video playsinline preload="metadata"<?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>

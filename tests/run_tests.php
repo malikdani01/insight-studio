@@ -4176,13 +4176,22 @@ check('p9corr: grid tile shows the view count only (no date, no duration pill) a
 check('p9corr: a tile with no duration shows the view count only — no pill, no invented duration',
     str_contains($p9GridView, '9,916')
     && substr_count($p9GridView, '<span class="pf-tile-dur">') === 0);
-check('p9corr: player is the two-zone layout (back arrow, search pill, rail, black caption panel, progress + knob, insights + load hidden)',
+check('p9corr: player is the two-zone layout (back arrow, search icon, rail, black caption panel, progress + knob, insights + load hidden)',
     str_contains($p9GridView, 'id="pf-player"') && str_contains($p9GridView, 'pf-player-back')
-    && str_contains($p9GridView, 'Find related content') && str_contains($p9GridView, 'pf-player-rail')
+    && str_contains($p9GridView, 'id="pf-player-search"') && str_contains($p9GridView, 'href="/search"')
+    && !str_contains($p9GridView, 'Find related content') && !str_contains($p9GridView, 'pf-player-search-text')
+    && str_contains($p9GridView, 'pf-player-rail')
     && str_contains($p9GridView, 'pf-player-rail-likes') && str_contains($p9GridView, 'pf-player-rail-comments')
     && str_contains($p9GridView, 'pf-player-rail-saves') && str_contains($p9GridView, 'pf-player-panel')
     && str_contains($p9GridView, 'pf-player-progress-knob') && str_contains($p9GridView, 'class="pf-player-insights"')
     && str_contains($p9GridView, 'class="pf-player-load"') && str_contains($p9GridView, 'class="pf-player-spinner"'));
+// fix60 (2026-12-09): the player who-line is name · date ONLY — no region
+// flag, even when the video's stored region is US (this fixture's first
+// video carries region US). The flag emoji must not appear in the
+// rendered who-line at all.
+check('fix60: player who-line shows name · date only — no region flag even when the stored region is US',
+    str_contains($p9GridView, '<span class="pf-player-who-dim"> · 11-18</span>')
+    && !str_contains($p9GridView, "\u{1F1FA}\u{1F1F8}"));
 check('p9corr: the player rail has NO share button (the recording rail is avatar / heart / comment / bookmark / ⋯)',
     // fix57: the rail is per-slide now — 3 rail-items per slide, so the
     // 2-video fixture renders 6 (3 heart/comment/bookmark each).
@@ -4397,6 +4406,21 @@ check('fix59: measured layout residuals — back arrow is the real "←" (compac
     // margin 0 + bottom margin 6.1 land the scrubber, the insights
     // pill top and the stats on real's lines.
     && str_contains($fix57Css, '.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6.1px}'));
+check('fix60+fix61: player header has NO search pill — just the Home feed magnifier icon (28x28 svg, top 12/right 17, href /search); no flag rendering anywhere in the player',
+    str_contains($fix57View, 'id="pf-player-search"')
+    && str_contains($fix57View, 'href="/search"')
+    && str_contains($fix57View, 'aria-label="Search"')
+    && str_contains($fix57View, '<circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L19.2 19.2"/>')
+    && !str_contains($fix57View, 'Find related content')
+    && !str_contains($fix57View, 'pf-player-search-text')
+    && !str_contains($fix57View, 'pf_flag_emoji')
+    && !str_contains($fix57View, 'pfFlag')
+    && str_contains($fix57Css, '.pf-player-search{position:absolute;top:12px;right:17px;z-index:3;width:28px;height:28px')
+    && str_contains($fix57Css, '.pf-player-search svg{width:28px;height:28px;display:block}')
+    && !str_contains($fix57Css, '.pf-player-search-text')
+    && !str_contains($fix57Css, '.pf-player-search-div')
+    && !str_contains($fix57Css, '.pf-player-search-go')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/home.php'), '<circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L19.2 19.2"/>'));
 check('fix57: insights pill carries the trend-arrow-in-square icon (real TikTok), not the bar chart',
     str_contains($fix57View, 'M7 15l4-4 3 3 5-6')
     && str_contains($fix57View, '<rect x="3" y="3" width="18" height="18" rx="2"/>'));
@@ -4449,7 +4473,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v89')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v90')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4836,6 +4860,11 @@ $shellHashes = [
     // fix57 (2026-12-08): bottom-row margin 6px -> 14px (scrubber-to-
     // stats gap ~19 CSS in real vs 6px here) —
     // v88 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    // fix60+fix61 (2026-12-09): player header — region flag removed from
+    // the who-line + search pill removed, magnifier icon only (Home
+    // feed's icon, 28x28) —
+    // v90 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v90' => ['app.js' => 'cfffee4d0ca28af7d1ac81717bf23f89', 'app.css' => '18a94f957f8cb18662e9542d3282b64c'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -7695,9 +7724,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v89 (sw.js, app.css, app.js, layout.php untouched by this round; fix59 bumped v88 -> v89)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v89')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=89'));
+check('fix36: no shell file changed — CACHE stays v90 (sw.js, app.css, app.js, layout.php untouched by this round; fix60 bumped v89 -> v90)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v90')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=90'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7734,9 +7763,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v89 (sw.js, app.css, app.js, layout.php untouched by this round; fix59 bumped v88 -> v89)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v89')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=89'));
+check('fix37: no shell file changed — CACHE stays v90 (sw.js, app.css, app.js, layout.php untouched by this round; fix60 bumped v89 -> v90)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v90')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=90'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

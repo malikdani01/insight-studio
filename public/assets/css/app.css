@@ -1411,14 +1411,18 @@ details.card[open] summary::after{content:" ⌄"}
    button at left:17/top:12 so the ink centres on real's. */
 .pf-player-back{position:absolute;left:17px;top:12px;z-index:3;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer}
 .pf-player-back svg{width:28px;height:28px;display:block}
-/* fix59: search pill is a ROUNDED RECTANGLE (radius ~8 CSS), not a
-   capsule — measured real (58.3, 8.5 rel) 317.7x35, radius 8.3,
-   border ~1.1. fix57's 999px radius / 2px border / top 12 was wrong. */
-.pf-player-search{position:absolute;left:58px;right:17px;top:8.5px;z-index:3;height:35px;display:flex;align-items:center;gap:8px;padding:0 12px;background:transparent;border:1px solid rgba(255,255,255,.9);border-radius:8px;color:#fff;font-size:14px;cursor:pointer;text-decoration:none}
-.pf-player-search svg{width:18px;height:18px;flex:none;display:block}
-.pf-player-search-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-.pf-player-search-div{width:1px;height:18px;background:rgba(255,255,255,.6);flex:none}
-.pf-player-search-go{flex:none;font-weight:600}
+/* fix59 measured the search pill as a ROUNDED RECTANGLE (radius ~8 CSS),
+   not a capsule — real (58.3, 8.5 rel) 317.7x35, radius 8.3, border ~1.1.
+   fix61 (2026-12-09) REMOVED the pill entirely — magnifier icon only
+   (see the fix61 comment below). The measurement stands as history. */
+/* fix61 (2026-12-09): NO search pill in the player — just the magnifier
+   icon, the HOME feed's icon, same size/shape: .tk-feed-top
+   .tk-top-search svg renders 28x28, so the player icon is 28x28 too.
+   Top-right, same row as the back arrow (top 12, like .pf-player-back),
+   right 17 (the pill's old right margin, symmetric with the back
+   button's left 17). Still an <a href="/search"> — clickable. */
+.pf-player-search{position:absolute;top:12px;right:17px;z-index:3;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer;text-decoration:none}
+.pf-player-search svg{width:28px;height:28px;display:block}
 /* fix59: rail rhythm from real icon centres (avatar→heart 58.9,
    heart→comment 59.7, comment→bookmark 59.6): gap 14→15 and avatar
    margin 4→10, bottom 16→10 so the "9" ink lands on real's line
