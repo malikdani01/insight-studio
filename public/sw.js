@@ -198,11 +198,14 @@
 // fix42 (2026-12-08): header icons all 21.5px, Studio button =
 // composite crop (118px), title 700/−1, name–user gap closed —
 // v83 + new hashes.
-const CACHE = 'insight-studio-v83';
+// fix45 (2026-12-08): stats numbers weight 700 → 600 (user-flagged
+// slightly too bold vs real — stems ~2.5 vs real ~2.4) —
+// v84 + new hashes.
+const CACHE = 'insight-studio-v84';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=83',
-  '/assets/js/app.js?v=83',
+  '/assets/css/app.css?v=84',
+  '/assets/js/app.js?v=84',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

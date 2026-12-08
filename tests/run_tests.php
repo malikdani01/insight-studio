@@ -4346,7 +4346,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v83')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v84')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4711,6 +4711,10 @@ $shellHashes = [
     // fix42 (2026-12-08): header icons all 21.5px, Studio button =
     // composite crop (118px), title 700/−1, name–user gap closed —
     // v83 + new hashes.
+    // fix45 (2026-12-08): stats numbers weight 700 → 600 (user-flagged
+    // slightly too bold vs real — stems ~2.5 vs real ~2.4) —
+    // v84 + new hashes.
+    'insight-studio-v84' => ['app.js' => 'f3dd852187f1eb0decfbecec4cf68e5f', 'app.css' => '4aaecd18872f31b8ca6787db9b30d93f'],
     'insight-studio-v83' => ['app.js' => '8bace9b7b7a450a8c3c53c2bb713868d', 'app.css' => '6726dead8d9cb96143e65396a129eca9'],
     'insight-studio-v82' => ['app.js' => 'e8a1e935b13abb3e57f48bfb7d9729f2', 'app.css' => 'eeb01d0f2a9a02a2e9e09fe5edb38045'],
     'insight-studio-v81' => ['app.js' => '48c63649cebb9ae2dd5eaea37f793687', 'app.css' => 'eec5c5ad143afef5935354bff40f8552'],
@@ -7348,9 +7352,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v83 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v83')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=83'));
+check('fix36: no shell file changed — CACHE stays v84 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v84')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=84'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7387,9 +7391,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v83 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v83')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=83'));
+check('fix37: no shell file changed — CACHE stays v84 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v84')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=84'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -7759,8 +7763,8 @@ check('fix39: avatar 97px (user-flagged: original bigger — real 221 shot px / 
     && str_contains($fix39Css, '.pf-avatar{width:97px;height:97px;')
     && str_contains($fix39Css, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px;')
     && str_contains($fix39Css, 'font-size:23px;font-weight:700;display:flex;align-items:center;justify-content:center;border:3px solid #fff;'));
-check('fix39: stats numbers 17.5px/700 (fix41: real cap 28-29 shot px / 2.288 = 12.2-12.7; fix39\'s 16px used the wrong scale) and labels 12px (line-height 1); bio 13px',
-    str_contains($fix39Css, '.pf-count-num{display:block;font-size:17.5px;font-weight:700;line-height:1.2}')
+check('fix39: stats numbers 17.5px/600 (fix45 2026-12-08: user-flagged numbers slightly too bold vs real — real stems ~2.4 CSS, ours 700 was ~2.9, 600 is ~2.5; 650 renders pixel-identical to 700; fix41: real cap 28-29 shot px / 2.288 = 12.2-12.7; fix39\'s 16px used the wrong scale) and labels 12px (line-height 1); bio 13px',
+    str_contains($fix39Css, '.pf-count-num{display:block;font-size:17.5px;font-weight:600;line-height:1.2}')
     && str_contains($fix39Css, '.pf-count-label{display:block;font-size:12px;line-height:1;')
     && str_contains($fix39Css, '.pf-bio{font-size:13px;line-height:1.25;margin:12px 0 0}'));
 check('fix39: header vertical spacing matches the real section tops (hero pad 23, user/counts margins, bio margin 12, tabs 34px row + 16px margin so the grid lands ~296 CSS px — fix41: fix39\'s 281 was ~15px too high from the wrong 2.50 scale; fix42: username line-height 10px + counts margin 17px keep the counts top at 134.5 while the name-user ink gap closes to real)',
@@ -7899,6 +7903,27 @@ check('fix43: name-user ink gap VERIFIED matches real (6.50 CSS CDP pixels vs re
     && str_contains($fix39Css, '.pf-user{font-size:12px;color:#737373;margin:9px 0 0;line-height:10px}'));
 check('fix43: plus badge VERIFIED matches real (disc 30, cyan 24.00, centre 364,166, overhang 1.00 vs real 1.2, glyph 11.00 vs 10.9) — NO enlargement, NO inward move: disc stays 30px, font 23px, border 3px, right -2px, bottom -1px; enlarging it would exceed real\'s 29.6 disc',
     str_contains($fix39Css, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px;border-radius:50%;background:#27d0d5;color:#fff;font-size:23px;font-weight:700;display:flex;align-items:center;justify-content:center;border:3px solid #fff;line-height:1}'));
+
+// --- fix45: stats numbers weight 700 -> 600 (2026-12-08) ---
+// User 16:47 PKT (from his phone screenshots of the deploy #36 lined sheet):
+// Following/Followers/Likes NUMBERS slightly too bold vs real. Measured same
+// method both sides (4x CDP screenshots, threshold 150): real main stems
+// ~2.4 CSS (1: 1.75, 5: 2.19, 2: 2.62, 8/3: 2.19, 7/K: 2.62); ours at 700
+// was ~2.9 (1: 2.62, 5/2: 3.0, 7: 2.75); at 650 pixel-identical to 700
+// (650 maps to 700 in the loaded font); at 600 ~2.5 (1: 2.25, 5/2: 2.5,
+// 7: 2.25) — the smallest change closing the stem gap. Ink widths at 600:
+// "15" 17.88 vs real 16.17 (web-font "1" is wider — residual, no weight or
+// letter-spacing closes it without breaking the other two), "5,229" 43.25 vs
+// real 43.71, "83.7K" 45.50 vs real 45.02. Size stays 17.5px, gap 25px,
+// labels 12px, title 700 and sticky name 800 untouched. Proof:
+// ~/workspace/.local-test/fix45/proof/fix45-summary.md (+ lined sheet,
+// stats zoom, CDP log cdp-after.log). ---
+check('fix45: stats numbers are 600, not 700 (user-flagged too bold — weight grid proves 600 matches real stems ~2.4 CSS; 650 renders identical to 700)',
+    str_contains($fix39Css, '.pf-count-num{display:block;font-size:17.5px;font-weight:600;line-height:1.2}')
+    && !str_contains($fix39Css, '.pf-count-num{display:block;font-size:17.5px;font-weight:700;line-height:1.2}'));
+check('fix45: scope — title stays 700 and sticky header name stays 800 (numbers only)',
+    str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;')
+    && str_contains($fix39Css, '.pf-sticky-name{position:absolute;left:50%;transform:translateX(-50%);font-size:31.5px;font-weight:800;'));
 
 check('fix39: the five profile tabs actually switch (a tap moves .on and filters the grid by stored flags only) — the empty state is one neutral line, never fake tiles',
     str_contains($fix39Show, '<div class="pf-empty" hidden></div>')
