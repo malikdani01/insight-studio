@@ -189,11 +189,14 @@
 // icons, title 31.5, badge pill, avatar 88/plus 25, stats 16/13,
 // Studio button supplied 210x58 crop, repost icon, tabs switch —
 // v80 + new hashes.
-const CACHE = 'insight-studio-v80';
+// fix40 (2026-12-08): profile tab-bar icons — exact real-strip
+// artwork as CSS masks (grid/repost/lock/bookmark/heart + dropdown),
+// row 34px, underline 40px — v81 + new hashes.
+const CACHE = 'insight-studio-v81';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=80',
-  '/assets/js/app.js?v=80',
+  '/assets/css/app.css?v=81',
+  '/assets/js/app.js?v=81',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

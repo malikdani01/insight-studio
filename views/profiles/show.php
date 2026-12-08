@@ -161,12 +161,21 @@ $tempCls = function (string $field) use ($tempFields): string {
   </section>
   <?php if ($edit): ?></form><?php endif; ?>
 
+  <?php /* fix40 (2026-12-08): tab icons are the EXACT artwork extracted from the user's real
+              TikTok strip (~/workspace/user/files/95956_5_n579.png, 1300x136), rendered as CSS
+              masks (background-color:currentColor) so active/inactive/dark all work from one asset
+              per icon. Real measurements, scale 2.288 (phone 393 CSS px — fix39's 2.50 was wrong:
+              the ours-strip forensics prove 393, see fix40-summary.md): grid 18.8x18.8,
+              lock 16.6x19.7, repost 21.9x17.9, bookmark 16.6x19.2, heart 21.4x19.2,
+              dropdown 6.6x4.4; row 34px; underline 40x2; tab boxes 11.2% space-evenly (icon
+              centres 50.8/123.7/196.5/269.4/342.2 at 393, within 1.7px of real
+              49.4/123.5/195.6/268.1/340.5); icons sit 3.3px above row centre. */ ?>
   <nav class="pf-tabs" aria-label="Profile tabs">
-    <span class="pf-tab on" aria-current="true" title="Videos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg><svg class="pf-tab-drop" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4z" fill="currentColor"/></svg></span>
-    <span class="pf-tab" title="Private videos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8.5a3.5 3.5 0 0 1 7 0V10.5"/></svg></span>
-    <span class="pf-tab" title="Reposts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5.5V15.5Q7 18.5 10 18.5H13"/><path d="M4.6 8.2L7 5.5L9.4 8.2"/><path d="M17 18.5V8.5Q17 5.5 14 5.5H11"/><path d="M14.6 15.8L17 18.5L19.4 15.8"/></svg></span>
-    <span class="pf-tab" title="Saved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h14V19.5L12 15.8 5 19.5Z"/></svg></span>
-    <span class="pf-tab" title="Liked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg></span>
+    <span class="pf-tab on" aria-current="true" title="Videos"><span class="pf-tab-ic pf-tab-ic-grid" aria-hidden="true"></span><span class="pf-tab-drop" aria-hidden="true"></span></span>
+    <span class="pf-tab" title="Private videos"><span class="pf-tab-ic pf-tab-ic-lock" aria-hidden="true"></span></span>
+    <span class="pf-tab" title="Reposts"><span class="pf-tab-ic pf-tab-ic-repost" aria-hidden="true"></span></span>
+    <span class="pf-tab" title="Saved"><span class="pf-tab-ic pf-tab-ic-bookmark" aria-hidden="true"></span></span>
+    <span class="pf-tab" title="Liked"><span class="pf-tab-ic pf-tab-ic-heart" aria-hidden="true"></span></span>
   </nav>
 
   <div class="pf-grid">

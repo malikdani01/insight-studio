@@ -4200,10 +4200,10 @@ check('p9corr: measured CSS — top icons are supplied PNGs (ink 19-21px), usern
     && str_contains($p9Css, '.pf-plus{position:absolute;right:-2px;bottom:-4px;width:25px;height:25px')
     && str_contains($p9Css, '.pf-studio{display:inline-flex;align-items:center;height:28px;padding:0;border:0;background:none;text-decoration:none}')
     && str_contains($p9Css, '.pf-studio img{display:block;height:28px;width:auto}'));
-check('p9corr: measured CSS — tabs 31px, icons 28px, active underline 36px (fix39), grid gap 1px + 3:4 tiles, nav 49px, labels 11px/600',
-    str_contains($p9Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:31px;margin-top:13px}')
-    && str_contains($p9Css, '.pf-tab svg{width:28px;height:28px')
-    && str_contains($p9Css, '.pf-tab.on::after{content:"";position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:36px;height:2px;background:#111')
+check('p9corr: measured CSS — tabs 34px, mask icons (fix40), active underline 40px, grid gap 1px + 3:4 tiles, nav 49px, labels 11px/600',
+    str_contains($p9Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:13px}')
+    && str_contains($p9Css, '.pf-tab-ic-grid{width:18.8px;height:18.8px;')
+    && str_contains($p9Css, '.pf-tab.on::after{content:"";position:absolute;left:50%;bottom:0;transform:translateX(calc(-50% + 2px));width:40px;height:2px;background:#111')
     && str_contains($p9Css, '.pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}')
     && str_contains($p9Css, 'aspect-ratio:3/4')
     && str_contains($p9Css, '.pf-bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;height:49px')
@@ -4346,7 +4346,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v80')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v81')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4702,6 +4702,10 @@ $shellHashes = [
     // icons, title 31.5, badge pill, avatar 88/plus 25, stats 16/13,
     // Studio button = supplied 210x58 crop img, repost tab icon,
     // tabs switch + filter, grid 3:4 — v80 + new hashes.
+    // fix40 (2026-12-08): profile tab-bar icons — exact real-strip
+    // artwork as CSS masks (grid/repost/lock/bookmark/heart + dropdown),
+    // row 34px, underline 40px — v81 + new hashes.
+    'insight-studio-v81' => ['app.js' => '48c63649cebb9ae2dd5eaea37f793687', 'app.css' => 'eec5c5ad143afef5935354bff40f8552'],
     'insight-studio-v80' => ['app.js' => '131de939b063a4c2139264a5e85a3f69', 'app.css' => '10e1b842337260976d01376f603b6672'],
     'insight-studio-v79' => ['app.js' => 'db4d8e61b24201cce46b647fa6289b41', 'app.css' => '6c371e75027755257fe1d22cb1e2abec'],
     'insight-studio-v78' => ['app.js' => 'eee64eb5858f1dd30fca8f63f4792c44', 'app.css' => '9eec86bd47c9df8525321fb9ac3f99ac'],
@@ -7336,9 +7340,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v80 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v80')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=80'));
+check('fix36: no shell file changed — CACHE stays v81 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v81')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=81'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7375,9 +7379,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v80 (sw.js, app.css, app.js, layout.php untouched by this round)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v80')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=80'));
+check('fix37: no shell file changed — CACHE stays v81 (sw.js, app.css, app.js, layout.php untouched by this round)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v81')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=81'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -7751,18 +7755,62 @@ check('fix39: stats numbers 16px/700 (user-flagged: original bigger — glyph ra
     str_contains($fix39Css, '.pf-count-num{display:block;font-size:16px;font-weight:700;line-height:1.2}')
     && str_contains($fix39Css, '.pf-count-label{display:block;font-size:13px;')
     && str_contains($fix39Css, '.pf-bio{font-size:13px;line-height:1.25;margin:13px 0 0}'));
-check('fix39: header vertical spacing matches the real section tops (hero pad 23, user/counts margins, bio margin 13, tabs 31px row + 13px margin so the grid lands ~278 CSS px, not ~274)',
+check('fix39: header vertical spacing matches the real section tops (hero pad 23, user/counts margins, bio margin 13, tabs 34px row + 13px margin so the grid lands ~281 CSS px, not ~274)',
     str_contains($fix39Css, '.pf-hero{padding:23px 16px 0}')
     && str_contains($fix39Css, '.pf-user{font-size:12px;color:#737373;margin:9px 0 0}')
     && str_contains($fix39Css, '.pf-counts{display:flex;gap:27px;margin-top:10px}')
-    && str_contains($fix39Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:31px;margin-top:13px}'));
-check('fix39: repost tab is the proper two-arrow loop (up-arrow top-left, down-arrow bottom-right, rounded corners) — the old reply-arrow artwork is gone',
-    str_contains($fix39Show, '<path d="M7 5.5V15.5Q7 18.5 10 18.5H13"/>')
-    && str_contains($fix39Show, '<path d="M17 18.5V8.5Q17 5.5 14 5.5H11"/>')
+    && str_contains($fix39Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:13px}'));
+check('fix40: repost tab is the EXACT vertical two-arrow artwork extracted from the user\'s real strip (mask PNG) — fix39\'s loop SVG and the old reply-arrow are both gone',
+    str_contains($fix39Show, 'pf-tab-ic-repost')
+    && str_contains($fix39Css, '.pf-tab-ic-repost{width:21.9px;height:17.9px;-webkit-mask-image:url(/assets/img/pf-tab-repost.png);mask-image:url(/assets/img/pf-tab-repost.png)}')
+    && !str_contains($fix39Show, '<path d="M7 5.5V15.5Q7 18.5 10 18.5H13"/>')
     && !str_contains($fix39Show, '<path d="M3.5 17V12a4 4 0 0 1 4-4H15.5L19.5 5"/>'));
-check('fix39: active-tab underline is 36px wide (real 91 shot px / 2.50) and the grid-tab dropdown sits 3px right of the grid icon',
-    str_contains($fix39Css, 'width:36px;height:2px;background:#111;')
-    && str_contains($fix39Css, '.pf-tab .pf-tab-drop{width:9px;height:6px;margin-left:3px;'));
+check('fix40: active-tab underline is 40px wide (real 92 shot px / 2.288) with a 2px right offset, and the grid-tab dropdown is the real 6.6x4.4 mask, absolute-positioned right of the grid icon',
+    str_contains($fix39Css, 'width:40px;height:2px;background:#111;')
+    && str_contains($fix39Css, 'transform:translateX(calc(-50% + 2px))')
+    && str_contains($fix39Css, '.pf-tab .pf-tab-drop{position:absolute;left:calc(50% + 13.3px);top:11.5px;width:6.6px;height:4.4px;'));
+check('fix40: all five tab icons are exact-extracted masks at real CSS sizes (grid 18.8, lock 16.6x19.7, repost 21.9x17.9, bookmark 16.6x19.2, heart 21.4x19.2), tab boxes 11.2% space-evenly, icons 3.3px above row centre',
+    str_contains($fix39Css, '.pf-tab{color:#6b6b6b;display:flex;align-items:center;justify-content:center;align-self:stretch;position:relative;flex:0 0 11.2%}')
+    && str_contains($fix39Css, '.pf-tab-ic{display:block;background-color:currentColor;')
+    && str_contains($fix39Css, 'transform:translateY(-3.3px)}')
+    && str_contains($fix39Css, '.pf-tab-ic-lock{width:16.6px;height:19.7px;')
+    && str_contains($fix39Css, '.pf-tab-ic-bookmark{width:16.6px;height:19.2px;')
+    && str_contains($fix39Css, '.pf-tab-ic-heart{width:21.4px;height:19.2px;')
+    && str_contains($fix39Css, '.pf-tab-ic-grid{width:18.8px;height:18.8px;'));
+check('fix40: the six extracted tab-mask PNGs exist, are tight-cropped to the real artwork and carry real alpha (not solid squares)',
+    file_exists(__DIR__ . '/../public/assets/img/pf-tab-grid.png')
+    && file_exists(__DIR__ . '/../public/assets/img/pf-tab-drop.png')
+    && file_exists(__DIR__ . '/../public/assets/img/pf-tab-lock.png')
+    && file_exists(__DIR__ . '/../public/assets/img/pf-tab-repost.png')
+    && file_exists(__DIR__ . '/../public/assets/img/pf-tab-bookmark.png')
+    && file_exists(__DIR__ . '/../public/assets/img/pf-tab-heart.png')
+    && (function () {
+        $dims = ['pf-tab-grid.png' => [74, 74], 'pf-tab-drop.png' => [27, 18], 'pf-tab-lock.png' => [68, 80],
+                 'pf-tab-repost.png' => [88, 71], 'pf-tab-bookmark.png' => [67, 78], 'pf-tab-heart.png' => [86, 77]];
+        foreach ($dims as $f => $want) {
+            $p = __DIR__ . '/../public/assets/img/' . $f;
+            $size = getimagesize($p);
+            if ($size === false || $size[0] !== $want[0] || $size[1] !== $want[1]) return false;
+            $im = imagecreatefrompng($p);
+            if ($im === false) return false;
+            $w = imagesx($im); $h = imagesy($im); $transparent = 0; $opaque = 0;
+            for ($y = 0; $y < $h; $y += 2) for ($x = 0; $x < $w; $x += 2) {
+                $a = (imagecolorat($im, $x, $y) >> 24) & 0x7F;
+                if ($a > 100) $transparent++; elseif ($a < 20) $opaque++;
+            }
+            imagedestroy($im);
+            if ($transparent < 50 || $opaque < 50) return false;
+        }
+        return true;
+    })());
+check('fix40: no tab SVG remains in the profile tabs nav (all five icons are masks now) — the 28px container SVG era is over',
+    (function () use ($fix39Show) {
+        $s = strpos($fix39Show, '<nav class="pf-tabs"');
+        $e = $s === false ? false : strpos($fix39Show, '</nav>', $s);
+        if ($s === false || $e === false) return false;
+        $nav = substr($fix39Show, $s, $e - $s);
+        return !str_contains($nav, '<svg') && str_contains($nav, 'pf-tab-ic-grid') && str_contains($nav, 'pf-tab-ic-heart');
+    })());
 check('fix39: the five profile tabs actually switch (a tap moves .on and filters the grid by stored flags only) — the empty state is one neutral line, never fake tiles',
     str_contains($fix39Show, '<div class="pf-empty" hidden></div>')
     && str_contains($fix39Show, "tabs.forEach(function (t, i) { t.addEventListener('click', function () { showTab(i); }); });")

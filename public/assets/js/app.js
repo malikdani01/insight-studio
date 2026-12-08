@@ -46,7 +46,7 @@
 // s9corr: v67 (app.css only — two-zone feed item, 5 tabs, inverting
 // + button, vertical Inbox Create + Chat with contacts, row pitch 72,
 // avatar 56; app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v80';
+const SHELL_VERSION = 'insight-studio-v81';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
