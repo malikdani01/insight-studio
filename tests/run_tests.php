@@ -1116,6 +1116,40 @@ check('fix84: delta icon box stays 12x12 (real circle 12.7-13.1; 13px would brea
     && str_contains($cssSrc, '.pa-tri-svg{display:block;width:12px;height:12px}'));
 check('fix84: board delta renderer UNCHANGED (separate .bp-delta path, Rounds 6/27 — positive blue, zero grey no arrow, negative RED)',
     str_contains(file_get_contents(__DIR__ . '/../views/boards/show.php'), '.bp-delta'));
+// --- fix82: Home feed fonts only (2026-12-10) ---
+// Real Home 96060 (Dec 8, 393 CSS) vs ours-before in TRUE TikTok Sans
+// (CDP font inject — headless never loads webfonts). Off-tabs 15.5 ->
+// 14.5/600 at 393 (real Community 74.3 / Following 57.7 ink match
+// 14.5/600, not 15.5/600); who-name 15 -> 16/700 (real "anasitoruss_"
+// 98.4 x 14.9); caption 14 -> 15/400 with a 19px line-height to hold
+// the real cap1->cap2 pitch 18.8 (real "Now he's my husband" 148.2 x
+// 13.6); @mentions / #hashtags 14/600 (real mention ~160.5, bold in
+// the 2x crop). Font-only round: no layout restructure, no colour or
+// behaviour change; rail counts, nav, who-dim, music, Friends
+// header/buttons KEEP their sizes (measured to match real).
+check('fix82: off-tabs are 14.5/600 at 393 (media query 385-400px) — real Community 74.3 / Following 57.7 ink',
+    str_contains($cssSrc, '@media (min-width:385px) and (max-width:400px)')
+    && str_contains($cssSrc, '  .tk-top-tabs a{font-size:14.5px}')
+    && str_contains($cssSrc, '  .tk-top-tabs a.on{font-size:16.5px}'));
+check('fix82: on-tab stays 16.5/700 at 393 (real For You 54.6 ink) and base off/on stay 14.5/15.5 (360 + 412 untouched)',
+    str_contains($cssSrc, '.tk-top-tabs a{color:rgba(255,255,255,.75);font-size:14.5px;font-weight:600')
+    && str_contains($cssSrc, '.tk-top-tabs a.on{color:#fff;font-weight:700;font-size:15.5px}'));
+check('fix82: who-name is 16px/700 (real "anasitoruss_" 98.4 x 14.9 CSS) and who-dim stays 500 (real "· 10-19 ·" 52.0 x 10.5)',
+    str_contains($cssSrc, '.tk-who{font-size:16px;font-weight:700')
+    && str_contains($cssSrc, '.tk-who-dim{font-weight:500;color:rgba(255,255,255,.85)}'));
+check('fix82: caption is 15px/400 at a 19px line-height (real "Now he\'s my husband" 148.2 x 13.6; pitch 18.8 held)',
+    str_contains($cssSrc, '.tk-cap{font-size:15px;line-height:19px'));
+check('fix82: @mentions and #hashtags render 14/600 (real mention ~160.5, bold) — _item.php wraps them in .tk-cap-tag',
+    str_contains($cssSrc, '.tk-cap-tag{font-size:14px;font-weight:600}')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_item.php'), 'tk-cap-tag')
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_item.php'), "preg_replace('/@([A-Za-z0-9_]+")
+    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_item.php'), "preg_replace('/(?<!&)#([A-Za-z0-9_]+)/")); // (?<!&) keeps &#039; entities intact
+check('fix82: rail counts UNCHANGED 12/600 (real clean height 8.3; Dec 7 recording states 12 CSS/600), nav labels UNCHANGED 10/500-700, badge 11/700, music 13/400, Friends h1 17/700',
+    str_contains($cssSrc, '.tk-rail-count{font-size:12px;font-weight:600')
+    && str_contains($cssSrc, '.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;font-weight:500')
+    && str_contains($cssSrc, '.tk-nav-badge{position:absolute;top:-4px;right:-9px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700')
+    && str_contains($cssSrc, '.tk-music{display:flex;align-items:center;gap:6px;font-size:13px')
+    && str_contains($cssSrc, '.tk-friends-head h1{font-size:17px;font-weight:700'));
 check('p2: chart tooltip abbreviates at 1K (1.5K) and shows rewards as dollars',
     str_contains($anSrc, 'function fmtTooltip(key, v)')
     && str_contains($anSrc, "if (v >= 1000) return trimNum(v / 1000) + 'K';")
@@ -4799,7 +4833,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v103')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v104')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5259,6 +5293,11 @@ $shellHashes = [
     // as v103 (v102 already live from fix83) + new hashes (analytics.php
     // + app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v103' => ['app.js' => '25b66dd7cad63175c2d804e7c974e893', 'app.css' => '756d8347d5cd849ae0b34d403623cf52'],
+    // fix82 (2026-12-10): Home fonts only — off-tabs 14.5/600 at 393,
+    // who-name 16/700, caption 15/400 (lh 19px), @/# tags 14/600 — merged
+    // as v104 (v102 already live from fix83, v103 from fix84) + new hashes
+    // (app.css + _item.php; app.js SHELL_VERSION bump).
+    'insight-studio-v104' => ['app.js' => 'ffe5698dc2e2d31d3ea59ccfdbc5fa2b', 'app.css' => '0496c5ee57f724d261618f1290458105'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8306,9 +8345,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v103 (sw.js, app.css, app.js, layout.php untouched by this round; fix84 merged as v103 after fix83\'s v102)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v103')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=103'));
+check('fix36: shell file changed — CACHE v104 (fix82 merged as v104 after fix84\'s v103: Home fonts — app.css + _item.php; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v104')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=104'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8345,9 +8384,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v103 (sw.js, app.css, app.js, layout.php untouched by this round; fix84 merged as v103 after fix83\'s v102)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v103')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=103'));
+check('fix37: shell file changed — CACHE v104 (fix82 merged as v104 after fix84\'s v103: Home fonts — app.css + _item.php; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v104')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=104'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

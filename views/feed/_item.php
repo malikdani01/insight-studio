@@ -95,7 +95,13 @@ $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
     <?php endif; ?>
     <?php if (!empty($item['filter_label'])): ?><span class="tk-filter-pill">✿ <?= e((string)$item['filter_label']) ?></span><?php endif; ?>
     <p class="tk-who"><?= $who ?></p>
-    <p class="tk-cap"><?= e((string)($item['title'] ?? '')) ?></p>
+    <?php // fix82 (2026-12-10): @mentions and #hashtags are bold in
+    // real TikTok (real mention "@Tyoabdifrmnsy...more" = 14/600, real
+    // hashtags bold in the Dec 7 Home bottom crop) — wrap them in a
+    // .tk-cap-tag span (14/600) after escaping. @/# never occur inside
+    // an HTML entity, so the regex cannot split an entity. ?>
+    <?php $capHtml = e((string)($item['title'] ?? '')); $capHtml = preg_replace('/@([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/', '<span class="tk-cap-tag">@$1</span>', $capHtml); $capHtml = preg_replace('/(?<!&)#([A-Za-z0-9_]+)/', '<span class="tk-cap-tag">#$1</span>', $capHtml); ?>
+    <p class="tk-cap"><?= $capHtml ?></p>
     <?php if (!empty($item['ai_generated'])): ?><p class="tk-ai">Contains AI-generated media</p><?php endif; ?>
     <?php if (!empty($item['music'])): ?><p class="tk-music"><span class="tk-music-note">♫</span><span class="tk-music-title"><?= e((string)$item['music']) ?></span></p><?php endif; ?>
   </div>

@@ -2389,7 +2389,10 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    (pre-existing overlap, not a fix51 regression) — a +1px font there
    would widen it to ~27px. */
 @media (min-width:385px) and (max-width:400px){
-  .tk-top-tabs a{font-size:15.5px}
+  /* fix82 (2026-12-10): off-tabs 15.5 -> 14.5px at 393 — real Community
+     ink 74.3 / Following 57.7 CSS match 14.5/600 (73.0 / 57.5), not
+     15.5/600 (78.5 / 63.0). On-tab stays 16.5/700 (real For You 54.6). */
+  .tk-top-tabs a{font-size:14.5px}
   .tk-top-tabs a.on{font-size:16.5px}
 }
 .tk-top-tabs a:last-child{word-spacing:1.5px}
@@ -2517,11 +2520,22 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-photo-dots span{font-size:6px;color:rgba(255,255,255,.45);line-height:1}
 .tk-photo-dots span.on{color:#fff}
 .tk-filter-pill{display:inline-block;background:rgba(255,255,255,.16);color:#fff;font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px;margin-bottom:6px}
-.tk-who{font-size:15px;font-weight:700;margin:0 0 4px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+/* fix82 (2026-12-10): who-name 15 -> 16px/700 — real "anasitoruss_"
+   ink 98.4 x 14.9 CSS matches 16/700 (~97.1 x 14.4), not 15/700
+   (91.0 x 13.5). Who-dim stays 15/500 (real "· 10-19 ·" 52.0 x 10.5). */
+.tk-who{font-size:16px;font-weight:700;margin:0 0 4px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
 .tk-who-dim{font-weight:500;color:rgba(255,255,255,.85)}
 .tk-verified{color:#20d5ec;font-size:13px}
 .tk-photo-mark{font-size:13px}
-.tk-cap{font-size:14px;line-height:1.35;margin:0 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+/* fix82 (2026-12-10): caption 14 -> 15px/400 — real "Now he's my
+   husband" ink 148.2 x 13.6 CSS matches 15/400 (150.5 x 13.5), not
+   14/400 (141.0 x 13.0). line-height 19px (not 1.35 = 20.25) to hold
+   the real cap1->cap2 pitch 18.8 CSS. */
+.tk-cap{font-size:15px;line-height:19px;margin:0 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+/* fix82: @mentions and #hashtags are bold in real TikTok (real mention
+   "@Tyoabdifrmnsy...more" ink ~160.5 CSS = 14/600, strokes visibly
+   bolder than the 400 body in the 2x crop) — same 14/600 as real. */
+.tk-cap-tag{font-size:14px;font-weight:600}
 /* h10: "...more" is an INLINE span appended at the truncation point
    by _feedjs (measured from the real Home shot: "...more" follows the
    cut-off 2nd line, same 14px, semibold). Tap expands the full

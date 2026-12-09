@@ -273,11 +273,15 @@
 // delta blue) + down grey #a0a4a8 (was #8e8e93/#c7c7c7) — merged as
 // v103 (v102 already live from fix83) + new hashes (analytics.php +
 // app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v103';
+// fix82 (2026-12-10): Home page fonts only — off-tabs 14.5/600 at 393,
+// who-name 16/700, caption 15/400 (lh 19px), @/# tags 14/600 — merged as
+// v104 (v102 already live from fix83, v103 from fix84) + new hashes
+// (app.css + _item.php; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v104';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=103',
-  '/assets/js/app.js?v=103',
+  '/assets/css/app.css?v=104',
+  '/assets/js/app.js?v=104',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
