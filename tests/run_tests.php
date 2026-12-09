@@ -709,6 +709,22 @@ check('fix76: board selected tab is scoped too (.board-page .bp-tabs a.on, 0,3,1
     && !str_contains($cssSrc, "\n.bp-tabs a.on{color:var(--text)"));
 check('fix76: the fix71 broad rule is untouched (plain board links stay accent; .btn links keep their own colours)',
     str_contains($cssSrc, '.board-page a:not(.btn){color:var(--bp-accent)}'));
+check('fix77: Studio lower sections are three more dummy crops in order (Inspiration rest, Tools+Activities, Academy) after the fix73 crop',
+    (function () use ($renderStudio, $p1Studio): bool {
+        $v = $renderStudio($p1Studio, 'view');
+        return str_contains($v, 'studio-inspiration-rest.jpg')
+            && str_contains($v, 'studio-tools-activities.jpg')
+            && str_contains($v, 'studio-academy.jpg')
+            && strpos($v, 'studio-below-analytics.jpg') < strpos($v, 'studio-inspiration-rest.jpg')
+            && strpos($v, 'studio-inspiration-rest.jpg') < strpos($v, 'studio-tools-activities.jpg')
+            && strpos($v, 'studio-tools-activities.jpg') < strpos($v, 'studio-academy.jpg')
+            && is_file(__DIR__ . '/../public/assets/img/studio-inspiration-rest.jpg')
+            && is_file(__DIR__ . '/../public/assets/img/studio-tools-activities.jpg')
+            && is_file(__DIR__ . '/../public/assets/img/studio-academy.jpg');
+    })());
+check('fix77: "Start creating" sits at the true page end — static, margin-top 32px (real 32.3 CSS gap below the Academy card), not sticky',
+    str_contains($cssSrc, '.pf-studio-create{position:static;margin:32px 16px 0;padding:0}')
+    && !str_contains($cssSrc, '.pf-studio-create{position:static;margin:20px 16px 0;padding:0}'));
 check('cmpdec7: updateStudio saves the real Dec 7 values (11K / -4 / 46, +44% / 0% / -33%) and clears the six studio temp flags',
     (function () use ($wid, $uid): bool {
         $pdo = Database::pdo();
@@ -4545,7 +4561,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v97')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v98')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4971,6 +4987,12 @@ $shellHashes = [
     // the grey unselected tabs; selected tab scoped too (0,3,1) —
     // v97 + new hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v97' => ['app.js' => 'dec291ce422639bc20dca2120f2cecc8', 'app.css' => 'a5e63ec23465ca176dead9527531b46b'],
+    // fix77 (2026-12-09): Studio lower sections added (Inspiration full
+    // + More Tools + Activities + Creator Academy as dummy crops) and
+    // "Start creating" margin-top 20px -> 32px (real gap 32.3 CSS below
+    // the Academy card) — v98 + new hashes (app.css only; app.js
+    // SHELL_VERSION bump; the new crop images are not shell assets).
+    'insight-studio-v98' => ['app.js' => '0f4fc4895ec65c6d67a469380e465631', 'app.css' => '5472f0cadeb011ba371a5705d5ef23f8'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8004,9 +8026,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v97 (sw.js, app.css, app.js, layout.php untouched by this round; fix76 bumped v96 -> v97)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v97')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=97'));
+check('fix36: no shell file changed — CACHE stays v98 (sw.js, app.css, app.js, layout.php untouched by this round; fix77 bumped v97 -> v98)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v98')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=98'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8043,9 +8065,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v97 (sw.js, app.css, app.js, layout.php untouched by this round; fix76 bumped v96 -> v97)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v97')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=97'));
+check('fix37: no shell file changed — CACHE stays v98 (sw.js, app.css, app.js, layout.php untouched by this round; fix77 bumped v97 -> v98)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v98')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=98'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

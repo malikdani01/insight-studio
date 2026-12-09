@@ -65,7 +65,10 @@
 // fix76: v97 (app.css only — board tabs scoped to .board-page so the
 // fix71 broad rule no longer turns the grey unselected tabs blue;
 // app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v97';
+// fix77: v98 (app.css only — .pf-studio-create margin-top 20px -> 32px
+// so "Start creating" sits at its real 32.3 CSS below the Academy card;
+// app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v98';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

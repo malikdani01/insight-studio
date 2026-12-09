@@ -1738,7 +1738,13 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-academy-dur{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;gap:3px;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:3px 8px;font-size:12px;font-weight:700;line-height:1}
 .pf-academy-dur svg{width:11px;height:11px;display:block}
 .pf-academy-card b{display:block;margin-top:8px;font-size:15px;font-weight:700;line-height:1.3;color:#111}
-.pf-studio-create{position:static;margin:20px 16px 0;padding:0}
+/* fix77 (2026-12-09): the gap between the Creator Academy card bottom
+   and the "Start creating" button top is 32.3 CSS in real (shot4: card
+   bottom y1690, button top y1764, 74 shot px). Was 20px — the button sat
+   12 CSS too close to the card. Margin-top 20px -> 32px so the button
+   sits at its real distance below the Academy card. Button itself
+   (red #fe2c55, 52px, 16px/700) unchanged. */
+.pf-studio-create{position:static;margin:32px 16px 0;padding:0}
 .pf-studio-create-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;border:0;border-radius:999px;background:#fe2c55;color:#fff;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
 .pf-studio-create-btn svg{width:22px;height:22px;display:block}
 /* fivepage: More Tools is a 2×2 grid of bordered cards (real Dec 7 Studio

@@ -247,11 +247,16 @@
 // .board-page so the fix71 broad rule (0,2,1) no longer overpowers the
 // grey unselected tabs; selected tab unchanged — v97 + new hashes
 // (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v97';
+// fix77 (2026-12-09): Studio lower sections added (Inspiration full +
+// More Tools + Activities + Creator Academy as dummy crops) and
+// "Start creating" margin-top 20px -> 32px (real gap 32.3 CSS below
+// the Academy card) — v98 + new hashes (app.css only; app.js
+// SHELL_VERSION bump; the new crop images are not shell assets).
+const CACHE = 'insight-studio-v98';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=97',
-  '/assets/js/app.js?v=97',
+  '/assets/css/app.css?v=98',
+  '/assets/js/app.js?v=98',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

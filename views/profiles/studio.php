@@ -92,6 +92,26 @@ $deltaNum = function ($d): string {
      (sched/monet/insp/tools/activities/academy) were deleted here;
      their CSS stays in app.css as dead rules for now. */ ?>
   <img class="pf-studio-dummy" src="/assets/img/studio-below-analytics.jpg" alt="" aria-hidden="true">
+  <?php /* fix77 (2026-12-09): the lower sections arrive as THREE more
+     DUMMY crops from the user's real screenshots, stacked flush below
+     the fix73 crop — same user-directed crop-and-fit method, display
+     only, no working. Crop chain (all 899 wide, scale 2.2875; offsets
+     confirmed by template matching + landmarks, seams verified invisible
+     in the stitched image):
+     - studio-inspiration-rest.jpg (shot2 96158 y677-1911): Inspiration
+       list rows 1-11 + "Get more inspiration" + card bottom. Starts
+       exactly where the fix73 crop ends (pills bottom, page y2048).
+     - studio-tools-activities.jpg (shot3 96155 y304-1483): More Tools
+       (full grid) + Activities (Godzilla card). Seam in the grey gap
+       before More Tools (page y3282).
+     - studio-academy.jpg (shot4 96156 y1077-1690): Creator Academy
+       card (horizontal video cards + titles). Seam in the grey gap
+       before Academy (page y4461); ends at the card bottom (page y5074).
+     "Start creating" (below) is a real static button at the true page
+     end — it appears only when scrolled to the bottom. */ ?>
+  <img class="pf-studio-dummy" src="/assets/img/studio-inspiration-rest.jpg" alt="" aria-hidden="true">
+  <img class="pf-studio-dummy" src="/assets/img/studio-tools-activities.jpg" alt="" aria-hidden="true">
+  <img class="pf-studio-dummy" src="/assets/img/studio-academy.jpg" alt="" aria-hidden="true">
   <div class="pf-studio-create">
     <button type="button" class="pf-studio-create-btn"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg> Start creating</button>
   </div>
