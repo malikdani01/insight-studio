@@ -1623,27 +1623,30 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-avatar-upload{display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:#0374d8;cursor:pointer}
 /* TikTok Studio page (Analytics card only). Page bg #f5f5f5 measured. */
 .pf-studio-page{background:#f5f5f5;padding-bottom:24px;min-height:100vh}
-.pf-studio-head{position:sticky;top:0;z-index:30;background:#fff;height:52px;padding:0 16px;display:flex;align-items:center}
+.pf-studio-head{position:sticky;top:0;z-index:30;background:#f5f5f5;height:52px;padding:0 9px;display:flex;align-items:center}
 .pf-studio-title{position:absolute;left:50%;transform:translateX(-50%);font-size:17px;font-weight:700;margin:0;white-space:nowrap}
-.pf-studio-head .pf-ic-btn svg{width:21px;height:21px}
+.pf-studio-head .pf-ic-btn svg{width:26px;height:26px}
+.pf-studio-head .pf-top-right svg{width:27px;height:27px}
 .pf-studio-head .pf-top-right,.pf-studio-head .pf-save-btn{margin-left:auto}
-.pf-studio-tabs{display:flex;background:#fff;border-bottom:1px solid #efefef}
-.pf-studio-tab{flex:1;text-align:center;padding:12px 0 10px;font-size:15px;font-weight:500;color:#8e8e93}
-.pf-studio-tab.on{color:#111;font-weight:600;border-bottom:2px solid #111;margin-bottom:-1px}
+.pf-studio-tabs{display:flex;background:transparent;padding:0 16px}
+.pf-studio-tab{flex:1;text-align:center;padding:11px 0 9px;font-size:14px;font-weight:500;color:#8e8e93}
+.pf-studio-tab.on{color:#111;font-weight:600;border-bottom:2px solid #111}
 /* The card is an <a> wrapping block children — without display:block
    it stays inline and its margin is ignored for the block content, so
    the card went full-bleed (x=0) and the heading/numbers were cut off
    at the left viewport edge (user screenshot, Step 7-studio). */
-.pf-analytics-card{display:block;background:#fff;border-radius:12px;margin:5px 12px 12px;padding:16px}
+.pf-analytics-card{display:block;background:#fff;border-radius:12px;margin:12px 12px 0;padding:16px 16px 20px;text-decoration:none}
+.pf-studio-dummy{display:block;width:100%;height:auto;margin:0}
 .pf-card-head{display:flex;justify-content:space-between;align-items:center}
 .pf-card-head h2{font-size:18px;font-weight:700;margin:0}
-.pf-card-chevron{font-family:"Inter",system-ui,sans-serif;font-size:22px;color:#8e8e93;line-height:1}
-.pf-card-cols{display:flex;margin-top:20px}
+.pf-card-chevron{display:flex;align-items:center;color:#8e8e93}
+.pf-card-chevron svg{width:16px;height:16px;display:block;transform:translateY(-1px)}
+.pf-card-cols{display:flex;margin:13px -17px 0 -4px}
 .pf-col{flex:1;min-width:0}
-.pf-col-label{display:block;font-size:13px;font-weight:500}
-.pf-col-val{display:block;font-size:20px;font-weight:800;margin-top:4px}
-.pf-col-delta{display:block;font-size:12px;font-weight:600;margin-top:4px}
-.pf-col-delta.up{color:#0374d8}
+.pf-col-label{display:block;font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:1px}
+.pf-col-val{display:block;font-size:20px;font-weight:800;margin-top:1px}
+.pf-col-delta{display:block;font-size:12px;font-weight:600;margin-top:10px}
+.pf-col-delta.up{color:#146eb4}
 .pf-col-delta.down{color:#8e8e93}
 .pf-col-delta .pf-7d{color:#8e8e93;font-weight:500}
 .pf-col-input{width:90%;font-size:20px;font-weight:800}
@@ -1720,7 +1723,7 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-academy-dur{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;gap:3px;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:3px 8px;font-size:12px;font-weight:700;line-height:1}
 .pf-academy-dur svg{width:11px;height:11px;display:block}
 .pf-academy-card b{display:block;margin-top:8px;font-size:15px;font-weight:700;line-height:1.3;color:#111}
-.pf-studio-create{position:sticky;bottom:16px;z-index:10;margin-top:20px;padding:0 16px}
+.pf-studio-create{position:static;margin:20px 16px 0;padding:0}
 .pf-studio-create-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;border:0;border-radius:999px;background:#fe2c55;color:#fff;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
 .pf-studio-create-btn svg{width:22px;height:22px;display:block}
 /* fivepage: More Tools is a 2×2 grid of bordered cards (real Dec 7 Studio

@@ -468,14 +468,16 @@ check('p1: tempFill keeps every fetched vaultclips9 value and flags only the mis
     && in_array('studio_post_views', $p1Filled[1], true) && in_array('videos', $p1Filled[1], true)
     && count($p1Filled[0]['videos']) === 18 && ($p1Filled[0]['videos'][0]['pinned'] ?? false) === true);
 // Step 7-studio: the Studio card seed is the recording's ledger
-// (spec §2: 12K ▲109% / -4 ▼0% / 51 ▼47%), NOT a random_int() roll —
+// (fix73: 11K ▲25% / -1 ▼0% / 49 ▼2% — the user's own real Studio
+// record, measured from his real screenshot 96150_60_sr23.jpg),
+// NOT a random_int() roll —
 // the Step 1 random fills gave every profile a different roll (live:
 // 21.1K/-3/136, 1,269/43/372, 18.9K/-18/203), so the card never
 // matched real TikTok. The values stay Temporary placeholders.
-check('p7studio: tempFill seeds the Studio card with the ledger values (12000 / -4 / 51, +109% / 0% / -47%), still Temporary',
-    (int)($p1Filled[0]['studio_post_views'] ?? 0) === 12000 && (string)($p1Filled[0]['studio_post_views_delta'] ?? '') === '+109%'
-    && (int)($p1Filled[0]['studio_net_followers'] ?? 0) === -4 && (string)($p1Filled[0]['studio_net_followers_delta'] ?? '') === '0%'
-    && (int)($p1Filled[0]['studio_likes'] ?? 0) === 51 && (string)($p1Filled[0]['studio_likes_delta'] ?? '') === '-47%'
+check('p7studio: tempFill seeds the Studio card with the ledger values (11000 / -1 / 49, +25% / 0% / -2%), still Temporary',
+    (int)($p1Filled[0]['studio_post_views'] ?? 0) === 11000 && (string)($p1Filled[0]['studio_post_views_delta'] ?? '') === '+25%'
+    && (int)($p1Filled[0]['studio_net_followers'] ?? 0) === -1 && (string)($p1Filled[0]['studio_net_followers_delta'] ?? '') === '0%'
+    && (int)($p1Filled[0]['studio_likes'] ?? 0) === 49 && (string)($p1Filled[0]['studio_likes_delta'] ?? '') === '-2%'
     && in_array('studio_post_views', $p1Filled[1], true) && in_array('studio_net_followers', $p1Filled[1], true)
     && in_array('studio_likes', $p1Filled[1], true));
 // createFromReview + find round-trip, then the Edit Mode correction
@@ -507,17 +509,17 @@ check('p1: corrected fields leave the temp list (badge + name + followers no lon
 check('p1: Edit Mode validation rejects an empty username and a bad badge',
     ProfileService::update($p1Id, ['username' => '', 'display_name' => 'Vault Clips']) !== []
     && ProfileService::update($p1Id, ['username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'badge_count' => 'abc']) !== []);
-$p1StudioErrs = ProfileService::updateStudio($p1Id, ['studio_post_views' => '12000', 'studio_post_views_delta' => '+109%',
-    'studio_net_followers' => '-4', 'studio_net_followers_delta' => '0%',
-    'studio_likes' => '51', 'studio_likes_delta' => '-47%']);
+$p1StudioErrs = ProfileService::updateStudio($p1Id, ['studio_post_views' => '11000', 'studio_post_views_delta' => '+25%',
+    'studio_net_followers' => '-1', 'studio_net_followers_delta' => '0%',
+    'studio_likes' => '49', 'studio_likes_delta' => '-2%']);
 $p1Studio = ProfileService::find($wid, $p1Id);
 check('p1: Studio edit saves Post views / Net followers / Likes + deltas',
-    $p1StudioErrs === [] && $p1Studio !== null && (int)$p1Studio['studio_post_views'] === 12000
-    && (int)$p1Studio['studio_net_followers'] === -4 && (int)$p1Studio['studio_likes'] === 51
-    && (string)$p1Studio['studio_post_views_delta'] === '+109%'
+    $p1StudioErrs === [] && $p1Studio !== null && (int)$p1Studio['studio_post_views'] === 11000
+    && (int)$p1Studio['studio_net_followers'] === -1 && (int)$p1Studio['studio_likes'] === 49
+    && (string)$p1Studio['studio_post_views_delta'] === '+25%'
     && !in_array('studio_post_views', ProfileService::decodeTempFields($p1Studio), true));
 check('p1: Studio edit requires all three numbers',
-    ProfileService::updateStudio($p1Id, ['studio_post_views' => '', 'studio_net_followers' => '-4', 'studio_likes' => '51']) !== []);
+    ProfileService::updateStudio($p1Id, ['studio_post_views' => '', 'studio_net_followers' => '-1', 'studio_likes' => '49']) !== []);
 // Step 7-studio: migrate() backfills the Studio ledger values into a
 // profile still holding a Step 1 random roll (Temporary), and NEVER
 // touches a profile whose Studio values the user entered (not in
@@ -541,9 +543,9 @@ check('p7studio: migrate() backfills random Temporary Studio values to the ledge
         $a = ProfileService::find($wid, $oldId);
         $b = ProfileService::find($wid, $userId);
         if ($a === null || $b === null) return false;
-        $aOk = (int)$a['studio_post_views'] === 12000 && (string)$a['studio_post_views_delta'] === '+109%'
-            && (int)$a['studio_net_followers'] === -4 && (string)$a['studio_net_followers_delta'] === '0%'
-            && (int)$a['studio_likes'] === 51 && (string)$a['studio_likes_delta'] === '-47%'
+        $aOk = (int)$a['studio_post_views'] === 11000 && (string)$a['studio_post_views_delta'] === '+25%'
+            && (int)$a['studio_net_followers'] === -1 && (string)$a['studio_net_followers_delta'] === '0%'
+            && (int)$a['studio_likes'] === 49 && (string)$a['studio_likes_delta'] === '-2%'
             && in_array('studio_post_views', ProfileService::decodeTempFields($a), true)
             && ProfileService::isTemp($a);
         $bOk = (int)$b['studio_post_views'] === 3718 && (string)$b['studio_post_views_delta'] === '+59%'
@@ -615,8 +617,8 @@ check('p1: Studio page shows Post views / Net followers / Likes + 7d (never "net
     && str_contains($p1StudioView, 'Analytics') && !str_contains($p1StudioView, 'Net views')
     && !str_contains($p1StudioView, 'net views'));
 check('p1: Studio page shows the saved numbers with the right delta directions',
-    str_contains($p1StudioView, '12K') && str_contains($p1StudioView, '-4')
-    && str_contains($p1StudioView, '109%') && str_contains($p1StudioView, '47%'));
+    str_contains($p1StudioView, '11K') && str_contains($p1StudioView, '-1')
+    && str_contains($p1StudioView, '25%') && str_contains($p1StudioView, '2%'));
 $p1StudioEdit = $renderStudio($p1Studio, 'edit');
 check('p1: Studio Edit Mode renders the three number inputs + Save',
     str_contains($p1StudioEdit, 'name="studio_post_views"')
@@ -624,13 +626,13 @@ check('p1: Studio Edit Mode renders the three number inputs + Save',
     && str_contains($p1StudioEdit, 'name="studio_likes"')
     && str_contains($p1StudioEdit, '>Save</button>'));
 // Step 7-studio: a never-edited (Temporary) profile renders the ledger
-// card — 12K ▲109% / -4 ▼0% / 51 ▼47% — the same numbers real TikTok shows.
+// card — 11K ▲25% / -1 ▼0% / 49 ▼2% — the same numbers real TikTok shows.
 $p1StudioTempView = $renderStudio(array_merge($p1Filled[0], ['id' => $p1Id]), 'view');
-check('p7studio: Studio page renders the ledger card for a Temporary profile (12K ▲109% / -4 ▼0% / 51 ▼47%)',
-    str_contains($p1StudioTempView, '12K') && str_contains($p1StudioTempView, '-4')
-    && str_contains($p1StudioTempView, '▲') && str_contains($p1StudioTempView, '109%')
+check('p7studio: Studio page renders the ledger card for a Temporary profile (11K ▲25% / -1 ▼0% / 49 ▼2%)',
+    str_contains($p1StudioTempView, '11K') && str_contains($p1StudioTempView, '-1')
+    && str_contains($p1StudioTempView, '▲') && str_contains($p1StudioTempView, '25%')
     && str_contains($p1StudioTempView, '▼') && str_contains($p1StudioTempView, '0%')
-    && str_contains($p1StudioTempView, '47%'));
+    && str_contains($p1StudioTempView, '2%'));
 // Step 7-studio layout: the Analytics card is an <a> wrapping block
 // children — as inline it ignored its 12px margin, went full-bleed
 // (x=0) and cut the heading/numbers off at the left edge (user
@@ -646,25 +648,41 @@ check('p7studio: .pf-analytics-card is display:block so its 12px margin applies 
 // the recording's real values (11K / -4 / 46, ▲44% / ▼0% / ▼33%)
 // through the proper Edit Mode path (updateStudio clears the six
 // studio temp flags; nothing is fake-cleared).
-check('cmpdec7: Studio page renders the Scheduled Posts promo, Monetization (Video Gifts + Service+ + small tiles + More ways to get paid), Inspiration (11 real topics) and More Tools sections',
+// fix73 (2026-12-09, user instruction): everything below the
+// Analytics card is DUMMY — one cropped image of the real Studio
+// screenshot (96150_60_sr23.jpg, Analytics-card bottom edge y=658 to
+// screenshot bottom y=2048), display only, exact match, no working.
+// The old cmpdec7 HTML sections are gone from the view: no Scheduled
+// Posts / Monetization / Inspiration / More Tools HTML, no "Get more
+// inspiration" link, no "arrive in later steps". The functional parts
+// that stay are the gear (Editor Mode), the Posts/LIVE tabs row and
+// the Analytics card + Start creating block.
+check('fix73: Studio page renders below-Analytics sections as ONE dummy cropped image (no HTML sections, no working links)',
     (function () use ($renderStudio, $p1Studio): bool {
         $v = $renderStudio($p1Studio, 'view');
-        return str_contains($v, 'Scheduled Posts on the TikTok Studio')
-            && str_contains($v, 'Download')
-            && str_contains($v, 'Monetization') && str_contains($v, 'Video Gifts')
-            && str_contains($v, 'Get Gifts for your top-performing videos.')
-            && str_contains($v, 'Service+') && str_contains($v, 'Build connections with potential clients')
-            && str_contains($v, 'Work with Artists') && str_contains($v, 'LIVE rewards')
-            && str_contains($v, 'Creator Marketplace') && str_contains($v, 'Subscription')
-            && str_contains($v, 'More ways to get paid')
-            && str_contains($v, 'Inspiration') && str_contains($v, 'Hunger Games Premieres in NYC')
-            && str_contains($v, '218.5M') && str_contains($v, 'Pbb Nathan Jeo and Primo TikTok k…')
-            && str_contains($v, '112.9M') && str_contains($v, 'Get more inspiration')
-            && str_contains($v, 'More Tools') && str_contains($v, 'Account check')
-            && str_contains($v, 'Linked Account') && str_contains($v, 'Promote')
-            && str_contains($v, 'Benefits')
+        return str_contains($v, 'studio-below-analytics.jpg')
+            && str_contains($v, 'pf-studio-dummy')
+            && str_contains($v, 'aria-hidden="true"')
+            && !str_contains($v, 'Scheduled Posts on the TikTok Studio')
+            && !str_contains($v, 'Monetization') && !str_contains($v, 'Video Gifts')
+            && !str_contains($v, 'Get Gifts for your top-performing videos.')
+            && !str_contains($v, 'Build connections with potential clients')
+            && !str_contains($v, 'More ways to get paid')
+            && !str_contains($v, 'Hunger Games Premieres in NYC')
+            && !str_contains($v, 'Get more inspiration')
+            && !str_contains($v, 'More Tools') && !str_contains($v, 'Account check')
             && !str_contains($v, 'arrive in later steps');
     })());
+check('fix73: Studio page has the Posts/LIVE tabs row (Posts selected) and the dummy crop file exists',
+    (function () use ($renderStudio, $p1Studio): bool {
+        $v = $renderStudio($p1Studio, 'view');
+        return str_contains($v, 'pf-studio-tabs') && str_contains($v, 'pf-studio-tab on')
+            && str_contains($v, '>Posts</span>') && str_contains($v, '>LIVE</span>')
+            && is_file(__DIR__ . '/../public/assets/img/studio-below-analytics.jpg');
+    })());
+check('fix73: Studio "Start creating" is a static block at the end, not sticky (it covered Inspiration)',
+    str_contains($cssSrc, '.pf-studio-create{position:static;')
+    && !str_contains($cssSrc, '.pf-studio-create{position:sticky;'));
 check('cmpdec7: updateStudio saves the real Dec 7 values (11K / -4 / 46, +44% / 0% / -33%) and clears the six studio temp flags',
     (function () use ($wid, $uid): bool {
         $pdo = Database::pdo();
@@ -4501,7 +4519,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v93')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v94')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4906,6 +4924,11 @@ $shellHashes = [
     // SVG (.pf-player-stat-play 13×15, real's size exactly) —
     // v93 + new hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v93' => ['app.js' => '64b8a81fe002caa9e9908f3738412209', 'app.css' => '4ecd291474b3b019f05967e56d5501ed'],
+    // fix73 (2026-12-09): TikTok Studio — header grey + 26/27px icons,
+    // Posts/LIVE tabs, Analytics underline/cols/delta-blue, dummy
+    // cropped sections below Analytics, Start creating static —
+    // v94 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v94' => ['app.js' => 'adc1f5a6ee8d5d22056a16b56ae753b7', 'app.css' => '0c8bec64fd0613ffc39a82010daa9e46'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -7939,9 +7962,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v93 (sw.js, app.css, app.js, layout.php untouched by this round; fix70 bumped v92 -> v93)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v93')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=93'));
+check('fix36: no shell file changed — CACHE stays v94 (sw.js, app.css, app.js, layout.php untouched by this round; fix73 bumped v93 -> v94)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v94')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=94'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7978,9 +8001,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v93 (sw.js, app.css, app.js, layout.php untouched by this round; fix70 bumped v92 -> v93)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v93')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=93'));
+check('fix37: no shell file changed — CACHE stays v94 (sw.js, app.css, app.js, layout.php untouched by this round; fix73 bumped v93 -> v94)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v94')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=94'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

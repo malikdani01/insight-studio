@@ -184,7 +184,10 @@ final class Database {
         // Step 1 tempFill() gave the Studio card a fresh random_int()
         // roll per profile (live: 21.1K/-3/136, 1,269/43/372,
         // 18.9K/-18/203) while real TikTok shows the stable ledger
-        // values (12K ▲109% / -4 ▼0% / 51 ▼47%, spec §2). Correct
+        // values (11K ▲25% / -1 ▼0% / 49 ▼2% — the user's own real
+        // TikTok Studio record, fix73: measured from his real Studio
+        // screenshot 96150_60_sr23.jpg; the old 12K/+109%/-4/51/-47%
+        // ledger was wrong). Correct
         // ONLY fields still listed in temp_fields (Temporary
         // placeholders); a value the user entered in Studio Editor
         // Mode is never in temp_fields, so it is never touched.
@@ -198,9 +201,9 @@ final class Database {
         // users table is missing, i.e. first setup.)
         if (in_array('studio_post_views', $pcols, true)) {
             $studioLedger = [
-                'studio_post_views' => 12000, 'studio_post_views_delta' => '+109%',
-                'studio_net_followers' => -4, 'studio_net_followers_delta' => '0%',
-                'studio_likes' => 51, 'studio_likes_delta' => '-47%',
+                'studio_post_views' => 11000, 'studio_post_views_delta' => '+25%',
+                'studio_net_followers' => -1, 'studio_net_followers_delta' => '0%',
+                'studio_likes' => 49, 'studio_likes_delta' => '-2%',
             ];
             foreach (self::pdo()->query('SELECT id, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta FROM profiles')->fetchAll() as $prow) {
                 $ptemp = json_decode((string)($prow['temp_fields'] ?? ''), true);
