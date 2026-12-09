@@ -4501,7 +4501,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v92')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v93')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4902,6 +4902,10 @@ $shellHashes = [
     // white text instead of blue-on-blue) —
     // v92 + new hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v92' => ['app.js' => '5fc6fbfe7560706cdf577d1d7ceec656', 'app.css' => '886f31705c59a50ff562a22e83af3d32'],
+    // fix70 (2026-12-09): profile player — stats ▶ text glyph → filled
+    // SVG (.pf-player-stat-play 13×15, real's size exactly) —
+    // v93 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v93' => ['app.js' => '64b8a81fe002caa9e9908f3738412209', 'app.css' => '4ecd291474b3b019f05967e56d5501ed'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -7935,9 +7939,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v92 (sw.js, app.css, app.js, layout.php untouched by this round; fix71 bumped v91 -> v92)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v92')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=92'));
+check('fix36: no shell file changed — CACHE stays v93 (sw.js, app.css, app.js, layout.php untouched by this round; fix70 bumped v92 -> v93)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v93')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=93'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7974,9 +7978,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v92 (sw.js, app.css, app.js, layout.php untouched by this round; fix71 bumped v91 -> v92)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v92')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=92'));
+check('fix37: no shell file changed — CACHE stays v93 (sw.js, app.css, app.js, layout.php untouched by this round; fix70 bumped v92 -> v93)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v93')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=93'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -10776,6 +10780,11 @@ for ($f66i = 1; $f66i <= 25; $f66i++) {
 }
 $f66RenderProfile['videos'] = $f66RenderVids;
 $f66RenderProfile['video_count'] = 25;
+// fix70: data-pf-local is rendered only for files actually on disk
+// (a stored path naming a wiped file is never rendered — that is
+// the fix70 player rule), so the top-10 files must exist in the
+// video dir for this render to carry them.
+for ($f66i = 1; $f66i <= 10; $f66i++) file_put_contents($f66Temp . '/f66r' . $f66i . '.webm', "\x1A\x45\xDF\xA3" . str_repeat('x', 200));
 $f66Html = $renderProfile($f66RenderProfile, 'view');
 check('fix66: the player marks exactly the lower 15 slides on-demand (data-pf-ondemand="1" 15×) and the top 10 with a local file (data-pf-local 20×: tile + slide)',
     substr_count($f66Html, 'data-pf-ondemand="1"') === 15
@@ -10794,6 +10803,41 @@ check('fix66: the fetch form + running card state the honest split (all 25 detai
     && str_contains($f66NewSrc, 'load on demand')
     && !str_contains($f66NewSrc, 'All 25 videos are downloaded')
     && !str_contains($f66NewSrc, 'all 25 videos are downloaded'));
+// --- fix70: player renders only on-disk local files (adoption + stale clearing) ---
+// The player must never trust a stored local_path naming a file that
+// no longer exists (a deploy wipes storage/profile-videos/), and it
+// must adopt the freshest same-video file stored under ANOTHER
+// profile's row (the warm-up downloaded it for the newest profile).
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix70','f70')")->execute();
+$f70Wid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f70Wid, $uid, 'owner']);
+file_put_contents($f66Temp . '/f70own.webm', "\x1A\x45\xDF\xA3" . str_repeat('x', 200));
+file_put_contents($f66Temp . '/f70adopt.webm', "\x1A\x45\xDF\xA3" . str_repeat('x', 200));
+// f70stale.webm is deliberately NOT created (stale path).
+$f70Ins = function (array $videos) use ($pdo, $f70Wid, $uid, $f49Cols): int {
+    $pdo->prepare("INSERT INTO profiles $f49Cols VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        ->execute([$f70Wid, $uid, 'vaultclips9', 'Fix70 vaultclips9', '', '', '', 15, 5229, 83700, count($videos), '9+',
+            json_encode($videos), 0, '[]', 0, '', 0, '', 0, '', 0, 'integration', 'test']);
+    return (int)$pdo->lastInsertId();
+};
+$f70AVids = [
+    $f65MkVideo('f70a0', 'vaultclips9', ''),
+    $f65MkVideo('f70a1', 'vaultclips9', '/storage/profile-videos/f70stale.webm'),
+    $f65MkVideo('f70a2', 'vaultclips9', '/storage/profile-videos/f70own.webm'),
+];
+$f70AId = $f70Ins($f70AVids);
+$f70BId = $f70Ins([$f65MkVideo('f70a0', 'vaultclips9', '/storage/profile-videos/f70adopt.webm')]);
+check('fix70: localFor adopts the freshest same-video file from another profile when the own row has none',
+    FeedWarmupService::localFor($f70Wid, $f70AVids[0]) === '/storage/profile-videos/f70adopt.webm');
+check('fix70: localFor returns empty for a stored path whose file no longer exists (stale, never rendered)',
+    FeedWarmupService::localFor($f70Wid, $f70AVids[1]) === '');
+check('fix70: localFor returns the own file when it is actually on disk',
+    FeedWarmupService::localFor($f70Wid, $f70AVids[2]) === '/storage/profile-videos/f70own.webm');
+$f70PA = ProfileService::find($f70Wid, $f70AId);
+$f70Html = $f70PA !== null ? $renderProfile($f70PA, 'view') : '';
+check('fix70: the player renders data-pf-local only for on-disk files (adopted + own = 4× tile+slide) and never the stale path',
+    substr_count($f70Html, 'data-pf-local=') === 4
+    && !str_contains($f70Html, 'f70stale.webm'));
 // Cleanup for this block (the file-end cleanup handles the fix54
 // fixtures; fix66 tracks its own temp dir).
 foreach (glob($f66Temp . '/*') ?: [] as $f) { @unlink($f); }

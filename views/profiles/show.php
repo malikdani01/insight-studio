@@ -239,8 +239,21 @@ $tempCls = function (string $field) use ($tempFields): string {
          video is on-demand ONLY while it has no local file: once
          downloaded on demand, local_path is set and the flag is
          cleared (ProfileService::setVideoLocalPath). */ ?>
-      <?php $pfSlideData[] = ['meta' => $pfMeta, 'play' => $playUrls, 'local' => (string)($v['local_path'] ?? ''), 'cover' => $cover, 'onDemand' => !empty($v['on_demand']) && empty($v['local_path'])]; ?>
-      <div class="pf-tile" style="--pf-row:<?= (int)($ti / 3) ?>" data-pf-index="<?= (int)$ti ?>" data-pf-meta="<?= e(json_encode($pfMeta)) ?>"<?php if ($playUrls !== []): ?> data-pf-play="<?= e(json_encode($playUrls)) ?>"<?php endif; ?><?php if (!empty($v['local_path'])): ?> data-pf-local="<?= e((string)$v['local_path']) ?>"<?php endif; ?>>
+      <?php /* fix70: resolve the playable file the way the warm-up
+         resolves it — the stored local_path is trusted ONLY when
+         the file is actually on disk; a deploy wipes
+         storage/profile-videos/, so a stored path can name a file
+         that no longer exists (the player then 404s it and burns
+         seconds on dead CDN candidates before downloading). The
+         resolver also adopts the freshest same-video file stored
+         under ANOTHER profile's row (e.g. the warm-up downloaded
+         it for the newest profile) — the player then plays
+         instantly instead of re-downloading. '' when no file
+         exists anywhere: the player falls through to tap-to-load /
+         download exactly as before. */ ?>
+      <?php $pfLocal = FeedWarmupService::localFor((int)($p['workspace_id'] ?? 0), is_array($v) ? $v : []); ?>
+      <?php $pfSlideData[] = ['meta' => $pfMeta, 'play' => $playUrls, 'local' => $pfLocal, 'cover' => $cover, 'onDemand' => !empty($v['on_demand']) && empty($v['local_path'])]; ?>
+      <div class="pf-tile" style="--pf-row:<?= (int)($ti / 3) ?>" data-pf-index="<?= (int)$ti ?>" data-pf-meta="<?= e(json_encode($pfMeta)) ?>"<?php if ($playUrls !== []): ?> data-pf-play="<?= e(json_encode($playUrls)) ?>"<?php endif; ?><?php if ($pfLocal !== ''): ?> data-pf-local="<?= e($pfLocal) ?>"<?php endif; ?>>
         <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" loading="lazy"><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
         <?php if (!empty($v['pinned'])): ?><span class="pf-pinned">Pinned</span><?php endif; ?>
         <span class="pf-tile-meta"><span class="pf-tile-views"><svg class="pf-tile-play" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 1.5 L14.5 8 L2 14.5 Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg> <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?></span></span>
@@ -295,7 +308,7 @@ $tempCls = function (string $field) use ($tempFields): string {
         <div class="pf-player-video">
           <video playsinline preload="metadata"<?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>
           <div class="pf-player-rail">
-            <span class="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php if ($avatarSrc !== ''): ?><img src="<?= e($avatarSrc) ?>" alt="" hidden><?php endif; ?></span>
+            <span class="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php if ($avatarSrc !== ''): ?><img class="pf-player-rail-avatar-img" src="<?= e($avatarSrc) ?>" alt="" hidden><?php endif; ?></span>
             <button type="button" class="pf-player-rail-item pf-player-heart<?= !empty($m['liked']) ? ' pf-player-heart-liked' : '' ?>" aria-label="Like video"><span class="pf-player-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="pf-player-rail-likes"><?= e($m['likes']) ?></span></button>
             <span class="pf-player-rail-item"><span class="pf-player-rail-ico tk-ico-comment" aria-hidden="true"></span><span class="pf-player-rail-comments"><?= e(((int)$m['commentsRaw'] <= 0) ? 'Add 1st' : $m['comments']) ?></span></span>
             <button type="button" class="pf-player-rail-item pf-player-bookmark<?= !empty($m['saved']) ? ' pf-player-bookmark-saved' : '' ?>" aria-label="Save video"><span class="pf-player-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="pf-player-rail-saves"><?= e($m['saves']) ?></span></button>
@@ -314,7 +327,7 @@ $tempCls = function (string $field) use ($tempFields): string {
           <?php if ($hasAuthor): ?><div class="pf-player-music"><span class="pf-player-music-note">♫</span><span class="pf-player-music-title"><?= e($m['music']) ?></span><span class="pf-player-disc<?= $hasDisc ? ' pf-player-disc-img' : '' ?>"<?php if ($hasDisc): ?> style="background-image:url(&quot;<?= e(str_replace('"', '', (string)$m['musicCover'])) ?>&quot;)"<?php endif; ?>></span></div><?php endif; ?>
           <div class="pf-player-progress"><div class="pf-player-progress-fill"></div><span class="pf-player-progress-knob"></span></div>
           <div class="pf-player-bottom">
-            <span class="pf-player-stats"><span class="pf-player-stat">▶ <b><?= e($m['views']) ?></b></span><span class="pf-player-stat"><svg class="pf-player-stat-ico" viewBox="0 0 14 13.1" fill="#c6c6c6" aria-hidden="true"><path d="M6.6 0.0 L6.6 0.9 L6.6 1.8 L6.1 2.6 L5.7 3.5 L4.4 4.0 L3.5 4.4 L2.6 4.8 L1.8 5.7 L0.9 6.6 L0.5 7.4 L0.5 8.3 L0.0 9.2 L0.0 10.1 L0.0 10.9 L6.6 11.4 L6.6 12.2 L6.6 13.1 L7.4 13.1 L8.3 12.2 L9.2 11.4 L10.1 10.5 L10.9 10.1 L11.8 9.2 L12.7 8.3 L13.6 7.4 L14.0 6.6 L13.6 5.7 L12.7 4.8 L11.8 4.0 L10.9 3.1 L10.1 2.2 L9.2 1.8 L8.3 0.9 L7.4 0.0 Z"/></svg> <b><?= e($m['shares']) ?></b></span></span>
+            <span class="pf-player-stats"><span class="pf-player-stat"><svg class="pf-player-stat-play" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 1.2 L9 6 L1 10.8 Z" fill="currentColor"/></svg> <b><?= e($m['views']) ?></b></span><span class="pf-player-stat"><svg class="pf-player-stat-ico" viewBox="0 0 14 13.1" fill="#c6c6c6" aria-hidden="true"><path d="M6.6 0.0 L6.6 0.9 L6.6 1.8 L6.1 2.6 L5.7 3.5 L4.4 4.0 L3.5 4.4 L2.6 4.8 L1.8 5.7 L0.9 6.6 L0.5 7.4 L0.5 8.3 L0.0 9.2 L0.0 10.1 L0.0 10.9 L6.6 11.4 L6.6 12.2 L6.6 13.1 L7.4 13.1 L8.3 12.2 L9.2 11.4 L10.1 10.5 L10.9 10.1 L11.8 9.2 L12.7 8.3 L13.6 7.4 L14.0 6.6 L13.6 5.7 L12.7 4.8 L11.8 4.0 L10.9 3.1 L10.1 2.2 L9.2 1.8 L8.3 0.9 L7.4 0.0 Z"/></svg> <b><?= e($m['shares']) ?></b></span></span>
             <a class="pf-player-insights" href="<?= e((string)$m['board'] !== '' ? (string)$m['board'] : '#') ?>"<?= (string)$m['board'] === '' ? ' hidden' : '' ?>><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 15l4-4 3 3 5-6"/><path d="M19 8.5V11h-2.5"/></svg> More insights</a>
           </div>
           <p class="pf-player-status" hidden></p>

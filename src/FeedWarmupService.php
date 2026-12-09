@@ -123,7 +123,15 @@ final class FeedWarmupService {
         }
         $key = $videoId !== '' ? $videoId : $videoUrl;
         if ($key === '') return '';
-        // allProfiles is id ASC, so the LAST match is the freshest.
+        return self::adoptLocal($byId, $key);
+    }
+
+    /**
+     * The freshest same-video local file on disk anywhere in the
+     * workspace (another profile's row carrying the same video_id /
+     * video_url). allProfiles is id ASC, so the LAST match wins.
+     */
+    private static function adoptLocal(array $byId, string $key): string {
         $best = '';
         foreach ($byId as $cand) {
             $vs = is_array($cand['videos'] ?? null) ? $cand['videos'] : [];
@@ -137,6 +145,33 @@ final class FeedWarmupService {
             }
         }
         return $best;
+    }
+
+    /**
+     * fix70 — the on-disk local file for one profile video, resolved
+     * from the video row the view is rendering: the row's own
+     * local_path when the file is actually on disk, else the
+     * freshest same-video file on disk in the workspace (another
+     * profile's row), else ''. The profile player renders from this
+     * — NEVER the raw stored local_path: a deploy wipes
+     * storage/profile-videos/, so the stored path can name a file
+     * that no longer exists, and the player would set video.src to
+     * that dead path (404), burn seconds on expired CDN candidates,
+     * then run a full download — the long spinner the user reported.
+     * And when the file exists under another profile (the warm-up
+     * downloaded it for the newest profile) the player adopts it
+     * and plays instantly instead of re-downloading. The row passed
+     * in is authoritative (the view renders it); the DB is read
+     * only for the cross-profile adoption scan, so a render from a
+     * modified row never serves a stale stored path.
+     */
+    public static function localFor(int $wsId, array $video): string {
+        $local = (string)($video['local_path'] ?? '');
+        if (self::localOnDisk($local)) return $local;
+        $key = (string)($video['video_id'] ?? '');
+        if ($key === '') $key = (string)($video['video_url'] ?? '');
+        if ($key === '') return '';
+        return self::adoptLocal(self::profilesById($wsId), $key);
     }
 
     /** Today's stored feed payloads (home + friends); builds them when absent. */

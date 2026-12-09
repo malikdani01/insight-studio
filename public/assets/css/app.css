@@ -1593,6 +1593,13 @@ details.card[open] summary::after{content:" ⌄"}
    icon and number share one baseline. */
 .pf-player-stat{display:inline-flex;align-items:center;gap:6px}
 .pf-player-stat-ico{display:block;width:14px;height:13.1px;flex:none}
+/* fix70 — the views ▶ is a filled SVG, not a text glyph: the glyph's
+   ink was 8x8 shot px (6.4 CSS) vs real's 13x15 shot px (10.4x12.0
+   CSS at the 1.25 panel scale, user screenshot 18:42 PKT). viewBox
+   0 0 10 12, path ink 8x9.6 units, at 13x15px the ink is 10.4x12.0
+   CSS — real's size exactly. currentColor keeps the #c6c6c6 stats
+   colour. Same display/flex shape as .pf-player-stat-ico. */
+.pf-player-stat-play{display:block;width:13px;height:15px;flex:none}
 .pf-player-stat b{font-weight:600}
 .pf-player-insights{display:inline-flex;align-items:center;gap:6px;background:#2f2f2f;color:#fff;font-size:13px;font-weight:600;text-decoration:none;padding:10px 14px;border-radius:999px}
 .pf-player-insights[hidden]{display:none}

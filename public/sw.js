@@ -229,11 +229,14 @@
 // .btn (the hint's blue "Open Editor Mode" button kept white text
 // instead of blue-on-blue) — v92 + new hashes (app.css only;
 // app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v92';
+// fix70 (2026-12-09): profile player — stats ▶ text glyph → filled SVG
+// (.pf-player-stat-play 13×15, real's size exactly) — v93 + new hashes
+// (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v93';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=92',
-  '/assets/js/app.js?v=92',
+  '/assets/css/app.css?v=93',
+  '/assets/js/app.js?v=93',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

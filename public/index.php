@@ -1025,6 +1025,13 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/liked$#', $path, $m) && $method =
 if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     $p = ProfileService::find($wid, (int)$m[1]);
     if (!$p) not_found();
+    // fix70: same visit-triggered warm-up as /home and /friends —
+    // opening a profile whose top-10 files are missing (a deploy
+    // wiped storage/profile-videos/) starts the background warm-up
+    // so the next tap plays instantly instead of downloading on
+    // tap. maybeRequestWarmup only starts when feed/newest-profile
+    // files are actually missing, so a warm profile costs nothing.
+    FeedWarmupService::maybeRequestWarmup($wid);
     $editErrs = $_SESSION['profile_edit_errors'] ?? [];
     $editOld = $_SESSION['profile_edit_old'] ?? null;
     unset($_SESSION['profile_edit_errors'], $_SESSION['profile_edit_old']);
