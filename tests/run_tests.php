@@ -1035,10 +1035,10 @@ check('fix80: Want card is 72 tall (padding-bottom 11) with a drawn SVG chevron 
 // traffic % tops within 0.4, Search 111.5, Want 71.6). Font-only round:
 // no layout restructure, no colour/behaviour change; the fix80 rules
 // below remain as the overridden base.
-check('fix81: header title "Analytics" is 17px/600 (real cap 12.2, w 75.2)',
-    str_contains($cssSrc, '.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:17px;font-weight:600'));
-check('fix81: Overview h2s are 17px/600 with a 24.5px line-height (real text w 93.5/110.6/118.5, cap 12.2; ink sits 4.5px below the head top)',
-    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card-head h2{font-size:17px;font-weight:600;line-height:24.5px}'));
+check('fix83: header title "Analytics" is 17px/650 (fix81 set 17/600; user: too light on his phone; real stem 2.62, canvas 650 stem 2.5 vs 600 stem 2.13)',
+    str_contains($cssSrc, '.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:17px;font-weight:650'));
+check('fix83: Overview h2s are 17px/650 with a 24.5px line-height (fix81 set 17/600; real stems 2.62/1.75/2.62, canvas 650 stems 2.5/1.63/2.5)',
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card-head h2{font-size:17px;font-weight:650;line-height:24.5px}'));
 check('fix81: Overview date label is 13px/400 with a 1px top margin (real cap 9.2, w 80.0; h2->date ink distance 23.1)',
     str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-date-label{font-size:13px;line-height:14.4px;margin-top:1px}'));
 check('fix81: Overview Search body is 13px/400 at a 17px line-height (real w 294.2)',
@@ -1047,8 +1047,8 @@ check('fix81: Overview Search body is 13px/400 at a 17px line-height (real w 294
 check('fix81: traffic labels are 14px/400 and traffic % is 14px/650 (one step down; real % stem thinner, right edges held)',
     str_contains($cssSrc, '.pa-traffic-label{font-size:14px;font-weight:400;color:#111}')
     && str_contains($cssSrc, '.pa-traffic-pct{margin-left:auto;font-size:14px;font-weight:650;color:#111}'));
-check('fix81: Want h3 is 15px/600 with a 20px line-height (real cap 10.5, w 134.6)',
-    str_contains($cssSrc, '.pa-want-card h3{font-size:15px;font-weight:600;margin:0;line-height:20px}'));
+check('fix83: Want h3 is 15px/700 with a 20px line-height (fix81 set 15/600; real stem 1.75; 650 stem 1.38 misses badly, 700 stem 1.63)',
+    str_contains($cssSrc, '.pa-want-card h3{font-size:15px;font-weight:700;margin:0;line-height:20px}'));
 check('fix81: spacing re-fit to the real ink tops — tiles margin-top 18 (row 1 at 227.3), card vertical margin 8 + pills padding-bottom 2 (gaps ~8), traffic gap 16.4 + 1px bottom margin (pitch 50.3), Want padding-bottom 13.5 (card 71.6)',
     str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:18px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 10px}')
@@ -1062,6 +1062,21 @@ check('fix81: tile labels/values/deltas UNCHANGED (13/600, 22/700, 13/600 — he
 check('fix81: other tabs UNCHANGED — base h2 stays 18/700 and base date label stays 12/400 (Overview-scoped rules only)',
     str_contains($cssSrc, '.pa-card-head h2{font-size:18px;font-weight:700;margin:0}')
     && str_contains($cssSrc, '.pa-date-label{font-size:12px;color:#8e8e93;margin:6px 0 0}'));
+// fix83 (2026-12-10): headings a little bolder — the user checked the fix81
+// lined sheet on his phone and the 600 headings looked too light. S=8 canvas
+// calibration in TRUE TikTok Sans: 650 stems 2.5/2.5/1.63/2.5 vs real
+// 2.62/2.62/1.75/2.62 (all -0.12); Want 700 stem 1.63 vs real 1.75 (-0.12).
+// 700 was rejected for the 17px headings (stem +0.01 but width +2.4/+3.1/+3.8%,
+// over budget). Weight-snap proof: with the app's single-weight @font-face
+// setup, 675 renders EXACTLY as 700, so only loaded weights are used
+// (400/500/600/650/700/750/800). Geometry unchanged by the weight step.
+check('fix83: no non-loaded font-weight in app.css — no 675 (it snaps exactly to 700 under the single-weight @font-face setup; only 400/500/600/650/700/750/800 exist)',
+    !str_contains($cssSrc, 'font-weight:675') && !str_contains($cssSrc, 'font-weight: 675'));
+check('fix83: geometry UNCHANGED by the weight step — fix81 spacing rules still present (tiles margin-top 18, card margin 8, traffic gap 16.4, Want padding-bottom 13.5)',
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:18px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 10px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:16.4px;margin-bottom:1px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-want-card{margin:8px 10px;padding-bottom:13.5px}'));
 check('p2: chart tooltip abbreviates at 1K (1.5K) and shows rewards as dollars',
     str_contains($anSrc, 'function fmtTooltip(key, v)')
     && str_contains($anSrc, "if (v >= 1000) return trimNum(v / 1000) + 'K';")
@@ -4745,7 +4760,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v101')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v102')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5196,6 +5211,10 @@ $shellHashes = [
     // tops (true TikTok Sans baseline) — v101 + new hashes
     // (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v101' => ['app.js' => 'bf00159d990d006ac41d685e69f4bb8e', 'app.css' => '6996032c354f712ce39438b993bdcc6c'],
+    // fix83 (2026-12-10): headings a little bolder — title/h2s 17/650,
+    // Want h3 15/700 (user: fix81 looked too light on his phone) —
+    // v102 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v102' => ['app.js' => '0644b4c39e070dd76358ecae94cbf464', 'app.css' => 'b445f6881c5ac296c5a12d1a2f046dab'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8243,9 +8262,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v101 (sw.js, app.css, app.js, layout.php untouched by this round; fix81 bumped v100 -> v101)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v101')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=101'));
+check('fix36: no shell file changed — CACHE stays v102 (sw.js, app.css, app.js, layout.php untouched by this round; fix83 bumped v101 -> v102)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v102')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=102'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8282,9 +8301,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v101 (sw.js, app.css, app.js, layout.php untouched by this round; fix81 bumped v100 -> v101)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v101')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=101'));
+check('fix37: no shell file changed — CACHE stays v102 (sw.js, app.css, app.js, layout.php untouched by this round; fix83 bumped v101 -> v102)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v102')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=102'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

@@ -262,11 +262,17 @@
 // Search body 13/400, Want h3 15/600 + spacing re-fit to the real ink
 // tops (true TikTok Sans baseline) — v101 + new hashes (app.css only;
 // app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v101';
+// fix83 (2026-12-10): headings a little bolder — title/h2s 17/600 -> 17/650,
+// Want h3 15/600 -> 15/700 (user: fix81 looked too light on his phone;
+// S=8 canvas stems: 650 = 2.5/2.5/1.63/2.5 vs real 2.62/2.62/1.75/2.62,
+// Want 700 = 1.63 vs real 1.75; only loaded weights used — 675 snaps
+// exactly to 700 under the app's single-weight @font-face setup) —
+// v102 + new hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v102';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=101',
-  '/assets/js/app.js?v=101',
+  '/assets/css/app.css?v=102',
+  '/assets/js/app.js?v=102',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

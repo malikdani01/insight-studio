@@ -69,7 +69,9 @@
 // app.js only the SHELL_VERSION bump).
 // fix81: v101 (app.css only — Overview headings + font audit;
 // app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v101';
+// fix83: v102 (app.css only — headings a little bolder: title/h2s 650,
+// Want h3 700; app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v102';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

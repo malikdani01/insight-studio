@@ -1799,7 +1799,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    SVG sits at x=16 and the redrawn path lands on the real ink box.
    The edit-mode X keeps the centred button (no .pa-back-btn). */
 .pa-head .pf-ic-btn.pa-back-btn{justify-content:flex-start;padding:0}
-.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:17px;font-weight:600;margin:0;white-space:nowrap}
+.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:17px;font-weight:650;margin:0;white-space:nowrap}
 .pa-title-link{text-decoration:none;color:inherit}
 .pa-title-link .pa-title{cursor:pointer}
 .pa-head .pf-save-btn{margin-left:auto}
@@ -1893,7 +1893,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    chart axis labels and the Want subtitle KEEP their sizes (their
    heights match real; the small ink-width residuals are the app
    font's narrower digit/label glyphs, not a size difference). */
-.pa-panel[data-pa-panel="overview"] .pa-card-head h2{font-size:17px;font-weight:600;line-height:24.5px}
+.pa-panel[data-pa-panel="overview"] .pa-card-head h2{font-size:17px;font-weight:650;line-height:24.5px}
 .pa-panel[data-pa-panel="overview"] .pa-date-label{font-size:13px;line-height:14.4px;margin-top:1px}
 .pa-panel[data-pa-panel="overview"] .pa-empty{font-size:13px}
 .pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:18px}
@@ -1937,7 +1937,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    Scoped to Overview; other tabs keep the roomier empty-state. */
 .pa-panel[data-pa-panel="overview"] .pa-empty{margin-top:2px;line-height:17px}
 .pa-want-card{background:#fff;border-radius:12px;margin:10px;padding:16px 16px 11px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.pa-want-card h3{font-size:15px;font-weight:600;margin:0;line-height:20px}
+.pa-want-card h3{font-size:15px;font-weight:700;margin:0;line-height:20px}
 .pa-want-card p{font-size:14px;color:#8e8e93;margin:4px 0 0}
 /* fix80: Want chevron — real ">" ink is 7.0 x 11.8 CSS with a thin
    ~1.6 CSS stroke; the "›" character (22px/600) rendered 5.5 x 9.0
