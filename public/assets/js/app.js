@@ -67,7 +67,9 @@
 // app.js only the SHELL_VERSION bump).
 // fix79: v99 (app.css only — Profile Analytics Overview rebuild;
 // app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v100';
+// fix81: v101 (app.css only — Overview headings + font audit;
+// app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v101';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

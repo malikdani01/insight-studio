@@ -257,11 +257,16 @@
 // headings, traffic pitch 50.3, cards -2px bottom pad, Want -5px +
 // SVG chevron — v100 + new hashes (app.css only; app.js
 // SHELL_VERSION bump).
-const CACHE = 'insight-studio-v100';
+// fix81 (2026-12-10): Overview headings + font audit — title 17/600,
+// h2s 17/600, date 13/400, traffic labels 14/400, traffic % 14/650,
+// Search body 13/400, Want h3 15/600 + spacing re-fit to the real ink
+// tops (true TikTok Sans baseline) — v101 + new hashes (app.css only;
+// app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v101';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=100',
-  '/assets/js/app.js?v=100',
+  '/assets/css/app.css?v=101',
+  '/assets/js/app.js?v=101',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

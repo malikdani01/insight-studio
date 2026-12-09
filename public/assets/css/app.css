@@ -1799,7 +1799,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    SVG sits at x=16 and the redrawn path lands on the real ink box.
    The edit-mode X keeps the centred button (no .pa-back-btn). */
 .pa-head .pf-ic-btn.pa-back-btn{justify-content:flex-start;padding:0}
-.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px;font-weight:700;margin:0;white-space:nowrap}
+.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:17px;font-weight:600;margin:0;white-space:nowrap}
 .pa-title-link{text-decoration:none;color:inherit}
 .pa-title-link .pa-title{cursor:pointer}
 .pa-head .pf-save-btn{margin-left:auto}
@@ -1859,6 +1859,48 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-panel[data-pa-panel="overview"] .pa-info{width:13px;height:13px;font-size:9px}
 .pa-panel[data-pa-panel="overview"] .pa-traffic{gap:15.3px}
 .pa-panel[data-pa-panel="overview"] .pa-card{padding-bottom:14px}
+/* fix81: heading + font audit (measured from the user's real TikTok
+   screenshots, scale 899/393 = 2.288, in TRUE TikTok Sans — headless
+   now loads the local variable fonts, so the old "~10% wider" factor
+   was the fallback font, not a headless factor).
+   - h2s 18/700 -> 17/600: real text w 93.5/110.6/118.5, cap 12.2
+     (calib 17/600: 94.0/109.8/120.0, cap 12.0).
+   - date label 12/400 -> 13/400: real cap 9.2, w 80.0 (calib 13/400:
+     cap 9.2, w ~82.3). Scoped: .pa-date-label is shared with
+     Viewers/Followers, which keep 12px until their own round.
+   - Search body 14/400 -> 13/400: real w 294.2 (calib 13/400: 294.8).
+     Line-height stays 17px (fix79 rule) so the card stays 111.
+   Spacing recalibration (true-font baseline): fix80's spacing was
+   fitted with FALLBACK fonts; in true TikTok Sans the line boxes are
+   shorter (18px normal = 23px, 12px normal = 16px), so the section
+   rects sat 2-5px high. Re-fitted to the REAL ink tops (h2 174.0,
+   date 197.1, tile row 1 227.3, chart 534.3, KM card 594.4):
+   - h2 line-height 24.5px: real h2 ink sits 4.5px below the head top,
+     ours sat 3.0px (font ascent); the extra leading centres the ink.
+   - date margin-top 6 -> 1px: real h2->date ink distance is 23.1,
+     ours was 27.0 (real head+date is tighter, date->tiles roomier).
+   - tiles margin-top 11 -> 18px: real tile row 1 top 227.3.
+   - card vertical margin 10 -> 8px + pills padding-bottom 2px: real
+     inter-card gaps are ~8px, ours were 10px (KM top held at 149).
+   - traffic gap 15.3 -> 16.4px: real row pitch 50.3, ours was 49.3.
+   - Want h3 line-height 20px + card padding-bottom 13.5px: real Want
+     card 71.6 tall (ours was 68.2).
+   Line-heights are held (h2 24.5px, date 14.4px) so the card-head
+   heights and every section rect stay on the real lines; only the
+   ink shrinks. Title 17/600, traffic labels 14/400, traffic %
+   14/650 and Want h3 15/600 are edited in place above (all
+   Overview-only by usage). Tile labels/values/deltas, tabs, pills,
+   chart axis labels and the Want subtitle KEEP their sizes (their
+   heights match real; the small ink-width residuals are the app
+   font's narrower digit/label glyphs, not a size difference). */
+.pa-panel[data-pa-panel="overview"] .pa-card-head h2{font-size:17px;font-weight:600;line-height:24.5px}
+.pa-panel[data-pa-panel="overview"] .pa-date-label{font-size:13px;line-height:14.4px;margin-top:1px}
+.pa-panel[data-pa-panel="overview"] .pa-empty{font-size:13px}
+.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:18px}
+.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 10px}
+.pa-panel[data-pa-panel="overview"] .pa-pills{padding-bottom:2px}
+.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:16.4px;margin-bottom:1px}
+.pa-panel[data-pa-panel="overview"] .pa-want-card{margin:8px 10px;padding-bottom:13.5px}
 /* fix80: Overview chart axis labels — real y/x label ink is ~7.0-7.4
    CSS tall (font ~10 CSS); ours was 11px SVG units = 4.5 CSS ink.
    17px SVG units render at ~9.8 CSS (cap ~7.0). Scoped to the
@@ -1885,8 +1927,8 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-rewards-btn{margin-top:12px;background:#f0f0f0;border-radius:8px;text-align:center;padding:12px;font-size:16px;font-weight:600;color:#111}
 .pa-traffic{margin-top:14px;display:flex;flex-direction:column;gap:16px}
 .pa-traffic-row{display:flex;flex-wrap:wrap;align-items:baseline}
-.pa-traffic-label{font-size:14px;font-weight:500;color:#111}
-.pa-traffic-pct{margin-left:auto;font-size:14px;font-weight:700;color:#111}
+.pa-traffic-label{font-size:14px;font-weight:400;color:#111}
+.pa-traffic-pct{margin-left:auto;font-size:14px;font-weight:650;color:#111}
 .pa-traffic-track{flex:1 1 100%;height:10px;border-radius:999px;background:#ededed;margin-top:6px;overflow:hidden}
 .pa-traffic-bar{height:100%;border-radius:999px;background:#0374d8}
 .pa-empty{font-size:14px;color:#8e8e93;line-height:1.5;margin:10px 0 0}
@@ -1895,7 +1937,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    Scoped to Overview; other tabs keep the roomier empty-state. */
 .pa-panel[data-pa-panel="overview"] .pa-empty{margin-top:2px;line-height:17px}
 .pa-want-card{background:#fff;border-radius:12px;margin:10px;padding:16px 16px 11px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.pa-want-card h3{font-size:16px;font-weight:700;margin:0}
+.pa-want-card h3{font-size:15px;font-weight:600;margin:0;line-height:20px}
 .pa-want-card p{font-size:14px;color:#8e8e93;margin:4px 0 0}
 /* fix80: Want chevron — real ">" ink is 7.0 x 11.8 CSS with a thin
    ~1.6 CSS stroke; the "›" character (22px/600) rendered 5.5 x 9.0
