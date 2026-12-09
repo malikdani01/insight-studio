@@ -243,11 +243,15 @@
 // (real ink 15.74 CSS, stem 3.06; ours was 14.50 / 3.50) + chevron
 // colour #8e8e93 -> #111 (real chevron ink median #0e0e0e) — v96 +
 // new hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v96';
+// fix76 (2026-12-09): board tabs un-blue — .bp-tabs a scoped to
+// .board-page so the fix71 broad rule (0,2,1) no longer overpowers the
+// grey unselected tabs; selected tab unchanged — v97 + new hashes
+// (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v97';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=96',
-  '/assets/js/app.js?v=96',
+  '/assets/css/app.css?v=97',
+  '/assets/js/app.js?v=97',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

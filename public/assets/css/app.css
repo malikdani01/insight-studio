@@ -434,8 +434,11 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 /* Board header — measured against the real TikTok Studio recording
    (1080px frames): title ~20px bold, back arrow a thick BLACK straight
    arrow (not a thin blue chevron), pill black text + black icon.
-   NOTE: .board-page a (specificity 0,1,1) beats plain class rules, so
-   the header links need the qualified selectors below. */
+   NOTE: .board-page a:not(.btn) (specificity 0,2,1 — fix71) beats plain
+   class rules, so the header links need the qualified selectors below.
+   (fix76: the same (0,2,1) broad rule had overpowered the plain
+   .bp-tabs a rule and turned the grey tabs blue; the tabs are now
+   scoped to .board-page too.) */
 .board-page a.bp-back{width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
   text-decoration:none; color:var(--text)}
 .bp-back svg{width:24px; height:24px; display:block}
@@ -651,9 +654,18 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
    the user explicitly asked for Engagement further right. Sticky top
    67px, margin-top 2px (R56), weights, font size and 3px underline
    untouched; the sliding ink follows offsetLeft/offsetWidth. */
-.bp-tabs a{padding:8px 11px 10px; text-decoration:none; color:var(--bp-tab-dim); font-weight:400;
+/* fix76 (2026-12-09): fix71's broad rule became .board-page a:not(.btn)
+   (specificity 0,2,1 — the :not(.btn) adds a class-level count), which
+   overpowered the plain .bp-tabs a rule (0,1,1) and turned the
+   already-correct grey unselected tabs BLUE (#2563eb) — the user caught
+   it on his phone (fix76). The tabs rules are now scoped to .board-page
+   so they beat the broad rule: .board-page .bp-tabs a is (0,2,1) and
+   comes later, .board-page .bp-tabs a.on is (0,3,1) and wins outright.
+   Colours unchanged: unselected var(--bp-tab-dim) (#818186), selected
+   var(--text) + 600 + underline. */
+.board-page .bp-tabs a{padding:8px 11px 10px; text-decoration:none; color:var(--bp-tab-dim); font-weight:400;
   font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent; margin-bottom:-1px}
-.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}
+.board-page .bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}
 /* Round 44: the sliding underline. The links' border-bottom above
    stays as the no-JS fallback (without JS the server-rendered .on
    still shows an underline); once JS places the indicator it adds

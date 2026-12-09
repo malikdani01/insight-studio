@@ -701,6 +701,14 @@ check('fix75: Analytics deltas margin is 7px, not 10px — the values element gr
 check('fix75: Analytics chevron is dark #111 (real chevron ink median #0e0e0e; ours was light #8e8e93)',
     str_contains($cssSrc, '.pf-card-chevron{display:flex;align-items:center;color:#111}')
     && !str_contains($cssSrc, '.pf-card-chevron{display:flex;align-items:center;color:#8e8e93}'));
+check('fix76: board tabs are scoped to .board-page so the fix71 broad rule (0,2,1) no longer turns the grey unselected tabs blue — unselected stay var(--bp-tab-dim) (#818186)',
+    str_contains($cssSrc, '.board-page .bp-tabs a{padding:8px 11px 10px; text-decoration:none; color:var(--bp-tab-dim)')
+    && !str_contains($cssSrc, "\n.bp-tabs a{padding:8px 11px 10px"));
+check('fix76: board selected tab is scoped too (.board-page .bp-tabs a.on, 0,3,1) and stays var(--text) + 600 + underline',
+    str_contains($cssSrc, '.board-page .bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}')
+    && !str_contains($cssSrc, "\n.bp-tabs a.on{color:var(--text)"));
+check('fix76: the fix71 broad rule is untouched (plain board links stay accent; .btn links keep their own colours)',
+    str_contains($cssSrc, '.board-page a:not(.btn){color:var(--bp-accent)}'));
 check('cmpdec7: updateStudio saves the real Dec 7 values (11K / -4 / 46, +44% / 0% / -33%) and clears the six studio temp flags',
     (function () use ($wid, $uid): bool {
         $pdo = Database::pdo();
@@ -4537,7 +4545,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v96')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v97')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4958,6 +4966,11 @@ $shellHashes = [
     // margin 10px -> 7px to hold the deltas row on its real line —
     // v96 + new hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v96' => ['app.js' => 'ac0e619b9bf614a92fcabc8ed63c8ea7', 'app.css' => '89d68162350a017594142ab88f721139'],
+    // fix76 (2026-12-09): board tabs un-blue — .bp-tabs a scoped to
+    // .board-page so the fix71 broad rule (0,2,1) no longer overpowers
+    // the grey unselected tabs; selected tab scoped too (0,3,1) —
+    // v97 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v97' => ['app.js' => 'dec291ce422639bc20dca2120f2cecc8', 'app.css' => 'a5e63ec23465ca176dead9527531b46b'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -7991,9 +8004,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v96 (sw.js, app.css, app.js, layout.php untouched by this round; fix75 bumped v95 -> v96)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v96')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=96'));
+check('fix36: no shell file changed — CACHE stays v97 (sw.js, app.css, app.js, layout.php untouched by this round; fix76 bumped v96 -> v97)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v97')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=97'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8030,9 +8043,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v96 (sw.js, app.css, app.js, layout.php untouched by this round; fix75 bumped v95 -> v96)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v96')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=96'));
+check('fix37: no shell file changed — CACHE stays v97 (sw.js, app.css, app.js, layout.php untouched by this round; fix76 bumped v96 -> v97)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v97')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=97'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

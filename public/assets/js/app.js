@@ -62,7 +62,10 @@
 // has none; app.js only the SHELL_VERSION bump).
 // fix75: v96 (app.css only — Analytics values 22px/700, chevron #111;
 // app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v96';
+// fix76: v97 (app.css only — board tabs scoped to .board-page so the
+// fix71 broad rule no longer turns the grey unselected tabs blue;
+// app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v97';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
