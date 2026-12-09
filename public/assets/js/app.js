@@ -50,7 +50,9 @@
 // SHELL_VERSION bump).
 // fix60+fix61: v90 (app.css only — player header: region flag removed,
 // search pill removed, magnifier icon only; app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v90';
+// fix69: v91 (app.css only — profile tab row margin 16 -> 11.5, the tab row
+// + grid sat 4.5 CSS too low vs real; app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v91';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

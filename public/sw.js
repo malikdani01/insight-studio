@@ -220,11 +220,16 @@
 // who-line (name · date only, even with region in data) + search pill
 // REMOVED, magnifier icon only (Home feed's icon, 28x28, top-right) —
 // v90 + new hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v90';
+// fix69 (2026-12-09): profile tab row + grid — the 2026-12-09 18:40
+// split-screen shot proves the tab row + grid sat 4.5 CSS too low vs
+// real (icon cy 275.94 vs 271.5, grid 296.25 vs 292.4); .pf-tabs
+// margin-top 16 -> 11.5 moves the row + grid up to real's lines —
+// v91 + new hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v91';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=90',
-  '/assets/js/app.js?v=90',
+  '/assets/css/app.css?v=91',
+  '/assets/js/app.js?v=91',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

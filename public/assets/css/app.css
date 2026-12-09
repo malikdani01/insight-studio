@@ -1313,7 +1313,23 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-studio{display:inline-flex;align-items:center;height:30px;padding:0;border:0;background:none;text-decoration:none}
 .pf-studio img{display:block;width:118px;height:auto}
 .pf-temp-pill{background:#fef3c7;color:#92400e;border:1px solid #fde68a;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px}
-.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:16px}
+/* fix69 (2026-12-09): tab row + grid sit 4.5 CSS too low. Measured from the
+   user's split-screen shot (ours left / real right, 899x2048,
+   Screenshot_2026-12-09-18-40-22-830): panel scale 1.246 shot px/CSS
+   (avatar 120/97, nav 60/49, grid icon 24/18.8); header landmarks
+   (name/counts/bio) at IDENTICAL y on both sides, so the shift is real,
+   not scroll. Tab icon cy ours 275.94 vs real 271.5 CSS (+4.4), underline
+   cy 295.25 vs 290.7 (+4.6), grid start 296.25 vs 292.4 (+3.9), row gap
+   470.5 vs 465.7 (+4.8) — mean +4.4 CSS. Horizontal positions MATCH
+   (icon centres, underline cx/width, tile w, column gaps all within
+   ~1-2 CSS after the split-screen window offset is accounted for; the
+   apparent ~4 shot px left shift is the window, not the layout — the
+   header shows the same offset). Row height 34px, icon sizes, 1px grid
+   gap and 3:4 tiles all already match. So only the gap above the tab
+   row is wrong: margin-top 16px -> 11.5px moves the tab row AND the
+   grid (which follows it) up 4.5 CSS. Header untouched; sticky
+   top:44px unchanged (margin only sets the natural, unstuck position). */
+.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:11.5px}
 .pf-tab{color:#6b6b6b;display:flex;align-items:center;justify-content:center;align-self:stretch;position:relative;flex:0 0 11.2%}
 .pf-tab-ic{display:block;background-color:currentColor;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain;mask-repeat:no-repeat;mask-position:center;mask-size:contain;transform:translateY(-3.3px)}
 .pf-tab-ic-grid{width:18.8px;height:18.8px;-webkit-mask-image:url(/assets/img/pf-tab-grid.png);mask-image:url(/assets/img/pf-tab-grid.png)}

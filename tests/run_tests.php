@@ -4227,8 +4227,8 @@ check('p9corr: measured CSS — top icons are supplied PNGs (ink 19-21px), usern
     && str_contains($p9Css, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px')
     && str_contains($p9Css, '.pf-studio{display:inline-flex;align-items:center;height:30px;padding:0;border:0;background:none;text-decoration:none}')
     && str_contains($p9Css, '.pf-studio img{display:block;width:118px;height:auto}'));
-check('p9corr: measured CSS — tabs 34px, mask icons (fix40), active underline 40px, grid gap 1px + 3:4 tiles, nav 49px, labels 11px/600',
-    str_contains($p9Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:16px}')
+check('p9corr: measured CSS — tabs 34px, mask icons (fix40), active underline 40px, grid gap 1px + 3:4 tiles, nav 49px, labels 11px/600 (fix69 2026-12-09: tabs margin 16 -> 11.5 — the split-screen shot proves the tab row + grid sat 4.5 CSS too low; icon cy 275.94 -> 271.44 = real 271.5, grid 296.25 -> 291.75)',
+    str_contains($p9Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:11.5px}')
     && str_contains($p9Css, '.pf-tab-ic-grid{width:18.8px;height:18.8px;')
     && str_contains($p9Css, '.pf-tab.on::after{content:"";position:absolute;left:50%;bottom:0;transform:translateX(calc(-50% + 2px));width:40px;height:2px;background:#111')
     && str_contains($p9Css, '.pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}')
@@ -4473,7 +4473,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v90')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v91')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4865,6 +4865,10 @@ $shellHashes = [
     // feed's icon, 28x28) —
     // v90 + new hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v90' => ['app.js' => 'cfffee4d0ca28af7d1ac81717bf23f89', 'app.css' => '18a94f957f8cb18662e9542d3282b64c'],
+    // fix69 (2026-12-09): profile tab row + grid — .pf-tabs margin-top
+    // 16 -> 11.5 (tab row + grid sat 4.5 CSS too low vs real) —
+    // v91 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v91' => ['app.js' => 'ec7093d2af65689ef5cc2cceeac300cd', 'app.css' => '44b71979151f3224c4d58b8b50b4aec9'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -7726,9 +7730,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v90 (sw.js, app.css, app.js, layout.php untouched by this round; fix60 bumped v89 -> v90)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v90')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=90'));
+check('fix36: no shell file changed — CACHE stays v91 (sw.js, app.css, app.js, layout.php untouched by this round; fix69 bumped v90 -> v91)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v91')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=91'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7765,9 +7769,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v90 (sw.js, app.css, app.js, layout.php untouched by this round; fix60 bumped v89 -> v90)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v90')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=90'));
+check('fix37: no shell file changed — CACHE stays v91 (sw.js, app.css, app.js, layout.php untouched by this round; fix69 bumped v90 -> v91)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v91')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=91'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -8159,11 +8163,11 @@ check('fix39: stats numbers 17.5px/600 (fix45 2026-12-08: user-flagged numbers s
     str_contains($fix39Css, '.pf-count-num{display:block;font-size:17.5px;font-weight:600;line-height:1.2}')
     && str_contains($fix39Css, '.pf-count-label{display:block;font-size:12px;line-height:1;')
     && str_contains($fix39Css, '.pf-bio{font-size:13px;line-height:1.25;margin:12px 0 0}'));
-check('fix39: header vertical spacing matches the real section tops (hero pad 23, user/counts margins, bio margin 12, tabs 34px row + 16px margin so the grid lands ~296 CSS px — fix41: fix39\'s 281 was ~15px too high from the wrong 2.50 scale; fix42: username line-height 10px + counts margin 17px keep the counts top at 134.5 while the name-user ink gap closes to real)',
+check('fix39: header vertical spacing matches the real section tops (hero pad 23, user/counts margins, bio margin 12, tabs 34px row + 11.5px margin so the grid lands ~291.75 CSS px — fix41: fix39\'s 281 was ~15px too high from the wrong 2.50 scale; fix42: username line-height 10px + counts margin 17px keep the counts top at 134.5 while the name-user ink gap closes to real; fix69 2026-12-09: margin 16 -> 11.5, the 2026-12-09 18:40 split-screen shot proves the tab row + grid sat 4.5 CSS too low — icon cy 275.94 vs real 271.5, underline 295.25 vs 290.7, grid 296.25 vs 292.4)',
     str_contains($fix39Css, '.pf-hero{padding:23px 16px 0}')
     && str_contains($fix39Css, '.pf-user{font-size:12px;color:#737373;margin:9px 0 0;line-height:10px}')
     && str_contains($fix39Css, '.pf-counts{display:flex;gap:25px;margin-top:17px}')
-    && str_contains($fix39Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:16px}'));
+    && str_contains($fix39Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:11.5px}'));
 check('fix40: repost tab is the EXACT vertical two-arrow artwork extracted from the user\'s real strip (mask PNG) — fix39\'s loop SVG and the old reply-arrow are both gone',
     str_contains($fix39Show, 'pf-tab-ic-repost')
     && str_contains($fix39Css, '.pf-tab-ic-repost{width:21.9px;height:17.9px;-webkit-mask-image:url(/assets/img/pf-tab-repost.png);mask-image:url(/assets/img/pf-tab-repost.png)}')
@@ -8224,7 +8228,10 @@ check('fix40: no tab SVG remains in the profile tabs nav (all five icons are mas
 // column gaps, number-to-label gap, badge gap, pencil size, and every
 // section top (name 67, user 107.5, counts 134.5, bio 192, studio
 // 216.25, tabs 262.25, grid 296.25 — all within ~1 CSS of real under
-// S=77). Studio button stays the supplied 210x58 crop (101.38x28) per
+// S=77). fix69 (2026-12-09) supersedes the tabs/grid tops for the
+// 2026-12-09 18:40 split-screen shot (panel scale 1.246): the tab row
+// + grid sat 4.5 CSS too low, so tabs 262.25 -> 257.75 and grid
+// 296.25 -> 291.75 (margin 16 -> 11.5). Studio button stays the supplied 210x58 crop (101.38x28) per
 // the user's instruction; its TOP is corrected. Proof:
 // ~/workspace/.local-test/fix41/proof/fix41-summary.md (+ fix41-header-compare.png,
 // REAL vs OURS with green guide lines at each row). ---
@@ -8242,9 +8249,9 @@ check('fix41: stats columns use a 25px gap (real ~25; fix39\'s 27px put col 3 ~5
     && str_contains($fix39Css, '.pf-count-label{display:block;font-size:12px;line-height:1;'));
 check('fix41: plus glyph is 23px font (rendered \"+\" 11.0x10.75 CSS, real 10.9x10.9; the 17px glyph was 8x8) inside the 30px disc with 3px white border',
     str_contains($fix39Css, 'font-size:23px;font-weight:700;display:flex;align-items:center;justify-content:center;border:3px solid #fff;'));
-check('fix41: section tops land on real\'s lines (bio margin 12, tabs margin 16, grid 296.25) — no arbitrary margin, each section\'s own size/spacing re-derived under 2.288 (fix42: tabs margin 18->16 compensates the Studio button growing 28->30px, so the tabs top stays at real 262.25)',
+check('fix41: section tops land on real\'s lines (bio margin 12, tabs margin 11.5, grid 291.75) — no arbitrary margin, each section\'s own size/spacing re-derived under 2.288 (fix42: tabs margin 18->16 compensates the Studio button growing 28->30px, so the tabs top stays at real 262.25; fix69 2026-12-09: the 2026-12-09 18:40 split-screen shot, panel scale 1.246, proves the tab row + grid sat 4.5 CSS too low — margin 16 -> 11.5, tabs top 262.25 -> 257.75, grid 296.25 -> 291.75; fix46\'s "no grid/tab fix needed" verdict is superseded for this screenshot)',
     str_contains($fix39Css, '.pf-bio{font-size:13px;line-height:1.25;margin:12px 0 0}')
-    && str_contains($fix39Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:16px}'));
+    && str_contains($fix39Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:11.5px}'));
 // --- fix42: HEADER ICONS SAME SIZE + COMPOSITE STUDIO BUTTON + TITLE 700/-1 + NAME-USER GAP (2026-12-08) ---
 // User observations 14:53-15:08 PKT (clean comparison sheet): right three header icons smaller than real;
 // all four icons must be the SAME size; Studio button must be exact real size; title looks bolder than real;
@@ -8270,7 +8277,7 @@ check('fix42: Studio button is the composite\'s capsule crop (pf-studio-btn2.png
 check('fix42: title is 700 + letter-spacing -1px (CDP font grid on the real tree page: advance 162.11, ink 154.75 vs real 154.72, cap 24.25, stems 4.4 vs real 4.6; 800/-1 gave ink 157.50 and stems 5.0 — visibly bolder; 700/-1.5 gave ink 149.75 — too narrow; no transform stretch) and badge margin -3.7px lands the badge left at 174.42 (real 174.4)',
     str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1px;margin:0}')
     && str_contains($fix39Css, '.pf-name .pf-badge{vertical-align:middle;margin-left:-3.7px;transform:translateY(-2px)}'));
-check('fix42: name-username ink gap closes to real (7.25 CSS vs real 6.99; was 10.75) via .pf-user line-height 10px — the web font\'s line box sits the \'@\' ~3.6px lower than the app font\'s, so the tight line-height raises the ink to 108.5 (real 108.39) while the box top stays at real 107.5; counts margin-top 17px re-derives the counts top to real 134.5 (bio 192 / tabs 262.25 / grid 296.25 unchanged)',
+check('fix42: name-username ink gap closes to real (7.25 CSS vs real 6.99; was 10.75) via .pf-user line-height 10px — the web font\'s line box sits the \'@\' ~3.6px lower than the app font\'s, so the tight line-height raises the ink to 108.5 (real 108.39) while the box top stays at real 107.5; counts margin-top 17px re-derives the counts top to real 134.5 (bio 192 / tabs 262.25 / grid 296.25 unchanged at fix42 time; fix69 2026-12-09 moved tabs to 257.75 and grid to 291.75)',
     str_contains($fix39Css, '.pf-user{font-size:12px;color:#737373;margin:9px 0 0;line-height:10px}')
     && str_contains($fix39Css, '.pf-counts{display:flex;gap:25px;margin-top:17px}'));
 check('fix42: avatar (97px, top 83, right gap 16.0) and plus badge (disc 30, cyan 24.0, centre 364,166, overhang 1.0) already match real within ~0.5px — verified from the real shot, NOT changed; the user was commenting on the old fix40 sheet (avatar 88, disc 25)',
