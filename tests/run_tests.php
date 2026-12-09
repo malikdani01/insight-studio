@@ -5819,7 +5819,7 @@ check('p3: update hooks the backup', $p3WriteHasBackup('update'));
 check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
 check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
 check('p7: updateContent hooks the backup', $p3WriteHasBackup('updateContent'));
-check('p5: exactly thirteen profile write hooks (Step 7 adds updateContent; p9corr adds setVideoLocalPath + setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; fix55 adds pruneSupersededProfiles; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 13);
+check('p5: exactly twelve profile write hooks (Step 7 adds updateContent; p9corr adds setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; fix55 adds pruneSupersededProfiles; fix68 REMOVES setVideoLocalPath\'s hook — a backup per video download cloned the backup repo on a fresh container and OOM-looped the 512 MB service; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 12);
 
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);
@@ -10782,6 +10782,111 @@ foreach (glob(APP_ROOT . '/storage/uploads/f67-*.png') as $f67f) @unlink($f67f);
 if ($f67DiscFile !== null && $f67DiscFile !== '') @unlink(APP_ROOT . '/' . $f67DiscFile);
 FetchJobService::$coverFetcher = null;
 FetchJobService::$avatarFetcher = null;
+
+// --- fix68 (2026-12-09): the OOM loop CONTINUED after fix65 — the real
+// consumer was the BACKUP, not the warm-up/fetch workers. Proven by
+// measurement (see ~/workspace/.local-test/fix68/proof/fix68-summary.md):
+// ProfileService::setVideoLocalPath() called Backup::requestBackup()
+// after EVERY video download (warm-up: 50 videos; on-demand: every
+// tap). On a fresh container (ephemeral disk, no .backup-repo) each
+// backup does a FULL git clone of the backup repo — ~139 MB peak RSS,
+// ~90 s, for a ~140 MB working tree — concurrent with Apache +
+// warm-up/fetch workers (~240 MB), which OOM-crash-looped the 512 MB
+// container 6x after deploy #48 (12:09–12:27), every 3–4 min (boot +
+// warm-up video 1 + clone = the cycle). The live job 41 then looked
+// "stuck" at "Filling in the details" for 26 min because the poll JS
+// silently stopped on a 404 (job row rolled back by the restore)
+// instead of reloading to the true state.
+// Fix: (1) setVideoLocalPath no longer triggers a backup (local_path
+// is transient — the video file is not in the backup set); (2) the
+// boot restore keeps its clone as .backup-repo, so the first backup
+// after boot is a cheap fetch, not a second full clone; (3) the poll
+// reloads on !ok so a vanished job shows the true state.
+$f68Wid = (function () use ($pdo, $uid): int {
+    $pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix68','fix68')")->execute();
+    $w = (int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$w, $uid, 'owner']);
+    return $w;
+})();
+$f68Vid = ['title' => 'Fix68 video', 'cover_url' => '', 'cover_path' => '',
+    'views' => 1000, 'posted_at' => '2026-12-08 10:00:00', 'duration_s' => 3.0,
+    'video_url' => 'https://www.tiktok.com/@fix68/video/1',
+    'pinned' => false, 'play_urls' => [], 'video_id' => '1',
+    'music' => '', 'music_cover' => '', 'region' => null,
+    'likes' => 10, 'comments' => 0, 'shares' => 0, 'saves' => 0,
+    'author_avatar' => '', 'local_path' => ''];
+$pdo->prepare("INSERT INTO profiles $f49Cols VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    ->execute([$f68Wid, $uid, 'fix68user', 'Fix68', '', '', '', 0, 0, 0, 1, '0',
+        json_encode([$f68Vid]), 0, '[]', 0, '', 0, '', 0, '', 0, 'integration', 'test']);
+$f68Pid = (int)$pdo->lastInsertId();
+// (1) A local_path write must NOT spawn a backup. BACKUP_SYNC=1 is on
+// (s3 section), so a hook would run the backup INLINE here — a fresh
+// work dir must stay empty (no .backup-repo clone).
+$f68Work = sys_get_temp_dir() . '/insight-fix68-work-' . bin2hex(random_bytes(4));
+mkdir($f68Work, 0775, true);
+$bkWorkPrev = getenv('BACKUP_WORK_DIR');
+putenv('BACKUP_WORK_DIR=' . $f68Work); $_SERVER['BACKUP_WORK_DIR'] = $f68Work;
+$ok68 = ProfileService::setVideoLocalPath($f68Wid, $f68Pid, 0, '/storage/profile-videos/f68.mp4');
+$f68Row = $pdo->query('SELECT videos FROM profiles WHERE id=' . $f68Pid)->fetch(PDO::FETCH_ASSOC);
+$f68Vs = json_decode((string)($f68Row['videos'] ?? ''), true) ?: [];
+check('fix68: setVideoLocalPath still writes local_path',
+    $ok68 === true && (string)($f68Vs[0]['local_path'] ?? '') === '/storage/profile-videos/f68.mp4');
+check('fix68: setVideoLocalPath does NOT trigger a backup (no .backup-repo clone in a fresh work dir)',
+    !is_dir($f68Work . '/.backup-repo') && !is_file($f68Work . '/backup.log'));
+if ($bkWorkPrev !== false) { putenv('BACKUP_WORK_DIR=' . $bkWorkPrev); $_SERVER['BACKUP_WORK_DIR'] = $bkWorkPrev; }
+// (2) runRestore keeps its clone as .backup-repo, and the next backup
+// reuses it (no second clone). Self-contained: a FRESH bare repo +
+// snapshot (the s3 bare repo is rm -rf'd at the end of its section, so
+// it no longer exists here). Subprocess: its own DB_PATH (missing DB)
+// + work dir, against the fresh repo.
+$f68BkTmp = sys_get_temp_dir() . '/insight-backup-f68-' . bin2hex(random_bytes(4));
+mkdir($f68BkTmp, 0775, true);
+$f68BkBare = $f68BkTmp . '/remote.git';
+shell_exec('git init --bare ' . escapeshellarg($f68BkBare) . ' 2>/dev/null');
+shell_exec('git --git-dir=' . escapeshellarg($f68BkBare) . ' symbolic-ref HEAD refs/heads/main 2>/dev/null');
+$f68BkWork = $f68BkTmp . '/work'; mkdir($f68BkWork, 0775, true);
+$f68BkUp = $f68BkTmp . '/uploads'; mkdir($f68BkUp, 0775, true);
+$f68BkPrev = [];
+foreach (['BACKUP_REPO_URL', 'BACKUP_WORK_DIR', 'BACKUP_UPLOADS_DIR'] as $k) $f68BkPrev[$k] = getenv($k);
+foreach (['BACKUP_REPO_URL' => 'file://' . $f68BkBare, 'BACKUP_WORK_DIR' => $f68BkWork,
+          'BACKUP_UPLOADS_DIR' => $f68BkUp] as $k => $v) {
+    putenv($k . '=' . $v); $_SERVER[$k] = $v;
+}
+$f68Snap = Backup::runBackup();
+check('fix68: a snapshot can be made into the fresh repo (setup for the restore test)',
+    ($f68Snap['ok'] ?? false) === true && ($f68Snap['committed'] ?? false) === true);
+$f68R = sys_get_temp_dir() . '/insight-fix68-restore-' . bin2hex(random_bytes(4));
+mkdir($f68R . '/work', 0775, true); mkdir($f68R . '/uploads', 0775, true);
+$f68Env = 'DB_PATH=' . escapeshellarg($f68R . '/app.sqlite')
+    . ' BACKUP_REPO_URL=' . escapeshellarg('file://' . $f68BkBare)
+    . ' BACKUP_WORK_DIR=' . escapeshellarg($f68R . '/work')
+    . ' BACKUP_UPLOADS_DIR=' . escapeshellarg($f68R . '/uploads');
+$f68Out = [];
+exec('env ' . $f68Env . ' php ' . escapeshellarg(APP_ROOT . '/bin/restore.php') . ' 2>&1', $f68Out, $f68Code);
+$f68OutS = implode("\n", $f68Out);
+check('fix68: runRestore succeeds from a missing DB (subprocess)',
+    $f68Code === 0 && str_contains($f68OutS, 'OK: Backup restored') && is_file($f68R . '/app.sqlite'));
+check('fix68: runRestore KEEPS its clone as .backup-repo (first post-boot backup is a fetch, not a clone)',
+    is_dir($f68R . '/work/.backup-repo/.git'));
+$f68RepoInode = is_dir($f68R . '/work/.backup-repo') ? (int)@fileinode($f68R . '/work/.backup-repo') : 0;
+$f68BOut = [];
+exec('env ' . $f68Env . ' php ' . escapeshellarg(APP_ROOT . '/bin/backup.php') . ' 2>&1', $f68BOut, $f68BCode);
+// Reuse is proven by the DIRECTORY INODE, not mtime: the first backup
+// after a restore legitimately creates an uploads/ subdir inside the
+// clone (and may commit), which changes the dir mtime — but a
+// re-clone (rm -rf + fresh clone) would give the dir a NEW inode.
+// Same inode + .git intact + backup ok = the kept clone was reused.
+check('fix68: the next backup reuses the kept clone (repo dir inode unchanged, backup succeeds)',
+    $f68BCode === 0 && is_dir($f68R . '/work/.backup-repo/.git')
+    && (int)@fileinode($f68R . '/work/.backup-repo') === $f68RepoInode && $f68RepoInode !== 0);
+foreach ($f68BkPrev as $k => $v) {
+    if ($v !== false) { putenv($k . '=' . $v); $_SERVER[$k] = $v; }
+}
+// (3) The fetch-status poll reloads when the job is gone (404), so a
+// dead worker shows the true state instead of a frozen spinner.
+$f68NewSrc = (string)file_get_contents(__DIR__ . '/../views/boards/new.php');
+check('fix68: fetch-status poll reloads on !ok (vanished job shows the true state, not a frozen spinner)',
+    str_contains($f68NewSrc, "if (!d || !d.ok) { clearInterval(poll); window.location.reload(); return; }"));
 
 FetchJobService::$downloadRunner = null;
 

@@ -320,6 +320,16 @@ final class Backup {
             return ['ok' => false, 'message' => 'A backup is running right now — try the restore again in a few seconds.', 'restored' => false];
         }
         $tmp = self::workDir() . '/.restore-tmp-' . bin2hex(random_bytes(4));
+        // fix68 (2026-12-09) — keep the clone as .backup-repo when the
+        // restore succeeds: the boot restore already paid for a FULL
+        // git clone of the backup repo (~139 MB peak, ~90 s for a
+        // ~140 MB working tree), and the old code deleted it — so the
+        // FIRST backup after boot cloned the whole repo AGAIN,
+        // concurrent with Apache + the warm-up/fetch workers, which
+        // OOM-crash-looped the 512 MB container 6x after deploy #48
+        // (12:09–12:27). Keeping the clone means that first backup is
+        // a cheap `git fetch` instead of a second full clone.
+        $keepTmp = false;
         try {
             $clone = self::git(['clone', self::repoUrl(), $tmp], self::workDir());
             if ($clone['code'] !== 0 || !is_dir($tmp . '/.git')) {
@@ -351,6 +361,14 @@ final class Backup {
                 self::syncUploads(self::uploadsDir(), $tmp . '/uploads');
             }
             Database::reset();
+            // fix68 — keep this clone as .backup-repo (see above) so
+            // the first post-boot backup reuses it (fetch, not clone).
+            // Only when no repo clone is already there; the rename is
+            // same-filesystem (both live in workDir()).
+            $repoDir = self::repoDir();
+            if (!is_dir($repoDir . '/.git') && @rename($tmp, $repoDir)) {
+                $keepTmp = true;
+            }
             self::log('restore: restored backup'
                 . (isset($meta['backed_up_at']) ? ' from ' . $meta['backed_up_at'] : '')
                 . ' (' . ($meta['boards'] ?? '?') . ' boards).');
@@ -361,7 +379,7 @@ final class Backup {
             return ['ok' => false, 'message' => 'Restore failed: ' . $e->getMessage(), 'restored' => false];
         } finally {
             self::releaseLock($lock);
-            self::rmDir($tmp);
+            if (!$keepTmp) self::rmDir($tmp);
         }
     }
 

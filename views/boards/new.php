@@ -655,7 +655,16 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       fetch('/profiles/fetch/status?job=' + jobId, {credentials: 'same-origin'})
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          if (!d || !d.ok) { clearInterval(poll); return; }
+          // fix68 (2026-12-09) — a !ok answer (e.g. 404 not_found: the
+          // job row vanished when a container restart rolled the DB
+          // back to the last backup) used to silently STOP polling
+          // and leave the page frozen on its last status text — live
+          // job 41 showed "Filling in the details" for 26 min after
+          // its worker was OOM-killed, because the poll had 404'd and
+          // quit. Reload instead: the server renders the TRUE state
+          // (the failure banner, or the clean form when the job is
+          // gone), and a still-running job just resumes polling.
+          if (!d || !d.ok) { clearInterval(poll); window.location.reload(); return; }
           if (pollText && d.progress_text) pollText.textContent = d.progress_text;
           if (d.status === 'complete' || d.status === 'failed') {
             clearInterval(poll);

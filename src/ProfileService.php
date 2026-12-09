@@ -1468,8 +1468,20 @@ final class ProfileService {
      * storage/profile-videos/, OUTSIDE uploads/, so they never bloat
      * the GitHub backup snapshot and are never restored — a stale
      * pointer self-heals because the download route verifies the file
-     * exists on disk before returning it). A profile write, so it
-     * triggers a backup like every other ProfileService write.
+     * exists on disk before returning it).
+     * fix68 (2026-12-09) — this write does NOT trigger a backup, unlike
+     * every other ProfileService write: local_path is TRANSIENT (the
+     * warm-up re-downloads the file, the download route re-resolves
+     * it), and the video file itself is NOT in the backup set — so a
+     * backup here saves nothing durable. Worse, it fired after EVERY
+     * video download (warm-up: 50 videos; on-demand: every tap), and
+     * on a fresh container each backup does a FULL git clone of the
+     * backup repo (ensureRepo) — ~139 MB peak, ~90 s — concurrent
+     * with Apache + the warm-up/fetch workers, which OOM-crash-looped
+     * the 512 MB container 6x after deploy #48 (12:09–12:27). The
+     * database still gets backed up on every REAL write (profile
+     * create, board/key/settings change); a local_path-only change is
+     * rebuilt, never lost.
      * Returns true on success.
      */
     public static function setVideoLocalPath(int $wsId, int $id, int $index, string $localPath, ?array $dims = null): bool {
@@ -1498,7 +1510,9 @@ final class ProfileService {
         }
         $st = Database::pdo()->prepare('UPDATE profiles SET videos=? WHERE id=? AND workspace_id=?');
         $st->execute([json_encode($videos), $id, $wsId]);
-        Backup::requestBackup();
+        // fix68 — NO backup request here (see the doc comment above):
+        // a backup per video download clones the backup repo on a
+        // fresh container and OOMs the 512 MB service.
         return true;
     }
 
