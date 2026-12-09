@@ -3,9 +3,13 @@ declare(strict_types=1);
 // fix36 (2026-12-08) — fetch + pool round: the feed pool.
 //
 // The pool is the 29 REAL TikTok accounts the feed draws ONE video
-// each from, per day: Home (For You) 15 + Friends 10. Every account
-// below is a real profile from
-// ~/workspace/profile-analytics/analysis/feed-pool-accounts.md — the
+// each from: fix67 (2026-12-09) — Home shows a WEEKLY SET of exactly
+// 10 reels (one video from each of 10 pool accounts, replaced once a
+// week with a new set from OTHER accounts); Friends shows the SAME 10
+// videos as Home (same set, same order) — there is no separate
+// Friends set. (Before fix67 the day's 25 was split Home 15 +
+// Friends 10 — superseded.) Every account below is a real profile
+// from ~/workspace/profile-analytics/analysis/feed-pool-accounts.md — the
 // user's 10 picks + 19 Muse-verified European daily posters (verified
 // 2026-12-07 from real recent post dates). No invented accounts, no
 // invented counts/DPs/captions: a pool account only enters the feed
@@ -44,6 +48,11 @@ declare(strict_types=1);
 // accounts: the refresh mechanism retires the old pool, activates the
 // supplied accounts, and fetches them; it never invents a username.
 final class PoolService {
+    /** fix67: the old daily split (Home 15 + Friends 10) is
+        superseded by the weekly Home set (FeedService::
+        HOME_SET_COUNT = 10; Friends shows the same 10). Kept so the
+        daily-pick engine (dailyPicks, still tested) keeps its shape;
+        no feed build reads them anymore. */
     public const HOME_COUNT = 15;
     public const FRIENDS_COUNT = 10;
     public const POOL_SIZE = 25;

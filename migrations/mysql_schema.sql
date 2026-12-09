@@ -371,6 +371,22 @@ CREATE TABLE IF NOT EXISTS feed_pool_days (
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- fix67 (2026-12-09) — the weekly Home set (SQLite mirror above):
+-- Home shows exactly 10 reels, one per pool account, replaced once a
+-- week with a new set from other accounts. Friends shows the same 10.
+CREATE TABLE IF NOT EXISTS feed_home_sets (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT NOT NULL,
+  set_start VARCHAR(10) NOT NULL,
+  set_end VARCHAR(10) NOT NULL,
+  accounts MEDIUMTEXT NOT NULL,
+  payload MEDIUMTEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_home_set (workspace_id, set_start),
+  INDEX idx_home_sets_ws (workspace_id, set_start),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- fix48 (2026-12-08) — avatar backfill runs (SQLite mirror above).
 CREATE TABLE IF NOT EXISTS avatar_backfill_runs (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,

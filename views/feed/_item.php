@@ -108,6 +108,10 @@ $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
     <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-comment" aria-hidden="true"></span><span class="tk-rail-count"><?= e($commentsLabel) ?></span></span>
     <button type="button" class="tk-rail-item tk-bookmark<?= !empty($item['saved']) ? ' tk-saved' : '' ?>" aria-label="Save video"><span class="tk-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="tk-rail-count tk-saves-count"><?= e($savesLabel) ?></span></button>
     <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-share" aria-hidden="true"></span><span class="tk-rail-count"><?= e($sharesLabel) ?></span></span>
-    <span class="tk-disc"<?php if (!empty($item['music_cover'])): ?> style="background-image:url(&quot;<?= e((string)$item['music_cover']) ?>&quot;)"<?php endif; ?> aria-hidden="true"></span>
+    <?php /* fix67: the spinning disc shows the REAL music cover
+       stored as a local file (music_cover_path) when the fetch saved
+       one; else the remote music_cover URL; else the empty disc. */ ?>
+    <?php $discCover = thumb_src((string)($item['music_cover_path'] ?? '')); if ($discCover === '') $discCover = (string)($item['music_cover'] ?? ''); ?>
+    <span class="tk-disc"<?php if ($discCover !== ''): ?> style="background-image:url(&quot;<?= e($discCover) ?>&quot;)"<?php endif; ?> aria-hidden="true"></span>
   </div>
 </section>

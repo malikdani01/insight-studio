@@ -7,19 +7,21 @@ $poolAccounts = $poolAccounts ?? [];
 $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? '') === 'active')); ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Feed <span class="grad">settings</span></h1>
-<p class="lede">Each day, one video is picked from each account in the feed pool below (<?= (int)$poolActiveCount ?> accounts → up to <?= (int)PoolService::POOL_SIZE ?> reels, no repeats), split Home 15 + Friends 10. Until the pool accounts are fetched, the feeds fall back to the profiles above. The pool re-picks a new video per account every day and cycles back only after every video has been shown.</p>
+<p class="lede">Each week, a set of exactly 10 videos is picked from the feed pool below (<?= (int)$poolActiveCount ?> accounts → up to <?= (int)PoolService::POOL_SIZE ?> reels, no repeats) — one video per account, preferring accounts not used the previous week. Home shows the set; Friends shows the same 10 videos as Home. The set's order shuffles on every profile fetch, and a new set is picked every 7 days. Until the pool accounts are fetched, the feeds stay short — your own videos show only in your Profile, never on Home/Friends.</p>
 
 <p><a href="/admin/keys">← Back to Access keys</a> · <a href="/admin/backup">Backup →</a> · <a href="/dashboard">← Back to Dashboard</a></p>
 
 <div class="card">
   <h3>Today's picks (<?= e(date('Y-m-d')) ?>)</h3>
   <p>Home: <b><?= (int)(($home ?? [])['count'] ?? 0) ?> reels</b> · Friends: <b><?= (int)(($friends ?? [])['count'] ?? 0) ?> reels</b></p>
+  <?php $hs = $homeSet ?? ['count' => 0, 'accounts' => [], 'set_start' => '', 'set_end' => '']; ?>
+  <?php if ((int)($hs['count'] ?? 0) > 0): ?><p class="small">Weekly Home set: <b><?= (int)$hs['count'] ?> videos</b> · <?= e((string)($hs['set_start'] ?? '')) ?> – <?= e((string)($hs['set_end'] ?? '')) ?> · <?= e(implode(', ', array_map(fn($a) => '@' . $a, (array)($hs['accounts'] ?? [])))) ?></p><?php endif; ?>
   <form method="post" action="/admin/feed" style="display:flex;gap:10px;flex-wrap:wrap">
     <input type="hidden" name="csrf" value="<?= e(Csrf::token()) ?>">
     <button type="submit" name="action" value="regen_home">Re-shuffle today's Home feed</button>
     <button type="submit" name="action" value="regen_friends">Re-shuffle today's Friends feed</button>
   </form>
-  <p class="small">Re-shuffling picks a new random set for today. The feeds re-shuffle on their own every morning.</p>
+  <p class="small">Re-shuffling reorders the weekly Home set (the same 10 videos, new order) — it does not pick a new set. The set itself is replaced once a week, and its order also shuffles on every profile fetch.</p>
 </div>
 
 <?php /* fix36 — Feed pool: the 29 persistent pool accounts, rotation
@@ -109,7 +111,7 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
   <?php $wu = $warmupStatus ?? ['ready' => 0, 'total' => 0, 'missing' => 0, 'run' => null, 'running' => false]; $wuRun = $wu['run'] ?? null; ?>
   <div style="border:1px solid var(--hatch-widget-border, #ddd);border-radius:8px;padding:10px;margin-bottom:12px">
     <p class="small"><b>Video warm-up — instant playback</b><br>
-    <?= (int)($wu['ready'] ?? 0) ?> / <?= (int)($wu['total'] ?? 0) ?> videos ready to play instantly (today's Home 15 + Friends 10 + your profile's top 10).
+    <?= (int)($wu['ready'] ?? 0) ?> / <?= (int)($wu['total'] ?? 0) ?> videos ready to play instantly (today's Home 10 + your profile's latest 10).
     <?php if ((int)($wu['missing'] ?? 0) > 0): ?> <?= (int)($wu['missing'] ?? 0) ?> still missing — those reels show "Loading video…" until their file downloads.<?php endif; ?>
     <?php if ($wuRun !== null): ?><br>
       <?php if (!empty($wu['running'])): ?>
@@ -181,5 +183,5 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
 
 <div class="card">
   <h3>What these feeds are</h3>
-  <p class="small">Home (For You) and Friends show the system's own fetched videos — the videos already stored for the profiles above — shuffled fresh every day. They are <b>not</b> a live TikTok feed, and the Inbox chats are demo content that re-randomizes on every profile fetch: real TikTok DMs can never be fetched by any API, so no chat is ever presented as a real fetched DM.</p>
+  <p class="small">Home (For You) and Friends show the system's own fetched videos — the videos already stored for the profiles above — as a weekly set of 10, reordered on every profile fetch and replaced once a week. They are <b>not</b> a live TikTok feed, and the Inbox chats are demo content that re-randomizes on every profile fetch: real TikTok DMs can never be fetched by any API, so no chat is ever presented as a real fetched DM.</p>
 </div>

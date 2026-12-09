@@ -606,7 +606,11 @@ final class ProfileService {
             foreach (['likes', 'comments', 'shares', 'saves', 'duration_s', 'posted_at', 'views'] as $k) {
                 if ($isEmpty($v[$k] ?? null) && isset($sv[$k])) { $v[$k] = $sv[$k]; $gained = true; }
             }
-            foreach (['cover_url', 'music', 'music_cover', 'region', 'play_url'] as $k) {
+            // fix67: the stored disc-cover FILE path travels with the
+            // remote music_cover URL — a re-fetch that stored the disc
+            // cover propagates it to older rows (the file is shared,
+            // and the views fall back to the URL when it is gone).
+            foreach (['cover_url', 'music', 'music_cover', 'music_cover_path', 'region', 'play_url'] as $k) {
                 if ($isEmpty($v[$k] ?? null) && !empty($sv[$k])) { $v[$k] = $sv[$k]; $gained = true; }
             }
             if ($isEmpty($v['play_urls'] ?? null) && !empty($sv['play_url'])) { $v['play_urls'] = [$sv['play_url']]; $gained = true; }

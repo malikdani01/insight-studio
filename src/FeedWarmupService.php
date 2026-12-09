@@ -9,19 +9,21 @@ declare(strict_types=1);
 // ~20s each, can never catch a user who scrolls every few seconds
 // (after 31s on the page, reels 4–5 were still cold). After EVERY
 // deploy storage/profile-videos/ is wiped (ephemeral disk; the git
-// backup snapshots uploads/ only), so ALL 25 feed videos + the 25
-// profile videos go cold at once — that is the user's four live
+// backup snapshots uploads/ only), so the 10 Home videos + the
+// profile's latest 10 go cold at once — that is the user's four live
 // "Loading video…" screenshots.
 //
 // FIX: a background worker downloads the videos that must be local
-// BEFORE the user scrolls to them — today's feed (Home 15 + Friends
-// 10) + the own profile's top 10 (35 total — fix66: the fetch
-// downloads files only for the top 10 profile videos, the lower 15
-// load on demand) — one yt-dlp at a time (fix28: concurrent yt-dlp
-// bursts trip TikTok's challenge from Render's shared IP). The worker runs:
+// BEFORE the user scrolls to them — fix67 (2026-12-09): today's
+// weekly Home set (10) + the own profile's LATEST 10 (20 total —
+// the user's "10 Home + 10 profile" per cycle; the profile's lower
+// 15 load on demand via tap-to-load, fix66, and Friends shows the
+// same 10 as Home, so there is no separate Friends warm-up) — one
+// yt-dlp at a time (fix28: concurrent yt-dlp bursts trip TikTok's
+// challenge from Render's shared IP). The worker runs:
 //   - on boot (docker-entrypoint.sh spawns it after the restore),
 //   - after a profile fetch completes (the fetch downloads its own
-//     25; the warm-up adds the feed's 25 behind it — the fetch job
+//     25; the warm-up adds the feed's 10 behind it — the fetch job
 //     itself stays bounded at 10 min for its own 25),
 //   - on a Home/Friends visit while videos are missing,
 //   - from the Admin → Feed button.
@@ -32,10 +34,10 @@ declare(strict_types=1);
 // shows it honestly (never fake playback) — the goal is that state
 // almost never appears.
 //
-// COSTS (honest): 35 videos x ~2–4 MB = ~70–140 MB on the ephemeral
+// COSTS (honest): 20 videos x ~2–4 MB = ~40–80 MB on the ephemeral
 // disk; warm-up downloads are INBOUND to Render (free — the 5 GB/mo
 // outbound cap is only Render→phone, unchanged per play); sequential
-// 15–30s/video means a full 35-video warm-up takes ~9–18 min, so
+// 15–30s/video means a full 20-video warm-up takes ~5–10 min, so
 // right after a deploy the first reel may still load for a few
 // seconds while its download finishes — the system converges to
 // instant within ~10 min of boot. Videos are NOT added to the git
@@ -149,13 +151,14 @@ final class FeedWarmupService {
 
     /**
      * Everything that must be local for instant playback: today's
-     * feed (Home 15 + Friends 10) + the own profile's TOP 10 videos
-     * (fix66 — the fetch downloads files only for the top 10; the
-     * lower videos load on demand in the player, so the warm-up never
-     * chases them). Each target: kind, profile_id, index, video_id,
-     * video_url, label. Photo posts carry no video and are skipped; a
-     * video with neither video_id nor video_url cannot be downloaded
-     * and is skipped (counted 'skipped' by the run, never faked).
+     * feed (the weekly Home set, 10 — Friends is the same 10, so the
+     * feed targets dedupe to 10) + the own profile's LATEST 10
+     * videos (fix67: the instantly-playing set; the lower 15 load on
+     * demand via tap-to-load, fix66). Each target: kind, profile_id,
+     * index, video_id, video_url, label. Photo posts carry no video
+     * and are skipped; a video with neither video_id nor video_url
+     * cannot be downloaded and is skipped (counted 'skipped' by the
+     * run, never faked).
      */
     public static function targets(int $wsId, ?string $day = null): array {
         $day ??= self::today();

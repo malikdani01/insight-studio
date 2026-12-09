@@ -79,6 +79,13 @@ final class FetchJobService {
         Null = real download. */
     public static $avatarFetcher = null;
 
+    /** fix67 — test seam: when set, the cover + music-disc-cover
+        downloads in runJob run through this fetcher instead of the
+        real CDN fetch (fn(string $url): ?string, returns the stored
+        relative path or null). Null = real download via
+        ThumbnailStore::fetchToStorage. */
+    public static $coverFetcher = null;
+
     public static function videoDownloadDir(): string {
         return APP_ROOT . '/storage/profile-videos';
     }
@@ -460,16 +467,35 @@ final class FetchJobService {
                 $avatarPath = ThumbnailStore::fetchAvatarToStorage((string)$d['avatar_url'], 3, self::$avatarFetcher) ?? '';
             }
             $videos = $d['videos'] ?? [];
-            $dlOk = 0;
+            $dlOk = 0; $discOk = 0;
             foreach ($videos as &$v) {
                 $v['cover_path'] = '';
                 if (!empty($v['cover_url'])) {
-                    $p = ThumbnailStore::fetchToStorage((string)$v['cover_url'], 0);
+                    // fix67: the cover download runs through the test
+                    // seam when set (same pattern as the avatar
+                    // fetcher above) so the suite can stub it.
+                    $p = self::$coverFetcher !== null
+                        ? (self::$coverFetcher)((string)$v['cover_url'])
+                        : ThumbnailStore::fetchToStorage((string)$v['cover_url'], 0);
                     if ($p !== null) { $v['cover_path'] = $p; $dlOk++; }
+                }
+                // fix67 (2026-12-09): the REAL music-disc cover —
+                // the image on the spinning disc in the feed/player
+                // rail, NOT the video cover — stored as a file like
+                // the thumbnail, so the disc shows the real cover
+                // reliably (the remote URL can 403/expire). '' when
+                // the source gave no disc cover: the empty spinning
+                // disc is the honest fallback.
+                $v['music_cover_path'] = '';
+                if (!empty($v['music_cover'])) {
+                    $mp = self::$coverFetcher !== null
+                        ? (self::$coverFetcher)((string)$v['music_cover'])
+                        : ThumbnailStore::fetchToStorage((string)$v['music_cover'], 0);
+                    if ($mp !== null) { $v['music_cover_path'] = $mp; $discOk++; }
                 }
             }
             unset($v);
-            error_log('Insight Studio fetch job ' . $jobId . ': @' . $username . ' — ' . count($videos) . ' videos, ' . $dlOk . ' covers stored, avatar ' . ($avatarPath !== '' ? 'stored' : 'kept as URL'));
+            error_log('Insight Studio fetch job ' . $jobId . ': @' . $username . ' — ' . count($videos) . ' videos, ' . $dlOk . ' covers stored, ' . $discOk . ' disc covers stored, avatar ' . ($avatarPath !== '' ? 'stored' : 'kept as URL'));
             // Download the TOP videos' files now (the fix36 point):
             // Generate only appears when the latest videos are on
             // disk, so playback after Generate is instant for them.
@@ -583,6 +609,21 @@ final class FetchJobService {
                 FeedWarmupService::requestWarmup($wsId);
             } catch (Throwable $warmupErr) {
                 error_log('Insight Studio fetch job ' . $jobId . ' warm-up failed (ignored, fetch is complete): ' . $warmupErr->getMessage());
+            }
+            // fix67 (2026-12-09) — SHUFFLE ON EVERY PROFILE FETCH:
+            // whenever a single-profile fetch completes (new profile
+            // OR re-fetch), the CURRENT weekly Home set's 10 videos
+            // are randomly REORDERED (the set itself stays the same
+            // within the week; the Home videos are NOT re-downloaded
+            // — only their order shuffles). A separate clearly-marked
+            // function (FeedService::shuffleHomeFeedOrder) so fix66's
+            // download work stays untouched. Guarded like the warm-up
+            // above: a shuffle failure must never fail a completed
+            // fetch (shuffleHomeFeedOrder itself never throws either).
+            try {
+                FeedService::shuffleHomeFeedOrder($wsId);
+            } catch (Throwable $shuffleErr) {
+                error_log('Insight Studio fetch job ' . $jobId . ' Home shuffle failed (ignored, fetch is complete): ' . $shuffleErr->getMessage());
             }
             // fix66 — the log names files AND on-demand videos, so a
             // later "10/25" can never be misread as a failed fetch.

@@ -342,6 +342,30 @@ CREATE TABLE IF NOT EXISTS inbox_chats (
 CREATE INDEX IF NOT EXISTS idx_feed_days_ws ON feed_days(workspace_id, day, kind);
 CREATE INDEX IF NOT EXISTS idx_inbox_ws ON inbox_chats(workspace_id, sort);
 
+-- fix67 (2026-12-09) — the weekly Home set: Home shows EXACTLY 10
+-- reels (one video per pool account), chosen once per week (7 days)
+-- and replaced with a NEW set from OTHER accounts (accounts not used
+-- the previous week first). The set is STORED here — it is NOT
+-- re-picked per page load or per fetch. Friends shows the SAME 10
+-- videos as Home (same set, same order) — there is no separate
+-- Friends set. The set's ORDER shuffles on every profile fetch
+-- (FeedService::shuffleHomeFeedOrder rewrites payload in place); the
+-- set itself only changes weekly. Pool account refresh stays 14 days
+-- (PoolService); the HOME SET rotation is 7 days. An empty pick is
+-- NEVER stored (fix38 rule): a set with zero items leaves no row, so
+-- the next build re-picks once accounts exist.
+CREATE TABLE IF NOT EXISTS feed_home_sets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  set_start TEXT NOT NULL,
+  set_end TEXT NOT NULL,
+  accounts TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (workspace_id, set_start)
+);
+CREATE INDEX IF NOT EXISTS idx_home_sets_ws ON feed_home_sets(workspace_id, set_start);
+
 -- fix36 (2026-12-08) — fetch + pool round. Background profile fetch
 -- jobs (the fetch runs in a detached worker so a 4–10 min fetch never
 -- times out the HTTP request; the UI polls the job status), the feed

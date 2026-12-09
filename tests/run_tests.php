@@ -7352,7 +7352,8 @@ check('fix35: profile player download abort is 150s (was 90s — same bound as t
 // slow (on-demand yt-dlp, up to ~90s stalls). This round downloads
 // ALL 25 videos BEFORE Generate (background job + visible spinner +
 // progress), picks each day's 25 reels as ONE video per pool account
-// (no repeats, rotation, Home 15 + Friends 10), builds the Inbox
+// (no repeats, rotation; fix67: the weekly Home set is 10 of them,
+// Friends the same 10), builds the Inbox contacts from the real
 // contacts from the real fetched pool profiles, and adds the pool
 // auto-refresh mechanism (configurable interval, default 14 days —
 // UNSETTLED with the user, see the proof).
@@ -7407,10 +7408,11 @@ check('fix36: dailyPicks takes ONE video per account — 25 picks, 25 different 
     && count(array_filter($f36Day1, fn($it) => str_ends_with((string)($it['video_id'] ?? ''), '-0'))) === 25);
 $f36Home = FeedService::feedItems($f36Wid, 'home', '2026-12-08');
 $f36Friends = FeedService::feedItems($f36Wid, 'friends', '2026-12-08');
-check('fix36: Home 15 + Friends 10 split of the SAME daily 25 (no overlap, union is the full pick)',
-    count($f36Home) === 15 && count($f36Friends) === 10
-    && count(array_intersect(array_column($f36Home, 'video_id'), array_column($f36Friends, 'video_id'))) === 0
-    && count(array_unique(array_merge(array_column($f36Home, 'video_id'), array_column($f36Friends, 'video_id')))) === 25);
+check('fix67: Home is exactly 10 and Friends shows the SAME 10 (same set, same order) — no separate Friends feed',
+    count($f36Home) === 10 && count($f36Friends) === 10
+    && array_column($f36Home, 'video_id') === array_column($f36Friends, 'video_id')
+    && count(array_unique(array_column($f36Home, 'author_username'))) === 10
+    && count(array_unique(array_column($f36Home, 'video_id'))) === 10);
 $f36Day2 = PoolService::dailyPicks($f36Wid, '2026-12-09', '');
 $f36Day3 = PoolService::dailyPicks($f36Wid, '2026-12-10', '');
 check('fix36: rotation — no repeats across days (day 2 picks the 2nd video per account, day 3 the 3rd)',
@@ -7460,16 +7462,17 @@ check('fix36: username parsing — link / @user / bare all normalize; invalid li
             && count($p['invalid']) === 3
             && PoolService::normalizeUsername('https://www.tiktok.com/@Some_User.1?x=1') === 'some_user.1';
     })());
-check('fix36: invalidateToday clears the pool pick too (feed_pool_days + feed_days for today)',
+check('fix67: invalidateToday clears the day rows (feed_days) but the weekly Home set SURVIVES (only its order changes, via shuffle)',
     (function () use ($f36Wid): bool {
         FeedService::feedItems($f36Wid, 'home'); // default day = today (PHP/APP_TZ date)
         $pdo = Database::pdo();
         $today = date('Y-m-d'); // PHP date, NOT SQLite date('now') (UTC) — the app picks days in APP_TZ.
-        $before = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool_days WHERE workspace_id=$f36Wid AND day='$today'")->fetchColumn();
+        $beforeDays = (int)$pdo->query("SELECT COUNT(*) FROM feed_days WHERE workspace_id=$f36Wid AND day='$today'")->fetchColumn();
+        $beforeSets = (int)$pdo->query("SELECT COUNT(*) FROM feed_home_sets WHERE workspace_id=$f36Wid")->fetchColumn();
         FeedService::invalidateToday($f36Wid);
-        $afterPool = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool_days WHERE workspace_id=$f36Wid AND day='$today'")->fetchColumn();
         $afterDays = (int)$pdo->query("SELECT COUNT(*) FROM feed_days WHERE workspace_id=$f36Wid AND day='$today'")->fetchColumn();
-        return $before >= 1 && $afterPool === 0 && $afterDays === 0;
+        $afterSets = (int)$pdo->query("SELECT COUNT(*) FROM feed_home_sets WHERE workspace_id=$f36Wid")->fetchColumn();
+        return $beforeDays >= 1 && $beforeSets >= 1 && $afterDays === 0 && $afterSets === $beforeSets;
     })());
 // --- fix36: background fetch job lifecycle (stubbed Apify + TikWM + yt-dlp) ---
 Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
@@ -7811,31 +7814,47 @@ $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f38Wid, $u
 // invented number.
 $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f38Wid, $uid, 'thesun', 'The Sun', '', 5, 5000, 50000, 1, '', json_encode([['title' => 'Sun video', 'video_id' => 'f38-thesun-0', 'views' => 500, 'likes' => null, 'comments' => null, 'saves' => null, 'shares' => null, 'duration_s' => 20, 'posted_at' => '2026-12-07 11:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/sun-0.jpg', 'play_urls' => []]]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
 // 14 more pool accounts, one row + one video each (real counts) —
-// 17 pool profiles total, so Home takes 15 and Friends takes 2.
+// 17 pool profiles total; the weekly set takes 10 of them (Home 10,
+// Friends the same 10).
 $f38Rest = array_values(array_filter(array_slice($f38Pool, 0, 17), fn($u) => $u !== 'bbcnews' && $u !== 'thesun'));
 foreach ($f38Rest as $f38u) {
     $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f38Wid, $uid, $f38u, 'Pool ' . $f38u, '', 5, 5000, 50000, 1, '', json_encode([['title' => 'Pool video ' . $f38u, 'video_id' => 'f38-' . $f38u . '-0', 'views' => 1000, 'likes' => 100, 'comments' => 10, 'saves' => 5, 'shares' => 2, 'duration_s' => 30, 'posted_at' => '2026-12-07 12:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/' . $f38u . '.jpg', 'play_urls' => []]]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
 }
 $f38Home = FeedService::feedItems($f38Wid, 'home', '2026-12-08');
 $f38Friends = FeedService::feedItems($f38Wid, 'friends', '2026-12-08');
-check('fix38: pool-only feeds — Home 15 + Friends 2 from 17 pool accounts, no overlap, every author a pool account, zero own videos',
-    count($f38Home) === 15 && count($f38Friends) === 2
-    && count(array_intersect(array_column($f38Home, 'video_id'), array_column($f38Friends, 'video_id'))) === 0
-    && count(array_unique(array_merge(array_column($f38Home, 'author_username'), array_column($f38Friends, 'author_username')))) === 17
-    && !in_array('vaultclips9', array_merge(array_column($f38Home, 'author_username'), array_column($f38Friends, 'author_username')), true)
-    && count(array_filter(array_merge($f38Home, $f38Friends), fn($it) => in_array((string)($it['author_username'] ?? ''), $f38Pool, true))) === 17);
+check('fix67: pool-only feeds — Home is exactly 10 from 17 pool accounts and Friends shows the SAME 10 (same set, same order), zero own videos',
+    count($f38Home) === 10 && count($f38Friends) === 10
+    && array_column($f38Home, 'video_id') === array_column($f38Friends, 'video_id')
+    && count(array_unique(array_column($f38Home, 'author_username'))) === 10
+    && !in_array('vaultclips9', array_column($f38Home, 'author_username'), true)
+    && count(array_filter($f38Home, fn($it) => in_array((string)($it['author_username'] ?? ''), $f38Pool, true))) === 10);
 check('fix38: vaultclips9 is NEVER in the pool pick — even with an own profile stored, dailyPicks serves only pool accounts',
     (function () use ($pdo, $f38Wid, $uid, $s9Cols, $s9Qs, $s9OwnVideos): bool {
         $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f38Wid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 3, '4', json_encode($s9OwnVideos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
         $picks = PoolService::dailyPicks($f38Wid, '2026-12-09', '');
         $authors = array_column($picks, 'author_username');
         return !in_array('vaultclips9', $authors, true)
-            && count(FeedService::feedItems($f38Wid, 'home', '2026-12-09')) === 15
+            && count(FeedService::feedItems($f38Wid, 'home', '2026-12-09')) === 10
             && !in_array('vaultclips9', array_column(FeedService::feedItems($f38Wid, 'home', '2026-12-09'), 'author_username'), true);
     })());
+// fix67: the weekly set is a random 10 of the pool, so bbcnews /
+// thesun are not guaranteed to be in the f38 set — the rail-counts
+// case runs in a dedicated 2-account workspace, where the set is
+// exactly those two videos (single-video bbc rows, so the pick is
+// deterministic).
+$f38RailItems = [];
 check('fix38: rail counts fill from the same video in another fetch of the same account (bbcnews 24/7/54/57) — and a video with no sibling keeps honest empties (thesun "—"/"Share"/"0")',
-    (function () use ($f38Home, $f38Friends): bool {
-        $all = array_merge($f38Home, $f38Friends);
+    (function () use ($pdo, $uid, $s9Cols, $s9Qs, $f38BbcOld, $f38BbcNew, &$f38RailItems): bool {
+        $pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix38Rail','f38rail')")->execute();
+        $wid = (int)$pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$wid, $uid, 'owner']);
+        PoolService::seedPool($wid);
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$wid, $uid, 'bbcnews', 'BBC News', '', 18, 16820109, 1156165668, 1, '', json_encode([$f38BbcOld[0]]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$wid, $uid, 'bbcnews', 'BBC News', '', 18, 16820109, 1156165668, 1, '', json_encode([$f38BbcNew[0]]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$wid, $uid, 'thesun', 'The Sun', '', 5, 5000, 50000, 1, '', json_encode([['title' => 'Sun video', 'video_id' => 'f38-thesun-0', 'views' => 500, 'likes' => null, 'comments' => null, 'saves' => null, 'shares' => null, 'duration_s' => 20, 'posted_at' => '2026-12-07 11:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/sun-0.jpg', 'play_urls' => []]]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+        $all = array_merge(FeedService::feedItems($wid, 'home', '2026-12-08'), FeedService::feedItems($wid, 'friends', '2026-12-08'));
+        $f38RailItems = $all;
+        if (count($all) !== 4) return false; // 2 videos × Home + Friends (same 10-set, here 2)
         $bbc = null; $sun = null;
         foreach ($all as $it) {
             if (($it['video_id'] ?? '') === 'f38-bbcnews-0') $bbc = $it;
@@ -7853,8 +7872,8 @@ check('fix38: rail counts fill from the same video in another fetch of the same 
             && (string)$sun['shares'] === '—';
     })());
 check('fix38: the filled counts actually render — the bbcnews rail shows 24 / 7 / 54 / 57, the thesun rail shows "Share" + "Add 1st" + saves "0"',
-    (function () use ($renderFeed, $f38Home, $f38Friends): bool {
-        $all = array_merge($f38Home, $f38Friends);
+    (function () use ($renderFeed, &$f38RailItems): bool {
+        $all = $f38RailItems;
         $bbc = null; $sun = null;
         foreach ($all as $it) {
             if (($it['video_id'] ?? '') === 'f38-bbcnews-0') $bbc = $it;
@@ -7940,7 +7959,9 @@ check('fix38: auto-generate creates the profile from a completed pool job, inval
         // Build today's feed first, so the invalidate is observable.
         FeedService::feedItems($f38eWid, 'home');
         $today = date('Y-m-d');
-        $beforePool = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool_days WHERE workspace_id=$f38eWid AND day='$today'")->fetchColumn();
+        // fix67: the day's pick is the weekly set + the feed_days
+        // row (feed_pool_days is no longer written by feed builds).
+        $beforeDays = (int)$pdo->query("SELECT COUNT(*) FROM feed_days WHERE workspace_id=$f38eWid AND day='$today'")->fetchColumn();
         $pid = PoolService::generateCompletedJob($f38eWid, $f38JobId);
         if ($pid === null || $pid <= 0) return false;
         $p = PoolService::freshestProfileFor($f38eWid, 'bandungfootballcom');
@@ -7961,10 +7982,10 @@ check('fix38: auto-generate creates the profile from a completed pool job, inval
         if (!str_starts_with((string)($byId['f38jobvid2']['local_path'] ?? ''), '/storage/profile-videos/')) return false;
         if ((string)($byId['f38jobfail1']['local_path'] ?? 'x') !== '') return false; // failed video: honestly empty
         if (FetchJobService::find($f38eWid, $f38JobId) !== null) return false; // consumed job deleted
-        $afterPool = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool_days WHERE workspace_id=$f38eWid AND day='$today'")->fetchColumn();
         $afterDays = (int)$pdo->query("SELECT COUNT(*) FROM feed_days WHERE workspace_id=$f38eWid AND day='$today'")->fetchColumn();
-        return $beforePool >= 1 && $afterPool === 0 && $afterDays === 0
-            // And the new profile now enters the feed (the point of the invalidate).
+        return $beforeDays >= 1 && $afterDays === 0
+            // And the new profile now enters the feed (the point of the invalidate) — fix67: the
+            // under-full weekly set grows to include the newly fetched account.
             && in_array('bandungfootballcom', array_column(FeedService::feedItems($f38eWid, 'home'), 'author_username'), true);
     })());
 check('fix38: auto-generate returns null (and changes nothing) for a non-complete job, a missing job, and a job from another workspace',
@@ -9821,11 +9842,12 @@ check('fix56: the review card renders the per-field source line for a real attri
 // full on-demand yt-dlp download (~20s in the fixture, 15–51s live on
 // Render) and the next-2-only prewarm queue cannot keep up with
 // scrolling. Fix: a background worker (bin/feed-warmup.php) downloads
-// today's feed (Home 15 + Friends 10) + the own profile's 25 videos
-// BEFORE scrolling; the feed render re-resolves local_path from the
-// live profile rows (refreshLocalPaths above); the players prime the
-// neighbours' <video> elements. The suite drives the service with a
-// stubbed download runner (a fake yt-dlp that writes a valid webm)
+// today's feed (the weekly Home set — 10, Friends the same 10) +
+// the own profile's LATEST 10 videos BEFORE scrolling (fix67;
+// before fix67 it was Home 15 + Friends 10 + the own profile's 25).
+// The feed render re-resolves local_path from the live profile rows
+// (refreshLocalPaths above); the players prime the neighbours'
+// <video> elements. The suite drives the service with a stubbed download runner (a fake yt-dlp that writes a valid webm)
 // and a temp video dir — no network, no real yt-dlp.
 $f54Wid = (function () use ($pdo, $uid): int {
     $pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix54','fix54')")->execute();
@@ -10402,6 +10424,7 @@ foreach (glob($f65VidDir . '/.dl-*') ?: [] as $l) { @unlink($l); }
 @unlink($f65VidDir . '/.feed-warmup-spawned');
 @rmdir($f65VidDir);
 
+
 // --- fix66 (2026-12-09): lazy profile video downloads — the fetch
 // downloads FILES only for the TOP 10 latest videos (named constant
 // FetchJobService::TOP_DOWNLOADS = 10); all 25 videos' REAL metadata
@@ -10564,6 +10587,201 @@ check('fix66: the fetch form + running card state the honest split (all 25 detai
 foreach (glob($f66Temp . '/*') ?: [] as $f) { @unlink($f); }
 @rmdir($f66Temp);
 FeedWarmupService::$videoDir = null;
+
+// --- fix67: Home feed = weekly set of exactly 10, shuffle on every profile fetch, Friends = same 10 (2026-12-09) ---
+// Home shows EXACTLY 10 reels (one video per pool account), a STORED weekly set (feed_home_sets) replaced once a
+// week with a NEW set from OTHER accounts (accounts not used the previous week first). The set's ORDER shuffles on
+// EVERY profile fetch (shuffleHomeFeedOrder, hooked in runJob after complete()) — the set itself only changes
+// weekly, and the Home videos are NOT re-downloaded. Friends shows the SAME 10 videos as Home. The profile's
+// latest 10 stay in REAL order (fix66's domain). All 25 profile thumbnails + the real music-disc cover are stored
+// as files by the fetch. Warm-up targets are 20 (10 Home + 10 profile).
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix67','f67')")->execute();
+$f67Wid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f67Wid, $uid, 'owner']);
+PoolService::seedPool($f67Wid);
+$f67Pool = array_column(PoolService::activeAccounts($f67Wid), 'username');
+// 12 pool accounts with one fetched profile + one video each (real
+// counts, music, date) — the weekly set takes 10 of them; 2 stay for
+// next week's set.
+foreach (array_slice($f67Pool, 0, 12) as $f67u) {
+    $pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f67Wid, $uid, $f67u, 'Pool ' . $f67u, '', 5, 5000, 50000, 1, '', json_encode([['title' => 'Pool video ' . $f67u, 'video_id' => 'f67-' . $f67u . '-0', 'views' => 1000, 'likes' => 100, 'comments' => 10, 'saves' => 5, 'shares' => 2, 'duration_s' => 30, 'posted_at' => '2026-12-07 12:00:00', 'region' => '', 'music' => 'Pool song — Pool artist', 'music_cover' => 'https://example.com/disc-' . $f67u . '.jpg', 'cover_url' => 'https://example.com/' . $f67u . '.jpg', 'play_urls' => []]]), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+}
+// Own profile: 25 videos (indices 0–24) — the warm-up takes only the latest 10.
+$f67OwnVids = [];
+for ($i = 0; $i < 25; $i++) {
+    $f67OwnVids[] = ['title' => 'Own video ' . $i, 'video_id' => 'f67-own-' . $i, 'views' => 1000, 'likes' => 10, 'comments' => 1, 'saves' => 1, 'shares' => 1, 'duration_s' => 30, 'posted_at' => '2026-12-07 12:00:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/own-' . $i . '.jpg', 'video_url' => 'https://www.tiktok.com/@vaultclips9/video/f67-own-' . $i, 'play_urls' => []];
+}
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$f67Wid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 25, '4', json_encode($f67OwnVids), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$f67Home = FeedService::feedItems($f67Wid, 'home', '2026-12-08');
+$f67Friends = FeedService::feedItems($f67Wid, 'friends', '2026-12-08');
+check('fix67: Home is exactly 10 reels, one per pool account, and Friends shows the SAME 10 (same set, same order)',
+    count($f67Home) === 10 && count($f67Friends) === 10
+    && array_column($f67Home, 'video_id') === array_column($f67Friends, 'video_id')
+    && count(array_unique(array_column($f67Home, 'author_username'))) === 10
+    && !in_array('vaultclips9', array_column($f67Home, 'author_username'), true));
+check('fix67: the set carries max real data — every item has its title, counts, music, date and cover (never empty placeholders)',
+    (function () use ($f67Home): bool {
+        foreach ($f67Home as $it) {
+            if ((string)($it['title'] ?? '') === '') return false;
+            if ((string)($it['music'] ?? '') === '') return false;
+            if ((string)($it['posted_ago'] ?? '') === '') return false;
+            if ((string)($it['views'] ?? '') === '') return false;
+            if ((string)($it['cover'] ?? '') === '') return false;
+        }
+        return true;
+    })());
+check('fix67: the set persists across loads within the week — day 2 and day 5 show the same 10 videos',
+    (function () use ($f67Wid, $f67Home): bool {
+        $want = array_column($f67Home, 'video_id'); sort($want);
+        $got2 = array_column(FeedService::feedItems($f67Wid, 'home', '2026-12-09'), 'video_id'); sort($got2);
+        $got5 = array_column(FeedService::feedItems($f67Wid, 'home', '2026-12-12'), 'video_id'); sort($got5);
+        return $got2 === $want && $got5 === $want;
+    })());
+check('fix67: shuffleHomeFeedOrder reorders the current set after a profile fetch — the order changes, the 10 videos do not',
+    (function () use ($f67Wid): bool {
+        $before = array_column(FeedService::feedItems($f67Wid, 'home', '2026-12-08'), 'video_id');
+        if (!FeedService::shuffleHomeFeedOrder($f67Wid, '2026-12-08')) return false;
+        $after = array_column(FeedService::feedItems($f67Wid, 'home', '2026-12-08'), 'video_id');
+        $sBefore = $before; sort($sBefore);
+        $sAfter = $after; sort($sAfter);
+        return $after !== $before && $sAfter === $sBefore && count($after) === 10;
+    })());
+check('fix67: warm-up targets are 20 — the 10 Home videos (Friends is the same 10) + the own profile\'s LATEST 10 (indices 0–9, never 10–24)',
+    (function () use ($f67Wid): bool {
+        $t = FeedWarmupService::targets($f67Wid, '2026-12-08');
+        if (count($t) !== 20) return false;
+        $feed = array_values(array_filter($t, fn($x) => $x['kind'] === 'feed'));
+        $prof = array_values(array_filter($t, fn($x) => $x['kind'] === 'profile'));
+        if (count($feed) !== 10 || count($prof) !== 10) return false;
+        $idx = array_column($prof, 'index'); sort($idx);
+        return $idx === [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    })());
+check('fix67: after 7 days the set is replaced — the 2 accounts not used in week 1 ARE in week 2, and the set differs',
+    (function () use ($f67Wid, $f67Home, $f67Pool): bool {
+        $week1 = array_column($f67Home, 'author_username');
+        $unused = array_values(array_filter(array_slice($f67Pool, 0, 12), fn($u) => !in_array($u, $week1, true)));
+        if (count($unused) !== 2) return false;
+        $week2 = FeedService::feedItems($f67Wid, 'home', '2026-12-15');
+        if (count($week2) !== 10) return false;
+        $w2authors = array_column($week2, 'author_username');
+        foreach ($unused as $u) if (!in_array($u, $w2authors, true)) return false;
+        return array_column($week2, 'video_id') !== array_column($f67Home, 'video_id');
+    })());
+check('fix67: homeSetInfo reports the active set (count 10, 7-day week) and the admin feed route passes it to the view',
+    (function () use ($f67Wid): bool {
+        $info = FeedService::homeSetInfo($f67Wid, '2026-12-08');
+        return ($info['count'] ?? 0) === 10
+            && ($info['set_start'] ?? '') === '2026-12-08' && ($info['set_end'] ?? '') === '2026-12-14'
+            && count($info['accounts'] ?? []) === 10
+            && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), "'homeSet' => FeedService::homeSetInfo(\$wid)")
+            && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Weekly Home set:');
+    })());
+check('fix67: runJob shuffles the Home set after every profile fetch completes (the hook is guarded — a shuffle failure never fails the fetch)',
+    str_contains(file_get_contents(__DIR__ . '/../src/FetchJobService.php'), 'FeedService::shuffleHomeFeedOrder($wsId)')
+    && str_contains(file_get_contents(__DIR__ . '/../src/FetchJobService.php'), 'Home shuffle failed (ignored, fetch is complete)'));
+// fix67: runJob stores ALL 25 thumbnails + ALL 25 real music-disc
+// covers + the avatar as files (the fetch is the shared pipeline
+// for the profile grid and the Home 10).
+$f67JobItems = [
+    ['dataType' => 'profile', 'uniqueId' => 'f67jobuser', 'nickname' => 'Fix67 Job', 'signature' => 'Job bio',
+        'avatar' => 'https://cdn.example.com/f67job.jpg', 'followingCount' => 1, 'followerCount' => 2, 'heartCount' => 3, 'videoCount' => 25],
+];
+for ($i = 0; $i < 25; $i++) {
+    $f67JobItems[] = ['id' => 'f67jobvid' . $i, 'text' => 'Job video ' . $i, 'playCount' => 100 + $i, 'diggCount' => 10, 'commentCount' => 1, 'shareCount' => 0, 'collectCount' => 0, 'createTime' => 1785381300 - $i * 86400,
+        'videoMeta' => ['duration' => 30, 'coverUrl' => 'https://cdn.example.com/f67-cover-' . $i . '.jpg'],
+        'musicMeta' => ['musicName' => 'Song ' . $i, 'musicAuthor' => 'Artist ' . $i, 'cover' => 'https://cdn.example.com/f67-disc-' . $i . '.jpg']];
+}
+ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($f67JobItems): array {
+    if ($method === 'POST') return ['ok' => true, 'data' => ['data' => ['id' => 'run-f67', 'defaultDatasetId' => 'ds-f67']]];
+    if (str_contains($path, 'actor-runs')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    if (str_contains($path, 'datasets')) return ['ok' => true, 'data' => $f67JobItems];
+    return ['ok' => false, 'error' => 'apify_http_error'];
+});
+TikWmClient::setTransport(function (string $url): array {
+    if (str_contains($url, '/user/info')) {
+        return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['user' => [
+            'signature' => 'Job bio', 'follower_count' => 2, 'following_count' => 1,
+            'total_favorited' => 3, 'aweme_count' => 25, 'verified' => false], 'stats' => []]])];
+    }
+    return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['videos' => []]])];
+});
+FetchJobService::$downloadRunner = function (string $cmd): array {
+    if (str_contains($cmd, '--version')) return [0, ''];
+    if (!preg_match("/--output\\s+'([^']+)\\/video\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
+    file_put_contents($m[1] . '/video.mp4', "\x00\x00\x00\x18ftypisom" . str_repeat("\x00", 2048));
+    return [0, ''];
+};
+$f67Seed = APP_ROOT . '/storage/uploads/f67-seed.png';
+@copy(APP_ROOT . '/public/assets/img/pf-tab-grid.png', $f67Seed);
+$f67CovN = 0;
+FetchJobService::$coverFetcher = function (string $url) use (&$f67CovN, $f67Seed): ?string {
+    $f67CovN++;
+    $name = 'f67-cov-' . $f67CovN . '.png';
+    @copy($f67Seed, APP_ROOT . '/storage/uploads/' . $name);
+    return 'storage/uploads/' . $name;
+};
+FetchJobService::$avatarFetcher = function (string $url) use ($f67Seed): ?string {
+    @copy($f67Seed, APP_ROOT . '/storage/uploads/f67-job-avatar.png');
+    return 'storage/uploads/f67-job-avatar.png';
+};
+Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+Settings::set('apify_actor_id', 'socialscrapers/tiktok-scraper');
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix67Job','f67job')")->execute();
+$f67JobWid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f67JobWid, $uid, 'owner']);
+$f67JobId = FetchJobService::create($f67JobWid, $uid, 'f67jobuser', 'f67jobuser');
+FetchJobService::runJob($f67JobId);
+$f67Job = FetchJobService::find($f67JobWid, $f67JobId);
+check('fix67: runJob stores ALL 25 thumbnails + ALL 25 real music-disc covers + the avatar as local files (never just URLs)',
+    (function () use ($f67Job): bool {
+        if ($f67Job === null || $f67Job['status'] !== 'complete') return false;
+        $videos = is_array($f67Job['review']['videos'] ?? null) ? $f67Job['review']['videos'] : [];
+        if (count($videos) !== 25) return false;
+        if (($f67Job['review']['avatar_path'] ?? '') === '' || !is_file(APP_ROOT . '/' . (string)$f67Job['review']['avatar_path'])) return false;
+        foreach ($videos as $v) {
+            if (!is_array($v)) return false;
+            $cp = (string)($v['cover_path'] ?? '');
+            $mp = (string)($v['music_cover_path'] ?? '');
+            if ($cp === '' || $mp === '' || $cp === $mp) return false;
+            if (!is_file(APP_ROOT . '/' . $cp) || !is_file(APP_ROOT . '/' . $mp)) return false;
+            // The remote URLs are kept too (fallback when the file is wiped by a deploy).
+            if ((string)($v['cover_url'] ?? '') === '' || (string)($v['music_cover'] ?? '') === '') return false;
+        }
+        return true;
+    })());
+// fix67: the disc renders from the stored file, not the remote URL.
+$f67DiscFile = ThumbnailStore::storeBytes($pngRaw, 0);
+check('fix67: the feed disc shows the stored disc-cover file when the fetch saved one (local file preferred over the remote URL)',
+    (function () use ($renderFeed, $f67DiscFile): bool {
+        if ($f67DiscFile === null || $f67DiscFile === '') return false;
+        $prof = ['id' => 999001, 'username' => 'discuser', 'display_name' => 'Disc User', 'avatar_url' => '', 'avatar_path' => '', 'following' => 1, 'followers' => 2, 'likes' => 3, 'videos' => []];
+        $vid = ['title' => 'Disc video', 'video_id' => 'f67-disc-0', 'views' => 100, 'likes' => 10, 'comments' => 1, 'saves' => 1, 'shares' => 1, 'duration_s' => 30, 'posted_at' => '2026-12-07 12:00:00', 'region' => '', 'music' => 'Song — Artist', 'music_cover' => 'https://cdn.example.com/disc-remote.jpg', 'music_cover_path' => $f67DiscFile, 'cover_url' => '', 'cover_path' => '', 'play_urls' => []];
+        $item = FeedService::itemFromVideo($prof, $vid, 0, false);
+        if ((string)($item['music_cover_path'] ?? '') === '') return false;
+        $html = $renderFeed('_item', ['item' => $item, 'feedKind' => 'home']);
+        return str_contains($html, '/' . $f67DiscFile) && !str_contains($html, 'cdn.example.com/disc-remote.jpg');
+    })());
+check('fix67: the profile player disc shows the stored disc-cover file when the fetch saved one',
+    (function () use ($renderProfile, $p1Fixed, $f67DiscFile): bool {
+        if ($f67DiscFile === null || $f67DiscFile === '') return false;
+        $prof = $p1Fixed;
+        $prof['videos'] = [
+            ['title' => 'Disc video', 'video_id' => 'f67-disc-0', 'views' => 100, 'likes' => 10, 'comments' => 1, 'saves' => 1, 'shares' => 1, 'duration_s' => 30, 'posted_at' => '2026-12-07 12:00:00', 'region' => '', 'music' => 'Song — Artist', 'music_cover' => 'https://cdn.example.com/disc-remote.jpg', 'music_cover_path' => $f67DiscFile, 'cover_url' => '', 'cover_path' => '', 'play_urls' => ['https://cdn.example.com/play.mp4']],
+        ];
+        $html = $renderProfile($prof, 'view');
+        return str_contains($html, '/' . $f67DiscFile) && !str_contains($html, 'cdn.example.com/disc-remote.jpg');
+    })());
+// Cleanup the runJob files + seams (the suite's temp DB is discarded, but tree storage must not leak).
+if (is_array($f67Job['review']['videos'] ?? null)) {
+    foreach ($f67Job['review']['videos'] as $v) {
+        $lp = (string)($v['local_path'] ?? '');
+        if (str_starts_with($lp, '/storage/profile-videos/')) @unlink(APP_ROOT . '/storage/profile-videos/' . basename($lp));
+    }
+}
+foreach (glob(APP_ROOT . '/storage/uploads/f67-*.png') as $f67f) @unlink($f67f);
+if ($f67DiscFile !== null && $f67DiscFile !== '') @unlink(APP_ROOT . '/' . $f67DiscFile);
+FetchJobService::$coverFetcher = null;
+FetchJobService::$avatarFetcher = null;
 
 FetchJobService::$downloadRunner = null;
 

@@ -224,7 +224,9 @@ $tempCls = function (string $field) use ($tempFields): string {
           'savesRaw' => (int)($v['saves'] ?? 0),
           'saved' => !empty($v['saved']),
           'music' => (string)($v['music'] ?? ''),
-          'musicCover' => (string)($v['music_cover'] ?? ''),
+          // fix67: the player disc shows the stored disc-cover FILE
+          // when the fetch saved one, else the remote URL, else ''.
+          'musicCover' => (string)(thumb_src((string)($v['music_cover_path'] ?? '')) ?: ($v['music_cover'] ?? '')),
           'board' => (string)(($boardUrls ?? [])[(int)$ti] ?? ''),
       ]; ?>
       <?php /* fix57: collect the same row for the player slides (the

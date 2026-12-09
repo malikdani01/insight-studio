@@ -1218,10 +1218,11 @@ if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method ===
 
 // ---------- Step 9 — Home / Friends / Inbox ----------
 // Full-screen vertical feeds (Home For You + Friends) from the
-// system's OWN fetched videos, shuffled fresh every day
-// (FeedService), and the Inbox list + chat view. The bottom nav on
-// every Step 9 page links the three sections together; the profile
-// page's nav does the same (see views/feed/_nav.php). Honesty
+// system's OWN fetched videos — the weekly Home set (FeedService),
+// reordered on every profile fetch and replaced once a week — and
+// the Inbox list + chat view. The bottom nav on every Step 9 page
+// links the three sections together; the profile page's nav does
+// the same (see views/feed/_nav.php). Honesty
 // boundary: the feeds are the system's own fetched videos, NOT a
 // live TikTok feed, and the Inbox roster is demo content that
 // re-randomizes on every profile fetch — real TikTok DMs can never
@@ -1730,6 +1731,7 @@ if ($path === '/admin/feed' && $method === 'GET') {
     $warmupStatus = FeedWarmupService::status($wid);
     View::render('admin/feed', ['profiles' => $profiles, 'settings' => FeedService::profileSettings($wid),
         'home' => FeedService::dayInfo($wid, 'home'), 'friends' => FeedService::dayInfo($wid, 'friends'),
+        'homeSet' => FeedService::homeSetInfo($wid),
         'poolAccounts' => PoolService::accountsWithProfiles($wid),
         'poolRefresh' => PoolService::refreshInfo(),
         'poolMissing' => PoolService::missingProfileAccounts($wid),
@@ -1837,9 +1839,9 @@ if ($path === '/admin/feed' && $method === 'POST') {
             flash('ok', 'Avatar backfill started for ' . count($missing) . ' profile(s) — they download one at a time in the background. Watch the run below for live progress (stored / no avatar / failed per profile); the Home/Friends rails pick the photos up automatically.');
         }
     } elseif ($action === 'feed_warmup') {
-        // fix54: download today's feed videos (Home 15 + Friends 10)
-        // + the own profile's 25 into local storage, one at a time
-        // in the background (bin/feed-warmup.php), so the reels play
+        // fix54: download the weekly Home set (10, fix67 — Friends
+        // is the same 10) + the own profile's latest 10 into local
+        // storage, one at a time in the background (bin/feed-warmup.php), so the reels play
         // instantly with no "Loading video…". Idempotent: videos
         // already on disk are skipped. A second click while a run is
         // in progress is refused (the worker claims the run).

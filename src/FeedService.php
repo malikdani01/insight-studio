@@ -1,34 +1,40 @@
 <?php
 declare(strict_types=1);
-// Step 9 (Home / Friends) — daily feed builder.
+// Step 9 (Home / Friends) — weekly Home set builder (fix67).
 //
 // The feeds are built ONLY from the system's own fetched profile videos
 // (the profiles table, videos JSON) — never invented creators, never a
 // live TikTok feed.
-//   fix36 (2026-12-08): the day's 25 reels are picked ONCE by
-//     PoolService::dailyPicks — ONE video from EACH pool account
-//     (one seeded shuffle, no repeats, rotation) — and SHARED by
-//     both feeds: Home = first 15, Friends = last 10. The per-kind
-//     profile settings (include_home/include_friends, followed)
-//     filter the shared pick before slicing.
+//   fix67 (2026-12-09): Home shows EXACTLY 10 reels — one video from
+//     each of 10 pool accounts, a STORED weekly set (feed_home_sets)
+//     replaced once a week (7 days) with a NEW set from OTHER
+//     accounts (accounts not used the previous week first). The set
+//     is NOT re-picked per page load or per fetch. Friends shows the
+//     SAME 10 videos as Home (same set, same order) — there is no
+//     separate Friends set. The set's ORDER shuffles on EVERY profile
+//     fetch (shuffleHomeFeedOrder); the set itself only changes
+//     weekly. The profile's latest 10 stay in REAL order (never
+//     shuffled) — that is fix66's domain, not this file's.
+//   fix36 (2026-12-08): the day's 25 reels were picked ONCE by
+//     PoolService::dailyPicks and shared by both feeds (Home 15 +
+//     Friends 10) — SUPERSEDED by the weekly set above. dailyPicks
+//     still exists (pool rotation engine, still tested) but no feed
+//     build calls it anymore.
 //   fix38 (2026-12-08): the legacy backfill is GONE — the user's
 //     instruction (11:12 PKT): his own videos show ONLY in his
-//     Profile, NEVER on Home/Friends. The fix36 backfill (own videos
-//     for Home, all profiles for Friends) was the transition
-//     behaviour that kept serving Vault Clips while the pool was
-//     unfetched — it is what the user complained about, so it is
-//     removed outright: a short pool means a SHORT feed (honest),
-//     never own videos. The selection for a day is stored in
-//     feed_days (one row per workspace/day/kind) and reused all day;
-//     it is never re-picked per load. The pool pick itself is cached
-//     in feed_pool_days and cleared alongside feed_days by
-//     invalidateToday(). Videos carry the same fields the profile
-//     player uses (play_urls, local_path, video_url, cover, counts,
-//     music, region) so the feed player reuses the on-demand download
-//     route.
+//     Profile, NEVER on Home/Friends. A short pool means a SHORT set
+//     (honest), never own videos. The set is stored in feed_home_sets
+//     and reused all week; the day's feed is stored in feed_days
+//     (one row per workspace/day/kind) and reused all day. Videos
+//     carry the same fields the profile player uses (play_urls,
+//     local_path, video_url, cover, counts, music, region) so the
+//     feed player reuses the on-demand download route.
 final class FeedService {
-    public const DAILY_COUNT = 25;
-
+    public const DAILY_COUNT = 25; // legacy: the old daily 25-video pick (fix36); superseded by the weekly Home set below.
+    /** fix67: the Home feed is exactly this many reels, one per pool account. */
+    public const HOME_SET_COUNT = 10;
+    /** fix67: the Home set is replaced with a new set every this many days. */
+    public const HOME_SET_DAYS = 7;
     /** All profiles in this workspace, videos decoded, oldest first. */
     public static function allProfiles(int $wsId): array {
         $st = Database::pdo()->prepare(
@@ -58,19 +64,23 @@ final class FeedService {
         return $own ?? $all[0];
     }
 
-    /** s9corr: drop today's stored picks (both kinds) so the next
-        feed view rebuilds from the freshest videos. Called on profile
-        generate only (the route — never inside createFromReview, so
-        Step 10's lazy board creation does not reshuffle the feed).
-        fix36: the shared pool pick (feed_pool_days) is cleared too,
-        so the next build re-picks from the pool. */
-    public static function invalidateToday(int $wsId): void {
+    /** s9corr: drop the stored picks for $day (both kinds) so the
+        next feed view rebuilds from the freshest videos. Called on
+        profile generate only (the route — never inside
+        createFromReview, so Step 10's lazy board creation does not
+        reshuffle the feed). fix36: the shared pool pick
+        (feed_pool_days) is cleared too, so the next build re-picks
+        from the pool. fix67: the WEEKLY HOME SET is NOT cleared here
+        — the set survives invalidations (only its ORDER changes, via
+        shuffleHomeFeedOrder); the day rows rebuild from the set. */
+    public static function invalidateToday(int $wsId, ?string $day = null): void {
+        $day ??= date('Y-m-d');
         Database::pdo()->prepare(
             'DELETE FROM feed_days WHERE workspace_id=? AND day=?')
-            ->execute([$wsId, date('Y-m-d')]);
+            ->execute([$wsId, $day]);
         Database::pdo()->prepare(
             'DELETE FROM feed_pool_days WHERE workspace_id=? AND day=?')
-            ->execute([$wsId, date('Y-m-d')]);
+            ->execute([$wsId, $day]);
     }
 
     /** Per-profile feed settings: [profile_id => [include_home, include_friends, friends_status]]. */
@@ -196,6 +206,13 @@ final class FeedService {
             'region' => (string)($v['region'] ?? ''),
             'music' => (string)($v['music'] ?? ''),
             'music_cover' => (string)($v['music_cover'] ?? ''),
+            // fix67 (2026-12-09): the REAL music-disc cover, stored as
+            // a local file by the fetch (ThumbnailStore, like the
+            // video cover) — the views prefer this over the remote
+            // music_cover URL, so the spinning disc shows the real
+            // cover reliably. '' when the source gave no disc cover:
+            // the empty spinning disc is the honest fallback.
+            'music_cover_path' => (string)($v['music_cover_path'] ?? ''),
             'play_urls' => $playUrls,
             'local_path' => (string)($v['local_path'] ?? ''),
             'video_url' => (string)($v['video_url'] ?? ''),
@@ -222,8 +239,8 @@ final class FeedService {
     /**
      * The day's items for a feed kind ('home' | 'friends'). Reads the
      * stored feed_days row when today is already picked; otherwise
-     * builds the pick (seeded shuffle) and stores it. Returns the
-     * item list (up to DAILY_COUNT).
+     * builds the pick (the active weekly Home set) and stores it.
+     * Returns the item list (up to HOME_SET_COUNT).
      */
     public static function feedItems(int $wsId, string $kind, ?string $day = null): array {
         $kind = $kind === 'friends' ? 'friends' : 'home';
@@ -474,10 +491,15 @@ final class FeedService {
         return $items;
     }
 
-    /** Re-pick today's feed with a fresh salt (Admin "Regenerate"). */
+    /** Re-shuffle the feed with a fresh salt (Admin "Regenerate").
+        fix67: the Admin buttons reorder the WEEKLY SET (same 10
+        videos, new order) — they do NOT pick a new set (the set
+        itself rotates weekly). Friends is the same set as Home, so
+        re-shuffling either kind reorders both. */
     public static function regenerateDay(int $wsId, string $kind, ?string $day = null): array {
         $kind = $kind === 'friends' ? 'friends' : 'home';
         $day ??= date('Y-m-d');
+        self::shuffleHomeFeedOrder($wsId, $day);
         $salt = bin2hex(random_bytes(4));
         $items = self::buildDay($wsId, $kind, $day, $salt);
         Database::pdo()->prepare(
@@ -504,47 +526,275 @@ final class FeedService {
         ];
     }
 
+    // ---------- fix67: the weekly Home set ----------
+
+    /** The latest stored Home set row (any week), decoded, or null —
+        the previous week's set when a new one must be picked. */
+    private static function latestHomeSetRow(int $wsId): ?array {
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM feed_home_sets WHERE workspace_id=? ORDER BY set_start DESC, id DESC LIMIT 1');
+        $st->execute([$wsId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) return null;
+        $row['accounts'] = json_decode((string)($row['accounts'] ?? ''), true) ?: [];
+        $row['items'] = json_decode((string)($row['payload'] ?? ''), true) ?: [];
+        return $row;
+    }
+
+    /** The stored Home set whose week CONTAINS $day, decoded, or
+        null. (Not the latest row: a set picked for a later week must
+        never answer for an earlier day — the earlier week's set is
+        the one that contains it.) */
+    private static function homeSetRowFor(int $wsId, string $day): ?array {
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM feed_home_sets WHERE workspace_id=? AND set_start<=? AND set_end>=? ORDER BY set_start DESC LIMIT 1');
+        $st->execute([$wsId, $day, $day]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) return null;
+        $row['accounts'] = json_decode((string)($row['accounts'] ?? ''), true) ?: [];
+        $row['items'] = json_decode((string)($row['payload'] ?? ''), true) ?: [];
+        return $row;
+    }
+
+    /** All video keys (video_id else video_url) ever carried by a
+        stored Home set for this workspace — the set picker prefers a
+        video never shown in a set. Set history, NOT feed_shown: the
+        shown ledger belongs to dailyPicks and its tests must not move
+        when a set is picked. */
+    private static function homeSetVideoKeys(int $wsId): array {
+        $st = Database::pdo()->prepare(
+            'SELECT payload FROM feed_home_sets WHERE workspace_id=?');
+        $st->execute([$wsId]);
+        $keys = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $items = json_decode((string)($r['payload'] ?? ''), true) ?: [];
+            foreach ($items as $it) {
+                if (!is_array($it)) continue;
+                $key = (string)($it['video_id'] ?? '');
+                if ($key === '') $key = (string)($it['video_url'] ?? '');
+                if ($key !== '') $keys[$key] = true;
+            }
+        }
+        return $keys;
+    }
+
+    /** Pick a NEW weekly Home set starting $day: up to
+        HOME_SET_COUNT accounts (one random video each), preferring
+        accounts NOT in the previous week's set, then videos never in
+        a set. Returns the stored row (decoded) or null when no pool
+        account has a fetched profile yet — an empty pick is NEVER
+        stored (fix38 rule), so the next build re-picks once accounts
+        exist. A concurrent build for the same week is harmless:
+        INSERT OR IGNORE + re-read by set_start returns the stored
+        row. */
+    private static function pickHomeSet(int $wsId, string $day, ?array $prevRow): ?array {
+        $prevAccounts = is_array($prevRow['accounts'] ?? null)
+            ? array_map('strval', $prevRow['accounts']) : [];
+        $settings = self::profileSettings($wsId);
+        $candidates = [];
+        foreach (PoolService::activeAccounts($wsId) as $acc) {
+            $username = strtolower((string)($acc['username'] ?? ''));
+            if ($username === '') continue;
+            $profile = PoolService::freshestProfileFor($wsId, $username);
+            if ($profile === null) continue;
+            // The picker already honours the Admin include_home
+            // toggle: an account excluded from Home never enters the
+            // set, so the set stays exactly 10 (the next eligible
+            // account takes the slot).
+            $pid = (int)$profile['id'];
+            $s = $settings[$pid] ?? ['include_home' => true, 'include_friends' => true, 'friends_status' => 'suggested'];
+            if (!$s['include_home']) continue;
+            $candidates[] = ['username' => $username, 'profile' => $profile];
+        }
+        if ($candidates === []) return null;
+        $fresh = []; $used = [];
+        foreach ($candidates as $c) {
+            if (in_array($c['username'], $prevAccounts, true)) $used[] = $c; else $fresh[] = $c;
+        }
+        shuffle($fresh); shuffle($used);
+        $chosen = array_slice(array_merge($fresh, $used), 0, self::HOME_SET_COUNT);
+        $prevVideoKeys = self::homeSetVideoKeys($wsId);
+        $items = []; $accounts = [];
+        foreach ($chosen as $c) {
+            $videos = is_array($c['profile']['videos'] ?? null) ? $c['profile']['videos'] : [];
+            $pool = [];
+            foreach ($videos as $i => $v) {
+                if (!is_array($v)) continue;
+                $key = PoolService::videoKey($v);
+                if ($key === '') continue;
+                $pool[] = ['index' => (int)$i, 'video' => $v, 'used' => isset($prevVideoKeys[$key])];
+            }
+            if ($pool === []) continue;
+            $freshPool = array_values(array_filter($pool, fn($p) => !$p['used']));
+            $pickFrom = $freshPool !== [] ? $freshPool : $pool;
+            $pick = $pickFrom[array_rand($pickFrom)];
+            $items[] = self::itemFromVideo($c['profile'], $pick['video'], $pick['index'], false);
+            $accounts[] = $c['username'];
+        }
+        if ($items === []) return null;
+        $setEnd = date('Y-m-d', strtotime($day . ' +' . (self::HOME_SET_DAYS - 1) . ' days'));
+        $pdo = Database::pdo();
+        $pdo->prepare(
+            'INSERT OR IGNORE INTO feed_home_sets (workspace_id, set_start, set_end, accounts, payload) VALUES (?,?,?,?,?)')
+            ->execute([$wsId, $day, $setEnd, json_encode($accounts), json_encode($items)]);
+        $st = $pdo->prepare(
+            'SELECT * FROM feed_home_sets WHERE workspace_id=? AND set_start=?');
+        $st->execute([$wsId, $day]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) return null;
+        $row['accounts'] = json_decode((string)($row['accounts'] ?? ''), true) ?: [];
+        $row['items'] = json_decode((string)($row['payload'] ?? ''), true) ?: [];
+        return $row;
+    }
+
+    /** The ACTIVE Home set for $day (rotates when the stored set is
+        expired: $day is past set_end). Returns the decoded row or
+        null when no pool account has a fetched profile yet (honest
+        empty — the feed is short, never padded). */
+    public static function activeHomeSet(int $wsId, ?string $day = null): ?array {
+        $day ??= date('Y-m-d');
+        $row = self::homeSetRowFor($wsId, $day);
+        if ($row !== null && ($row['items'] ?? []) !== []) {
+            // A set with room grows when a NEW pool account is
+            // fetched mid-week (topUpHomeSet below) — the stored
+            // items are never re-picked, only appended to.
+            return self::topUpHomeSet($wsId, $row);
+        }
+        return self::pickHomeSet($wsId, $day, self::latestHomeSetRow($wsId));
+    }
+
+    /** Append newly-eligible pool accounts to an under-full set
+        (fewer than HOME_SET_COUNT items) — a pool account fetched
+        mid-week (auto-generate) enters the feed instead of waiting
+        for next week's rotation, and a fresh install's feed fills up
+        as the 29 pool jobs complete. The stored items/accounts are
+        untouched (only appended to, up to 10); a full set is
+        returned unchanged, so the set never re-picks within the
+        week. Returns the (possibly grown) decoded row. */
+    private static function topUpHomeSet(int $wsId, array $row): array {
+        $items = is_array($row['items'] ?? null) ? $row['items'] : [];
+        if (count($items) >= self::HOME_SET_COUNT) return $row;
+        $inSet = array_map('strval', is_array($row['accounts'] ?? null) ? $row['accounts'] : []);
+        $settings = self::profileSettings($wsId);
+        $fresh = [];
+        foreach (PoolService::activeAccounts($wsId) as $acc) {
+            $username = strtolower((string)($acc['username'] ?? ''));
+            if ($username === '' || in_array($username, $inSet, true)) continue;
+            $profile = PoolService::freshestProfileFor($wsId, $username);
+            if ($profile === null) continue;
+            $pid = (int)$profile['id'];
+            $s = $settings[$pid] ?? ['include_home' => true, 'include_friends' => true, 'friends_status' => 'suggested'];
+            if (!$s['include_home']) continue;
+            $videos = is_array($profile['videos'] ?? null) ? $profile['videos'] : [];
+            $pool = [];
+            foreach ($videos as $i => $v) {
+                if (!is_array($v)) continue;
+                if (PoolService::videoKey($v) === '') continue;
+                $pool[] = ['index' => (int)$i, 'video' => $v];
+            }
+            if ($pool === []) continue;
+            $pick = $pool[array_rand($pool)];
+            $fresh[] = ['item' => self::itemFromVideo($profile, $pick['video'], $pick['index'], false), 'username' => $username];
+        }
+        if ($fresh === []) return $row;
+        shuffle($fresh);
+        $room = self::HOME_SET_COUNT - count($items);
+        foreach (array_slice($fresh, 0, $room) as $a) {
+            $items[] = $a['item'];
+            $inSet[] = $a['username'];
+        }
+        Database::pdo()->prepare(
+            'UPDATE feed_home_sets SET accounts=?, payload=? WHERE id=?')
+            ->execute([json_encode($inSet), json_encode(array_values($items)), (int)$row['id']]);
+        $row['accounts'] = $inSet;
+        $row['items'] = array_values($items);
+        return $row;
+    }
+
+    /** Current Home set summary (Admin page / tests): count, week
+        range, accounts. */
+    public static function homeSetInfo(int $wsId, ?string $day = null): array {
+        $day ??= date('Y-m-d');
+        $set = self::activeHomeSet($wsId, $day);
+        if ($set === null) return ['count' => 0, 'accounts' => [], 'set_start' => '', 'set_end' => ''];
+        return [
+            'count' => count(is_array($set['items'] ?? null) ? $set['items'] : []),
+            'accounts' => is_array($set['accounts'] ?? null) ? $set['accounts'] : [],
+            'set_start' => (string)($set['set_start'] ?? ''),
+            'set_end' => (string)($set['set_end'] ?? ''),
+        ];
+    }
+
+    /** fix67 — shuffle the CURRENT Home set's order (the set's 10
+     * videos/accounts are UNCHANGED — only their order moves, so the
+     * bottom reel can land on top and the top reel in the middle).
+     * Called on EVERY profile fetch completion
+     * (FetchJobService::runJob, after complete()) and by the Admin
+     * re-shuffle buttons. The Home videos are NOT re-downloaded —
+     * only the stored order changes — and the day's feed_days rows
+     * are invalidated so the next Home/Friends view rebuilds in the
+     * new order. Returns false when there is no set (yet) or fewer
+     * than 2 videos to order. Never throws (the runJob hook also
+     * guards it — a shuffle must never fail a completed fetch). */
+    public static function shuffleHomeFeedOrder(int $wsId, ?string $day = null): bool {
+        $day ??= date('Y-m-d');
+        try {
+            $set = self::activeHomeSet($wsId, $day);
+            if ($set === null) return false;
+            $items = is_array($set['items'] ?? null) ? $set['items'] : [];
+            if (count($items) < 2) return false;
+            $before = array_column($items, 'video_id');
+            $after = $items;
+            // A random shuffle can (rarely) return the same order —
+            // retry so the user SEES a different order after every
+            // fetch.
+            for ($attempt = 0; $attempt < 5; $attempt++) {
+                shuffle($after);
+                if (array_column($after, 'video_id') !== $before) break;
+            }
+            if (array_column($after, 'video_id') === $before) return false;
+            Database::pdo()->prepare(
+                'UPDATE feed_home_sets SET payload=? WHERE id=?')
+                ->execute([json_encode(array_values($after)), (int)$set['id']]);
+            // The stored feed_days rows bake the old order — drop
+            // them so the next view rebuilds from the set (the set
+            // itself is untouched by invalidateToday).
+            self::invalidateToday($wsId, $day);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     /**
-     * Build one day's pick. fix36: the day's 25 is picked ONCE by
-     * PoolService::dailyPicks (one video per pool account, one seeded
-     * shuffle, no repeats) and SHARED by both feeds — Home takes the
-     * first 15 of the shared pick, Friends the next 10. The per-kind
-     * profile settings filter the shared pick BEFORE slicing, so an
-     * excluded profile never occupies a slot in that feed.
-     * fix38: NO BACKFILL — the legacy pool (own videos for Home, all
-     * profiles for Friends) is removed outright. The user's
-     * instruction (2026-12-08 11:12 PKT): his own videos show ONLY
-     * in his Profile, NEVER on Home/Friends. A short pool therefore
-     * means a SHORT feed (Home takes the first 15 of the shared
-     * pick, Friends the next 10 — so Friends stays empty until 16+
-     * pool accounts are fetched), never padded with own videos.
-     * The pool's single seeded shuffle IS the day's order: buildDay
-     * must NOT re-shuffle, or Home/Friends would split the 25
-     * differently.
+     * Build one day's pick from the ACTIVE weekly Home set (fix67).
+     * Home = the set's 10 items in stored order; Friends = the SAME
+     * 10 items (same set, same order) — there is no separate Friends
+     * set. The per-kind settings still drive the friends
+     * is_followed flag, but they do NOT filter the set (the picker
+     * already excluded include_home=false accounts, and filtering
+     * Friends would break the "same 10" rule). $salt is kept for
+     * signature compatibility (regenerateDay stores a fresh one) —
+     * the set itself does not depend on it. A missing set means an
+     * EMPTY feed (honest — never padded with own videos, fix38).
      */
     public static function buildDay(int $wsId, string $kind, string $day, string $salt): array {
         $kind = $kind === 'friends' ? 'friends' : 'home';
         $settings = self::profileSettings($wsId);
-        $filtered = [];
-        foreach (PoolService::dailyPicks($wsId, $day, $salt) as $pick) {
+        $set = self::activeHomeSet($wsId, $day);
+        if ($set === null) return [];
+        $take = [];
+        foreach ($set['items'] as $pick) {
             if (!is_array($pick)) continue;
             $pid = (int)($pick['profile_id'] ?? 0);
             // No saved row yet = suggested (matches the Admin page
             // default and the Follow/Not-interested helpers).
             $s = $settings[$pid] ?? ['include_home' => true, 'include_friends' => true, 'friends_status' => 'suggested'];
-            if ($kind === 'home' && !$s['include_home']) continue;
-            if ($kind === 'friends' && !$s['include_friends']) continue;
             $pick['is_followed'] = $kind === 'friends'
                 && ($s['friends_status'] === 'followed'
                     || strcasecmp((string)($pick['author_username'] ?? ''), 'vaultclips9') === 0);
-            $filtered[] = $pick;
+            $take[] = $pick;
         }
-        // This feed's slice of the SHARED pick: Home = first 15,
-        // Friends = next 10. A short pick slices short (fix38: no
-        // backfill fills it — the feed is honest about the pool).
-        $take = $kind === 'home'
-            ? array_slice($filtered, 0, PoolService::HOME_COUNT)
-            : array_slice($filtered, PoolService::HOME_COUNT, PoolService::FRIENDS_COUNT);
         // fix26 (P2) safety net: same video in several same-username
         // fetches — dedupe by video_id, keeping the freshest.
         return self::dedupeItems($take, true);
