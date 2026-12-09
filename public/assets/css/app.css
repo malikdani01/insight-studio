@@ -1791,9 +1791,9 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    Want card h3 16px/700, chevron 22px Inter/600; Custom sheet white,
    title 18px/700, Update pink #fe2c55 (disabled #fdb4c8). */
 .pa-page{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f5f5f5;color:#111;margin:0 -20px;padding-bottom:24px;min-height:100vh}
-.pa-head{position:relative;height:44px;padding:0 16px;display:flex;align-items:center}
-.pa-head .pf-ic-btn svg{width:20px;height:20px}
-.pa-title{position:absolute;left:50%;transform:translateX(-50%);font-size:18px;font-weight:700;margin:0;white-space:nowrap}
+.pa-head{position:relative;height:56px;padding:0 16px;display:flex;align-items:center}
+.pa-head .pf-ic-btn svg{width:28px;height:28px}
+.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px;font-weight:700;margin:0;white-space:nowrap}
 .pa-title-link{text-decoration:none;color:inherit}
 .pa-title-link .pa-title{cursor:pointer}
 .pa-head .pf-save-btn{margin-left:auto}
@@ -1810,7 +1810,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-pills::-webkit-scrollbar{display:none}
 .pa-pill{flex:none;height:33px;padding:0 16px;border:0;border-radius:999px;background:#ededed;color:#737373;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
 .pa-pill.on{background:#000;color:#fff;font-weight:600}
-.pa-card{background:#fff;border-radius:12px;margin:10px;padding:16px}
+.pa-card{background:#fff;border-radius:12px;margin:10px;padding:20px 16px 16px}
 .pa-card-head{display:flex;justify-content:space-between;align-items:center}
 .pa-card-head h2{font-size:18px;font-weight:700;margin:0}
 .pa-info{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:1px solid #8e8e93;border-radius:50%;color:#8e8e93;font-size:10px;font-weight:600;line-height:1;flex:none}
@@ -1820,7 +1820,16 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-tile.on{border:1.5px solid #5b9bd5;background:#f0f7fe}
 .pa-tile-label{font-size:13px;font-weight:600;color:#111}
 .pa-tile-val{font-size:22px;font-weight:700;color:#111;line-height:1.15}
-.pa-delta{font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.pa-delta{font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+/* fix79: Overview tiles measured from real TikTok — tighter line
+   heights make the tiles ~92px (real) instead of ~99px, and the
+   delta never wraps (a wrapped delta would make the tile taller in
+   ranges with long deltas, e.g. 28d "-192.5K (-64.5%)"). Scoped to
+   Overview so the Viewers/Followers tiles are untouched until their
+   own measurement round. */
+.pa-panel[data-pa-panel="overview"] .pa-tile-label{line-height:16px}
+.pa-panel[data-pa-panel="overview"] .pa-tile-val{line-height:1.05}
+.pa-panel[data-pa-panel="overview"] .pa-delta{line-height:15px}
 .pa-delta.up{color:#0374d8}
 .pa-delta.down{color:#8e8e93}
 .pa-tri{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;font-size:7px;color:#fff;flex:none}
@@ -1830,8 +1839,8 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-chart svg{width:100%;height:auto;display:block}
 .pa-gridline{stroke:#eee;stroke-width:1}
 .pa-area{fill:url(#pa-fill-grad)}
-.pa-line{fill:none;stroke:#0374d8;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-.pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2}
+.pa-line{fill:none;stroke:#0374d8;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2.5}
 .pa-axis-label{font-size:11px;fill:#8e8e93;font-family:"TikTok Sans","Inter",sans-serif}
 .pa-x-label{font-size:11px}
 .pa-tooltip{position:absolute;transform:translateX(-50%);background:#fff;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.18);padding:6px 10px;font-size:12px;line-height:1.4;text-align:center;pointer-events:none;white-space:nowrap;z-index:5}
@@ -1839,11 +1848,15 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-rewards-btn{margin-top:12px;background:#f0f0f0;border-radius:8px;text-align:center;padding:12px;font-size:16px;font-weight:600;color:#111}
 .pa-traffic{margin-top:14px;display:flex;flex-direction:column;gap:16px}
 .pa-traffic-row{display:flex;flex-wrap:wrap;align-items:baseline}
-.pa-traffic-label{font-size:18px;font-weight:500;color:#111}
+.pa-traffic-label{font-size:14px;font-weight:500;color:#111}
 .pa-traffic-pct{margin-left:auto;font-size:14px;font-weight:700;color:#111}
-.pa-traffic-track{flex:1 1 100%;height:8px;border-radius:999px;background:#ededed;margin-top:8px;overflow:hidden}
+.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:999px;background:#ededed;margin-top:6px;overflow:hidden}
 .pa-traffic-bar{height:100%;border-radius:999px;background:#0374d8}
 .pa-empty{font-size:14px;color:#8e8e93;line-height:1.5;margin:10px 0 0}
+/* fix79: Overview Search-queries text — real TikTok uses a ~2px gap
+   under the heading and ~17px line pitch (ours was 10px / 21px).
+   Scoped to Overview; other tabs keep the roomier empty-state. */
+.pa-panel[data-pa-panel="overview"] .pa-empty{margin-top:2px;line-height:17px}
 .pa-want-card{background:#fff;border-radius:12px;margin:10px;padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pa-want-card h3{font-size:16px;font-weight:700;margin:0}
 .pa-want-card p{font-size:14px;color:#8e8e93;margin:4px 0 0}

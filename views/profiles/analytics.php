@@ -333,6 +333,11 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-tile-val" data-pa-tile-val><?= e(ProfileService::overviewTileDisplay($key, $t['raw'])) ?></span>
               <?php if ($t['delta_abs'] !== null): ?>
                 <span class="pa-delta <?= ($t['dir'] ?? 'up') === 'down' ? 'down' : 'up' ?>" data-pa-tile-delta><span class="pa-tri"><?= ($t['dir'] ?? 'up') === 'down' ? '▼' : '▲' ?></span> <?= e($t['delta_abs']) ?><?php if ($t['delta_pct'] !== null): ?> (<?= e($t['delta_pct']) ?>)<?php endif; ?></span>
+              <?php else: ?>
+                <!-- fix79: 365d tiles carry no delta — real TikTok still
+                     shows a BLANK delta line, so the tile keeps its third
+                     row and the same height in every range. -->
+                <span class="pa-delta pa-delta-blank" data-pa-tile-delta aria-hidden="true">&nbsp;</span>
               <?php endif; ?>
             <?php endif; ?>
           </div>
@@ -340,7 +345,7 @@ $fmtDateShort = function (string $d): string {
       </div>
       <?php if (!$edit): ?>
         <div class="pa-chart" id="pa-chart" aria-label="Per-day chart">
-          <svg id="pa-chart-svg" viewBox="0 0 560 210" role="img" aria-label="Per-day chart"></svg>
+          <svg id="pa-chart-svg" viewBox="0 0 560 320" role="img" aria-label="Per-day chart"></svg>
           <div class="pa-tooltip" id="pa-tooltip" hidden></div>
         </div>
         <div class="pa-rewards-btn" id="pa-rewards-btn" hidden>View rewards analytics</div>
@@ -485,6 +490,10 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-tile-val" data-pa-viewers-tile-val><?= e($t['display']) ?></span>
               <?php if ($t['delta_abs'] !== null): ?>
                 <span class="pa-delta <?= ($t['dir'] ?? 'up') === 'down' ? 'down' : 'up' ?>" data-pa-viewers-tile-delta><span class="pa-tri"><?= ($t['dir'] ?? 'up') === 'down' ? '▼' : '▲' ?></span> <?= e($t['delta_abs']) ?><?php if ($t['delta_pct'] !== null): ?> (<?= e($t['delta_pct']) ?>)<?php endif; ?></span>
+              <?php else: ?>
+                <!-- fix79: blank delta line (same as Overview) so the
+                     tile keeps its height in a range with no deltas. -->
+                <span class="pa-delta pa-delta-blank" data-pa-viewers-tile-delta aria-hidden="true">&nbsp;</span>
               <?php endif; ?>
             <?php endif; ?>
           </div>
@@ -1135,12 +1144,27 @@ $fmtDateShort = function (string $d): string {
       if (val) val.textContent = tileDisplay(KEYS[i], t.raw);
       var delta = $('.pa-delta', tile);
       if (t.delta_abs === null || t.delta_abs === undefined) {
-        if (delta) delta.remove();
+        // fix79: keep a blank delta line (never remove the element) so
+        // the tile keeps its height in a range with no deltas (365d) —
+        // real TikTok shows a blank delta line there.
+        if (delta) {
+          delta.className = 'pa-delta pa-delta-blank';
+          delta.setAttribute('aria-hidden', 'true');
+          delta.innerHTML = '&nbsp;';
+        } else {
+          var blank = document.createElement('span');
+          blank.className = 'pa-delta pa-delta-blank';
+          blank.setAttribute('data-pa-tile-delta', '');
+          blank.setAttribute('aria-hidden', 'true');
+          blank.innerHTML = '&nbsp;';
+          tile.appendChild(blank);
+        }
       } else {
         var html = '<span class="pa-tri">' + (t.dir === 'down' ? '▼' : '▲') + '</span> ' + escapeHtml(t.delta_abs);
         if (t.delta_pct !== null && t.delta_pct !== undefined) html += ' (' + escapeHtml(t.delta_pct) + ')';
         if (delta) {
           delta.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
+          delta.removeAttribute('aria-hidden');
           delta.innerHTML = html;
         } else {
           var span = document.createElement('span');
@@ -1220,7 +1244,7 @@ $fmtDateShort = function (string $d): string {
     var series = d.series[currentMetric] || [];
     var n = series.length;
     var max = parseAxis(d.y_axis[0]) || 1;
-    var W = 560, H = 210, L = 8, R = 492, T = 10, B = 168;
+    var W = 560, H = 320, L = 8, R = 492, T = 15, B = 256;
     var X = function (i) { return n <= 1 ? L : L + (R - L) * i / (n - 1); };
     var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
     while (svg.firstChild) svg.removeChild(svg.firstChild);
@@ -1246,7 +1270,7 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('class', 'pa-gridline');
       svg.appendChild(line);
       var tx = document.createElementNS(NS, 'text');
-      tx.setAttribute('x', 552); tx.setAttribute('y', y + 4);
+      tx.setAttribute('x', 552); tx.setAttribute('y', y + 6);
       tx.setAttribute('class', 'pa-axis-label');
       tx.setAttribute('text-anchor', 'end');
       tx.textContent = d.y_axis[gi];
@@ -1256,7 +1280,7 @@ $fmtDateShort = function (string $d): string {
     [['start', L, 'start'], ['end', R, 'end']].forEach(function (pair) {
       var tx = document.createElementNS(NS, 'text');
       tx.setAttribute('x', pair[1]);
-      tx.setAttribute('y', 196);
+      tx.setAttribute('y', 299);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', pair[2]);
       tx.textContent = pair[0] === 'start' ? d.x_start : d.x_end;
@@ -1279,7 +1303,7 @@ $fmtDateShort = function (string $d): string {
         pts.forEach(function (p, i) {
           var c = document.createElementNS(NS, 'circle');
           c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]);
-          c.setAttribute('r', 7);
+          c.setAttribute('r', 4);
           c.setAttribute('class', 'pa-dot');
           c.setAttribute('data-i', i);
           svg.appendChild(c);
@@ -1385,9 +1409,22 @@ $fmtDateShort = function (string $d): string {
       if (val) val.textContent = t.display;
       var delta = $('[data-pa-viewers-tile-delta]', tile);
       if (t.delta_abs === null || t.delta_abs === undefined) {
-        if (delta) delta.remove();
+        // fix79: keep a blank delta line (same as Overview).
+        if (delta) {
+          delta.className = 'pa-delta pa-delta-blank';
+          delta.setAttribute('aria-hidden', 'true');
+          delta.innerHTML = '&nbsp;';
+        } else {
+          var blank = document.createElement('span');
+          blank.className = 'pa-delta pa-delta-blank';
+          blank.setAttribute('data-pa-viewers-tile-delta', '');
+          blank.setAttribute('aria-hidden', 'true');
+          blank.innerHTML = '&nbsp;';
+          tile.appendChild(blank);
+        }
       } else if (delta) {
         delta.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
+        delta.removeAttribute('aria-hidden');
         delta.innerHTML = viewersTileHtml(t);
       } else {
         var span = document.createElement('span');
@@ -1890,9 +1927,22 @@ $fmtDateShort = function (string $d): string {
       if (sub) sub.textContent = t.sub || '';
       var delta = $('[data-pa-followers-tile-delta]', tile);
       if (t.delta_abs === null || t.delta_abs === undefined) {
-        if (delta) delta.remove();
+        // fix79: keep a blank delta line (same as Overview).
+        if (delta) {
+          delta.className = 'pa-delta pa-delta-blank';
+          delta.setAttribute('aria-hidden', 'true');
+          delta.innerHTML = '&nbsp;';
+        } else {
+          var blank = document.createElement('span');
+          blank.className = 'pa-delta pa-delta-blank';
+          blank.setAttribute('data-pa-followers-tile-delta', '');
+          blank.setAttribute('aria-hidden', 'true');
+          blank.innerHTML = '&nbsp;';
+          tile.appendChild(blank);
+        }
       } else if (delta) {
         delta.className = 'pa-delta down';
+        delta.removeAttribute('aria-hidden');
         delta.innerHTML = followersTileHtml(t);
       } else {
         var span = document.createElement('span');

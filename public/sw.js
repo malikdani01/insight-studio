@@ -247,16 +247,15 @@
 // .board-page so the fix71 broad rule (0,2,1) no longer overpowers the
 // grey unselected tabs; selected tab unchanged — v97 + new hashes
 // (app.css only; app.js SHELL_VERSION bump).
-// fix77 (2026-12-09): Studio lower sections added (Inspiration full +
-// More Tools + Activities + Creator Academy as dummy crops) and
-// "Start creating" margin-top 20px -> 32px (real gap 32.3 CSS below
-// the Academy card) — v98 + new hashes (app.css only; app.js
-// SHELL_VERSION bump; the new crop images are not shell assets).
-const CACHE = 'insight-studio-v98';
+// fix79 (2026-12-09): Profile Analytics Overview rebuilt in HTML/CSS
+// (header 56px + centred title + 28px back arrow; tiles ~92px; chart
+// viewBox 560x320; traffic label 14px; search-queries tighter) — v99
+// + new hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v99';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=98',
-  '/assets/js/app.js?v=98',
+  '/assets/css/app.css?v=99',
+  '/assets/js/app.js?v=99',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

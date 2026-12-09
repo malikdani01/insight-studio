@@ -863,6 +863,72 @@ check('p2: Overview renders date pills, 6 Key-metrics tiles, chart, Traffic, Sea
     && str_contains($p2AnView, 'Each search query has low traffic at the moment')
     && str_contains($p2AnView, 'Want more traffic?')
     && !str_contains($p2AnView, 'Article link metrics'));
+// fix79 (2026-12-09): Profile Analytics Overview rebuilt in HTML/CSS
+// to match real TikTok — tile order + selected tile, date pills,
+// traffic rows, taller chart; layout identical across ranges (only
+// values/chart/traffic % + row order change).
+check('fix79: Overview tiles render in real order with Post views selected (blue border + light-blue bg)',
+    (function () use ($p2AnView): bool {
+        $order = ['Post views', 'Profile views', 'Likes', 'Comments', 'Shares', 'Est. rewards'];
+        $pos = -1;
+        foreach ($order as $label) {
+            $p = strpos($p2AnView, 'pa-tile-label">' . $label . '</span>');
+            if ($p === false || $p <= $pos) return false;
+            $pos = $p;
+        }
+        return str_contains($p2AnView, 'class="pa-tile on" data-pa-tile="post_views"');
+    })());
+check('fix79: Overview date pills render all 5 ranges with 7 days selected',
+    str_contains($p2AnView, 'class="pa-pill on" data-pa-range="7d"')
+    && str_contains($p2AnView, 'data-pa-range="28d"') && str_contains($p2AnView, 'data-pa-range="60d"')
+    && str_contains($p2AnView, 'data-pa-range="365d"') && str_contains($p2AnView, 'data-pa-range="custom"'));
+check('fix79: Overview traffic renders 5 rows with bars (Search 98.6% first at 7d)',
+    substr_count($p2AnView, 'class="pa-traffic-row"') === 5
+    && strpos($p2AnView, 'data-pa-traffic-label>Search<') < strpos($p2AnView, 'data-pa-traffic-label>Personal profile<')
+    && str_contains($p2AnView, 'style="width:98.6%"'));
+check('fix79: Overview chart uses the taller 560x320 viewBox (real chart ~195 CSS tall, not 128)',
+    str_contains($p2AnView, '<svg id="pa-chart-svg" viewBox="0 0 560 320"'));
+check('fix79: Overview CSS matches real measurements (header 56, tiles tighter, traffic 14px, delta nowrap)',
+    str_contains($cssSrc, '.pa-head{position:relative;height:56px')
+    && str_contains($cssSrc, '.pa-traffic-label{font-size:14px')
+    && str_contains($cssSrc, '.pa-traffic-track{flex:1 1 100%;height:10px')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tile-label{line-height:16px}')
+    && str_contains($cssSrc, 'white-space:nowrap}'));
+// fix79: range invariance — the same sections, same order, same counts
+// in every range; only values/chart/traffic change.
+$p2An28 = $renderAnalytics($p1Fixed, '28d', 'view');
+$p2An60 = $renderAnalytics($p1Fixed, '60d', 'view');
+$p2An365 = $renderAnalytics($p1Fixed, '365d', 'view');
+$ovPanel79 = function (string $html): string {
+    $s = strpos($html, 'data-pa-panel="overview"');
+    if ($s === false) return '';
+    $e = strpos($html, 'data-pa-panel="content"', $s);
+    return $e === false ? substr($html, $s) : substr($html, $s, $e - $s);
+};
+$ovSections79 = function (string $html) use ($ovPanel79): array {
+    $panel = $ovPanel79($html);
+    return [
+        'tiles' => substr_count($panel, 'data-pa-tile="'),
+        'traffic' => substr_count($panel, 'class="pa-traffic-row"'),
+        'km' => (int)str_contains($panel, 'Key metrics'),
+        'traffic_h' => (int)str_contains($panel, 'Traffic source'),
+        'search' => (int)str_contains($panel, 'Search queries'),
+        'want' => (int)str_contains($panel, 'Want more traffic?'),
+        'chart' => (int)str_contains($panel, 'pa-chart-svg'),
+    ];
+};
+check('fix79: Overview layout is range-invariant (6 tiles, 5 traffic rows, same sections in 7d/28d/60d/365d)',
+    $ovSections79($p2AnView) === $ovSections79($p2An28)
+    && $ovSections79($p2AnView) === $ovSections79($p2An60)
+    && $ovSections79($p2AnView) === $ovSections79($p2An365)
+    && $ovSections79($p2AnView)['tiles'] === 6 && $ovSections79($p2AnView)['traffic'] === 5
+    && str_contains($p2An28, '-192.5K (-64.5%)'));
+check('fix79: 365d Overview tiles keep a blank delta line (6 blank deltas, same tile height as 7d)',
+    substr_count($ovPanel79($p2An365), 'pa-delta-blank') === 6
+    && substr_count($ovPanel79($p2AnView), 'pa-delta-blank') === 0);
+check('fix79: Overview traffic sorts descending by % per range (28d For You first, 60d Search first)',
+    strpos($ovPanel79($p2An28), 'data-pa-traffic-label>For You<') < strpos($ovPanel79($p2An28), 'data-pa-traffic-label>Search<')
+    && strpos($ovPanel79($p2An60), 'data-pa-traffic-label>Search<') < strpos($ovPanel79($p2An60), 'data-pa-traffic-label>For You<'));
 check('p2: Overview shows the Temporary pill for seed data and the Custom calendar sheet',
     str_contains($p2AnView, 'pa-temp-pill') && str_contains($p2AnView, 'Temporary')
     && str_contains($p2AnView, 'pa-custom-sheet') && str_contains($p2AnView, 'Update'));
@@ -901,13 +967,20 @@ check('p2: chart axis anchors are element attributes, not a shared CSS text-anch
     !str_contains($cssSrc, '.pa-axis-label{font-size:11px;fill:#8e8e93;text-anchor:end')
     && str_contains($anSrc, "tx.setAttribute('text-anchor', 'end')")
     && str_contains($anSrc, "tx.setAttribute('text-anchor', pair[2])"));
-// CDP-caught (2026-12-06): real chart dots are HOLLOW rings (white
-// centre, blue outline, ~9 CSS px across — f_0030 dot2 8x crop), not
-// solid blue 4.3px dots; and the point tooltip abbreviates at 1K
-// ("Dec 4 / 1.5K" for 1500, spec §2 f_0040), not at 10K like the tiles.
-check('p2: chart dots are hollow rings (white fill, blue stroke, r=7)',
-    str_contains($cssSrc, '.pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2}')
-    && str_contains($anSrc, "c.setAttribute('r', 7)"));
+// fix79 (2026-12-09): re-measured from the user's own real Overview
+// screenshots — the real dots are ~4.5 CSS px across (r=4 SVG units),
+// not ~10 CSS (r=7); the 2026-12-06 "~9 CSS" reading was the board
+// chart, not the Overview chart. Hollow rings (white centre, blue
+// outline) unchanged; line/dot stroke 2 -> 2.5 units (~1.5 CSS).
+// The tooltip still abbreviates at 1K ("Dec 4 / 1.5K" for 1500,
+// spec §2 f_0040), not at 10K like the tiles.
+check('fix79: Overview chart dots are hollow rings (white fill, blue stroke, r=4)',
+    str_contains($cssSrc, '.pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2.5}')
+    && (function () use ($anSrc): bool {
+        $s = strpos($anSrc, 'function renderChart()');
+        if ($s === false) return false;
+        return str_contains(substr($anSrc, $s, 6000), "c.setAttribute('r', 4)");
+    })());
 check('p2: chart tooltip abbreviates at 1K (1.5K) and shows rewards as dollars',
     str_contains($anSrc, 'function fmtTooltip(key, v)')
     && str_contains($anSrc, "if (v >= 1000) return trimNum(v / 1000) + 'K';")
@@ -4591,7 +4664,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v98')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v99')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5023,6 +5096,12 @@ $shellHashes = [
     // the Academy card) — v98 + new hashes (app.css only; app.js
     // SHELL_VERSION bump; the new crop images are not shell assets).
     'insight-studio-v98' => ['app.js' => '0f4fc4895ec65c6d67a469380e465631', 'app.css' => '5472f0cadeb011ba371a5705d5ef23f8'],
+    // fix79 (2026-12-09): Profile Analytics Overview rebuilt in
+    // HTML/CSS — header 56px + centred title + 28px back arrow, tiles
+    // ~92px, chart viewBox 560x320, traffic label 14px, search-queries
+    // tighter — v99 + new hashes (app.css only; app.js
+    // SHELL_VERSION bump).
+    'insight-studio-v99' => ['app.js' => '7c99d144c81039162967b31bfcc5da4d', 'app.css' => '928a067c5bddfb5abf71f46813b7e417'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8070,9 +8149,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v98 (sw.js, app.css, app.js, layout.php untouched by this round; fix77 bumped v97 -> v98)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v98')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=98'));
+check('fix36: no shell file changed — CACHE stays v99 (sw.js, app.css, app.js, layout.php untouched by this round; fix79 bumped v98 -> v99)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v99')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=99'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8109,9 +8188,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v98 (sw.js, app.css, app.js, layout.php untouched by this round; fix77 bumped v97 -> v98)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v98')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=98'));
+check('fix37: no shell file changed — CACHE stays v99 (sw.js, app.css, app.js, layout.php untouched by this round; fix79 bumped v98 -> v99)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v99')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=99'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

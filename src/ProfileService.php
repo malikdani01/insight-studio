@@ -1815,11 +1815,11 @@ final class ProfileService {
             $d = json_decode($raw, true);
             if (is_array($d) && isset($d['tiles'], $d['traffic'], $d['series'], $d['days'])) {
                 $d['is_temp'] = !($d['_edited'] ?? false);
-                return self::fillOverviewEmpties($d);
+                return self::sortOverviewTraffic(self::fillOverviewEmpties($d));
             }
         }
         $seed['is_temp'] = true;
-        return self::fillOverviewEmpties($seed);
+        return self::sortOverviewTraffic(self::fillOverviewEmpties($seed));
     }
 
     /**
@@ -1854,6 +1854,25 @@ final class ProfileService {
         $out = [];
         foreach ($rows as [$pct, $label]) $out[] = ['label' => $label, 'pct' => (float)$pct];
         return $out;
+    }
+
+    /**
+     * fix79: real TikTok sorts the Traffic-source rows descending by %
+     * in EVERY range (7d Search first, 28d For You first, 60d Search
+     * first) — the row ORDER is data-driven, the row LAYOUT never moves.
+     * Sort here (the single source for the server render and the JS
+     * DATA payload) so an edited/out-of-order save still renders in
+     * real order. Stable: ties keep their stored order (PHP 8 usort).
+     * Composed with fix78's fillOverviewEmpties in overviewFor() —
+     * both apply (fill first, then sort).
+     */
+    private static function sortOverviewTraffic(array $d): array {
+        if (isset($d['traffic']) && is_array($d['traffic'])) {
+            usort($d['traffic'], function ($a, $b) {
+                return (float)($b['pct'] ?? 0) <=> (float)($a['pct'] ?? 0);
+            });
+        }
+        return $d;
     }
 
     /** Nearest standard range for a custom date span (by day count). */
