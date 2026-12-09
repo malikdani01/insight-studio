@@ -36,6 +36,12 @@ $edit = ($mode ?? 'view') === 'edit' && Auth::canEdit();
 $errors = $editErrors ?? [];
 $old = $editOld ?? null;
 $keys = ProfileService::OVERVIEW_KEYS;
+// fix84: delta icon is a blue/grey circle + white SHAFTED arrow (real
+// TikTok) — measured: circle 12.7-13.1 CSS, arrow 5.6 wide x 6.4 tall,
+// head 3.0 tall, shaft 1.8 wide. One SVG reused by the Overview and
+// Viewers tile renders (server + the JS deltaHtml mirror below); the
+// DOWN arrow is the same SVG rotated 180deg by CSS.
+$paDeltaArrow = '<svg class="pa-tri-svg" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.8L8.8 5.8H6.9V9.2H5.1V5.8H3.2Z" fill="#fff"/></svg>';
 $allRanges = [];
 foreach (ProfileService::OVERVIEW_RANGES as $r) {
     $allRanges[$r] = ProfileService::overviewFor($p, $r);
@@ -339,7 +345,7 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-tile-label"><?= e($t['label']) ?></span>
               <span class="pa-tile-val" data-pa-tile-val><?= e(ProfileService::overviewTileDisplay($key, $t['raw'])) ?></span>
               <?php if ($t['delta_abs'] !== null): ?>
-                <span class="pa-delta <?= ($t['dir'] ?? 'up') === 'down' ? 'down' : 'up' ?>" data-pa-tile-delta><span class="pa-tri"><?= ($t['dir'] ?? 'up') === 'down' ? '▼' : '▲' ?></span> <?= e($t['delta_abs']) ?><?php if ($t['delta_pct'] !== null): ?> (<?= e($t['delta_pct']) ?>)<?php endif; ?></span>
+                <span class="pa-delta <?= ($t['dir'] ?? 'up') === 'down' ? 'down' : 'up' ?>" data-pa-tile-delta><span class="pa-tri"><?= $paDeltaArrow ?></span> <span class="pa-delta-abs"><?= e($t['delta_abs']) ?></span><?php if ($t['delta_pct'] !== null): ?> <span class="pa-delta-pct">(<?= e($t['delta_pct']) ?>)</span><?php endif; ?></span>
               <?php else: ?>
                 <!-- fix79: 365d tiles carry no delta — real TikTok still
                      shows a BLANK delta line, so the tile keeps its third
@@ -496,7 +502,7 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-tile-label"><?= e($t['label']) ?></span>
               <span class="pa-tile-val" data-pa-viewers-tile-val><?= e($t['display']) ?></span>
               <?php if ($t['delta_abs'] !== null): ?>
-                <span class="pa-delta <?= ($t['dir'] ?? 'up') === 'down' ? 'down' : 'up' ?>" data-pa-viewers-tile-delta><span class="pa-tri"><?= ($t['dir'] ?? 'up') === 'down' ? '▼' : '▲' ?></span> <?= e($t['delta_abs']) ?><?php if ($t['delta_pct'] !== null): ?> (<?= e($t['delta_pct']) ?>)<?php endif; ?></span>
+                <span class="pa-delta <?= ($t['dir'] ?? 'up') === 'down' ? 'down' : 'up' ?>" data-pa-viewers-tile-delta><span class="pa-tri"><?= $paDeltaArrow ?></span> <span class="pa-delta-abs"><?= e($t['delta_abs']) ?></span><?php if ($t['delta_pct'] !== null): ?> <span class="pa-delta-pct">(<?= e($t['delta_pct']) ?>)</span><?php endif; ?></span>
               <?php else: ?>
                 <!-- fix79: blank delta line (same as Overview) so the
                      tile keeps its height in a range with no deltas. -->
@@ -1167,8 +1173,7 @@ $fmtDateShort = function (string $d): string {
           tile.appendChild(blank);
         }
       } else {
-        var html = '<span class="pa-tri">' + (t.dir === 'down' ? '▼' : '▲') + '</span> ' + escapeHtml(t.delta_abs);
-        if (t.delta_pct !== null && t.delta_pct !== undefined) html += ' (' + escapeHtml(t.delta_pct) + ')';
+        var html = deltaHtml(t);
         if (delta) {
           delta.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
           delta.removeAttribute('aria-hidden');
@@ -1204,6 +1209,16 @@ $fmtDateShort = function (string $d): string {
     if (raw === null || raw === undefined || raw === '') return '—';
     if (key === 'rewards') return '$' + Number(raw).toFixed(2);
     return fmtCount(raw);
+  }
+  // fix84: delta arrow SVG (mirrors the PHP $paDeltaArrow) — real TikTok
+  // circle + white shafted arrow; DOWN is the same SVG rotated by CSS.
+  // The parenthetical is a separate grey span; the absolute keeps its
+  // direction colour (blue up / grey down).
+  var PA_DELTA_ARROW = '<svg class="pa-tri-svg" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.8L8.8 5.8H6.9V9.2H5.1V5.8H3.2Z" fill="#fff"/></svg>';
+  function deltaHtml(t) {
+    var html = '<span class="pa-tri">' + PA_DELTA_ARROW + '</span> <span class="pa-delta-abs">' + escapeHtml(t.delta_abs) + '</span>';
+    if (t.delta_pct !== null && t.delta_pct !== undefined) html += ' <span class="pa-delta-pct">(' + escapeHtml(t.delta_pct) + ')</span>';
+    return html;
   }
   function escapeHtml(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1406,9 +1421,7 @@ $fmtDateShort = function (string $d): string {
     if (note) note.textContent = text;
   }
   function viewersTileHtml(t) {
-    var html = '<span class="pa-tri">' + (t.dir === 'down' ? '▼' : '▲') + '</span> ' + escapeHtml(t.delta_abs);
-    if (t.delta_pct !== null && t.delta_pct !== undefined) html += ' (' + escapeHtml(t.delta_pct) + ')';
-    return html;
+    return deltaHtml(t);
   }
   function renderViewersRange(key) {
     var d = VIEWERS[key];

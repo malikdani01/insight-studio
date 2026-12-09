@@ -268,11 +268,16 @@
 // Want 700 = 1.63 vs real 1.75; only loaded weights used — 675 snaps
 // exactly to 700 under the app's single-weight @font-face setup) —
 // v102 + new hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v102';
+// fix84 (2026-12-10): Profile Analytics delta icon is the real shafted
+// arrow SVG (was a triangle) + parenthetical grey #a0a4a8 (was whole
+// delta blue) + down grey #a0a4a8 (was #8e8e93/#c7c7c7) — merged as
+// v103 (v102 already live from fix83) + new hashes (analytics.php +
+// app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v103';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=102',
-  '/assets/js/app.js?v=102',
+  '/assets/css/app.css?v=103',
+  '/assets/js/app.js?v=103',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

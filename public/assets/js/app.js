@@ -71,7 +71,11 @@
 // app.js only the SHELL_VERSION bump).
 // fix83: v102 (app.css only — headings a little bolder: title/h2s 650,
 // Want h3 700; app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v102';
+// fix84: v102 in-tree (analytics.php + app.css — Profile Analytics delta
+// icon is now the real shafted arrow SVG + parenthetical grey; app.js
+// only the SHELL_VERSION bump). Merged as v103 — v102 already live
+// from fix83.
+const SHELL_VERSION = 'insight-studio-v103';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

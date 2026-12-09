@@ -1910,10 +1910,20 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 #pa-chart-svg .pa-axis-label{font-size:17px}
 #pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.5}
 .pa-delta.up{color:#0374d8}
-.pa-delta.down{color:#8e8e93}
-.pa-tri{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;font-size:7px;color:#fff;flex:none}
+.pa-delta.down{color:#a0a4a8}
+.pa-tri{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;flex:none}
+.pa-tri-svg{display:block;width:12px;height:12px}
 .pa-delta.up .pa-tri{background:#0374d8}
-.pa-delta.down .pa-tri{background:#c7c7c7}
+.pa-delta.down .pa-tri{background:#a0a4a8}
+.pa-delta.down .pa-tri-svg{transform:rotate(180deg)}
+/* fix84: real TikTok delta parenthetical "(+18.3%)" is GREY while the
+   absolute "+1.8K" keeps its direction colour (blue up / grey down).
+   Grey sampled from the real 7d/28d/60d screenshots (dark core #a0a4a8
+   — circle, down text and parenthetical all share it). The -1px left
+   margin keeps the longest delta ("-192.5K (-64.5%)") fitting: the
+   flex gap is 4px, the real space is ~3.3px, so the pct gap is 3px
+   effective and the delta width is unchanged vs fix81. */
+.pa-delta-pct{color:#a0a4a8;margin-left:-1px}
 .pa-chart{position:relative;margin-top:16px}
 .pa-chart svg{width:100%;height:auto;display:block}
 .pa-gridline{stroke:#eee;stroke-width:1}

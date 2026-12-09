@@ -922,7 +922,7 @@ check('fix79: Overview layout is range-invariant (6 tiles, 5 traffic rows, same 
     && $ovSections79($p2AnView) === $ovSections79($p2An60)
     && $ovSections79($p2AnView) === $ovSections79($p2An365)
     && $ovSections79($p2AnView)['tiles'] === 6 && $ovSections79($p2AnView)['traffic'] === 5
-    && str_contains($p2An28, '-192.5K (-64.5%)'));
+    && str_contains($p2An28, '-192.5K</span> <span class="pa-delta-pct">(-64.5%)</span>')); // fix84: delta split into abs/pct spans, so the literal "-192.5K (-64.5%)" no longer appears contiguous in the HTML (it still renders as one line)
 check('fix79: 365d Overview tiles keep a blank delta line (6 blank deltas, same tile height as 7d)',
     substr_count($ovPanel79($p2An365), 'pa-delta-blank') === 6
     && substr_count($ovPanel79($p2AnView), 'pa-delta-blank') === 0);
@@ -1077,6 +1077,45 @@ check('fix83: geometry UNCHANGED by the weight step — fix81 spacing rules stil
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 10px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:16.4px;margin-bottom:1px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-want-card{margin:8px 10px;padding-bottom:13.5px}'));
+// fix84 (2026-12-10): Profile Analytics delta icon + parenthetical colour —
+// measured from the user's real 7d/28d/60d screenshots (scale 899/393 =
+// 2.288). Real UP: blue circle + white shafted UP-ARROW (not a triangle),
+// absolute blue #0374d8, parenthetical grey #a0a4a8. Real DOWN: grey circle
+// + white DOWN-ARROW (same arrow rotated 180deg), absolute AND parenthetical
+// both grey #a0a4a8. Ours before: blue/grey circle + white TRIANGLE glyph,
+// whole delta one colour (up #0374d8, down #8e8e93 text / #c7c7c7 circle).
+// Shared SVG arrow (PHP $paDeltaArrow + JS PA_DELTA_ARROW mirror), 12x12
+// viewBox, path head 5.6w x 3.0h + shaft 1.8w (total 6.4h), rendered core
+// 5.0w x 6.0h in true TikTok Sans CDP (real whitish-measured 5.7w x 6.6h;
+// JPEG bleed inflates the real side ~0.5). Delta HTML splits absolute vs
+// parenthetical into separate spans server-side AND client-side (range
+// switcher), so 7d/28d/60d/365d keep the colours; longest delta
+// "-192.5K (-64.5%)" still fits exactly (138 = 138, pct margin -1px).
+// Zero-delta behaviour UNCHANGED (open, user has not directed it): "+$0.00"
+// still renders blue with an up icon — now an arrow instead of a triangle,
+// an unavoidable consequence of the icon swap, not a behaviour change.
+// Board .bp-delta is a separate renderer (Rounds 6/27) and is NOT touched.
+check('fix84: delta icon is a shafted-arrow SVG, not a triangle (shared PHP + JS mirror)',
+    str_contains($anSrc, '<path d="M6 2.8L8.8 5.8H6.9V9.2H5.1V5.8H3.2Z" fill="#fff"/>')
+    && str_contains($anSrc, "var PA_DELTA_ARROW = '<svg class=\"pa-tri-svg\" viewBox=\"0 0 12 12\""));
+check('fix84: delta HTML splits absolute vs parenthetical into separate spans (server + JS range switcher)',
+    str_contains($anSrc, '<span class="pa-delta-abs"><?= e($t[\'delta_abs\']) ?></span>')
+    && str_contains($anSrc, '<span class="pa-delta-pct">(')
+    && str_contains($anSrc, "function deltaHtml(t)")
+    && str_contains($anSrc, '<span class="pa-delta-abs">\' + escapeHtml(t.delta_abs) + \'</span>\'')
+    && str_contains($anSrc, "' <span class=\"pa-delta-pct\">(' + escapeHtml(t.delta_pct) + ')</span>'"));
+check('fix84: parenthetical is grey #a0a4a8 with a -1px left margin (longest delta still fits)',
+    str_contains($cssSrc, '.pa-delta-pct{color:#a0a4a8;margin-left:-1px}'));
+check('fix84: down delta is grey #a0a4a8 (text + circle, was #8e8e93 / #c7c7c7) and the down arrow rotates 180deg',
+    str_contains($cssSrc, '.pa-delta.down{color:#a0a4a8}')
+    && str_contains($cssSrc, '.pa-delta.down .pa-tri{background:#a0a4a8}')
+    && str_contains($cssSrc, '.pa-delta.down .pa-tri-svg{transform:rotate(180deg)}')
+    && str_contains($cssSrc, '.pa-delta.up .pa-tri{background:#0374d8}'));
+check('fix84: delta icon box stays 12x12 (real circle 12.7-13.1; 13px would break the longest-delta fit)',
+    str_contains($cssSrc, '.pa-tri{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;flex:none}')
+    && str_contains($cssSrc, '.pa-tri-svg{display:block;width:12px;height:12px}'));
+check('fix84: board delta renderer UNCHANGED (separate .bp-delta path, Rounds 6/27 — positive blue, zero grey no arrow, negative RED)',
+    str_contains(file_get_contents(__DIR__ . '/../views/boards/show.php'), '.bp-delta'));
 check('p2: chart tooltip abbreviates at 1K (1.5K) and shows rewards as dollars',
     str_contains($anSrc, 'function fmtTooltip(key, v)')
     && str_contains($anSrc, "if (v >= 1000) return trimNum(v / 1000) + 'K';")
@@ -4760,7 +4799,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v102')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v103')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5215,6 +5254,11 @@ $shellHashes = [
     // Want h3 15/700 (user: fix81 looked too light on his phone) —
     // v102 + new hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v102' => ['app.js' => '0644b4c39e070dd76358ecae94cbf464', 'app.css' => 'b445f6881c5ac296c5a12d1a2f046dab'],
+    // fix84 (2026-12-10): Profile Analytics delta icon is the real shafted
+    // arrow SVG + parenthetical grey #a0a4a8 + down grey #a0a4a8 — merged
+    // as v103 (v102 already live from fix83) + new hashes (analytics.php
+    // + app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v103' => ['app.js' => '25b66dd7cad63175c2d804e7c974e893', 'app.css' => '756d8347d5cd849ae0b34d403623cf52'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8262,9 +8306,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v102 (sw.js, app.css, app.js, layout.php untouched by this round; fix83 bumped v101 -> v102)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v102')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=102'));
+check('fix36: no shell file changed — CACHE stays v103 (sw.js, app.css, app.js, layout.php untouched by this round; fix84 merged as v103 after fix83\'s v102)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v103')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=103'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8301,9 +8345,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v102 (sw.js, app.css, app.js, layout.php untouched by this round; fix83 bumped v101 -> v102)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v102')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=102'));
+check('fix37: no shell file changed — CACHE stays v103 (sw.js, app.css, app.js, layout.php untouched by this round; fix84 merged as v103 after fix83\'s v102)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v103')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=103'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
