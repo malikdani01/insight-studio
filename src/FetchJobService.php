@@ -146,9 +146,30 @@ final class FetchJobService {
             'failed_titles' => is_array($job['failed_titles'] ?? null) ? $job['failed_titles'] : [],
             'error' => self::errorMessage((string)($job['error'] ?? '')),
             'error_code' => (string)($job['error'] ?? ''),
+            // fix64 (fix63 audit) — WHEN the fetch failed, as HH:MM in
+            // the app timezone, so an old failure can never again look
+            // like a fresh one. '' unless the job is failed.
+            'failed_at' => self::failedAtText($job),
             'review_ready' => $status === 'complete' && is_array($job['review'] ?? null),
             'progress_text' => $text,
         ];
+    }
+
+    /** fix64 — the failure time of a failed job as HH:MM in APP_TZ,
+        or '' for any other status. The row's updated_at is written by
+        SQLite datetime('now') — UTC — so it is converted to APP_TZ on
+        display; an unparseable value or an invalid APP_TZ yields ''
+        instead of a wrong time. */
+    public static function failedAtText(array $job): string {
+        if ((string)($job['status'] ?? '') !== 'failed') return '';
+        $raw = trim((string)($job['updated_at'] ?? ''));
+        if ($raw === '') return '';
+        try {
+            $dt = new DateTimeImmutable($raw, new DateTimeZone('UTC'));
+            return $dt->setTimezone(new DateTimeZone(APP_TZ))->format('H:i');
+        } catch (Throwable) {
+            return '';
+        }
     }
 
     private static function stageText(string $status, string $stage, int $done, int $total, int $failed, string $username): string {
@@ -468,7 +489,20 @@ final class FetchJobService {
             // detached (one yt-dlp at a time); the fetch job itself
             // stays bounded at 10 min for its own 25. A second
             // request while one is running is a no-op.
-            FeedWarmupService::requestWarmup($wsId);
+            // fix64 — the warm-up MUST NOT be able to fail the fetch:
+            // it runs AFTER complete(), so any throw here (the live
+            // job-39 case was Error: Class "FeedWarmupService" not
+            // found — bin/fetch-worker.php never required the class —
+            // but any future warm-up bug would do the same) lands in
+            // runJob's catch, records generic worker_error, and fail()
+            // flips the COMPLETED job to failed. The warm-up is a
+            // nice-to-have background optimisation, never part of the
+            // fetch itself: swallow it and log it.
+            try {
+                FeedWarmupService::requestWarmup($wsId);
+            } catch (Throwable $warmupErr) {
+                error_log('Insight Studio fetch job ' . $jobId . ' warm-up failed (ignored, fetch is complete): ' . $warmupErr->getMessage());
+            }
             error_log('Insight Studio fetch job ' . $jobId . ': complete @' . $username . ' — ' . $done . '/' . $total . ' videos downloaded, ' . $failed . ' failed.');
         } catch (Throwable $e) {
             error_log('Insight Studio fetch job ' . $jobId . ' failed: ' . $e->getMessage());

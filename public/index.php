@@ -317,6 +317,18 @@ if ($path === '/boards/new' && $method === 'GET') {
         $job = FetchJobService::find($wid, $jobId);
         if ($job !== null) {
             $jobStatus = FetchJobService::publicStatus($job);
+            if ($job['status'] === 'failed') {
+                // fix64 (fix63 audit) — a failed job must never stick
+                // in the session: the session key is set on every
+                // fetch POST and was never cleared on failure, so
+                // every later visit to /boards/new (no ?job=) rendered
+                // the old failure banner with no timestamp, looking
+                // like a fresh failure. The banner still renders
+                // once, from ?job= (the fetch POST redirects there),
+                // now with the failure time — clearing the session
+                // only affects later visits.
+                unset($_SESSION['profile_job_id']);
+            }
             if ($job['status'] === 'complete' && is_array($job['review'] ?? null)) {
                 $profileReview = $job['review'];
             } elseif (in_array($job['status'], ['queued', 'running'], true)) {

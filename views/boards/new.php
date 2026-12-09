@@ -523,7 +523,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
   </div>
   <?php elseif ($jobStatus !== null && ($jobStatus['status'] ?? '') === 'failed'): ?>
   <div class="card" id="profile-fetch-progress">
-    <div class="flash err"><?= e(($jobStatus['error'] ?? '') !== '' ? (string)$jobStatus['error'] : 'The fetch failed.') ?></div>
+    <div class="flash err"><?= e(($jobStatus['error'] ?? '') !== '' ? (string)$jobStatus['error'] : 'The fetch failed.') ?><?php if (($jobStatus['failed_at'] ?? '') !== ''): ?> (failed <?= e((string)$jobStatus['failed_at']) ?>)<?php endif; ?></div>
     <p class="small">Try the fetch again — the form below is ready.</p>
   </div>
   <?php endif; ?>

@@ -22,6 +22,16 @@ require __DIR__ . '/../src/VideoDims.php';
 require __DIR__ . '/../src/ThumbnailStore.php';
 require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';
+// fix64 — FeedWarmupService MUST be loaded here: runJob() calls
+// FeedWarmupService::requestWarmup() after complete(), and this file
+// is the ONLY bootstrap the detached worker has (config.php has no
+// autoloader and no src file requires another). Without this line the
+// call throws Error: Class "FeedWarmupService" not found AFTER all 25
+// videos downloaded, the catch records generic worker_error, fail()
+// flips the completed job to failed, and the UI shows the generic
+// banner — exactly live job 39 (2026-12-09, 23/25 observed, done=25
+// in the row). fix54 added the call; this require was never added.
+require __DIR__ . '/../src/FeedWarmupService.php';
 require __DIR__ . '/../src/InboxService.php';
 require __DIR__ . '/../src/PoolService.php';
 require __DIR__ . '/../src/FetchJobService.php';

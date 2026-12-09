@@ -7702,7 +7702,6 @@ check('fix36: refresh interval is configurable (7 days) and refresh rejects an e
     })());
 ApifyClient::setApiTransport(null);
 TikWmClient::setTransport(null);
-FetchJobService::$downloadRunner = null;
 Settings::delete('apify_api_key');
 Settings::delete('apify_actor_id');
 check('fix36: new.php shows a VISIBLE spinner + progress block and polls the status endpoint; Generate is in the review card only',
@@ -10151,6 +10150,104 @@ check('fix62: a 3s exclusive DB lock held during the last video does not fail th
             $f62LockOnLast = false;
         }
     })());
+// --- fix64 (2026-12-09): the fetch STILL fails with the generic banner ---
+// Live job 39 (post-deploy #46, fix62 live): a fresh vaultclips9 fetch
+// reached 23/25, then the banner "The fetch stopped unexpectedly.
+// Please try again." — status=failed, error=worker_error, done=25 in
+// the row. The fix63 audit said no fresh-fetch path can store generic
+// worker_error; it was wrong. The real cause, proven by repro
+// (~/workspace/.local-test/fix64/repro64.php mimicking the worker's
+// require list): runJob() calls FeedWarmupService::requestWarmup()
+// AFTER complete() — and bin/fetch-worker.php NEVER required
+// src/FeedWarmupService.php (git log -S: no commit ever did; config.php
+// has no autoloader; no src file requires another). The call throws
+// Error: Class "FeedWarmupService" not found, runJob's catch records
+// generic worker_error, fail() flips the COMPLETED job to failed. The
+// 23/25 was the last poll sample before the final two videos +
+// complete() + the throw; the row's done=25 proves the loop finished.
+// Why job 37 (2026-12-08 22:22) completed: it ran BEFORE deploy #44
+// (23:55), which first shipped the fix54 requestWarmup call — every
+// fetch after #44 hit this. The fix: (1) require the class in BOTH
+// workers (fetch-worker + pool-fetch, which also runs runJob), (2) guard
+// the call site so a warm-up failure can NEVER fail a completed fetch
+// again, (3) the fix63 stale-banner fix: publicStatus exposes
+// failed_at (HH:MM, APP_TZ), the view shows it, and the route clears
+// the session key when the loaded job is failed.
+$fwSrc = file_get_contents(__DIR__ . '/../bin/fetch-worker.php');
+check('fix64: bin/fetch-worker.php requires FeedWarmupService.php (the detached worker has no autoloader — runJob calls requestWarmup after complete, and the missing class threw Error and flipped the completed job to generic worker_error, live job 39)',
+    str_contains($fwSrc, "require __DIR__ . '/../src/FeedWarmupService.php';"));
+$pfSrc = file_get_contents(__DIR__ . '/../bin/pool-fetch.php');
+check('fix64: bin/pool-fetch.php requires FeedWarmupService.php too (pool jobs run through the same runJob, so the same missing class would flip every pool job to generic worker_error)',
+    str_contains($pfSrc, "require __DIR__ . '/../src/FeedWarmupService.php';"));
+// (2) A throwing warm-up step must never fail a completed fetch.
+// FeedWarmupService::$videoDir is an untyped seam; setting it to an
+// int makes videoDir(): string throw TypeError inside requestWarmup —
+// a stand-in for any warm-up failure. The guard in runJob swallows it.
+$prevSpawn = FeedWarmupService::$spawnDisabled;
+$prevVideoDir = FeedWarmupService::$videoDir;
+try {
+    FeedWarmupService::$spawnDisabled = false;
+    FeedWarmupService::$videoDir = 123;
+    $f64Job = $f62RunJob();
+    check('fix64: a throwing warm-up step does NOT fail the fetch — the job still completes 25/25 with its review (the warm-up is post-complete optimisation, never part of the fetch)',
+        $f64Job !== null && $f64Job['status'] === 'complete' && (int)($f64Job['videos_done'] ?? 0) === 25
+        && is_array($f64Job['review'] ?? null));
+} finally {
+    FeedWarmupService::$spawnDisabled = $prevSpawn;
+    FeedWarmupService::$videoDir = $prevVideoDir;
+}
+// (3a) failed_at: a failed job exposes WHEN it failed (HH:MM, APP_TZ);
+// any other status exposes ''.
+$f64FailId = FetchJobService::create($f62Wid, $uid, 'vaultclips9', 'vaultclips9');
+FetchJobService::fail($f64FailId, 'worker_error');
+$f64Failed = FetchJobService::find($f62Wid, $f64FailId);
+$f64Status = FetchJobService::publicStatus($f64Failed);
+$f64ExpectedAt = (new DateTimeImmutable((string)$f64Failed['updated_at'], new DateTimeZone('UTC')))
+    ->setTimezone(new DateTimeZone(APP_TZ))->format('H:i');
+check('fix64: publicStatus exposes failed_at for a failed job (HH:MM in APP_TZ, from the row updated_at)',
+    ($f64Status['failed_at'] ?? '') === $f64ExpectedAt && preg_match('/^\d{2}:\d{2}$/', (string)($f64Status['failed_at'] ?? '')) === 1);
+$f64QueuedId = FetchJobService::create($f62Wid, $uid, 'vaultclips9', 'vaultclips9');
+$f64Queued = FetchJobService::find($f62Wid, $f64QueuedId);
+check('fix64: publicStatus failed_at is empty for a non-failed job',
+    (FetchJobService::publicStatus($f64Queued)['failed_at'] ?? 'x') === '');
+check('fix64: failedAtText is empty for a missing/unparseable time or a non-failed status (never a wrong time)',
+    FetchJobService::failedAtText(['status' => 'failed', 'updated_at' => '']) === ''
+    && FetchJobService::failedAtText(['status' => 'failed', 'updated_at' => 'not-a-date']) === ''
+    && FetchJobService::failedAtText(['status' => 'complete', 'updated_at' => '2026-12-09 05:45:00']) === '');
+// (3b) The New Board view shows the failure time in the banner, so an
+// old failure is self-evidently old; without a time it shows none.
+$renderNew64 = function (array $st): string {
+    $reviewErrors = [];
+    $review = null;
+    $profileReview = null;
+    $profileJobId = (int)($st['id'] ?? 0);
+    $profileJobStatus = $st;
+    ob_start();
+    include __DIR__ . '/../views/boards/new.php';
+    return (string)ob_get_clean();
+};
+$f64Banner = $renderNew64(['id' => 39, 'status' => 'failed', 'username' => 'vaultclips9',
+    'error' => 'The fetch stopped unexpectedly. Please try again.', 'failed_at' => '10:45',
+    'videos_total' => 25, 'videos_done' => 25, 'videos_failed' => 0, 'failed_titles' => []]);
+check('fix64: the failed banner shows WHEN the fetch failed ("(failed 10:45)") next to the error text',
+    str_contains($f64Banner, 'The fetch stopped unexpectedly. Please try again.')
+    && str_contains($f64Banner, '(failed 10:45)'));
+$f64BannerNoTime = $renderNew64(['id' => 39, 'status' => 'failed', 'username' => 'vaultclips9',
+    'error' => 'The fetch stopped unexpectedly. Please try again.', 'failed_at' => '',
+    'videos_total' => 25, 'videos_done' => 25, 'videos_failed' => 0, 'failed_titles' => []]);
+check('fix64: the failed banner shows no "(failed …)" suffix when no failure time is known',
+    str_contains($f64BannerNoTime, 'The fetch stopped unexpectedly. Please try again.')
+    && !str_contains($f64BannerNoTime, '(failed'));
+// (3c) The route clears the session key when the loaded job is failed
+// (fix63 audit: the key was set on every fetch POST and never cleared,
+// so every later visit re-rendered the old failure banner). The route
+// itself runs inside public/index.php's router, so this is pinned at
+// the source level (suite precedent) + by the failed_at/view tests.
+$idxSrc = file_get_contents(__DIR__ . '/../public/index.php');
+check('fix64: GET /boards/new clears $_SESSION[profile_job_id] when the loaded job is failed (a later visit without ?job= renders a clean form, not yesterday\'s banner)',
+    str_contains($idxSrc, 'fix64 (fix63 audit)')
+    && substr_count($idxSrc, "unset(\$_SESSION['profile_job_id']);") >= 2);
+
 FetchJobService::$downloadRunner = null;
 // Cleanup: the suite's temp DB is discarded, but the tree storage
 // files + temp dir must not leak into the parent's diff.
