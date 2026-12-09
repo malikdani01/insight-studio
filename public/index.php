@@ -1494,6 +1494,18 @@ if ($path === '/boards/csv/confirm' && $method === 'POST') {
 if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
     $board = BoardService::find($wid, (int)$m[1]);
     if (!$board) not_found();
+    // fix78: backfill random Temporary placeholders for boards
+    // created before the fill existed (e.g. a fetched board whose
+    // average watch / total play still shows "Not available").
+    // addPlaceholders only fills sections that are empty, so a
+    // complete board is untouched; the board is re-read after a
+    // fill so the render uses the stored values (never a fresh
+    // random per load — the stored value is stable).
+    if (BoardService::needsPlaceholders($board)) {
+        BoardService::addPlaceholders($wid, (int)$user['id'], $board);
+        $board = BoardService::find($wid, (int)$m[1]);
+        if (!$board) not_found();
+    }
     // Phase 2: tabs Inspiration / Overview / Viewers / Engagement; Editor
     // Mode via ?mode=edit (editors only — viewers are read-only).
     $tab = in_array($_GET['tab'] ?? '', ['inspiration', 'overview', 'viewers', 'engagement'], true) ? $_GET['tab'] : 'overview';

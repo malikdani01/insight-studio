@@ -366,7 +366,14 @@ $hic = [
 <?php endif; ?>
 
 <div class="bp-head">
-  <a href="/boards" class="bp-back" aria-label="Back to saved analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12H3.5 M10.5 19l-7-7 7-7"/></svg></a>
+  <?php /* fix78: back goes ONE step back in the flow — to the video
+     player for THIS video (/profiles/{id}?video={index}, which opens
+     the player at that video; the player's own back button closes it
+     to the profile grid), never to the start (/boards). Only boards
+     with no profile_video_ref (no video to return to) fall back to
+     /boards. Appearance unchanged — destination only. */ ?>
+  <?php $bpBack = BoardService::playerUrl($board); ?>
+  <a href="<?= e($bpBack) ?>" class="bp-back" aria-label="<?= $bpBack === '/boards' ? 'Back to saved analytics' : 'Back to video player' ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12H3.5 M10.5 19l-7-7 7-7"/></svg></a>
   <h1 class="bp-title">Video analysis<?php if (BoardService::hasTemporary($board)): ?> <span class="bp-draft" title="Draft — some values are placeholders. Correct them in Editor Mode from your real TikTok Studio record.">Draft</span><?php endif; ?></h1>
   <div class="bp-head-actions">
     <?php if ($edit): ?>

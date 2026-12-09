@@ -1,7 +1,8 @@
 <?php // Screen D — Create: full manual entry + Generate AI starter.
 // Every field of a real TikTok Studio board can be entered here from the
 // user's own record (second phone), then Generate saves exactly what was
-// entered — blank stays Not available, nothing invented. Generate AI
+// entered — a blank field gets a Temporary placeholder to correct in
+// Editor Mode, nothing presented as real. Generate AI
 // additionally fills ONLY starter retention/likes curves from the summary
 // values already entered (see BoardService::starterRetention /
 // starterLikes); those points stay fully editable in Editor Mode.
@@ -70,7 +71,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
 <p><a href="/boards">← Back to archive</a></p>
 <p class="eyebrow">New Board</p>
 <h1 class="display">Auto-generate <span class="grad">TikTok analytics</span></h1>
-<p class="lede">Enter the full record from your own TikTok Studio — every section below. Charts are generated only from data you actually enter. Anything missing shows as “Not available from this data source” — nothing is invented.</p>
+<p class="lede">Enter the full record from your own TikTok Studio — every section below. Charts are generated only from data you actually enter. Anything missing gets a Temporary placeholder to correct in Editor Mode — nothing is presented as real.</p>
 
 <?php $profileTab = ($profileTab ?? false) || ($profileReview ?? null) !== null; ?>
 <div class="seg" role="tablist">
@@ -154,7 +155,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     <p class="eyebrow">Overview</p>
     <div class="card">
       <p class="eyebrow" style="margin-top:0">Performance</p>
-      <p class="small">Enter only values from your own records. Leave a field blank if you don’t have that value — it will show as Not available, never guessed. You can type values the way TikTok Studio shows them — “5k”, “1.4M”, “21s”, “1d:5h:13m”, “0%”.</p>
+      <p class="small">Enter only values from your own records. Leave a field blank if you don’t have that value — it will get a Temporary placeholder, never a guessed real value. You can type values the way TikTok Studio shows them — “5k”, “1.4M”, “21s”, “1d:5h:13m”, “0%”.</p>
       <div class="grid2">
         <div><label class="fl" for="avg_watch">Avg watch time</label><input class="in" id="avg_watch" name="avg_watch_time_s" type="text" inputmode="decimal" placeholder="e.g. 21s" value="<?= e($ov('metrics.avg_watch_time_s')) ?>"></div>
         <div><label class="fl" for="followers">New followers</label><input class="in" id="followers" name="new_followers" type="text" inputmode="decimal" value="<?= e($ov('metrics.new_followers')) ?>"></div>
@@ -342,7 +343,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
     <button class="btn btn-block btn-ghost" type="submit" name="generate" value="ai"<?= $review ? ' disabled' : '' ?>>✦ &nbsp;Generate AI — starter curves from my numbers</button>
     <div style="height:10px"></div>
     <button class="btn btn-block btn-ghost" type="submit" name="generate" value="graphs"<?= $review ? ' disabled' : '' ?>>✦ &nbsp;Generate Graphs — build only the graphs/curves</button>
-    <p class="small" style="text-align:center">Generate analytics saves exactly what you entered — blank stays Not available. Generate AI additionally fills <b>only</b> empty curves (retention, likes timing, views over time) and the derived total play time, using Gemini when a key is set (<?= GeminiClient::configured() ? 'Gemini is configured' : 'no Gemini key set — local starter formulas are used instead' ?>) and the local starter formulas otherwise. Generate Graphs builds <b>only</b> the graphs/curves from what you entered — nothing else is filled. All three never fill traffic, gender, age, locations, search queries or top words, and never invent a views trend from nothing (views over time is only interpolated between points you entered). Every starter point stays editable in Editor Mode — check it against your real record and correct it there.</p>
+    <p class="small" style="text-align:center">Generate analytics saves exactly what you entered — blank fields get Temporary placeholders. Generate AI additionally fills <b>only</b> empty curves (retention, likes timing, views over time) and the derived total play time, using Gemini when a key is set (<?= GeminiClient::configured() ? 'Gemini is configured' : 'no Gemini key set — local starter formulas are used instead' ?>) and the local starter formulas otherwise. Generate Graphs builds <b>only</b> the graphs/curves from what you entered — nothing else is filled. All three never fill traffic, gender, age, locations, search queries or top words, and never invent a views trend from nothing (views over time is only interpolated between points you entered). Every starter point stays editable in Editor Mode — check it against your real record and correct it there.</p>
     <?php if ($review): ?>
     <p class="small" style="text-align:center">Saved as: <b>Apify fetch — TikTok Video Link</b>. Public fields came from the fetch; the rest is your own record.</p>
     <?php else: ?>
@@ -488,7 +489,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <p class="small" id="fetch-status" hidden>Fetching video… This can take 10–30 seconds… Running both Apify actors and downloading the playable video.</p>
       <p style="margin-top:14px">Each fetch runs both Apify actors and uses your Apify balance. Download links expire after a few hours.</p>
       <?php if (!ApifyClient::configured()): ?>
-        <div class="flash err">TikTok Video Link fetch is not configured: set the key in <a href="/admin/apify">Admin Panel → Apify settings</a>, or as <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> environment variables. A link fetch only provides public fields (title, thumbnail, duration, posted date, author, views, likes, comments, shares, saves) — detailed data (retention, traffic, demographics) is not available from a link and will show as Not available.</div>
+        <div class="flash err">TikTok Video Link fetch is not configured: set the key in <a href="/admin/apify">Admin Panel → Apify settings</a>, or as <code>APIFY_API_KEY</code> / <code>APIFY_ACTOR_ID</code> environment variables. A link fetch only provides public fields (title, thumbnail, duration, posted date, author, views, likes, comments, shares, saves) — detailed data (retention, traffic, demographics) is not available from a link and will get Temporary placeholders to correct in Editor Mode.</div>
       <?php else: ?>
         <div class="flash ok">Apify is configured. A fetch provides public fields only; detailed data will show as Not available unless you import your own TikTok Studio export (CSV).</div>
       <?php endif; ?>

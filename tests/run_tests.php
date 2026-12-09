@@ -1096,7 +1096,15 @@ check('p4: viewersFor returns the seed (is_temp) when nothing is saved; 28d/365d
         if (($v28['y_axis_new'] ?? []) !== ['3.7K', '2.5K', '1.2K']) return false;
         $v365 = ProfileService::viewersFor($p1Fixed, '365d');
         if (($v365['y_axis_new'] ?? []) !== ['602.3K', '401.5K', '200.8K']) return false;
-        if ($v365['age'] !== null) return false;
+        // fix78: the 365d Age is no longer the honest empty state —
+        // the user directed that no section stay empty, so viewersFor
+        // fills a deterministic Temporary 5-bucket split (sums to
+        // 100, still is_temp, correctable in Editor Mode).
+        if (!is_array($v365['age'] ?? null) || count($v365['age']) !== 5) return false;
+        $ageSum = 0.0;
+        foreach ($v365['age'] as $row) $ageSum += (float)($row['pct'] ?? 0);
+        if (abs($ageSum - 100.0) > 0.001) return false;
+        if (($v365['is_temp'] ?? false) !== true) return false;
         // Most active times + Creators + Posts are range-independent
         // (read from the 7d blob for every range).
         return ($v28['most_active']['sentence'] ?? '') === ($v7['most_active']['sentence'] ?? '')
@@ -1214,13 +1222,22 @@ check('p4: Viewers Editor Mode shows Save + the tab input + tiles/series/gender/
             && str_contains($html, 'name="most_active[sentence]"') && str_contains($html, 'name="most_active[hours][9]"')
             && str_contains($html, 'name="most_active[days][4]"');
     })());
-check('p4: Viewers 365d Age is the honest empty state (never guessed) in view and edit mode',
+// fix78: the 365d Age is no longer an empty state — the user directed
+// that no section stay empty, so the 365d Viewers Age shows the
+// deterministic Temporary split (bars in view, editable rows in edit
+// mode, still Temporary until corrected from real TikTok Studio data).
+check('p4: Viewers 365d Age shows the Temporary split (bars in view, inputs in edit) instead of an empty state',
     (function () use ($p1Fixed, $renderAnalytics): bool {
         $view = $renderAnalytics($p1Fixed, '365d', 'view', 'viewers');
         $edit = $renderAnalytics($p1Fixed, '365d', 'edit', 'viewers');
-        return str_contains($view, 'Age breakdown isn’t available for this range yet.')
-            && str_contains($edit, 'Age breakdown isn’t available for this range yet.')
-            && !str_contains($edit, 'name="age[0][pct]"');
+        // The empty-age sentence survives ONLY as the two JS
+        // client-side fallback literals — no server-rendered empty
+        // state remains once the Temporary split is filled (so the
+        // count is exactly 2, not 0).
+        return substr_count($view, 'Age breakdown isn’t available for this range yet.') === 2
+            && substr_count($edit, 'Age breakdown isn’t available for this range yet.') === 2
+            && str_contains($edit, 'name="age[0][pct]"')
+            && str_contains($view, 'pa-viewers-age-bars');
     })());
 check('p4: Viewers CSS exists (legend, donut, gender rows, location rows, See more, sentence, bars, creators, posts, sheet stack, edit grids)',
     str_contains($cssSrc, '.pa-viewers-legend{') && str_contains($cssSrc, '.pa-viewers-donut{')
@@ -2410,7 +2427,16 @@ $resPh = BoardService::updateAnalysis($wid, $uid, $ph, [
 check('placeholders: editor save of a corrected value succeeds', $resPh['ok'] === true);
 $ph = BoardService::find($wid, $phId);
 check('placeholders: corrected key loses its Temporary tag', ($ph['field_sources']['metrics.total_play_time_s'] ?? '') === 'corrected' && !BoardService::sectionIsTemporary($ph['field_sources'], ['metrics.total_play_time_s']));
-check('placeholders: Draft condition stays while other temporaries remain', BoardService::hasTemporary($ph));
+// fix78 (2026-12-09): the Draft condition is board-level now — one
+// Editor Mode save reviews the board, so the Draft pill clears even
+// while untouched per-field Temporary markers stay truthful (fix71
+// field-level behaviour, unchanged). The old assertion pinned the
+// pre-fix78 behaviour the user reported (Draft stuck after a
+// correct-and-save).
+check('placeholders: fix78 — Draft clears after one save, untouched markers stay Temporary',
+    !BoardService::hasTemporary($ph)
+    && ($ph['field_sources']['series.views'] ?? '') === 'temporary'
+    && ($ph['field_sources']['audience.traffic'] ?? '') === 'temporary');
 check('placeholders: corrected value is stored', ($ph['metrics']['total_play_time_s'] ?? null) == 7587720);
 
 // --- Generate auto-fill (form, exact mode): a title-only board opens
@@ -2710,11 +2736,15 @@ check('bug1: pasted changed values flip off Temporary',
     && ($rb1a['field_sources']['metrics.total_viewers'] ?? '') !== 'temporary'
     && ($rb1a['field_sources']['retention'] ?? '') !== 'temporary'
     && ($rb1a['field_sources']['engagement.likes'] ?? '') !== 'temporary');
-check('bug1: re-submitted unchanged sections stay Temporary (Draft pill stays on)',
+// fix78: the re-submitted unchanged sections stay Temporary at the
+// FIELD level (fix71, unchanged), but the Draft pill clears — the
+// save reviewed the board. The old assertion pinned the pre-fix78
+// behaviour (Draft stuck after a correct-and-save).
+check('bug1: re-submitted unchanged sections stay Temporary, but the Draft pill clears after the save (fix78)',
     ($rb1a['field_sources']['series.views'] ?? '') === 'temporary'
     && ($rb1a['field_sources']['audience.traffic'] ?? '') === 'temporary'
     && ($rb1a['field_sources']['search'] ?? '') === 'temporary'
-    && BoardService::hasTemporary($rb1a));
+    && !BoardService::hasTemporary($rb1a));
 check('bug2: typed avg-watched 9% wins over curve derive', ($rb1a['metrics']['avg_watched_pct'] ?? null) == 9.0);
 check('bug2: typed most-stopped 0:01 wins over curve derive', ($rb1a['metrics']['most_stopped_at'] ?? null) === '0:01');
 check('bug2: typed watched-full 0.63% wins over curve derive', ($rb1a['metrics']['watched_full_pct'] ?? null) == 0.63);
@@ -6909,7 +6939,7 @@ $s10Cols = [];
 foreach ($pdo->query('PRAGMA table_info(analytics_boards)')->fetchAll() as $r) $s10Cols[] = $r['name'];
 check('s10: migrate adds the profile_video_ref column (exact video link)', in_array('profile_video_ref', $s10Cols, true));
 $s10Board0 = ProfileService::resolveVideoBoard($s9Wid, $uid, $s9OwnId, 0);
-check('s10: resolveVideoBoard lazily creates the video\'s board from fetched data (counts real, avg watch NULL, Draft on)',
+check('s10: resolveVideoBoard lazily creates the video\'s board from fetched data (counts real, avg watch random Temporary 2–8s, Draft on)',
     (function () use ($s9Wid, $s9OwnId, $s10Board0): bool {
         if ($s10Board0 === null) return false;
         $b = BoardService::find($s9Wid, $s10Board0);
@@ -6924,17 +6954,17 @@ check('s10: resolveVideoBoard lazily creates the video\'s board from fetched dat
             'shares' => (int)($m['shares'] ?? 0) === 1238,
             'dur' => (float)($m['video_duration_s'] ?? 0) === 59.0,
             'avgKey' => array_key_exists('avg_watch_time_s', $m),
-            'avgNull' => array_key_exists('avg_watch_time_s', $m) && $m['avg_watch_time_s'] === null,
-            'avgProv' => (($b['field_sources']['metrics.avg_watch_time_s'] ?? null) !== 'fetched'),
+            // fix78: the fetch cannot provide avg watch, so
+            // addPlaceholders fills a random Temporary placeholder
+            // (2.0–8.0s) — never NULL / "Not available" again.
+            'avgTemp' => isset($m['avg_watch_time_s']) && (float)$m['avg_watch_time_s'] >= 2.0 && (float)$m['avg_watch_time_s'] <= 8.0,
+            'avgProv' => (($b['field_sources']['metrics.avg_watch_time_s'] ?? null) === 'temporary'),
             'ref' => (string)($b['profile_video_ref'] ?? '') === ProfileService::videoBoardRef($s9OwnId, 0),
             'src' => (string)($b['source_type'] ?? '') === 'integration',
             'hasTemp' => BoardService::hasTemporary($b),
         ];
-        // NOTE: ($m['avg_watch_time_s'] ?? 'x') === null is ALWAYS
-        // false — ?? treats a null value as missing. The 'avgNull'
-        // conjunct above uses array_key_exists to assert the stored NULL.
         return $c['title'] && $c['views'] && $c['likes'] && $c['comments'] && $c['saves'] && $c['shares']
-            && $c['dur'] && $c['avgNull'] && $c['avgProv'] && $c['ref'] && $c['src'] && $c['hasTemp'];
+            && $c['dur'] && $c['avgTemp'] && $c['avgProv'] && $c['ref'] && $c['src'] && $c['hasTemp'];
     })());
 check('s10: a second resolve returns the same board (no duplicate is created)',
     (function () use ($s9Wid, $uid, $s9OwnId, $s10Board0, $pdo): bool {
@@ -7074,8 +7104,13 @@ $fix71Missing = [];
 foreach (['total_play_time_s', 'avg_watch_time_s', 'watched_full_pct', 'new_followers'] as $f) {
     if (($fix71Before['metrics'][$f] ?? null) === null || $fix71Before['metrics'][$f] === '') $fix71Missing[] = $f;
 }
-check('fix71: the lazy board is missing exactly the 2 key metrics (total play + avg watch), like the user\'s screenshot',
-    $fix71Missing === ['total_play_time_s', 'avg_watch_time_s']);
+// fix78: the lazy board is no longer missing those 2 key metrics —
+// addPlaceholders fills a random Temporary average watch (2–8s) and
+// derives Total play from views x avg, so nothing shows "Not
+// available" (the user's screenshot that motivated this). The values
+// are Temporary placeholders until he corrects them from real data.
+check('fix78: the lazy board is missing ZERO key metrics (avg watch + total play filled as Temporary, never Not available)',
+    $fix71Missing === []);
 // The editor form submits the FULL board every save — build that input
 // from the stored board, changing only the two missing key metrics.
 // Every list is re-submitted in its stored shape (the bug1 test's
@@ -7107,19 +7142,27 @@ check('fix71: a natural duration ("5:30") saves instead of rejecting the whole s
 $fix71After = BoardService::find($s9Wid, $fix71Board);
 check('fix71: the saved durations store as seconds (5:30 = 330, 4s = 4)',
     ($fix71After['metrics']['total_play_time_s'] ?? null) == 330 && ($fix71After['metrics']['avg_watch_time_s'] ?? null) == 4.0);
-check('fix71: the 2 corrected metrics clear Temporary, but untouched sections stay Temporary (Draft pill must NOT clear after one save)',
-    ($fix71After['field_sources']['metrics.total_play_time_s'] ?? '') === 'manual'
-    && ($fix71After['field_sources']['metrics.avg_watch_time_s'] ?? '') === 'manual'
+// fix78 (2026-12-09): the fix71 FIELD-level behaviour is unchanged
+// (only the 2 corrected metrics clear Temporary; untouched sections
+// stay Temporary), but the BOARD-level Draft pill now clears after
+// one save — the save reviewed the board. The old assertion pinned
+// the pre-fix78 behaviour the user reported. NOTE: the 2 metrics
+// now flip to 'corrected' (not 'manual') because fix78's random
+// Temporary fill gave them a stored value before the save — a field
+// that HAD a stored value and was changed is a correction.
+check('fix71: the 2 corrected metrics clear Temporary, untouched sections stay Temporary, and the Draft pill clears after one save (fix78)',
+    ($fix71After['field_sources']['metrics.total_play_time_s'] ?? '') === 'corrected'
+    && ($fix71After['field_sources']['metrics.avg_watch_time_s'] ?? '') === 'corrected'
     && ($fix71After['field_sources']['series.views'] ?? '') === 'temporary'
     && ($fix71After['field_sources']['retention'] ?? '') === 'temporary'
-    && BoardService::hasTemporary($fix71After));
+    && !BoardService::hasTemporary($fix71After));
 $fix71MissingAfter = [];
 foreach (['total_play_time_s', 'avg_watch_time_s', 'watched_full_pct', 'new_followers'] as $f) {
     if (($fix71After['metrics'][$f] ?? null) === null || $fix71After['metrics'][$f] === '') $fix71MissingAfter[] = $f;
 }
 check('fix71: filling the 2 key metrics clears "Complete your board" (no missing key metrics left)',
     $fix71MissingAfter === []);
-check('fix71: save → navigate away → navigate back shows the saved corrections (same board from both profile copies, values persist, Draft still on for the untouched sections)',
+check('fix71: save → navigate away → navigate back shows the saved corrections (same board from both profile copies, values persist, Draft off after the save while untouched sections stay Temporary at field level — fix78)',
     (function () use ($s9Wid, $uid, $fix71P1, $fix71P2, $fix71Board): bool {
         $again1 = ProfileService::resolveVideoBoard($s9Wid, $uid, $fix71P1, 0);
         $again2 = ProfileService::resolveVideoBoard($s9Wid, $uid, $fix71P2, 0);
@@ -7127,7 +7170,8 @@ check('fix71: save → navigate away → navigate back shows the saved correctio
         $b = BoardService::find($s9Wid, $fix71Board);
         return ($b['metrics']['total_play_time_s'] ?? null) == 330
             && ($b['metrics']['avg_watch_time_s'] ?? null) == 4.0
-            && BoardService::hasTemporary($b);
+            && !BoardService::hasTemporary($b)
+            && ($b['field_sources']['series.views'] ?? '') === 'temporary';
     })());
 check('fix71: parse_duration accepts what a user types (5h:30m, 5:30, 1:05:30, 5h 30m, 90m, 4s, plain seconds)',
     parse_duration('5h:30m') == 19800 && parse_duration('5:30') == 330
@@ -11230,6 +11274,144 @@ foreach ($f68BkPrev as $k => $v) {
 $f68NewSrc = (string)file_get_contents(__DIR__ . '/../views/boards/new.php');
 check('fix68: fetch-status poll reloads on !ok (vanished job shows the true state, not a frozen spinner)',
     str_contains($f68NewSrc, "if (!d || !d.ok) { clearInterval(poll); window.location.reload(); return; }"));
+
+// --- fix78 (2026-12-09): Draft/Temporary pill clears after a
+// correct-and-save (board + Profile Analytics); back button returns
+// to the video player; "Not available" never shows (random Temporary
+// placeholders instead). The acceptance bar is screen recording:
+// after a correct-and-save, view mode must be FULLY CLEAN — no Draft
+// pill, no Temporary pill, no placeholder banner, no "Not available".
+$f78Vids = [];
+for ($i = 0; $i < 25; $i++) {
+    $f78Vids[] = ['title' => 'Video #' . $i, 'video_url' => 'https://www.tiktok.com/@vaultclips9/video/700000000000000000' . $i,
+        'video_id' => '700000000000000000' . $i, 'views' => 1000, 'likes' => 100, 'comments' => 3,
+        'shares' => 10, 'saves' => 5, 'duration_s' => 60, 'posted_at' => '2026-11-18 03:48:00',
+        'cover_path' => '', 'local_path' => '', 'play_urls' => []];
+}
+$f78P1 = ProfileService::createFromReview($wid, $uid, [
+    'username' => 'vaultclips9', 'display_name' => 'Vault Clips', 'bio' => 'alpha-2DRT',
+    'following' => 15, 'followers' => 5229, 'likes' => 83700, 'video_count' => 229, 'videos' => $f78Vids,
+]);
+$f78Bid = ProfileService::resolveVideoBoard($wid, $uid, $f78P1, 4);
+$f78B = BoardService::find($wid, $f78Bid);
+check('fix78: migrate adds reviewed_at (board) + analytics_reviewed (profile)',
+    in_array('reviewed_at', array_column($pdo->query('PRAGMA table_info(analytics_boards)')->fetchAll(), 'name'), true)
+    && in_array('analytics_reviewed', array_column($pdo->query('PRAGMA table_info(profiles)')->fetchAll(), 'name'), true));
+// Random Temporary fill (never "Not available"): avg 2–8s, total = views x avg, provenance temporary, stable.
+check('fix78: fetched board fills random Temporary avg watch 2–8s + derived total play (never Not available)',
+    ($f78B['metrics']['avg_watch_time_s'] ?? null) !== null
+    && (float)($f78B['metrics']['avg_watch_time_s'] ?? 0) >= 2.0
+    && (float)($f78B['metrics']['avg_watch_time_s'] ?? 0) <= 8.0
+    && ($f78B['metrics']['total_play_time_s'] ?? null) === (int)round((float)($f78B['metrics']['views'] ?? 0) * (float)($f78B['metrics']['avg_watch_time_s'] ?? 0))
+    && ($f78B['field_sources']['metrics.avg_watch_time_s'] ?? '') === 'temporary'
+    && ($f78B['field_sources']['metrics.total_play_time_s'] ?? '') === 'temporary'
+    && !empty($f78B['trends']['avg_watch']));
+check('fix78: Draft pill on before the save', BoardService::hasTemporary($f78B));
+$f78Save = BoardService::updateAnalysis($wid, $uid, $f78B, [
+    'title' => $f78B['title'], 'description' => '', 'posted_date' => '2026-11-10',
+    'metrics_updated_on' => '', 'custom_text' => '', 'notice' => '',
+    'metrics' => array_merge($f78B['metrics'], ['total_play_time_s' => 7587720, 'avg_watch_time_s' => 4.2, 'watched_full_pct' => 1.0, 'new_followers' => 88]),
+]);
+check('fix78: correct-and-save succeeds', ($f78Save['ok'] ?? false) === true, json_encode($f78Save['errors'] ?? []));
+$f78B = BoardService::find($wid, $f78Bid);
+check('fix78: Draft clears after one save (board reviewed) while untouched markers stay Temporary',
+    !BoardService::hasTemporary($f78B) && !empty($f78B['reviewed_at'])
+    && ($f78B['field_sources']['series.views'] ?? '') === 'temporary'
+    && ($f78B['field_sources']['audience.traffic'] ?? '') === 'temporary'
+    && ($f78B['field_sources']['metrics.avg_watch_time_s'] ?? '') === 'corrected');
+// Fully-clean view mode (screen-recording bar): no Draft, no missing
+// key metrics (no "Complete your board" hint), no empty sections (no
+// "Not available" spans).
+check('fix78: board view mode is fully clean after save (no Draft, no missing KM, no empty sections)',
+    !BoardService::hasTemporary($f78B)
+    && ($f78B['metrics']['total_play_time_s'] ?? null) !== null
+    && ($f78B['metrics']['avg_watch_time_s'] ?? null) !== null
+    && ($f78B['metrics']['watched_full_pct'] ?? null) !== null
+    && ($f78B['metrics']['new_followers'] ?? null) !== null
+    && !empty($f78B['series']) && !empty($f78B['retention'])
+    && !empty($f78B['audience']['traffic'] ?? []) && !empty($f78B['search']));
+// Back button: player URL from the ref; /boards fallback without one.
+check('fix78: back button goes to the video player (/profiles/{id}?video={i})',
+    BoardService::playerUrl($f78B) === '/profiles/' . $f78P1 . '?video=4'
+    && BoardService::playerUrl(['profile_video_ref' => '']) === '/boards'
+    && BoardService::playerUrl(['profile_video_ref' => 'profile:abc:2']) === '/boards');
+check('fix78: board view uses the player URL for its back button (destination only, same arrow)',
+    str_contains((string)file_get_contents(__DIR__ . '/../views/boards/show.php'), 'BoardService::playerUrl($board)'));
+// Backfill for an EXISTING board stuck on "Not available".
+$pdo->prepare('UPDATE board_metrics SET avg_watch_time_s=NULL, total_play_time_s=NULL WHERE board_id=?')->execute([$f78Bid]);
+$pdo->prepare("DELETE FROM field_sources WHERE board_id=? AND field_key IN ('metrics.avg_watch_time_s','metrics.total_play_time_s','series.avg_watch','series.total_play')")->execute([$f78Bid]);
+$pdo->prepare('DELETE FROM metric_series WHERE board_id=? AND kind IN (?,?)')->execute([$f78Bid, 'avg_watch', 'total_play']);
+$f78Old = BoardService::find($wid, $f78Bid);
+check('fix78: backfill gate fires for an old board with NULL avg/total',
+    ($f78Old['metrics']['avg_watch_time_s'] ?? null) === null && BoardService::needsPlaceholders($f78Old));
+BoardService::addPlaceholders($wid, $uid, $f78Old);
+$f78New = BoardService::find($wid, $f78Bid);
+check('fix78: backfill stores random Temporary avg/total (stable, provenance temporary)',
+    ($f78New['metrics']['avg_watch_time_s'] ?? null) !== null
+    && (float)($f78New['metrics']['avg_watch_time_s'] ?? 0) >= 2.0
+    && (float)($f78New['metrics']['avg_watch_time_s'] ?? 0) <= 8.0
+    && ($f78New['metrics']['total_play_time_s'] ?? null) === (int)round((float)($f78New['metrics']['views'] ?? 0) * (float)($f78New['metrics']['avg_watch_time_s'] ?? 0))
+    && ($f78New['field_sources']['metrics.avg_watch_time_s'] ?? '') === 'temporary'
+    && BoardService::addPlaceholders($wid, $uid, $f78New) === []);
+// Profile Analytics: Overview save marks the tab reviewed (all
+// ranges), other tabs stay unreviewed; per-range is_temp stays true.
+$f78P = ProfileService::find($wid, $f78P1);
+check('fix78: PA reviewed all false before any save',
+    ProfileService::analyticsReviewed($f78P) === ['overview' => false, 'viewers' => false, 'followers' => false, 'content' => false]);
+$f78Seed = ProfileService::overviewSeed()['7d'];
+$f78Tiles = [];
+foreach ($f78Seed['tiles'] as $i => $t) $f78Tiles[$i] = ['raw' => (string)$t['raw'], 'delta_abs' => (string)($t['delta_abs'] ?? ''), 'delta_pct' => (string)($t['delta_pct'] ?? '')];
+$f78Tiles[0]['raw'] = '12000';
+$f78Traffic = [];
+foreach ($f78Seed['traffic'] as $i => $r) $f78Traffic[$i] = ['label' => $r['label'], 'pct' => (string)$r['pct']];
+$f78Series = [];
+foreach (ProfileService::OVERVIEW_KEYS as $key) $f78Series[$key] = implode(',', $f78Seed['series'][$key]);
+$f78OvErrs = ProfileService::updateOverview($f78P1, '7d', ['tiles' => $f78Tiles, 'traffic' => $f78Traffic, 'series' => $f78Series]);
+check('fix78: PA Overview save succeeds', $f78OvErrs === [], json_encode($f78OvErrs));
+$f78P = ProfileService::find($wid, $f78P1);
+check('fix78: PA Overview tab reviewed after save, other tabs not, 28d still is_temp (field truth kept)',
+    ProfileService::isTabReviewed($f78P, 'overview')
+    && !ProfileService::isTabReviewed($f78P, 'viewers')
+    && !ProfileService::isTabReviewed($f78P, 'followers')
+    && !ProfileService::isTabReviewed($f78P, 'content')
+    && ProfileService::overviewFor($f78P, '28d')['is_temp'] === true);
+// Fully-clean PA view mode for the reviewed tab, on EVERY range: the
+// pill condition (is_temp && !reviewed) is false on all four ranges.
+$f78Clean = true;
+foreach (ProfileService::OVERVIEW_RANGES as $r) {
+    $d = ProfileService::overviewFor($f78P, $r);
+    if (($d['is_temp'] ?? true) && !ProfileService::isTabReviewed($f78P, 'overview')) $f78Clean = false;
+}
+check('fix78: PA Overview pill condition false on every range after the save (fully clean view mode)', $f78Clean);
+ProfileService::markTabReviewed($f78P1, 'viewers');
+ProfileService::markTabReviewed($f78P1, 'followers');
+ProfileService::markTabReviewed($f78P1, 'content');
+$f78P = ProfileService::find($wid, $f78P1);
+ProfileService::markTabReviewed($f78P1, 'inspiration'); // bad tab: no-op
+check('fix78: markTabReviewed stamps each tab; bad tab is a no-op',
+    ProfileService::isTabReviewed($f78P, 'viewers')
+    && ProfileService::isTabReviewed($f78P, 'followers')
+    && ProfileService::isTabReviewed($f78P, 'content')
+    && !ProfileService::isTabReviewed(ProfileService::find($wid, $f78P1), 'inspiration'));
+check('fix78: analytics view hides the pill + notes for a reviewed tab (server + JS)',
+    str_contains((string)file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), '($reviewed[$tab] ?? false)')
+    && str_contains((string)file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'var REVIEWED =')
+    && str_contains((string)file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), '!REVIEWED.overview'));
+// PA random fills (never empty): 365d rewards $0.00, 365d Viewers Age 5 buckets = 100.
+$f78Ov365 = ProfileService::overviewFor($f78P, '365d');
+$f78Rw = null;
+foreach ($f78Ov365['tiles'] as $t) if (($t['label'] ?? '') === 'Est. rewards') $f78Rw = $t;
+check('fix78: PA 365d Est. rewards filled $0.00 (not null/—)',
+    ($f78Rw['raw'] ?? null) === 0 && ($f78Rw['display'] ?? '') === '$0.00');
+$f78V365 = ProfileService::viewersFor($f78P, '365d');
+$f78AgeSum = 0.0;
+foreach (($f78V365['age'] ?? []) as $row) $f78AgeSum += (float)($row['pct'] ?? 0);
+check('fix78: PA 365d Viewers Age filled (5 rows, sums to 100, still Temporary)',
+    is_array($f78V365['age'] ?? null) && count($f78V365['age']) === 5
+    && abs($f78AgeSum - 100.0) < 0.001 && ($f78V365['is_temp'] ?? false) === true);
+check('fix78: PA fills are stable across reads',
+    ProfileService::overviewFor($f78P, '365d')['tiles'][5]['raw'] === 0
+    && ProfileService::viewersFor($f78P, '365d')['age'] === $f78V365['age']);
 
 FetchJobService::$downloadRunner = null;
 

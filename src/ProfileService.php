@@ -273,8 +273,10 @@ final class ProfileService {
      * (BoardService::createFromReview + addPlaceholders): fetched
      * counts are real, everything the fetch cannot provide starts
      * Temporary with the Draft pill, exactly like a freshly Generated
-     * board. Average watch time is unknown for a grid video, so it
-     * stays NULL ("Not available"), never a 0.0s presented as real.
+     * board. Average watch time is unknown for a grid video, so
+     * addPlaceholders fills a random Temporary placeholder for it
+     * (fix78) — never "Not available", never a 0.0s presented as
+     * real; Total play time is derived from views x that placeholder.
      * The creation is idempotent: a concurrent second tap finds the
      * ref stamped by the first (the stamp refuses to overwrite a ref
      * already claimed by another board, so the earlier board wins).
@@ -1759,6 +1761,48 @@ final class ProfileService {
     }
 
     /**
+     * Per-tab "reviewed" stamps for Profile Analytics (fix78).
+     * analytics_reviewed is JSON on the profile:
+     * {"overview": "<iso>", "viewers": "...", "followers": "...",
+     * "content": "..."}. A successful Editor Mode save on a tab
+     * stamps that tab; its Temporary pill then clears for EVERY
+     * range, even while the per-range is_temp markers stay truthful
+     * (the user corrects only what was wrong and confirms the rest
+     * by saving). Inspiration has no editor, so it is never stamped
+     * and its pill honestly stays.
+     */
+    public static function analyticsReviewed(array $profile): array {
+        $raw = (string)($profile['analytics_reviewed'] ?? '');
+        $dec = $raw !== '' ? json_decode($raw, true) : null;
+        if (!is_array($dec)) $dec = [];
+        $out = [];
+        foreach (['overview', 'viewers', 'followers', 'content'] as $tab) {
+            $out[$tab] = !empty($dec[$tab]);
+        }
+        return $out;
+    }
+
+    /** True when this profile's tab was reviewed (saved) in Editor Mode. */
+    public static function isTabReviewed(array $profile, string $tab): bool {
+        $r = self::analyticsReviewed($profile);
+        return !empty($r[$tab]);
+    }
+
+    /** Stamp one tab as reviewed (called on a successful tab save). */
+    public static function markTabReviewed(int $profileId, string $tab): void {
+        if (!in_array($tab, ['overview', 'viewers', 'followers', 'content'], true)) return;
+        $st = Database::pdo()->prepare('SELECT analytics_reviewed FROM profiles WHERE id=?');
+        $st->execute([$profileId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return;
+        $dec = json_decode((string)($row['analytics_reviewed'] ?? ''), true);
+        if (!is_array($dec)) $dec = [];
+        $dec[$tab] = gmdate('Y-m-d\TH:i:s\Z');
+        Database::pdo()->prepare('UPDATE profiles SET analytics_reviewed=? WHERE id=?')
+            ->execute([json_encode($dec), $profileId]);
+    }
+
+    /**
      * Overview data for one range: the stored JSON when the user saved
      * edits in Editor Mode, otherwise the seed. The returned array
      * carries 'is_temp' (true = seed, still to be corrected).
@@ -1771,11 +1815,45 @@ final class ProfileService {
             $d = json_decode($raw, true);
             if (is_array($d) && isset($d['tiles'], $d['traffic'], $d['series'], $d['days'])) {
                 $d['is_temp'] = !($d['_edited'] ?? false);
-                return $d;
+                return self::fillOverviewEmpties($d);
             }
         }
         $seed['is_temp'] = true;
-        return $seed;
+        return self::fillOverviewEmpties($seed);
+    }
+
+    /**
+     * fix78: "Not available" / empty must never show. The 365d seed
+     * leaves Est. rewards raw NULL (renders '—'); a stored save may
+     * also leave it empty. Fill $0.00 — the value every other range
+     * already shows — as a Temporary placeholder (is_temp is set by
+     * the caller and stays truthful; the user corrects it in Editor
+     * Mode). Deterministic, not a fresh roll.
+     */
+    private static function fillOverviewEmpties(array $d): array {
+        foreach (($d['tiles'] ?? []) as $i => $t) {
+            if (($t['label'] ?? '') === 'Est. rewards' && ($t['raw'] ?? null) === null) {
+                $d['tiles'][$i]['raw'] = 0;
+                $d['tiles'][$i]['display'] = '$0.00';
+            }
+        }
+        return $d;
+    }
+
+    /**
+     * Deterministic Temporary Age split for Viewers (fix78). The 365d
+     * seed never showed Age (null = honest empty state). Fill a
+     * 5-bucket split summing to 100, jittered slightly per profile
+     * (crc32 of the profile id) so profiles differ but the split is
+     * stable across reloads. Temporary placeholder — the user
+     * corrects it from real TikTok Studio data.
+     */
+    private static function tempAgeSplit(int $profileId): array {
+        $j = (int)(crc32('fix78:viewers-age:' . $profileId) % 7) - 3; // -3..+3
+        $rows = [[35 + $j, '18 - 24'], [30 - $j, '25 - 34'], [18, '35 - 44'], [10, '45 - 54'], [7, '55+']];
+        $out = [];
+        foreach ($rows as [$pct, $label]) $out[] = ['label' => $label, 'pct' => (float)$pct];
+        return $out;
     }
 
     /** Nearest standard range for a custom date span (by day count). */
@@ -2063,6 +2141,10 @@ final class ProfileService {
         $col = self::contentColumn($range);
         Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
             ->execute([json_encode($data), $id]);
+        // fix78: a successful Content save marks the Content tab
+        // reviewed; its Temporary pill clears for every range.
+        // Stamped BEFORE the backup below, so the snapshot includes it.
+        self::markTabReviewed($id, 'content');
         // Step 7: the Content top posts changed — back it up (P3 rule:
         // every profile write triggers a backup).
         Backup::requestBackup();
@@ -2196,6 +2278,11 @@ final class ProfileService {
         $col = self::overviewColumn($range);
         Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
             ->execute([json_encode($data), $id]);
+        // fix78: a successful Overview save = the user confirming the
+        // Overview tab as reviewed; its Temporary pill clears for
+        // every range (per-range is_temp stays truthful). Stamped
+        // BEFORE the backup below, so the snapshot includes it.
+        self::markTabReviewed($id, 'overview');
         // Step 3: the Overview numbers changed — back it up (see createFromReview).
         Backup::requestBackup();
         return [];
@@ -2280,6 +2367,11 @@ final class ProfileService {
         }
         if ($d === null) $d = $seed;
         $d['age'] = $d['age'] ?? $seed['age'];
+        // fix78: the 365d seed never showed Age (null). Fill the
+        // deterministic Temporary split (tempAgeSplit) instead of an
+        // empty section — still Temporary (is_temp below), still
+        // correctable in Editor Mode.
+        if ($d['age'] === null) $d['age'] = self::tempAgeSplit((int)($profile['id'] ?? 0));
         $d['y_axis_total'] = $d['y_axis_total'] ?? $seed['y_axis_total'];
         $d['y_axis_new'] = $d['y_axis_new'] ?? $seed['y_axis_new'];
         // Shared sections always come from the 7d blob.
@@ -2532,6 +2624,10 @@ final class ProfileService {
         unset($seven['is_temp']); // derived on read, never stored
         Database::pdo()->prepare("UPDATE profiles SET viewers_7d=?, updated_at=datetime('now') WHERE id=?")
             ->execute([json_encode($seven), $id]);
+        // fix78: a successful Viewers save marks the Viewers tab
+        // reviewed; its Temporary pill clears for every range.
+        // Stamped BEFORE the backup below, so the snapshot includes it.
+        self::markTabReviewed($id, 'viewers');
         // Step 4: the Viewers numbers changed — back it up (P3 rule:
         // every profile write triggers a backup).
         Backup::requestBackup();
@@ -2882,6 +2978,10 @@ final class ProfileService {
         unset($seven['is_temp']); // derived on read, never stored
         Database::pdo()->prepare("UPDATE profiles SET followers_7d=?, updated_at=datetime('now') WHERE id=?")
             ->execute([json_encode($seven), $id]);
+        // fix78: a successful Followers save marks the Followers tab
+        // reviewed; its Temporary pill clears for every range.
+        // Stamped BEFORE the backup below, so the snapshot includes it.
+        self::markTabReviewed($id, 'followers');
         // Step 5: the Followers numbers changed — back it up (P3 rule:
         // every profile write triggers a backup).
         Backup::requestBackup();

@@ -39,9 +39,11 @@ curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF" "$B/boards/demo
 # way the Apify fetch now stores createTime (date + time, app timezone).
 sqlite3 "$TMP/app.sqlite" "UPDATE analytics_boards SET period_start='2026-12-03 07:49:00' WHERE id=1;"
 # Truly minimal board (id 5, direct DB insert — bypasses Generate, so
-# NO auto-fill): the empty-section / empty-tab / hint fixture. Generate
-# now fills every section, so a POST-created board can no longer serve
-# as the "minimal" fixture.
+# NO auto-fill at insert): fix78 backfills it on first view, so it is
+# now the BACKFILL fixture — it proves a board stored with no
+# placeholders gets random Temporary values, a Draft pill and visible
+# sections, never "Not available". Generate now fills every section,
+# so a POST-created board can no longer serve as the "minimal" fixture.
 sqlite3 "$TMP/app.sqlite" "INSERT INTO analytics_boards (workspace_id, user_id, title, description, source_type, source_label, status, period_start, period_end, created_at, updated_at) SELECT workspace_id, user_id, 'Minimal board', 'Fetched from TikTok link.', 'integration', '', 'published', '2026-12-03 07:49:00', '2026-12-03 07:49:00', datetime('now'), datetime('now') FROM analytics_boards WHERE id=1;"
 sqlite3 "$TMP/app.sqlite" "INSERT INTO board_metrics (board_id, views, likes, comments, shares, saves, video_duration_s) VALUES (5, 248, 40, 3, 2, 1, 25.7);"
 mkdir -p /tmp/insight-verify
@@ -189,11 +191,14 @@ curl -s -b "$JAR" "$B/boards/4?tab=overview" -o /tmp/insight-verify/demo-overvie
 curl -s -b "$JAR" "$B/boards/4?saved=1" -o /tmp/insight-verify/demo-saved1.html
 curl -s -b "$JAR" "$B/boards/4?tab=viewers" -o /tmp/insight-verify/demo-viewers.html
 curl -s -b "$JAR" "$B/boards/4?tab=engagement" -o /tmp/insight-verify/demo-engagement.html
-# Round 19 (GAP 16): the minimal board's Engagement tab keeps the
-# empty Top words state (board 4 above is now populated).
+# Round 19 (GAP 16): board 4's Top words are POPULATED (fixture rows
+# above). fix78: the minimal board's Engagement tab is populated too
+# (backfill fills its Top words on first view), so the empty Top words
+# state is no longer reachable via this fixture — it is asserted absent.
 curl -s -b "$JAR" "$B/boards/5?tab=engagement" -o /tmp/insight-verify/min-engagement.html
-# Minimal board (id 5, no auto-fill) for the empty-section / empty-tab
-# checks; board 1 (Generate-created) for the Draft pill + editor tint.
+# Minimal board (id 5, backfilled on first view by fix78) for the
+# backfill checks; board 1 (Generate-created) for the Draft pill +
+# editor tint.
 curl -s -b "$JAR" "$B/boards/5?tab=overview" -o /tmp/insight-verify/min-overview.html
 curl -s -b "$JAR" "$B/boards/5?tab=viewers" -o /tmp/insight-verify/min-viewers.html
 curl -s -b "$JAR" "$B/boards/5?tab=engagement" -o /tmp/insight-verify/min-engagement.html
@@ -343,9 +348,10 @@ curl -s -b "$JAR" "$B/boards/1?tab=overview" -o /tmp/insight-verify/wide-overvie
 curl -s -b "$JAR" "$B/boards/1?tab=engagement" -o /tmp/insight-verify/wide-engagement.html
 curl -s -b "$JAR" "$B/boards/1?mode=edit" -o /tmp/insight-verify/wide-editor.html
 curl -s -b "$JAR" -o /tmp/insight-verify/wide.bin "$B/storage/uploads/wide.png"
-# Empty tabs on the minimal board (id 5 — already fetched above).
-# Complete-hint dismiss: the minimal board (id 5, no auto-fill) shows
-# the hint; dismissing it hides it for the session.
+# Complete-hint dismiss: fix78 backfills the minimal board (id 5) on
+# first view, so it has no missing sections and the hint no longer
+# appears on it — the dismiss route is still exercised (a no-op here)
+# and the hint's absence is asserted below.
 curl -s -b "$JAR" -c "$JAR" "$B/boards/5" -o /tmp/insight-verify/review-board-hint.html
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "$B/boards/5" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
 curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF" "$B/boards/5/hint-dismiss"
@@ -522,7 +528,7 @@ fails += not check('review board shows Draft pill + auto-filled sections, no hin
 fails += not check('review board has no banner / no Temporary tags in view mode', 'bp-temp-banner' not in rb and 'badge-temp' not in rb)
 fails += not check('complete board (demo) shows no hint', 'Complete your board' not in ov)
 rbh = load('/tmp/insight-verify/review-board-hint.html')
-fails += not check('hint lists missing sections', 'views chart' in rbh and 'retention' in rbh and 'traffic' in rbh)
+fails += not check('fix78: backfilled minimal board shows no Complete hint (nothing missing)', 'Complete your board' not in rbh)
 rbd = load('/tmp/insight-verify/review-board-dismissed.html')
 fails += not check('hint dismiss hides the hint', 'Complete your board' not in rbd)
 fails += not check('review board avg-watch summary card, no Profile views card', 'bp-sumrow' not in rb and 'of viewers watched the full video' not in rb and 'of 47.97s total duration' not in rb and 'Profile views' not in rb)
@@ -669,7 +675,7 @@ en = load('/tmp/insight-verify/demo-engagement.html')
 # rows above) — the populated table renders the words + counts. The
 # empty state is checked on the minimal board instead (below).
 fails += not check('r19-polish: engagement top words populated state renders the words table', 'Top words used in comments' in en and 'bp-words-view' in en and '>love<' in en and '>120<' in en and '>romantic<' in en)
-fails += not check('engagement top words empty state still shows on a board with no words', 'Top words used in comments' in load('/tmp/insight-verify/min-engagement.html') and 'Top word insights are not ready yet' in load('/tmp/insight-verify/min-engagement.html'))
+fails += not check('fix78: minimal board Engagement Top words are backfilled (populated, no empty state)', 'Top words used in comments' in load('/tmp/insight-verify/min-engagement.html') and 'Top word insights are not ready yet' not in load('/tmp/insight-verify/min-engagement.html'))
 fails += not check('engagement likes card + scrubber', 'Most viewers liked this video at' in en and '00:00 (82%)' in en)
 fails += not check('r3-4: the likes sentence keeps its space around the value', bool(re.search(r'Most viewers liked this video at 0:00\.', en)) and 'at0:00' not in en)
 fails += not check('r4-1: engagement rendered text keeps the likes sentence spaced',
@@ -679,8 +685,8 @@ fails += not check('bug14: scrubber time labels are grey, not bold black', '.bp-
 fails += not check('bug16: eligibility notice never shown on Engagement', 'not eligible for recommendation' not in en)
 mn = load('/tmp/insight-verify/min-overview.html')
 fails += not check('minimal board headline 248/40/3/2/1', all(x in mn for x in ['>248<', '>40<', '>3<', '>2<', '>1<']))
-fails += not check('minimal board hides traffic/search/retention', all(x not in mn for x in ['Traffic sources', 'Search queries', 'Retention rate']))
-fails += not check('minimal board key metrics show short one-line Not available', '>Not available<' in mn and 'Not available from this data source' not in mn[:mn.find('id="sec-inspiration"')])
+fails += not check('fix78: backfilled minimal board shows traffic/search/retention sections', all(x in mn for x in ['Traffic sources', 'Search queries', 'Retention rate']))
+fails += not check('fix78: backfilled minimal board key metrics never show Not available', '>Not available<' not in mn[:mn.find('id="sec-inspiration"')])
 # Round 26: all four tabs render in ONE page, so the Inspiration
 # section's empty state ("no trending posts were entered", which
 # legitimately uses the long sentence) is in the same HTML — the
@@ -699,7 +705,7 @@ fails += not check('generated board hashtag title never rendered as a heading', 
 fails += not check('generated board shows the single Draft pill', 'bp-draft' in g1)
 fails += not check('generated board has no banner / no Temporary tags in view mode', 'bp-temp-banner' not in g1 and 'badge-temp' not in g1)
 fails += not check('generated board auto-filled sections visible', all(x in g1 for x in ['Traffic sources', 'Search queries', 'Retention rate']))
-fails += not check('minimal board (no placeholders) shows no Draft pill', 'bp-draft' not in mn)
+fails += not check('fix78: backfilled minimal board shows the Draft pill (placeholders are Temporary)', 'bp-draft' in mn)
 fails += not check('complete demo board shows no Draft pill', 'bp-draft' not in ov)
 # Stored-upload serving (the live broken-thumbnail root cause) + the
 # stale-path guard: a missing file must never render a broken <img>.
@@ -716,9 +722,9 @@ fails += not check('stale board still shows duration badge', '25.7s' in mst)
 # empty tab shows the short "No data yet" line + Editor Mode link.
 fails += not check('minimal board shows all four tabs', all(x in mn for x in ['?tab=inspiration', '?tab=overview', '?tab=viewers', '?tab=engagement']))
 mv = load('/tmp/insight-verify/min-viewers.html')
-fails += not check('empty Viewers tab shows No data yet + Open Editor Mode', 'No data yet.' in mv and 'Open Editor Mode' in mv)
+fails += not check('fix78: backfilled Viewers tab has data (no No data yet empty state)', 'No data yet.' not in mv and '>Open Editor Mode<' not in mv)
 me = load('/tmp/insight-verify/min-engagement.html')
-fails += not check('empty Engagement tab shows No data yet + Top words always', 'No data yet.' in me and 'Top words used in comments' in me and 'Top word insights are not ready yet' in me)
+fails += not check('fix78: backfilled Engagement tab has data (no No data yet empty state)', 'No data yet.' not in me and 'Top word insights are not ready yet' not in me)
 # Typography match (side-by-side vs the real TikTok screenshots):
 # title 20/700, posted 15/400, counts 15/600 with 20px icons, tabs
 # Section matching 1 (2026-12-04) supersedes the old typography pins
@@ -884,22 +890,24 @@ fails += not check('editor in-place: no bottom explanatory card', 'Save validate
 fails += not check('editor tints placeholder fields amber', 'ed-temp' in ed2)
 fails += not check('editor shows the Draft pill too', 'bp-draft' in ed2)
 ed5 = load('/tmp/insight-verify/min5-editor.html')
-fails += not check('minimal board editor has no amber tint (nothing temporary)', 'ed-temp' not in ed5)
-fails += not check('minimal board editor shows no Draft pill', 'bp-draft' not in ed5)
+fails += not check('fix78: backfilled minimal board editor tints placeholder fields amber', 'ed-temp' in ed5)
+fails += not check('fix78: backfilled minimal board editor shows the Draft pill', 'bp-draft' in ed5)
 # REMAINING 3: an empty list must render ZERO rows in the editor — the
 # old blank-row-for-empty-group came back after every save + reload
-# (top words, search, cities). Board 5 stores none of them.
-fails += not check('r3-3: empty top words render zero editor rows (no ghost row)', 'name="words[word][]"' not in ed5)
-fails += not check('r3-3: empty search queries render zero editor rows (no ghost row)', 'name="search[label][]"' not in ed5)
-fails += not check('r3-3: empty city drill-down renders zero editor rows (no ghost row)', 'name="children[label][]"' not in ed5)
-fails += not check('r3-3: empty locations render zero editor rows (no ghost row)', 'name="audience[location][label][]"' not in ed5)
+# (top words, search, cities). fix78 backfills board 5 on first view,
+# so its lists are populated now — the editor must render a row per
+# stored (Temporary) value, never a ghost blank row.
+fails += not check('fix78: backfilled top words render editor rows (one per stored value)', 'name="words[word][]"' in ed5)
+fails += not check('fix78: backfilled search queries render editor rows (one per stored value)', 'name="search[label][]"' in ed5)
+fails += not check('fix78: backfilled city drill-down renders editor rows (one per stored value)', 'name="children[label][]"' in ed5)
+fails += not check('fix78: backfilled locations render editor rows (one per stored value)', 'name="audience[location][label][]"' in ed5)
 fails += not check('leftover4: empty-section editor renders chart frames to type into', 'data-chart="views"' in ed5 and 'data-curve="retention"' in ed5 and 'data-curve="likes"' in ed5)
-fails += not check('leftover4: empty frames have no dots until points are typed', ed5.count('chart-point') == 0)
+fails += not check('fix78: backfilled frames have dots (Temporary points, editable)', ed5.count('chart-point') > 0)
 # Round 37: the "Inspiration & notes" card (which carried the Period
 # line) is gone, so the minimal board editor shows no Period line.
 fails += not check('leftover6: minimal board editor shows no Inspiration Period line (notes card removed)', 'Period:' not in ed5)
 mn5 = load('/tmp/insight-verify/min-overview.html')
-fails += not check('leftover4: empty-section view mode shows no chart svg (Not available instead)', 'data-chart="views"' not in mn5 and 'data-curve="retention"' not in mn5)
+fails += not check('fix78: backfilled view mode shows chart svg (Temporary data, never Not available)', 'data-chart="views"' in mn5 and 'data-curve="retention"' in mn5)
 # Fix round (Bug 2/3/4/5/6/8): editor touched tracking + typeable dates,
 # end-anchored curve labels, review loading state + sticky Generate bar.
 fails += not check('editor carries the touched tracker (Draft lifecycle)', 'id="editor-touched"' in ed2)

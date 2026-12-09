@@ -84,6 +84,10 @@ CREATE TABLE IF NOT EXISTS analytics_boards (
   -- insights" never depends on fuzzy title matching again. Empty for
   -- boards created any other way (link fetch, manual, CSV, demo).
   profile_video_ref TEXT DEFAULT '',
+  -- fix78: board-level "reviewed" stamp (see Database.php $badd).
+  -- A successful Editor Mode save sets it; the Draft pill clears
+  -- while untouched per-field Temporary markers stay truthful.
+  reviewed_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   deleted_at TEXT
@@ -285,6 +289,12 @@ CREATE TABLE IF NOT EXISTS profiles (
   content_28d TEXT DEFAULT '',
   content_60d TEXT DEFAULT '',
   content_365d TEXT DEFAULT '',
+  -- fix78: per-tab "reviewed" stamp for Profile Analytics, JSON
+  -- {"overview": "<iso>", "viewers": "...", "followers": "...",
+  -- "content": "..."}. A successful Editor Mode save on a tab sets
+  -- that tab's stamp; its Temporary pill then clears for every
+  -- range. Inspiration is never stamped (no editor).
+  analytics_reviewed TEXT NOT NULL DEFAULT '',
   source_type TEXT NOT NULL DEFAULT 'integration' CHECK (source_type IN ('manual','integration')),
   source_label TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

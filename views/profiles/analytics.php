@@ -26,6 +26,11 @@ $ov = $overview;
 $range = $range ?? '7d';
 $baseRange = $baseRange ?? $range;
 $tab = $tab ?? 'overview';
+// fix78: per-tab reviewed stamps (see ProfileService::analyticsReviewed).
+// A tab the user saved in Editor Mode is reviewed — its Temporary pill
+// and note hide for every range, even while per-range is_temp stays
+// truthful. Inspiration has no editor and is never reviewed.
+$reviewed = ProfileService::analyticsReviewed($p);
 $custom = $custom ?? null;
 $edit = ($mode ?? 'view') === 'edit' && Auth::canEdit();
 $errors = $editErrors ?? [];
@@ -285,7 +290,7 @@ $fmtDateShort = function (string $d): string {
   <?php endif; ?>
   <?php $tempData = $tab === 'viewers' ? $viewers : ($tab === 'followers' ? $followers : ($tab === 'inspiration' ? $inspiration : ($tab === 'content' ? $contentRanges[$contentRangeKey] : $ov))); ?>
   <?php if (!$edit): ?>
-    <div class="pa-temp-row"<?= ($tempData['is_temp'] ?? true) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tab === 'viewers' ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'followers' ? 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'inspiration' ? 'Inspiration topics are placeholders from the recording’s values ledger (Dec 7, 2026).' : ($tab === 'content' ? 'Top posts are placeholders — tap “Analytics” above to correct them in Editor Mode.' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.'))) ?></span></div>
+    <div class="pa-temp-row"<?= (($tempData['is_temp'] ?? true) && !($reviewed[$tab] ?? false)) ? '' : ' style="display:none"' ?>><span class="pa-temp-pill">Temporary</span><span class="pa-temp-note" id="pa-temp-note"><?= $tab === 'viewers' ? 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'followers' ? 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.' : ($tab === 'inspiration' ? 'Inspiration topics are placeholders from the recording’s values ledger (Dec 7, 2026).' : ($tab === 'content' ? 'Top posts are placeholders — tap “Analytics” above to correct them in Editor Mode.' : 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.'))) ?></span></div>
   <?php endif; ?>
   <nav class="pa-tabs" role="tablist" aria-label="Analytics sections">
     <?php foreach ($tabs as [$key, $label]): ?>
@@ -388,8 +393,8 @@ $fmtDateShort = function (string $d): string {
       </div>
       <span class="pa-chev" aria-hidden="true">›</span>
     </div>
-    <?php if (($ov['is_temp'] ?? true)): ?>
-      <p class="pa-note">Temporary — these Overview numbers are placeholders from the recording's values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once a range is saved.</p>
+    <?php if (($ov['is_temp'] ?? true) && !($reviewed['overview'] ?? false)): ?>
+      <p class="pa-note">Temporary — these Overview numbers are placeholders from the recording's values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once you save.</p>
     <?php endif; ?>
   </div>
 
@@ -437,7 +442,7 @@ $fmtDateShort = function (string $d): string {
         </div>
       <?php endif; ?>
     </section>
-    <p class="pa-note" id="pa-content-note"<?= ($content['is_temp'] ?? true) ? '' : ' style="display:none"' ?>>Temporary — these top posts are placeholders from the recording's values ledger (Dec 4, 2026). Per-range values are TikTok Studio data the profile fetch does not return, so rows the recording didn't show are left out rather than guessed.</p>
+    <p class="pa-note" id="pa-content-note"<?= (($content['is_temp'] ?? true) && !($reviewed['content'] ?? false)) ? '' : ' style="display:none"' ?>>Temporary — these top posts are placeholders from the recording's values ledger (Dec 4, 2026). Per-range values are TikTok Studio data the profile fetch does not return, so rows the recording didn't show are left out rather than guessed.</p>
   </div>
 
   <?php /* ---- Viewers panel (Step 4, spec §5, frames f_0203–f_0335) ----
@@ -673,7 +678,7 @@ $fmtDateShort = function (string $d): string {
         <?php endforeach; ?>
       </div>
     </section>
-    <p class="pa-note" id="pa-viewers-note"<?= ($viewers['is_temp'] ?? true) ? '' : ' style="display:none"' ?>>Temporary — these Viewers numbers are placeholders from the recording's values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once a range is saved.</p>
+    <p class="pa-note" id="pa-viewers-note"<?= (($viewers['is_temp'] ?? true) && !($reviewed['viewers'] ?? false)) ? '' : ' style="display:none"' ?>>Temporary — these Viewers numbers are placeholders from the recording's values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once you save.</p>
   </div>
 
   <?php /* ---- Followers panel (Step 5, spec §6, frames f_0336–f_0432) ----
@@ -877,7 +882,7 @@ $fmtDateShort = function (string $d): string {
         </div>
       <?php endif; ?>
     </section>
-    <p class="pa-note" id="pa-followers-note"<?= ($followers['is_temp'] ?? true) ? '' : ' style="display:none"' ?>>Temporary — these Followers numbers are placeholders from the recording’s values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once a range is saved.</p>
+    <p class="pa-note" id="pa-followers-note"<?= (($followers['is_temp'] ?? true) && !($reviewed['followers'] ?? false)) ? '' : ' style="display:none"' ?>>Temporary — these Followers numbers are placeholders from the recording’s values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once you save.</p>
   </div>
 
   <?php /* ---- Inspiration panel (Step 6, spec §7, frames f_0436–f_0440) ----
@@ -964,6 +969,10 @@ $fmtDateShort = function (string $d): string {
   // Step 6 — Inspiration data (seed ledger; always Temporary, no
   // Editor Mode — the tab is auto/random per the brief).
   var INSPIRATION = <?= json_encode($inspiration, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  // fix78: per-tab reviewed stamps (server) — a tab saved in Editor
+  // Mode is reviewed; updateTempRow hides its Temporary pill + note
+  // for every range. Inspiration is never reviewed (no editor).
+  var REVIEWED = <?= json_encode($reviewed, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   var currentInspSub = 'trending';
   var currentFollowersMetric = 'total';
   var currentFollowersSub = 'gender';
@@ -1327,22 +1336,22 @@ $fmtDateShort = function (string $d): string {
     var show = false, text = '';
     if (currentTab === 'followers') {
       var fd = FOLLOWERS[currentRange];
-      show = !!(fd && fd.is_temp);
+      show = !!(fd && fd.is_temp) && !REVIEWED.followers;
       text = 'Followers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.';
       if (fNote) fNote.style.display = show ? '' : 'none';
     } else if (currentTab === 'viewers') {
       var vd = VIEWERS[currentRange];
-      show = !!(vd && vd.is_temp);
+      show = !!(vd && vd.is_temp) && !REVIEWED.viewers;
       text = 'Viewers numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.';
       if (vNote) vNote.style.display = show ? '' : 'none';
     } else if (currentTab === 'overview') {
       var od = DATA[currentRange];
-      show = !!(od && od.is_temp);
+      show = !!(od && od.is_temp) && !REVIEWED.overview;
       text = 'Overview numbers are placeholders — tap “Analytics” above to correct them in Editor Mode.';
       if (ovNote) ovNote.style.display = show ? '' : 'none';
     } else if (currentTab === 'content') {
       var cd = CONTENT[currentRange];
-      show = !!(cd && cd.is_temp);
+      show = !!(cd && cd.is_temp) && !REVIEWED.content;
       text = 'Top posts are placeholders — tap “Analytics” above to correct them in Editor Mode.';
       if (cNote) cNote.style.display = show ? '' : 'none';
     } else if (currentTab === 'inspiration') {

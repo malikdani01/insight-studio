@@ -1264,19 +1264,25 @@ final class BoardService {
     /**
      * Create the board from a reviewed fetch + the average watch time the
      * user entered. Only the fetched public fields + the entered average
-     * watch time (+ optional new followers) are stored. Total play time,
-     * watched-full %, retention, traffic, demographics, search and
-     * likes-timing are NOT derived or filled here — they stay Not
-     * available until the user enters them from their own TikTok Studio
-     * record (form / Editor Mode). Returns the new board id.
+     * watch time (+ optional new followers) are stored directly here.
+     * Total play time, watched-full %, retention, traffic,
+     * demographics, search and likes-timing are NOT derived or filled
+     * in this direct store — addPlaceholders (called below) fills
+     * them as Temporary placeholders, so nothing shows "Not
+     * available" (fix78: a random average watch when none was
+     * entered, Total play derived from views x avg). The user
+     * corrects the placeholders from their own TikTok Studio record
+     * in Editor Mode. Returns the new board id.
      */
     public static function createFromReview(int $wsId, int $userId, array $review, ?float $avgWatch = null, $newFollowers = null): int {
         // Step 10: $avgWatch is NULL when the fetch cannot provide it
         // (a profile grid video has no average watch time — the Generate
         // flow requires the user to enter one, so it always passes a
-        // float there). NULL flows through to saveMetrics as NULL, so
-        // the board shows "Not available" and the field stays Temporary
-        // instead of a 0.0s average watch presented as fetched data.
+        // float there). NULL flows through to saveMetrics as NULL;
+        // addPlaceholders (below) then fills a random Temporary
+        // placeholder (fix78), so the board never shows "Not
+        // available" and the field stays Temporary instead of a 0.0s
+        // average watch presented as fetched data.
         $posted = $review['posted_at'] ?? null;
         $id = self::create($wsId, $userId, [
             'title' => ($review['title'] ?? '') !== '' ? (string)$review['title'] : 'TikTok video',
@@ -1431,6 +1437,42 @@ final class BoardService {
      * only empty fields are filled. Returns the list of filled section
      * labels (empty when nothing was missing — the fill is idempotent).
      */
+    /**
+     * Deterministic pseudo-random Temporary value (fix78). "Not
+     * available" must never show: a missing Key metric gets a random
+     * plausible placeholder instead, marked 'temporary' so the user
+     * corrects it from real TikTok Studio data. The value is derived
+     * from a crc32 of (board id + field key) — the same board+field
+     * always rolls the same value, so a re-fill (or a race) never
+     * changes the number, and no global RNG state is touched. The
+     * STORED value is what renders after the first fill, so the
+     * number is stable across reloads by construction.
+     */
+    private static function tempRoll(int $boardId, string $key, float $min, float $max, float $step): float {
+        $h = crc32('fix78:' . $boardId . ':' . $key);
+        $steps = (int)floor(($max - $min) / $step);
+        return round($min + (($h % ($steps + 1)) * $step), 1);
+    }
+
+    /**
+     * True when a board still has a fillable gap (fix78 backfill
+     * gate). addPlaceholders only fills empty sections, so the gate
+     * is a cheap read-only check: a NULL average watch / total play
+     * (the "Not available" Key metrics), or an empty views chart,
+     * retention curve, traffic, or search section. A board with no
+     * gaps is never rewritten on view.
+     */
+    public static function needsPlaceholders(array $board): bool {
+        $m = $board['metrics'] ?? [];
+        if (($m['avg_watch_time_s'] ?? null) === null) return true;
+        if (($m['total_play_time_s'] ?? null) === null) return true;
+        if (empty($board['series'])) return true;
+        if (empty($board['retention'])) return true;
+        if (empty($board['audience']['traffic'] ?? [])) return true;
+        if (empty($board['search'])) return true;
+        return false;
+    }
+
     public static function addPlaceholders(int $wsId, int $userId, array $board): array {
         $id = (int)$board['id'];
         $m = $board['metrics'] ?? [];
@@ -1488,8 +1530,32 @@ final class BoardService {
                 if (array_key_exists('most_liked_at', $fillMetrics)) $prov[] = 'metrics.most_liked_at';
             }
             // --- Key metrics that can be derived from what is known. ---
-            if (($m['total_play_time_s'] ?? null) === null && $views !== null && $avg !== null) {
-                $fillMetrics['total_play_time_s'] = (int)round($views * $avg);
+            // fix78: "Not available" must NEVER show. Average watch
+            // time is the one Key metric the fetch can never provide
+            // and nothing above fills — a NULL here left both it and
+            // Total play time (views x avg) as "Not available". Fill
+            // a random plausible placeholder (2.0–8.0s, one decimal,
+            // never above 80% of the video's own duration) with
+            // provenance 'temporary', so the user corrects it from
+            // real TikTok Studio data. Deterministic per board+field
+            // (tempRoll) and STORED, so the number never moves.
+            $effAvg = $avg;
+            if (($m['avg_watch_time_s'] ?? null) === null) {
+                $avgFill = self::tempRoll($id, 'avg_watch_time_s', 2.0, 8.0, 0.1);
+                if ($dur !== null && $dur > 0) $avgFill = min($avgFill, max(1.0, round($dur * 0.8, 1)));
+                $fillMetrics['avg_watch_time_s'] = $avgFill;
+                $effAvg = $avgFill;
+            }
+            if (($m['total_play_time_s'] ?? null) === null && $views !== null && $effAvg !== null) {
+                $fillMetrics['total_play_time_s'] = (int)round($views * $effAvg);
+            }
+            // No views to derive from: a random plausible total play
+            // time (10–300 hours + 0–59 minutes) instead of "Not
+            // available". Still 'temporary', still correctable.
+            if (($m['total_play_time_s'] ?? null) === null && $views === null
+                && !array_key_exists('total_play_time_s', $fillMetrics)) {
+                $fillMetrics['total_play_time_s'] = (int)self::tempRoll($id, 'total_play_time_s', 10, 300, 1) * 3600
+                    + (int)self::tempRoll($id, 'total_play_mins', 0, 59, 1) * 60;
             }
             if (($m['watched_full_pct'] ?? null) === null && empty($board['retention'])) {
                 $fillMetrics['watched_full_pct'] = 1.0;
@@ -1502,7 +1568,7 @@ final class BoardService {
                 $fillMetrics['total_viewers_delta'] = (int)round($views * 0.01);
                 $fillMetrics['total_viewers_delta_label'] = 'vs 1d ago';
             }
-            foreach (['total_play_time_s', 'watched_full_pct', 'new_followers', 'total_viewers', 'total_viewers_delta'] as $k) {
+            foreach (['total_play_time_s', 'avg_watch_time_s', 'watched_full_pct', 'new_followers', 'total_viewers', 'total_viewers_delta'] as $k) {
                 if (array_key_exists($k, $fillMetrics)) $prov[] = 'metrics.' . $k;
             }
             if ($fillMetrics) {
@@ -1546,9 +1612,13 @@ final class BoardService {
                 self::saveMetricSeries($id, 'total_play', $pts);
                 $filled[] = 'total play trend'; $prov[] = 'series.total_play';
             }
-            if (empty($trends['avg_watch']) && $avg !== null) {
+            // fix78: the avg-watch trend uses the EFFECTIVE avg
+            // (the random Temporary fill when the fetch gave none),
+            // not just the originally-stored $avg — otherwise a
+            // board whose avg was just filled still shows no trend.
+            if (empty($trends['avg_watch']) && $effAvg !== null) {
                 $pts = [];
-                foreach ($trendLabels as $lab) $pts[] = ['label' => $lab, 'value' => $avg];
+                foreach ($trendLabels as $lab) $pts[] = ['label' => $lab, 'value' => $effAvg];
                 self::saveMetricSeries($id, 'avg_watch', $pts);
                 $filled[] = 'avg watch trend'; $prov[] = 'series.avg_watch';
             }
@@ -1638,8 +1708,18 @@ final class BoardService {
         return $out;
     }
 
-    /** True when ANY stored field on the board is a temporary placeholder. */
+    /** True when ANY stored field on the board is a temporary placeholder.
+     * fix78 (2026-12-09): the Draft condition is board-level, not
+     * field-level. A board the user has REVIEWED (reviewed_at set by a
+     * successful Editor Mode save) is no longer a Draft even while
+     * untouched per-field Temporary markers stay truthful — the user
+     * corrects only the 1–2 sections that were wrong and confirms the
+     * rest as correct by saving. The field-level markers are NOT
+     * flipped here (fix71 behaviour, unchanged): only the pill
+     * condition honours the review. A never-reviewed board is a Draft
+     * while ANY stored field is still a placeholder. */
     public static function hasTemporary(array $board): bool {
+        if (!empty($board['reviewed_at'])) return false;
         foreach (($board['field_sources'] ?? []) as $k => $s) {
             // Round 37: stored inspiration rows are inert (the fixed
             // list renders instead, and the section has no editor
@@ -1649,6 +1729,22 @@ final class BoardService {
             if ($s === 'temporary') return true;
         }
         return false;
+    }
+
+    /**
+     * Back URL for a board (fix78): the video player for THAT video —
+     * /profiles/{id}?video={index} (the ?video=N deep-link opens the
+     * player at that video; the player's own back button closes it to
+     * the profile grid). A board without a profile_video_ref has no
+     * video to return to, so it falls back to the boards list (the
+     * old behaviour). The button's appearance never changes — this
+     * only picks its destination.
+     */
+    public static function playerUrl(array $board): string {
+        if (preg_match('/^profile:(\d+):(\d+)$/', (string)($board['profile_video_ref'] ?? ''), $m)) {
+            return '/profiles/' . (int)$m[1] . '?video=' . (int)$m[2];
+        }
+        return '/boards';
     }
 
     /**
@@ -2117,6 +2213,16 @@ final class BoardService {
             // date; recompute it after every editor save (a posted-date
             // move or a chart edit can change the span).
             self::refreshPeriodEnd($wsId, $id);
+            // fix78: a successful Editor Mode save = the user
+            // confirming the board as reviewed. Stamp reviewed_at so
+            // the board-level Draft pill clears (hasTemporary) while
+            // the per-field Temporary markers stay truthful — the
+            // user corrected the sections that were wrong and knows
+            // the rest is correct. Set on ANY successful save, even
+            // one with no value changes (reviewing everything and
+            // finding it correct is still a review); a failed save
+            // never reaches here (validation returns before commit).
+            $pdo->prepare("UPDATE analytics_boards SET reviewed_at=datetime('now') WHERE id=?")->execute([$id]);
             $pdo->commit();
             // Step 3: the analysis changed — back it up.
             Backup::requestBackup();

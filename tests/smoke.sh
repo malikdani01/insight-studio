@@ -117,11 +117,14 @@ ck "dashboard total is now 1" "1" "http://localhost:8123/dashboard"
 # --- Phase 2: board detail + Editor Mode over HTTP ---
 ck "board detail loads" "Video analysis" "http://localhost:8123/boards/1"
 ck "view mode shows TikTok Studio button" "TikTok Studio" "http://localhost:8123/boards/1"
-ck "missing detail shows short Not available in tiles" "Not available" "http://localhost:8123/boards/1"
+# fix78: the user directed that "Not available" never show — Generate
+# auto-fills the missing key metrics with random Temporary values, so
+# the tiles show filled values (and the Draft pill) instead of NA.
+MIN_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1")
+if echo "$MIN_BODY" | grep -q "Not available"; then echo "FAIL fix78: no Not available in tiles (random Temporary fill)"; fail=$((fail+1)); else echo "PASS fix78: no Not available in tiles (random Temporary fill)"; pass=$((pass+1)); fi
 # Generate auto-fills the empty sections as Draft placeholders (no
 # duration on this board, so Retention stays hidden — it cannot be
 # built without one). The board carries the single small Draft pill.
-MIN_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1")
 if echo "$MIN_BODY" | grep -q "Not available from this data source"; then echo "FAIL tiles never use the long 3-line sentence"; fail=$((fail+1)); else echo "PASS tiles never use the long 3-line sentence"; pass=$((pass+1)); fi
 if echo "$MIN_BODY" | grep -q "Search queries"; then echo "PASS Generate auto-fills Search section (Draft)"; pass=$((pass+1)); else echo "FAIL Generate auto-fills Search section (Draft)"; fail=$((fail+1)); fi
 if echo "$MIN_BODY" | grep -q "Traffic sources"; then echo "PASS Generate auto-fills Traffic section (Draft)"; pass=$((pass+1)); else echo "FAIL Generate auto-fills Traffic section (Draft)"; fail=$((fail+1)); fi

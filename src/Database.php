@@ -87,7 +87,14 @@ final class Database {
             // video it analyses ("profile:<id>:<index>") — see
             // ProfileService::videoBoardRef. Empty for boards created
             // any other way.
-            'profile_video_ref' => "TEXT DEFAULT ''"];
+            'profile_video_ref' => "TEXT DEFAULT ''",
+            // fix78: board-level "reviewed" stamp. A successful Editor
+            // Mode save = the user confirming the board as reviewed,
+            // so the board-level Draft pill clears even while
+            // untouched per-field Temporary markers stay truthful
+            // (fix71 field-level behaviour, unchanged). NULL = never
+            // reviewed (Draft shows while any temporary remains).
+            'reviewed_at' => 'TEXT'];
         foreach ($badd as $col => $type) {
             if (!in_array($col, $bcols, true)) {
                 self::pdo()->exec("ALTER TABLE analytics_boards ADD COLUMN {$col} {$type}");
@@ -129,6 +136,16 @@ final class Database {
             if (!in_array($col, $pcols, true)) {
                 self::pdo()->exec("ALTER TABLE profiles ADD COLUMN {$col} {$type}");
             }
+        }
+        // fix78: per-tab "reviewed" stamp for Profile Analytics
+        // (JSON: {"overview": "<iso>", "viewers": "...", ...}).
+        // A successful Editor Mode save on a tab = the user
+        // confirming that tab as reviewed, so its Temporary pill
+        // clears for every range even while the per-range is_temp
+        // markers stay truthful. Inspiration has no editor, so it
+        // is never stamped and its pill honestly stays.
+        if (!in_array('analytics_reviewed', $pcols, true)) {
+            self::pdo()->exec("ALTER TABLE profiles ADD COLUMN analytics_reviewed TEXT NOT NULL DEFAULT ''");
         }
         // Profile p9corr — verified flag (TikWM/Novi fetch, 1 = the
         // account carries TikTok's blue verification check). Rendered
