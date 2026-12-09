@@ -10248,6 +10248,155 @@ check('fix64: GET /boards/new clears $_SESSION[profile_job_id] when the loaded j
     str_contains($idxSrc, 'fix64 (fix63 audit)')
     && substr_count($idxSrc, "unset(\$_SESSION['profile_job_id']);") >= 2);
 
+// --- fix65 (2026-12-09): Render OOM crash loop on the 512 MB Free plan ---
+// Root cause (proven by measurement, see
+// ~/workspace/.local-test/fix65/proof/fix65-summary.md): at deploy
+// time the container holds ~200 MB of Apache children (mpm_prefork
+// defaults: 5 spare children, MaxRequestWorkers 150, never recycled
+// — one PHP process serving the app is ~41 MB RSS) PLUS a warm-up
+// worker (PHP ~33 MB + yt-dlp ~51 MB) PLUS a fetch worker (same
+// ~83 MB) downloading concurrently — ~370 MB before page cache and
+// spikes, and the 512 MB killer fires. Live: 5 crashes 11:24–11:37
+// after deploy #47, each recovered 1–3 min later; job 40's worker
+// was killed mid-fetch (stuck at "Fetching the profile", no count).
+// Fix, three parts: (1) cap Apache (StartServers 2, MaxSpare 3,
+// MaxRequestWorkers 8, recycle children after 200 requests);
+// (2) cap every PHP process at 96M (observed peaks ~41 MB);
+// (3) serialize downloads — the warm-up NEVER downloads while a
+// fetch job is running (gate at run start + yield between videos),
+// so at most one yt-dlp runs at a time. A --depth 1 backup clone
+// was measured and REJECTED (no RSS saving for additive history).
+$f65Wid = (function () use ($pdo, $uid): int {
+    $pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix65','fix65')")->execute();
+    $w = (int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$w, $uid, 'owner']);
+    return $w;
+})();
+$f65VidDir = sys_get_temp_dir() . '/insight-fix65-vids-' . bin2hex(random_bytes(4));
+mkdir($f65VidDir, 0770, true);
+$f65Calls = 0;
+$f65Made = [];
+$f65TreeDir = APP_ROOT . '/storage/profile-videos';
+@mkdir($f65TreeDir, 0770, true);
+$f65Runner = function (string $cmd) use (&$f65Calls, &$f65Made, $f65TreeDir): array {
+    $f65Calls++;
+    if (str_contains($cmd, '--version')) return [0, '2026.12.06'];
+    if (!preg_match("/--output '([^']+)'/", $cmd, $m)) return [1, 'no --output'];
+    $target = str_replace('%(ext)s', 'webm', $m[1]);
+    @mkdir(dirname($target), 0770, true);
+    file_put_contents($target, "\x1A\x45\xDF\xA3" . str_repeat('x', 2000));
+    @copy($target, $f65TreeDir . '/' . basename($target));
+    $f65Made[] = basename($target);
+    return [0, ''];
+};
+FeedWarmupService::$videoDir = $f65VidDir;
+FeedWarmupService::$downloadRunner = $f65Runner;
+FeedWarmupService::$yieldSleepSeconds = 1;
+$f65MkVideo = function (string $id, string $un, ?string $local): array {
+    return ['title' => 'Fix65 ' . $id, 'cover_url' => '', 'cover_path' => '',
+        'views' => 1000, 'posted_at' => '2026-12-08 10:00:00', 'duration_s' => 3.0,
+        'video_url' => 'https://www.tiktok.com/@' . $un . '/video/' . $id,
+        'pinned' => false, 'play_urls' => [], 'video_id' => $id,
+        'music' => '', 'music_cover' => '', 'region' => null,
+        'likes' => 10, 'comments' => 0, 'shares' => 0, 'saves' => 0,
+        'author_avatar' => '', 'local_path' => $local ?? ''];
+};
+$f65Ins = function (string $un, array $videos) use ($pdo, $f65Wid, $uid, $f49Cols): int {
+    $pdo->prepare("INSERT INTO profiles $f49Cols VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        ->execute([$f65Wid, $uid, $un, 'Fix65 ' . $un, '', '', '', 0, 0, 0, count($videos), '0',
+            json_encode($videos), 0, '[]', 0, '', 0, '', 0, '', 0, 'integration', 'test']);
+    return (int)$pdo->lastInsertId();
+};
+$f65OwnId = $f65Ins('vaultclips9', [
+    $f65MkVideo('9001', 'vaultclips9', '/storage/profile-videos/f65-present.webm'),
+    $f65MkVideo('9002', 'vaultclips9', ''),
+]);
+$f65P1Id = $f65Ins('f65pool1', [$f65MkVideo('9101', 'f65pool1', '')]);
+file_put_contents($f65VidDir . '/f65-present.webm', "\x1A\x45\xDF\xA3" . str_repeat('x', 2000));
+file_put_contents($f65TreeDir . '/f65-present.webm', "\x1A\x45\xDF\xA3" . str_repeat('x', 2000));
+$f65Made[] = 'f65-present.webm';
+$f65Dec = function (int $pid) use ($pdo): array {
+    $r = $pdo->query('SELECT * FROM profiles WHERE id=' . $pid)->fetch(PDO::FETCH_ASSOC);
+    $r['videos'] = json_decode((string)$r['videos'], true) ?: [];
+    return $r;
+};
+$f65Day = date('Y-m-d');
+$f65Home = [FeedService::itemFromVideo($f65Dec($f65P1Id), $f65Dec($f65P1Id)['videos'][0], 0, false)];
+$pdo->prepare('INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)')
+    ->execute([$f65Wid, $f65Day, 'home', '', json_encode($f65Home)]);
+$pdo->prepare('INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)')
+    ->execute([$f65Wid, $f65Day, 'friends', '', '[]']);
+$f65Job = function (string $status, string $heartbeat) use ($pdo, $f65Wid, $uid): int {
+    $pdo->prepare("INSERT INTO fetch_jobs (workspace_id, user_id, username, input, status, stage, heartbeat_at, updated_at) VALUES (?,?,?,?,?,?,?,datetime('now'))")
+        ->execute([$f65Wid, $uid, 'vaultclips9', 'vaultclips9', $status, 'downloading', $heartbeat]);
+    return (int)$pdo->lastInsertId();
+};
+$f65JobStatus = function (int $id) use ($pdo): string {
+    return (string)$pdo->query('SELECT status FROM fetch_jobs WHERE id=' . $id)->fetchColumn();
+};
+check('fix65: hasRunningJob is false with no fetch jobs',
+    FetchJobService::hasRunningJob($f65Wid) === false);
+$f65JobId = $f65Job('running', date('Y-m-d H:i:s'));
+check('fix65: hasRunningJob is true while a fresh running fetch job exists',
+    FetchJobService::hasRunningJob($f65Wid) === true);
+check('fix65: runWarmup does NOT download while a fetch is running (ran=false, error=fetch_running, runner never called)',
+    (function () use ($f65Wid, $f65Day, &$f65Calls): bool {
+        $f65Calls = 0;
+        $r = FeedWarmupService::runWarmup($f65Wid, $f65Day, 60);
+        return ($r['ran'] ?? true) === false && ($r['error'] ?? '') === 'fetch_running' && $f65Calls === 0;
+    })());
+check('fix65: maybeRequestWarmup is a no-op while a fetch is running (no worker spawned)',
+    FeedWarmupService::maybeRequestWarmup($f65Wid) === false);
+check('fix65: waitForFetchIdle returns false while a fetch runs (deadline passes) and true once it clears',
+    (function () use ($f65Wid, $f65JobId, $pdo): bool {
+        if (FeedWarmupService::waitForFetchIdle($f65Wid, time() + 2) !== false) return false;
+        $pdo->prepare("UPDATE fetch_jobs SET status='complete' WHERE id=?")->execute([$f65JobId]);
+        return FeedWarmupService::waitForFetchIdle($f65Wid, time() + 5) === true;
+    })());
+check('fix65: runWarmup proceeds once the fetch completes (ran=true, all 3 targets ready)',
+    (function () use ($f65Wid, $f65Day): bool {
+        $r = FeedWarmupService::runWarmup($f65Wid, $f65Day, 60);
+        return ($r['ok'] ?? false) === true && ($r['ran'] ?? false) === true
+            && ($r['total'] ?? 0) === 3 && ($r['done'] ?? 0) === 3;
+    })());
+check('fix65: hasRunningJob is false once the running job heartbeat is stale (swept to failed, warm-up unblocked)',
+    (function () use ($f65Wid, $f65Day, $pdo, $f65P1Id, $uid): bool {
+        $staleId = (function () use ($pdo, $f65Wid, $uid): int {
+            $pdo->prepare("INSERT INTO fetch_jobs (workspace_id, user_id, username, input, status, stage, heartbeat_at, updated_at) VALUES (?,?,?,?, 'running', 'downloading', datetime('now','-10 minutes'), datetime('now'))")
+                ->execute([$f65Wid, $uid, 'vaultclips9', 'vaultclips9']);
+            return (int)$pdo->lastInsertId();
+        })();
+        if (FetchJobService::hasRunningJob($f65Wid) !== false) return false;
+        if ((string)$pdo->query('SELECT status FROM fetch_jobs WHERE id=' . $staleId)->fetchColumn() !== 'failed') return false;
+        // Make one video missing again — the stale job must not block the re-warm.
+        $row = $pdo->query('SELECT videos FROM profiles WHERE id=' . $f65P1Id)->fetch(PDO::FETCH_ASSOC);
+        $vs = json_decode((string)$row['videos'], true) ?: [];
+        $lp = (string)($vs[0]['local_path'] ?? '');
+        @unlink(sys_get_temp_dir() . '/insight-fix65-vids-' . basename($lp));
+        ProfileService::setVideoLocalPath($f65Wid, $f65P1Id, 0, '');
+        $r = FeedWarmupService::runWarmup($f65Wid, $f65Day, 60);
+        return ($r['ran'] ?? false) === true && ($r['done'] ?? 0) === 3;
+    })());
+check('fix65: Dockerfile caps Apache mpm_prefork (StartServers 2, MaxSpareServers 3, MaxRequestWorkers 8, children recycled)',
+    (function (): bool {
+        $d = file_get_contents(__DIR__ . '/../Dockerfile');
+        return str_contains($d, 'StartServers 2') && str_contains($d, 'MinSpareServers 1')
+            && str_contains($d, 'MaxSpareServers 3') && str_contains($d, 'MaxRequestWorkers 8')
+            && str_contains($d, 'MaxConnectionsPerChild 200')
+            && str_contains($d, 'mpm_prefork.conf');
+    })());
+check('fix65: docker/php.ini caps every PHP process at 96M (Docker default 128M let one process eat a quarter of the container)',
+    str_contains(file_get_contents(__DIR__ . '/../docker/php.ini'), 'memory_limit = 96M'));
+// Cleanup for this block (the file-end cleanup handles the fix54
+// fixtures; fix65 tracks its own temp dir + tree files).
+FeedWarmupService::$yieldSleepSeconds = 10;
+foreach (array_unique($f65Made) as $f) { @unlink($f65VidDir . '/' . $f); @unlink($f65TreeDir . '/' . $f); }
+foreach (glob($f65VidDir . '/.dl-*') ?: [] as $l) { @unlink($l); }
+@unlink($f65VidDir . '/.feed-warmup-spawned');
+@rmdir($f65VidDir);
+
+FetchJobService::$downloadRunner = null;
+
 FetchJobService::$downloadRunner = null;
 // Cleanup: the suite's temp DB is discarded, but the tree storage
 // files + temp dir must not leak into the parent's diff.

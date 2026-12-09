@@ -126,6 +126,21 @@ final class FetchJobService {
         return (int)$st->fetchColumn() > 0;
     }
 
+    /** fix65 — true when a fetch job for this workspace is currently
+        running with a FRESH heartbeat. Stale 'running' rows (worker
+        died — e.g. OOM-killed, container restarted) are swept to
+        failed first, so a dead fetch never blocks the warm-up (or
+        anything else) past the 180 s heartbeat window. The warm-up
+        uses this to serialize downloads: at most one yt-dlp at a
+        time on the 512 MB container (see FeedWarmupService). */
+    public static function hasRunningJob(int $wsId): bool {
+        self::sweepStale($wsId);
+        $st = Database::pdo()->prepare(
+            "SELECT COUNT(*) FROM fetch_jobs WHERE workspace_id=? AND status='running'");
+        $st->execute([$wsId]);
+        return (int)$st->fetchColumn() > 0;
+    }
+
     /** The UI-facing status shape (never exposes the review until the
         job is complete — Generate is gated on review_ready). */
     public static function publicStatus(array $job): array {

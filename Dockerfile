@@ -15,6 +15,19 @@ RUN apt-get update \
     && a2enmod rewrite \
     && rm -rf /var/lib/apt/lists/*
 
+# fix65 (2026-12-09) — Render Free caps the container at 512 MB and
+# the service OOM crash-looped 5x after deploy #47 (11:24–11:37).
+# Measured peaks (local, this repo): one PHP process serving the app
+# ~41 MB RSS; one yt-dlp (Python zipapp) ~51 MB; one PHP CLI worker
+# ~33 MB. php:8.3-apache ships mpm_prefork defaults (5 spare
+# children, MaxRequestWorkers 150, children never recycled): ~200 MB
+# of Apache children alone, before the warm-up + fetch workers each
+# add a PHP + yt-dlp pair (~83 MB each) — ~370 MB concurrent, and
+# any spike trips the 512 MB killer. Traffic is one user + a 10-min
+# keep-alive ping + ~3 s status polls, so 2–3 children are plenty;
+# MaxConnectionsPerChild bounds RSS creep from long-lived children.
+RUN printf '<IfModule mpm_prefork_module>\nStartServers 2\nMinSpareServers 1\nMaxSpareServers 3\nMaxRequestWorkers 8\nMaxConnectionsPerChild 200\n</IfModule>\n' > /etc/apache2/mods-available/mpm_prefork.conf
+
 # yt-dlp (free TikTok video download, user-approved 2026-12-04):
 # standalone binary, PINNED to the version proven against the live
 # link (2026.11.23) with a SHA-256 check. It lives in the image so it

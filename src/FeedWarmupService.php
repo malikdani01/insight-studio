@@ -61,6 +61,10 @@ final class FeedWarmupService {
         real spawned worker would call real yt-dlp against the
         fixture TikTok URLs. */
     public static bool $spawnDisabled = false;
+    /** Test seam: seconds between "is the fetch done yet?" checks
+        while the warm-up yields to a running fetch (fix65). Tests
+        set it to 1 so the wait branches run in ~seconds. */
+    public static int $yieldSleepSeconds = 10;
 
     public static function videoDir(): string {
         return self::$videoDir ?? (APP_ROOT . '/storage/profile-videos');
@@ -300,8 +304,35 @@ final class FeedWarmupService {
     public static function maybeRequestWarmup(int $wsId): bool {
         $day = self::today();
         if (self::runningRun($wsId, $day) !== null) return false;
+        // fix65 — never spawn a warm-up while a fetch is running: the
+        // two would download concurrently (two yt-dlp processes) and
+        // the 512 MB container OOMs. The fetch's own completion
+        // spawns the warm-up after it finishes (runJob, fix64), so
+        // the videos still warm — just after the fetch, not during.
+        if (FetchJobService::hasRunningJob($wsId)) return false;
         if (self::missingTargets($wsId, $day) === []) return false;
         return self::requestWarmup($wsId);
+    }
+
+    /**
+     * fix65 — wait until no fetch job is running for this workspace
+     * (or $deadline passes). Returns true when the coast is clear,
+     * false when the deadline hit while a fetch was still running.
+     * Heartbeats the warm-up run row while waiting so it never goes
+     * stale. A fetch job whose worker died is swept stale first
+     * (FetchJobService::sweepStale, 180 s without a heartbeat), so a
+     * dead fetch unblocks the warm-up within ~3 minutes instead of
+     * blocking it for the whole run.
+     */
+    public static function waitForFetchIdle(int $wsId, int $deadline, ?int $runId = null, int $done = 0, int $failed = 0, int $skipped = 0): bool {
+        while (FetchJobService::hasRunningJob($wsId)) {
+            if (time() >= $deadline) return false;
+            if ($runId !== null) self::progress($runId, $done, $failed, $skipped);
+            $remain = $deadline - time();
+            if ($remain <= 0) return false;
+            sleep(min(max(1, self::$yieldSleepSeconds), $remain));
+        }
+        return true;
     }
 
     // ---- downloading -----------------------------------------------------------
@@ -398,6 +429,18 @@ final class FeedWarmupService {
             if ($missing === []) {
                 return ['ok' => true, 'total' => $total, 'done' => $done, 'failed' => 0, 'skipped' => 0, 'ran' => false];
             }
+            // fix65 — never START downloading while a fetch job is
+            // running: the two workers would each hold a PHP process
+            // + a yt-dlp process (~83 MB each) on top of ~200 MB of
+            // Apache children, and the 512 MB container OOMs (live
+            // crash loop after deploy #47: warm-up + job 40 fetch
+            // concurrently, 5 crashes in 13 min). No run row is
+            // claimed here, so the next trigger retries cleanly; the
+            // fetch's own completion spawns the warm-up after it
+            // finishes (runJob, fix64).
+            if (FetchJobService::hasRunningJob($wsId)) {
+                return ['ok' => false, 'total' => $total, 'done' => $done, 'failed' => 0, 'skipped' => 0, 'ran' => false, 'error' => 'fetch_running'];
+            }
             $runId = self::claimRun($wsId, $day, $total, $done);
             if ($runId === null) {
                 return ['ok' => false, 'total' => $total, 'done' => $done, 'failed' => 0, 'skipped' => 0, 'ran' => false, 'error' => 'already_running'];
@@ -405,6 +448,14 @@ final class FeedWarmupService {
             $cutShort = false;
             foreach ($missing as $t) {
                 if (time() >= $deadline) { $cutShort = true; break; }
+                // fix65 — yield to a fetch that started mid-run: wait
+                // (heartbeat the run row while waiting) until it
+                // clears or the deadline hits; never download
+                // alongside it. The fetch downloads its own 25; the
+                // warm-up resumes behind it. A fetch that never
+                // clears cuts the run short honestly (the next
+                // trigger retries the rest).
+                if (!self::waitForFetchIdle($wsId, $deadline, $runId, $done, $failed, $skipped)) { $cutShort = true; break; }
                 $r = self::warmOne($wsId, $t);
                 if ($r === 'downloaded' || $r === 'ready') $done++;
                 elseif ($r === 'failed') $failed++;
