@@ -239,11 +239,15 @@
 // fix74 (2026-12-09): Studio Analytics labels underline REMOVED (real
 // has none — pixel scan found 0 dark pixels below the labels) — v95 +
 // new hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v95';
+// fix75 (2026-12-09): Studio Analytics values 20px/800 -> 22px/700
+// (real ink 15.74 CSS, stem 3.06; ours was 14.50 / 3.50) + chevron
+// colour #8e8e93 -> #111 (real chevron ink median #0e0e0e) — v96 +
+// new hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v96';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=95',
-  '/assets/js/app.js?v=95',
+  '/assets/css/app.css?v=96',
+  '/assets/js/app.js?v=96',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

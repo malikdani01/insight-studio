@@ -1639,17 +1639,20 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-studio-dummy{display:block;width:100%;height:auto;margin:0}
 .pf-card-head{display:flex;justify-content:space-between;align-items:center}
 .pf-card-head h2{font-size:18px;font-weight:700;margin:0}
-.pf-card-chevron{display:flex;align-items:center;color:#8e8e93}
+.pf-card-chevron{display:flex;align-items:center;color:#111}
 .pf-card-chevron svg{width:16px;height:16px;display:block;transform:translateY(-1px)}
 .pf-card-cols{display:flex;margin:13px -17px 0 -4px}
 .pf-col{flex:1;min-width:0}
 .pf-col-label{display:block;font-size:13px;font-weight:500;text-decoration:none}
-.pf-col-val{display:block;font-size:20px;font-weight:800;margin-top:1px}
-.pf-col-delta{display:block;font-size:12px;font-weight:600;margin-top:10px}
+.pf-col-val{display:block;font-size:22px;font-weight:700;margin-top:1px}
+/* fix75: values grew 20px -> 22px, so the values element is +3px tall;
+   the deltas margin is -3px to hold the deltas row (and the card bottom)
+   on its real line (deltas ink CSS y218-226.5 matches real 218.1-226.0). */
+.pf-col-delta{display:block;font-size:12px;font-weight:600;margin-top:7px}
 .pf-col-delta.up{color:#146eb4}
 .pf-col-delta.down{color:#8e8e93}
 .pf-col-delta .pf-7d{color:#8e8e93;font-weight:500}
-.pf-col-input{width:90%;font-size:20px;font-weight:800}
+.pf-col-input{width:90%;font-size:22px;font-weight:700}
 /* cmpdec7 (mismatch 3): Studio page sections from the real Dec 7
    14:06 recording (f208s/f210s/f211s) — Scheduled Posts promo,
    Monetization, Inspiration, More Tools. Cards match the Analytics
