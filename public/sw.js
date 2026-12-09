@@ -277,11 +277,15 @@
 // who-name 16/700, caption 15/400 (lh 19px), @/# tags 14/600 — merged as
 // v104 (v102 already live from fix83, v103 from fix84) + new hashes
 // (app.css + _item.php; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v104';
+// fix85 (2026-12-10): chart colours — gridlines #eee -> #cccccc
+// (measured real), dash gap 2.5 -> 2.1, traffic track #ededed ->
+// #e1e1e1 — merged as v105 (v104 already live from fix82) + new
+// hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v105';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=104',
-  '/assets/js/app.js?v=104',
+  '/assets/css/app.css?v=105',
+  '/assets/js/app.js?v=105',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

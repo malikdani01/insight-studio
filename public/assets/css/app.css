@@ -1908,7 +1908,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    their 11px until their own measurement round. Gridlines are
    DASHED in real TikTok (dash ~3.5, gap ~2.5 SVG units). */
 #pa-chart-svg .pa-axis-label{font-size:17px}
-#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.5}
+#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.1}
 .pa-delta.up{color:#0374d8}
 .pa-delta.down{color:#a0a4a8}
 .pa-tri{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;flex:none}
@@ -1926,7 +1926,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-delta-pct{color:#a0a4a8;margin-left:-1px}
 .pa-chart{position:relative;margin-top:16px}
 .pa-chart svg{width:100%;height:auto;display:block}
-.pa-gridline{stroke:#eee;stroke-width:1}
+.pa-gridline{stroke:#cccccc;stroke-width:1}
 .pa-area{fill:url(#pa-fill-grad)}
 .pa-line{fill:none;stroke:#0374d8;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
 .pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2.5}
@@ -1939,7 +1939,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-traffic-row{display:flex;flex-wrap:wrap;align-items:baseline}
 .pa-traffic-label{font-size:14px;font-weight:400;color:#111}
 .pa-traffic-pct{margin-left:auto;font-size:14px;font-weight:650;color:#111}
-.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:999px;background:#ededed;margin-top:6px;overflow:hidden}
+.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:999px;background:#e1e1e1;margin-top:6px;overflow:hidden}
 .pa-traffic-bar{height:100%;border-radius:999px;background:#0374d8}
 .pa-empty{font-size:14px;color:#8e8e93;line-height:1.5;margin:10px 0 0}
 /* fix79: Overview Search-queries text — real TikTok uses a ~2px gap

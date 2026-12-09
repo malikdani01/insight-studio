@@ -79,7 +79,11 @@
 // caption 15/400 lh 19, new .tk-cap-tag 14/600; app.js only the
 // SHELL_VERSION bump). Merged as v104 — v102 already live from fix83,
 // v103 from fix84.
-const SHELL_VERSION = 'insight-studio-v104';
+// fix85: v104 in-tree (app.css only — chart gridlines #eee -> #cccccc
+// (measured real), dash gap 2.5 -> 2.1, traffic track #ededed -> #e1e1e1;
+// app.js only the SHELL_VERSION bump). Merged as v105 — v104 already
+// live from fix82.
+const SHELL_VERSION = 'insight-studio-v105';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

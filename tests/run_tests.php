@@ -1001,9 +1001,12 @@ check('fix80: Overview pills are 12px-padded with a 10px gap so Custom peeks ("C
 check('fix80: Overview tile row 1 sits at 227.3 CSS (tiles margin-top 11) with the chart held at 534.3 (chart margin-top 19)',
     str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:11px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-chart{margin-top:19px}'));
+// fix85: dash gap 2.5 -> 2.1 — re-measured from the user's real 7d
+// screenshots: real gap is 1.3 CSS = 2.1 SVG units (the 2.5 was a
+// fix80 estimate, never measured against a dash run).
 check('fix80: Overview chart axis labels are 17px SVG units (real ink ~7.0 CSS, not 4.5) with dashed gridlines',
     str_contains($cssSrc, '#pa-chart-svg .pa-axis-label{font-size:17px}')
-    && str_contains($cssSrc, '#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.5}'));
+    && str_contains($cssSrc, '#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.1}'));
 check('fix80: Overview chart plot geometry re-measured (R 510 / T 21 / B 272; y-label dy 8; end x-label at R-5)',
     (function () use ($anSrc): bool {
         $s = strpos($anSrc, 'function renderChart()');
@@ -1150,6 +1153,29 @@ check('fix82: rail counts UNCHANGED 12/600 (real clean height 8.3; Dec 7 recordi
     && str_contains($cssSrc, '.tk-nav-badge{position:absolute;top:-4px;right:-9px;background:#fe2c55;color:#fff;font-size:11px;font-weight:700')
     && str_contains($cssSrc, '.tk-music{display:flex;align-items:center;gap:6px;font-size:13px')
     && str_contains($cssSrc, '.tk-friends-head h1{font-size:17px;font-weight:700'));
+// fix85 (2026-12-10): Profile Analytics chart colours — the user pointed
+// at the chart gridlines on his phone: real shows them clearly, ours
+// were barely visible. Measured from his real 7d/28d screenshots
+// (899x2048, scale 2.288): gridline core #c6c6c6, full-row median
+// #cccccc, dash 2.2-2.6 CSS, gap 1.3 CSS, 1 shot px stroke; traffic
+// track #e1e1e1 (4 bands consistent); bar #0075dc = #0374d8; y-label
+// ink #939393 = #8e8e93; line #0374d8 + fill top 0.20 already proven
+// (R58). Colour-only: no geometry, font, size, value or data change.
+check('fix85: chart gridlines are the measured real grey #cccccc, not #eee (barely visible)',
+    str_contains($cssSrc, '.pa-gridline{stroke:#cccccc;stroke-width:1}')
+    && !str_contains($cssSrc, '.pa-gridline{stroke:#eee'));
+check('fix85: Overview gridline dash gap is the measured 2.1 SVG units (1.3 CSS), dash 3.5',
+    str_contains($cssSrc, '#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.1}'));
+check('fix85: traffic track is the measured real grey #e1e1e1, not #ededed',
+    str_contains($cssSrc, '.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:999px;background:#e1e1e1;margin-top:6px;overflow:hidden}'));
+check('fix85: chart line, dots, labels, bar and fill UNCHANGED (already match real)',
+    str_contains($cssSrc, '.pa-line{fill:none;stroke:#0374d8;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}')
+    && str_contains($cssSrc, '.pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2.5}')
+    && str_contains($cssSrc, '.pa-axis-label{font-size:11px;fill:#8e8e93')
+    && str_contains($cssSrc, '.pa-traffic-bar{height:100%;border-radius:999px;background:#0374d8}')
+    && str_contains($anSrc, "s1.setAttribute('stop-opacity', '0.20')"));
+check('fix85: board chart grid UNCHANGED (separate .chart-grid renderer — no real board chart measured this round)',
+    str_contains($cssSrc, '.chart-grid{stroke:var(--bp-track); stroke-width:1; stroke-dasharray:4 4}'));
 check('p2: chart tooltip abbreviates at 1K (1.5K) and shows rewards as dollars',
     str_contains($anSrc, 'function fmtTooltip(key, v)')
     && str_contains($anSrc, "if (v >= 1000) return trimNum(v / 1000) + 'K';")
@@ -4833,7 +4859,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v104')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v105')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5298,6 +5324,11 @@ $shellHashes = [
     // as v104 (v102 already live from fix83, v103 from fix84) + new hashes
     // (app.css + _item.php; app.js SHELL_VERSION bump).
     'insight-studio-v104' => ['app.js' => 'ffe5698dc2e2d31d3ea59ccfdbc5fa2b', 'app.css' => '0496c5ee57f724d261618f1290458105'],
+    // fix85 (2026-12-10): chart colours — gridlines #eee -> #cccccc,
+    // dash gap 2.5 -> 2.1, traffic track #ededed -> #e1e1e1 — merged
+    // as v105 (v104 already live from fix82) + new hashes (app.css only;
+    // app.js SHELL_VERSION bump).
+    'insight-studio-v105' => ['app.js' => '00b56abebed2f2cd49595b1ef07fa692', 'app.css' => '28acc1bd1b602cba32d74cfbb16684af'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8345,9 +8376,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: shell file changed — CACHE v104 (fix82 merged as v104 after fix84\'s v103: Home fonts — app.css + _item.php; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v104')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=104'));
+check('fix36: shell file changed — CACHE v105 (fix85 merged as v105 after fix82\'s v104: chart colours — gridlines #cccccc, dash 3.5 2.1, traffic track #e1e1e1; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v105')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=105'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8384,9 +8415,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: shell file changed — CACHE v104 (fix82 merged as v104 after fix84\'s v103: Home fonts — app.css + _item.php; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v104')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=104'));
+check('fix37: shell file changed — CACHE v105 (fix85 merged as v105 after fix82\'s v104: chart colours — gridlines #cccccc, dash 3.5 2.1, traffic track #e1e1e1; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v105')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=105'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
