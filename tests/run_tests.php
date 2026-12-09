@@ -981,6 +981,48 @@ check('fix79: Overview chart dots are hollow rings (white fill, blue stroke, r=4
         if ($s === false) return false;
         return str_contains(substr($anSrc, $s, 6000), "c.setAttribute('r', 4)");
     })());
+// fix80 (2026-12-10): Overview exact-match round — all 10 user-reported
+// items, each measured from the user's real TikTok screenshots
+// (scale 899/393 = 2.288). Back arrow is a shaft arrow (real ink
+// 17.9-37.6 x 17.9-34.5 CSS), tab underline 2px higher, Custom pill
+// peeks ("Cu" at 368.1 CSS), tiles up 3px, chart labels 17px with
+// re-measured plot geometry, info icons next to headings, traffic
+// pitch 50.3, cards -2px bottom pad, Want -5px + SVG chevron.
+check('fix80: Overview back arrow is a left-arrow WITH shaft (not a chevron) at the real ink box',
+    str_contains($anSrc, 'class="pf-ic-btn pa-back-btn"')
+    && str_contains($anSrc, 'M2.6 10.5H17.6M9.5 4.3L2.6 10.5 9.5 16.6')
+    && str_contains($cssSrc, '.pa-head .pf-ic-btn.pa-back-btn{justify-content:flex-start;padding:0}'));
+check('fix80: tab underline sits 2px up (real top 90.1 CSS) and tab text 3px up (real top 66.9), bar height unchanged',
+    str_contains($cssSrc, '.pa-tab-underline{position:absolute;bottom:2px;height:2px')
+    && str_contains($cssSrc, '.pa-tab{flex:none;background:none;border:0;padding:7px 12px 11px'));
+check('fix80: Overview pills are 12px-padded with a 10px gap so Custom peeks ("Cu" visible at the right edge)',
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pill{padding:0 12px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pills{gap:10px}'));
+check('fix80: Overview tile row 1 sits at 227.3 CSS (tiles margin-top 11) with the chart held at 534.3 (chart margin-top 19)',
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:11px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-chart{margin-top:19px}'));
+check('fix80: Overview chart axis labels are 17px SVG units (real ink ~7.0 CSS, not 4.5) with dashed gridlines',
+    str_contains($cssSrc, '#pa-chart-svg .pa-axis-label{font-size:17px}')
+    && str_contains($cssSrc, '#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.5}'));
+check('fix80: Overview chart plot geometry re-measured (R 510 / T 21 / B 272; y-label dy 8; end x-label at R-5)',
+    (function () use ($anSrc): bool {
+        $s = strpos($anSrc, 'function renderChart()');
+        if ($s === false) return false;
+        $body = substr($anSrc, $s, 6000);
+        return str_contains($body, 'L = 8, R = 510, T = 21, B = 272')
+            && str_contains($body, "tx.setAttribute('y', y + 8)")
+            && str_contains($body, "['end', R - 5, 'end']");
+    })());
+check('fix80: Overview info icons sit next to their headings (6px gap, 13px icon — real gap ~5.7, diam ~12.5)',
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card-head{justify-content:flex-start;gap:6px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-info{width:13px;height:13px;font-size:9px}'));
+check('fix80: Overview traffic pitch is 50.3 (gap 15.3) and Overview cards lose 2px bottom padding (KM 594.1, Search 111)',
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:15.3px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{padding-bottom:14px}'));
+check('fix80: Want card is 72 tall (padding-bottom 11) with a drawn SVG chevron (real ink 7.0 x 11.8, thin stroke)',
+    str_contains($cssSrc, '.pa-want-card{background:#fff;border-radius:12px;margin:10px;padding:16px 16px 11px')
+    && str_contains($cssSrc, '.pa-chev svg{width:7px;height:12px;display:block}')
+    && str_contains($anSrc, '<path d="M0.8 0.8L6.2 6 0.8 11.2"/>'));
 check('p2: chart tooltip abbreviates at 1K (1.5K) and shows rewards as dollars',
     str_contains($anSrc, 'function fmtTooltip(key, v)')
     && str_contains($anSrc, "if (v >= 1000) return trimNum(v / 1000) + 'K';")
@@ -4664,7 +4706,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v99')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v100')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5102,6 +5144,13 @@ $shellHashes = [
     // tighter — v99 + new hashes (app.css only; app.js
     // SHELL_VERSION bump).
     'insight-studio-v99' => ['app.js' => '7c99d144c81039162967b31bfcc5da4d', 'app.css' => '928a067c5bddfb5abf71f46813b7e417'],
+    // fix80 (2026-12-10): Overview exact-match round — back arrow
+    // redrawn (shaft arrow), tab underline up 2px, pills 12px/10px
+    // (Custom peeks), tiles up 3px, chart labels 17px + plot R/T/B,
+    // info icons next to headings, traffic pitch 50.3, cards -2px
+    // bottom pad, Want -5px + SVG chevron — v100 + new hashes
+    // (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v100' => ['app.js' => '5a3ee77f3c847eb4ca0e4e1f8168843b', 'app.css' => 'df1e4397c99421cd0d32868de9aa11b6'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8149,9 +8198,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v99 (sw.js, app.css, app.js, layout.php untouched by this round; fix79 bumped v98 -> v99)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v99')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=99'));
+check('fix36: no shell file changed — CACHE stays v100 (sw.js, app.css, app.js, layout.php untouched by this round; fix80 bumped v99 -> v100)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v100')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=100'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8188,9 +8237,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v99 (sw.js, app.css, app.js, layout.php untouched by this round; fix79 bumped v98 -> v99)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v99')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=99'));
+check('fix37: no shell file changed — CACHE stays v100 (sw.js, app.css, app.js, layout.php untouched by this round; fix80 bumped v99 -> v100)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v100')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=100'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

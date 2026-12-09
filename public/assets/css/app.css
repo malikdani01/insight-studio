@@ -1793,6 +1793,12 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-page{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f5f5f5;color:#111;margin:0 -20px;padding-bottom:24px;min-height:100vh}
 .pa-head{position:relative;height:56px;padding:0 16px;display:flex;align-items:center}
 .pa-head .pf-ic-btn svg{width:28px;height:28px}
+/* fix80: back arrow — real TikTok arrow is a left-arrow WITH shaft
+   (ink x 17.9-37.6, y 17.9-34.5 CSS, shaft 2.2 thick), not a
+   chevron. The back button is flush-left (no padding) so the 28px
+   SVG sits at x=16 and the redrawn path lands on the real ink box.
+   The edit-mode X keeps the centred button (no .pa-back-btn). */
+.pa-head .pf-ic-btn.pa-back-btn{justify-content:flex-start;padding:0}
 .pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px;font-weight:700;margin:0;white-space:nowrap}
 .pa-title-link{text-decoration:none;color:inherit}
 .pa-title-link .pa-title{cursor:pointer}
@@ -1802,9 +1808,9 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-temp-note{font-size:12px;color:#8e8e93;line-height:1.4}
 .pa-tabs{position:sticky;top:0;z-index:20;background:#f5f5f5;display:flex;overflow-x:auto;scrollbar-width:none;padding:0 8px}
 .pa-tabs::-webkit-scrollbar{display:none}
-.pa-tab{flex:none;background:none;border:0;padding:10px 12px 8px;font-family:inherit;font-size:15px;font-weight:400;color:#8e8e93;cursor:pointer;white-space:nowrap}
+.pa-tab{flex:none;background:none;border:0;padding:7px 12px 11px;font-family:inherit;font-size:15px;font-weight:400;color:#8e8e93;cursor:pointer;white-space:nowrap}
 .pa-tab.on{color:#111;font-weight:600}
-.pa-tab-underline{position:absolute;bottom:0;height:2px;background:#111;transition:left .3s ease,width .3s ease}
+.pa-tab-underline{position:absolute;bottom:2px;height:2px;background:#111;transition:left .3s ease,width .3s ease}
 .pa-panel{padding:0 0 8px}
 .pa-pills{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:12px 16px 0}
 .pa-pills::-webkit-scrollbar{display:none}
@@ -1830,6 +1836,37 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-panel[data-pa-panel="overview"] .pa-tile-label{line-height:16px}
 .pa-panel[data-pa-panel="overview"] .pa-tile-val{line-height:1.05}
 .pa-panel[data-pa-panel="overview"] .pa-delta{line-height:15px}
+/* fix80: Overview exact-match round (measured from the user's real
+   TikTok screenshots, scale 899/393 = 2.288). All rules scoped to
+   Overview so Viewers/Followers/Content/Inspiration are untouched.
+   - tiles margin-top 14 -> 11px: real tile row 1 top 227.3 CSS, ours
+     was 230.0; chart margin-top 16 -> 19px so the chart stays at
+     534.3 and the KM card height is unchanged by the pair.
+   - pills padding 16 -> 12px, gap 8 -> 10px: real Custom pill's "Cu"
+     peeks at the right edge (text at 368.1 CSS); ours hid Custom
+     entirely (text at 394.8, off-screen).
+   - card-head flex-start + 6px gap, info icon 15 -> 13px: real icon
+     sits ~5.7 CSS after the heading text (diam ~12.5); ours sat at
+     the card's right edge (gap ~205).
+   - traffic gap 16 -> 15.3px: real row pitch 50.3, ours 51.0.
+   - card padding-bottom 16 -> 14px: KM card 596.1 -> 594.1 (real),
+     Search card 113 -> 111 (real ~111.0), Traffic card likewise. */
+.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:11px}
+.pa-panel[data-pa-panel="overview"] .pa-chart{margin-top:19px}
+.pa-panel[data-pa-panel="overview"] .pa-pill{padding:0 12px}
+.pa-panel[data-pa-panel="overview"] .pa-pills{gap:10px}
+.pa-panel[data-pa-panel="overview"] .pa-card-head{justify-content:flex-start;gap:6px}
+.pa-panel[data-pa-panel="overview"] .pa-info{width:13px;height:13px;font-size:9px}
+.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:15.3px}
+.pa-panel[data-pa-panel="overview"] .pa-card{padding-bottom:14px}
+/* fix80: Overview chart axis labels — real y/x label ink is ~7.0-7.4
+   CSS tall (font ~10 CSS); ours was 11px SVG units = 4.5 CSS ink.
+   17px SVG units render at ~9.8 CSS (cap ~7.0). Scoped to the
+   Overview SVG (#pa-chart-svg) so Viewers/Followers charts keep
+   their 11px until their own measurement round. Gridlines are
+   DASHED in real TikTok (dash ~3.5, gap ~2.5 SVG units). */
+#pa-chart-svg .pa-axis-label{font-size:17px}
+#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.5}
 .pa-delta.up{color:#0374d8}
 .pa-delta.down{color:#8e8e93}
 .pa-tri{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;font-size:7px;color:#fff;flex:none}
@@ -1857,10 +1894,16 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    under the heading and ~17px line pitch (ours was 10px / 21px).
    Scoped to Overview; other tabs keep the roomier empty-state. */
 .pa-panel[data-pa-panel="overview"] .pa-empty{margin-top:2px;line-height:17px}
-.pa-want-card{background:#fff;border-radius:12px;margin:10px;padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pa-want-card{background:#fff;border-radius:12px;margin:10px;padding:16px 16px 11px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pa-want-card h3{font-size:16px;font-weight:700;margin:0}
 .pa-want-card p{font-size:14px;color:#8e8e93;margin:4px 0 0}
-.pa-chev{font-family:"Inter",system-ui,sans-serif;font-size:22px;font-weight:600;color:#111;line-height:1;flex:none}
+/* fix80: Want chevron — real ">" ink is 7.0 x 11.8 CSS with a thin
+   ~1.6 CSS stroke; the "›" character (22px/600) rendered 5.5 x 9.0
+   with a ~2.6 stroke (small and chunky), and 28px/300 fixed the
+   stroke but not the width (5.5 vs 7.0 — the glyph is narrower than
+   ">"). Drawn as an SVG to the measured ink box instead. */
+.pa-chev{color:#111;line-height:1;flex:none}
+.pa-chev svg{width:7px;height:12px;display:block}
 .pa-note{font-size:12px;color:#8e8e93;line-height:1.5;margin:12px 16px 0}
 .pa-coming{font-size:14px;color:#8e8e93;text-align:center;padding:48px 24px;line-height:1.6}
 /* Step 3 — Content tab ("Your top posts", spec §4, frames f_0121–f_0202).

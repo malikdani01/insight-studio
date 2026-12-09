@@ -251,11 +251,17 @@
 // (header 56px + centred title + 28px back arrow; tiles ~92px; chart
 // viewBox 560x320; traffic label 14px; search-queries tighter) — v99
 // + new hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v99';
+// fix80 (2026-12-10): Overview exact-match round — back arrow redrawn
+// (shaft arrow), tab underline up 2px, pills 12px/10px (Custom peeks),
+// tiles up 3px, chart labels 17px + plot R/T/B, info icons next to
+// headings, traffic pitch 50.3, cards -2px bottom pad, Want -5px +
+// SVG chevron — v100 + new hashes (app.css only; app.js
+// SHELL_VERSION bump).
+const CACHE = 'insight-studio-v100';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=99',
-  '/assets/js/app.js?v=99',
+  '/assets/css/app.css?v=100',
+  '/assets/js/app.js?v=100',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

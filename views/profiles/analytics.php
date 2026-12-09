@@ -276,7 +276,14 @@ $fmtDateShort = function (string $d): string {
     <?php if ($edit): ?>
       <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>/analytics?range=<?= e($range) ?>&tab=<?= e($tab) ?>" aria-label="Cancel editing" title="Cancel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></a>
     <?php else: ?>
-      <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="Back to TikTok Studio" title="Back to TikTok Studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <?php /* fix80: back arrow redrawn from the real TikTok shot —
+             measured ink x 17.9-37.6, y 17.9-34.5 CSS: a left-arrow
+             WITH a horizontal shaft (2.2 thick), not a chevron.
+             The 28px SVG sits flush-left in the button (x=16), so
+             the path below renders on the real ink box (stroke 1.9
+             viewBox units = 2.2 CSS; round caps inset the vertices
+             by the cap radius so the RENDERED ink matches). */ ?>
+      <a class="pf-ic-btn pa-back-btn" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="Back to TikTok Studio" title="Back to TikTok Studio"><svg class="pa-back-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 10.5H17.6M9.5 4.3L2.6 10.5 9.5 16.6"/></svg></a>
     <?php endif; ?>
     <?php if ($edit): ?>
       <h1 class="pa-title">Analytics</h1>
@@ -396,7 +403,7 @@ $fmtDateShort = function (string $d): string {
         <h3>Want more traffic?</h3>
         <p>Use Promote to grow your audience.</p>
       </div>
-      <span class="pa-chev" aria-hidden="true">›</span>
+      <span class="pa-chev" aria-hidden="true"><svg viewBox="0 0 7 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M0.8 0.8L6.2 6 0.8 11.2"/></svg></span>
     </div>
     <?php if (($ov['is_temp'] ?? true) && !($reviewed['overview'] ?? false)): ?>
       <p class="pa-note">Temporary — these Overview numbers are placeholders from the recording's values ledger. Correct them in Editor Mode (tap “Analytics” above) from your own TikTok Studio record; the Temporary pill clears once you save.</p>
@@ -1244,7 +1251,12 @@ $fmtDateShort = function (string $d): string {
     var series = d.series[currentMetric] || [];
     var n = series.length;
     var max = parseAxis(d.y_axis[0]) || 1;
-    var W = 560, H = 320, L = 8, R = 492, T = 15, B = 256;
+    var W = 560, H = 320, L = 8, R = 510, T = 21, B = 272;
+    // fix80: plot geometry re-measured from the real chart — the top
+    // gridline sits at CSS 547.1 and the bottom at 649.2 (ours were
+    // 543.4/645.0), and the line ends at CSS 337.0, 2.7 left of the
+    // y-labels (ours ended at 325.6, 28.4 short). T 15->21, B 256->272
+    // (gridline spacing 80.3->83.7 SVG units) and R 492->510.
     var X = function (i) { return n <= 1 ? L : L + (R - L) * i / (n - 1); };
     var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
     while (svg.firstChild) svg.removeChild(svg.firstChild);
@@ -1270,14 +1282,20 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('class', 'pa-gridline');
       svg.appendChild(line);
       var tx = document.createElementNS(NS, 'text');
-      tx.setAttribute('x', 552); tx.setAttribute('y', y + 6);
+      tx.setAttribute('x', 552); tx.setAttribute('y', y + 8);
+      // fix80: y-label dy 6->8 — with the 17px label font the glyphs
+      // centre on the gridline + ~5 SVG units, as in real TikTok
+      // (real "2.4K" spans CSS 543.8-550.4 around gridline 547.1).
       tx.setAttribute('class', 'pa-axis-label');
       tx.setAttribute('text-anchor', 'end');
       tx.textContent = d.y_axis[gi];
       svg.appendChild(tx);
     });
     // X labels
-    [['start', L, 'start'], ['end', R, 'end']].forEach(function (pair) {
+    // fix80: end x-label anchored at R-5 — real "Dec 8" ends at CSS
+    // 334.0, 3.0 left of the line end (337.0); the start label stays
+    // anchored at L (real "Dec 2" starts at 31.0 = L exactly).
+    [['start', L, 'start'], ['end', R - 5, 'end']].forEach(function (pair) {
       var tx = document.createElementNS(NS, 'text');
       tx.setAttribute('x', pair[1]);
       tx.setAttribute('y', 299);
