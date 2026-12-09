@@ -188,17 +188,42 @@ final class ProfileService {
     }
 
     /**
-     * One resolver URL per REAL video, in grid order — the tile meta's
-     * 'board' value, so the player shows "More insights" for EVERY
-     * video. Temporary placeholder videos get NO url (no board is ever
-     * built from placeholder data) and the pill stays hidden for them,
-     * exactly as before.
+     * One destination URL per REAL video, in grid order — the tile
+     * meta's 'board' value, so the player shows "More insights" for
+     * EVERY video. Temporary placeholder videos get NO url (no board
+     * is ever built from placeholder data) and the pill stays hidden
+     * for them, exactly as before.
+     *
+     * fix72 (2026-12-09) — a video whose board ALREADY exists links
+     * DIRECTLY to /boards/{id}: the tap skips the resolver round trip
+     * (one whole PHP boot + redirect, ~0.6 s of server time on live)
+     * and lands on the board in a single navigation. The resolver is
+     * kept as the fallback for videos with no board yet (first tap
+     * lazily creates it); nothing is created eagerly here. One query
+     * for the whole grid (exact profile_video_ref match — the same
+     * lookup the resolver does first), so a direct URL can never
+     * point at another video's board. No prefetch: fix34 proved a
+     * prefetched document's inline scripts never run (dead page), so
+     * the tap stays a plain navigation to a fresh page.
      */
-    public static function insightsUrlsForVideos(int $profileId, array $videos): array {
-        $out = [];
+    public static function insightsUrlsForVideos(int $wsId, int $profileId, array $videos): array {
+        $refs = [];
         foreach ($videos as $i => $v) {
             if (!is_array($v) || !empty($v['temp'])) continue;
-            $out[(int)$i] = self::insightsUrl($profileId, (int)$i);
+            $refs[(int)$i] = self::videoBoardRef($profileId, (int)$i);
+        }
+        $direct = [];
+        if ($refs !== []) {
+            $st = Database::pdo()->prepare(
+                'SELECT profile_video_ref, id FROM analytics_boards WHERE workspace_id=? AND profile_video_ref IN (' . implode(',', array_fill(0, count($refs), '?')) . ') AND deleted_at IS NULL');
+            $st->execute(array_merge([$wsId], array_values($refs)));
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $direct[(string)$row['profile_video_ref']] = (int)$row['id'];
+            }
+        }
+        $out = [];
+        foreach ($refs as $i => $ref) {
+            $out[$i] = isset($direct[$ref]) ? '/boards/' . $direct[$ref] : self::insightsUrl($profileId, $i);
         }
         return $out;
     }

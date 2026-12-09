@@ -1040,7 +1040,7 @@ if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     // the first tap lazily creates that video's board from the fetched
     // data; the pill shows for every real video, not only title
     // matches. Temporary placeholder videos get no URL.
-    $boardUrls = ProfileService::insightsUrlsForVideos((int)$m[1], is_array($p['videos'] ?? null) ? $p['videos'] : []);
+    $boardUrls = ProfileService::insightsUrlsForVideos($wid, (int)$m[1], is_array($p['videos'] ?? null) ? $p['videos'] : []);
     View::render('profiles/show', ['active' => 'analytics', 'profile' => $p,
         'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
         'editErrors' => $editErrs, 'editOld' => $editOld, 'hideChrome' => true,

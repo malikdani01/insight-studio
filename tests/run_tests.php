@@ -6846,17 +6846,77 @@ check('s10: a Temporary placeholder video resolves to null (no board is ever bui
         $n1 = (int)$pdo->query("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id={$s9Wid} AND deleted_at IS NULL")->fetchColumn();
         return $got === null && $n1 === $n0;
     })());
-check('s10: insightsUrlsForVideos gives every real video a resolver URL and temp videos none',
-    (function () use ($s9Wid, $s9OwnId): bool {
+check('s10: insightsUrlsForVideos gives a direct URL where a board exists, a resolver URL where not, and none for temp videos',
+    (function () use ($s9Wid, $s9OwnId, $s10Board0): bool {
         $p = ProfileService::find($s9Wid, $s9OwnId);
         if ($p === null) return false;
-        $urls = ProfileService::insightsUrlsForVideos($s9OwnId, is_array($p['videos'] ?? null) ? $p['videos'] : []);
+        $urls = ProfileService::insightsUrlsForVideos($s9Wid, $s9OwnId, is_array($p['videos'] ?? null) ? $p['videos'] : []);
         if (count($urls) !== 3) return false;
-        foreach ([0, 1, 2] as $i) {
-            if (($urls[$i] ?? '') !== '/profiles/' . $s9OwnId . '/videos/' . $i . '/insights') return false;
-        }
-        $tmp = ProfileService::insightsUrlsForVideos($s9OwnId, [['title' => 'x', 'temp' => true]]);
+        // Video 0's board was created by the earlier s10 resolve test
+        // and video 2's by the title-fallback test — both link DIRECTLY
+        // to their board (fix72: one navigation, no resolver round
+        // trip). Video 1 has no board yet and keeps the resolver URL.
+        if (($urls[0] ?? '') !== '/boards/' . $s10Board0) return false;
+        if (($urls[1] ?? '') !== '/profiles/' . $s9OwnId . '/videos/1/insights') return false;
+        if (!str_starts_with((string)($urls[2] ?? ''), '/boards/')) return false;
+        $tmp = ProfileService::insightsUrlsForVideos($s9Wid, $s9OwnId, [['title' => 'x', 'temp' => true]]);
         return $tmp === [];
+    })());
+
+// --- fix72: "More insights" opens instantly — a video whose board
+// already exists links DIRECTLY to /boards/{id} (one navigation, no
+// resolver round trip); a video with no board yet keeps the resolver
+// URL (first tap lazily creates it). No prefetch (fix34: a prefetched
+// document's inline scripts never run — dead page). ---
+check('fix72: existing board links direct, missing board keeps resolver, each video its own board',
+    (function () use ($s9Wid, $s9OwnId, $s9OtherId, $uid): bool {
+        $p = ProfileService::find($s9Wid, $s9OwnId);
+        if ($p === null) return false;
+        $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+        if (count($videos) < 3) return false;
+        $b0 = ProfileService::resolveVideoBoard($s9Wid, $uid, $s9OwnId, 0);
+        $b1 = ProfileService::resolveVideoBoard($s9Wid, $uid, $s9OwnId, 1);
+        // Video 2's board already exists (title-fallback test above).
+        $b2 = ProfileService::resolveVideoBoard($s9Wid, $uid, $s9OwnId, 2);
+        if ($b0 === null || $b1 === null || $b2 === null) return false;
+        if ($b0 === $b1 || $b0 === $b2 || $b1 === $b2) return false;
+        $urls = ProfileService::insightsUrlsForVideos($s9Wid, $s9OwnId, $videos);
+        if (($urls[0] ?? '') !== '/boards/' . $b0) return false;
+        if (($urls[1] ?? '') !== '/boards/' . $b1) return false;
+        if (($urls[2] ?? '') !== '/boards/' . $b2) return false;
+        // A profile with no boards at all keeps resolver URLs.
+        $q = ProfileService::find($s9Wid, $s9OtherId);
+        if ($q === null) return false;
+        $other = ProfileService::insightsUrlsForVideos($s9Wid, $s9OtherId, is_array($q['videos'] ?? null) ? $q['videos'] : []);
+        if (count($other) !== 2) return false;
+        foreach ([0, 1] as $i) {
+            if (($other[$i] ?? '') !== '/profiles/' . $s9OtherId . '/videos/' . $i . '/insights') return false;
+        }
+        // The direct URL is the board the resolver returns for that
+        // video (same ref) — never another video's board.
+        $row = Database::pdo()->prepare('SELECT profile_video_ref FROM analytics_boards WHERE id=?');
+        $row->execute([$b0]);
+        if ($row->fetchColumn() !== 'profile:' . $s9OwnId . ':0') return false;
+        $row->execute([$b1]);
+        if ($row->fetchColumn() !== 'profile:' . $s9OwnId . ':1') return false;
+        $row->execute([$b2]);
+        return $row->fetchColumn() === 'profile:' . $s9OwnId . ':2';
+    })());
+check('fix72: insightsUrlsForVideos does not create boards eagerly',
+    (function () use ($s9Wid, $s9OwnId): bool {
+        $n0 = (int)Database::pdo()->query("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id={$s9Wid} AND deleted_at IS NULL")->fetchColumn();
+        $p = ProfileService::find($s9Wid, $s9OwnId);
+        if ($p === null) return false;
+        ProfileService::insightsUrlsForVideos($s9Wid, $s9OwnId, is_array($p['videos'] ?? null) ? $p['videos'] : []);
+        $n1 = (int)Database::pdo()->query("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id={$s9Wid} AND deleted_at IS NULL")->fetchColumn();
+        return $n1 === $n0;
+    })());
+check('fix72: no prefetch of the board document anywhere in the player (fix34 activation lesson)',
+    (function (): bool {
+        $show = file_get_contents(__DIR__ . '/../views/profiles/show.php');
+        $feedJs = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
+        return !str_contains($show, "rel = 'prefetch'") && !str_contains($show, 'rel="prefetch"')
+            && !str_contains($feedJs, "rel = 'prefetch'");
     })());
 
 // --- h10: Home correction (2026-12-07) — muted autoplay + sound
