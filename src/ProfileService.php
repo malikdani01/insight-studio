@@ -1478,6 +1478,11 @@ final class ProfileService {
         if (is_string($videos)) $videos = json_decode($videos, true);
         if (!is_array($videos) || !isset($videos[$index]) || !is_array($videos[$index])) return false;
         $videos[$index]['local_path'] = $localPath;
+        // fix66 — a stored file means this video is no longer
+        // on-demand (it was downloaded, whether by the fetch, the
+        // warm-up, or a tap-to-load). Only when a real path is
+        // stored: clearing a path must NOT drop the marker.
+        if ($localPath !== '') unset($videos[$index]['on_demand']);
         // fix53 (2026-12-08): the on-demand download route passes the
         // ffprobe dimensions of the file it just stored ([w, h]) — the
         // same write, so the video's TRUE aspect is captured the first

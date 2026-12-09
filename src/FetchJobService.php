@@ -13,17 +13,24 @@ declare(strict_types=1);
 //
 // The worker keeps the PROVEN pipeline (Apify → TikWM/Novi
 // enrichment → avatar/covers via ThumbnailStore) and adds the
-// fix36 point: it downloads ALL 25 videos via yt-dlp into
-// storage/profile-videos/ BEFORE Generate, so playback after Generate
-// is instant (the feed/player read the stored local_path instead of
-// downloading on demand). Each video gets up to 3 attempts; the whole
-// job is bounded at 15 minutes (fix62 — was 10, too tight for a real
-// live fetch) — past the deadline, remaining videos are recorded as
-// failed-noted and the job completes with the rest (never blocks
-// forever on one blocked video). A video with no downloadable URL (no
-// video_id and no video_url) is counted failed honestly, never faked.
+// fix36 point: it downloads the TOP 10 videos' FILES via yt-dlp
+// into storage/profile-videos/ BEFORE Generate, so playback of the
+// latest videos after Generate is instant (the feed/player read the
+// stored local_path instead of downloading on demand). fix66: the
+// LOWER videos keep their REAL metadata (thumbnail, counts, caption,
+// music, date — all 25 fetched, never fake) but NO file is
+// downloaded for them during the fetch — they load on demand in the
+// player (tap-to-load: a real download then play). Each downloaded
+// video gets up to 3 attempts; the whole job is bounded at 15
+// minutes (fix62 — was 10, too tight for a real live fetch) — past
+// the deadline, remaining videos are recorded as failed-noted and
+// the job completes with the rest (never blocks forever on one
+// blocked video). A video with no downloadable URL (no video_id and
+// no video_url) is counted failed honestly, never faked.
 // The review stored on the job carries local_path per downloaded
-// video, so createFromReview stores it and the feed serves the file.
+// video and on_demand=true per lazy video, so createFromReview
+// stores both and the player knows which tiles play instantly and
+// which need a tap to load.
 // fix62: the per-video progress/heartbeat writes are best-effort —
 // a transient DB error on one must never kill the job (before this
 // fix it threw out of runJob and the fetch died with the generic
@@ -48,6 +55,16 @@ final class FetchJobService {
     public const MAX_JOB_SECONDS = 900;
     /** Attempts per video (yt-dlp itself retries 2x inside one call). */
     public const VIDEO_ATTEMPTS = 3;
+    /** fix66 — LAZY PROFILE DOWNLOADS: the fetch downloads video
+        FILES only for the first TOP_DOWNLOADS videos (latest first,
+        grid order). The rest keep their REAL metadata (all 25 fetched)
+        but no file — they load on demand in the player (tap-to-load).
+        One named constant: change it here and the fetch, the warm-up
+        (FeedWarmupService::targets) and the player all follow. 10 is
+        the user's number (he said 8–10, landing on 10): the top 10
+        play instantly, the lower 15 are one tap away. Downloading 10
+        files instead of 25 cuts the fetch's download load by ~60%. */
+    public const TOP_DOWNLOADS = 10;
     /** A 'running' job with no heartbeat for this long is dead. */
     public const STALE_HEARTBEAT_SECONDS = 180;
 
@@ -149,7 +166,20 @@ final class FetchJobService {
         $done = (int)($job['videos_done'] ?? 0);
         $failed = (int)($job['videos_failed'] ?? 0);
         $stage = (string)($job['stage'] ?? '');
-        $text = self::stageText($status, $stage, $done, $total, $failed, (string)($job['username'] ?? ''));
+        // fix66 — the row's videos_done/videos_total count videos
+        // PROCESSED (25/25 at completion), NOT files: only the top
+        // TOP_DOWNLOADS videos have files. The honest file counts
+        // come from the review itself (local_path per downloaded
+        // video, on_demand per lazy video) — the complete text is
+        // built from these, so it can never claim 25 files exist.
+        $downloaded = 0; $onDemand = 0;
+        $rvideos = is_array($job['review']['videos'] ?? null) ? $job['review']['videos'] : [];
+        foreach ($rvideos as $rv) {
+            if (!is_array($rv)) continue;
+            if (!empty($rv['local_path'])) $downloaded++;
+            if (!empty($rv['on_demand'])) $onDemand++;
+        }
+        $text = self::stageText($status, $stage, $done, $total, $failed, (string)($job['username'] ?? ''), $downloaded, $onDemand);
         return [
             'id' => (int)($job['id'] ?? 0),
             'username' => (string)($job['username'] ?? ''),
@@ -187,12 +217,23 @@ final class FetchJobService {
         }
     }
 
-    private static function stageText(string $status, string $stage, int $done, int $total, int $failed, string $username): string {
+    /** $done/$total are FILE counts while the job is downloading
+        (progress() reports files downloaded / files to download, so
+        the running text never claims 25 files) and videos-PROCESSED
+        counts once it completes (25/25 fetched). $downloaded /
+        $onDemand are the honest file counts from the review and are
+        what the complete text is built from. */
+    private static function stageText(string $status, string $stage, int $done, int $total, int $failed, string $username, int $downloaded = 0, int $onDemand = 0): string {
         $at = $username !== '' ? ' @' . $username : '';
         if ($status === 'queued') return 'Starting the fetch' . $at . '…';
         if ($status === 'failed') return 'Fetch failed.';
         if ($status === 'complete') {
-            if ($failed > 0) return 'Fetch complete' . $at . ' — ' . $failed . ' video' . ($failed === 1 ? '' : 's') . ' could not be downloaded and ' . ($failed === 1 ? 'was' : 'were') . ' skipped.';
+            // fix66 — never report 25/25 "downloaded" when only the
+            // top TOP_DOWNLOADS files exist: the text names the files
+            // downloaded AND the videos that load on demand.
+            if ($failed > 0 && $onDemand > 0) return 'Fetch complete' . $at . ' — ' . $downloaded . ' video' . ($downloaded === 1 ? '' : 's') . ' downloaded, ' . $failed . ' video' . ($failed === 1 ? '' : 's') . ' could not be downloaded and ' . ($failed === 1 ? 'was' : 'were') . ' skipped. ' . $onDemand . ' load on demand.';
+            if ($failed > 0) return 'Fetch complete' . $at . ' — ' . $downloaded . ' video' . ($downloaded === 1 ? '' : 's') . ' downloaded, ' . $failed . ' video' . ($failed === 1 ? '' : 's') . ' could not be downloaded and ' . ($failed === 1 ? 'was' : 'were') . ' skipped.';
+            if ($onDemand > 0) return 'Fetch complete' . $at . ' — ' . $downloaded . ' videos downloaded, ' . $onDemand . ' load on demand.';
             return 'Fetch complete' . $at . ' — all videos downloaded.';
         }
         if ($stage === 'fetching') return 'Fetching the profile' . $at . '…';
@@ -429,13 +470,22 @@ final class FetchJobService {
             }
             unset($v);
             error_log('Insight Studio fetch job ' . $jobId . ': @' . $username . ' — ' . count($videos) . ' videos, ' . $dlOk . ' covers stored, avatar ' . ($avatarPath !== '' ? 'stored' : 'kept as URL'));
-            // Download ALL videos now (the fix36 point): Generate
-            // only appears when every video is on disk, so playback
-            // after Generate is instant.
+            // Download the TOP videos' files now (the fix36 point):
+            // Generate only appears when the latest videos are on
+            // disk, so playback after Generate is instant for them.
+            // fix66 — only the first TOP_DOWNLOADS videos get a file
+            // (see the constant): the lower videos keep their REAL
+            // metadata and load on demand in the player. $done counts
+            // videos PROCESSED (all 25 at completion — the row's final
+            // counts, what fix62's completion write relies on);
+            // $fileDone/$fileTotal count FILES, and that is what the
+            // 'downloading' progress reports, so the running text
+            // reads "Downloading videos — 7 of 10", never "25 of 25".
             $dir = self::videoDownloadDir();
             if (!is_dir($dir)) mkdir($dir, 0770, true);
             $total = count($videos);
-            $done = 0; $failed = 0; $failedTitles = [];
+            $fileTotal = min($total, self::TOP_DOWNLOADS);
+            $done = 0; $failed = 0; $failedTitles = []; $fileDone = 0;
             foreach ($videos as $i => &$v) {
                 if (!is_array($v)) { $failed++; $done++; continue; }
                 $title = (string)($v['title'] ?? ('video ' . ((int)$i + 1)));
@@ -444,31 +494,43 @@ final class FetchJobService {
                 if ($url === '' && $vid !== '') {
                     $url = 'https://www.tiktok.com/@' . $username . '/video/' . $vid;
                 }
-                if ($url === '' || !YtDlpDownload::isTikTokUrl($url)) {
+                // fix66 — LAZY: below the top TOP_DOWNLOADS, no file
+                // is downloaded at all. The video keeps its real
+                // metadata (title, counts, caption, music, date,
+                // cover) and is marked on_demand: the grid shows it
+                // like every other tile, and the player shows an
+                // honest tap-to-load that downloads it on demand.
+                // Never counted failed, never faked.
+                $stored = null;
+                if ($i >= self::TOP_DOWNLOADS) {
+                    $v['local_path'] = '';
+                    $v['on_demand'] = true;
+                } elseif ($url === '' || !YtDlpDownload::isTikTokUrl($url)) {
                     // No downloadable URL — counted failed honestly,
                     // never faked, never blocking the job.
                     $failed++;
                     $failedTitles[] = $title;
                     $v['local_path'] = '';
                     $done++;
-                    self::progress($jobId, 'downloading', $done, $total, $failed);
+                    self::progress($jobId, 'downloading', $fileDone, $fileTotal, $failed);
                     continue;
-                }
-                $stored = null;
-                for ($attempt = 1; $attempt <= self::VIDEO_ATTEMPTS; $attempt++) {
-                    if (time() >= $deadline) break; // bound the job at 15 min (fix62)
-                    $stored = YtDlpDownload::download($url, 0, $dir, YtDlpDownload::MAX_BYTES, self::$downloadRunner);
-                    if ($stored !== null) break;
-                }
-                if ($stored !== null) {
-                    // download() returns the absolute path for a
-                    // custom dir; the web path is /storage/profile-videos/<name>
-                    // (same conversion as the on-demand download route).
-                    $v['local_path'] = '/storage/profile-videos/' . basename($stored);
                 } else {
-                    $failed++;
-                    $failedTitles[] = $title;
-                    $v['local_path'] = '';
+                    for ($attempt = 1; $attempt <= self::VIDEO_ATTEMPTS; $attempt++) {
+                        if (time() >= $deadline) break; // bound the job at 15 min (fix62)
+                        $stored = YtDlpDownload::download($url, 0, $dir, YtDlpDownload::MAX_BYTES, self::$downloadRunner);
+                        if ($stored !== null) break;
+                    }
+                    if ($stored !== null) {
+                        // download() returns the absolute path for a
+                        // custom dir; the web path is /storage/profile-videos/<name>
+                        // (same conversion as the on-demand download route).
+                        $v['local_path'] = '/storage/profile-videos/' . basename($stored);
+                        $fileDone++;
+                    } else {
+                        $failed++;
+                        $failedTitles[] = $title;
+                        $v['local_path'] = '';
+                    }
                 }
                 // fix53 (2026-12-08): capture the video's TRUE
                 // dimensions from the downloaded file (ffprobe) — the
@@ -491,19 +553,23 @@ final class FetchJobService {
                     if ($cw && $ch) { $v['video_width'] = $cw; $v['video_height'] = $ch; }
                 }
                 $done++;
-                self::progress($jobId, 'downloading', $done, $total, $failed);
+                // fix66 — the running progress reports FILES
+                // ($fileDone/$fileTotal), not videos processed: the
+                // polling UI reads "Downloading videos — 7 of 10".
+                self::progress($jobId, 'downloading', $fileDone, $fileTotal, $failed);
                 self::heartbeat($jobId);
             }
             unset($v);
             $review = ProfileService::reviewFromFetch($d, $username, $avatarPath, $videos, $attribution);
             self::complete($jobId, $review, $failedTitles, $done, $total, $failed);
-            // fix54: the fetch downloaded this profile's 25 videos —
-            // warm the Home/Friends feed videos (25) in the background
-            // too, so the reels play instantly instead of each showing
-            // "Loading video…" on first scroll. The warm-up runs
-            // detached (one yt-dlp at a time); the fetch job itself
-            // stays bounded at 10 min for its own 25. A second
-            // request while one is running is a no-op.
+            // fix54: the fetch downloaded this profile's top
+            // TOP_DOWNLOADS videos — warm the Home/Friends feed
+            // videos (25) in the background too, so the reels play
+            // instantly instead of each showing "Loading video…" on
+            // first scroll. The warm-up runs detached (one yt-dlp at
+            // a time); the fetch job itself stays bounded at 10 min
+            // for its own downloads. A second request while one is
+            // running is a no-op.
             // fix64 — the warm-up MUST NOT be able to fail the fetch:
             // it runs AFTER complete(), so any throw here (the live
             // job-39 case was Error: Class "FeedWarmupService" not
@@ -518,7 +584,11 @@ final class FetchJobService {
             } catch (Throwable $warmupErr) {
                 error_log('Insight Studio fetch job ' . $jobId . ' warm-up failed (ignored, fetch is complete): ' . $warmupErr->getMessage());
             }
-            error_log('Insight Studio fetch job ' . $jobId . ': complete @' . $username . ' — ' . $done . '/' . $total . ' videos downloaded, ' . $failed . ' failed.');
+            // fix66 — the log names files AND on-demand videos, so a
+            // later "10/25" can never be misread as a failed fetch.
+            $onDemandN = 0;
+            foreach ($videos as $lv) { if (is_array($lv) && !empty($lv['on_demand'])) $onDemandN++; }
+            error_log('Insight Studio fetch job ' . $jobId . ': complete @' . $username . ' — ' . $fileDone . '/' . $fileTotal . ' video files downloaded, ' . $onDemandN . ' on demand, ' . $failed . ' failed.');
         } catch (Throwable $e) {
             error_log('Insight Studio fetch job ' . $jobId . ' failed: ' . $e->getMessage());
             // fix62 — record the classified cause (a PDO failure now

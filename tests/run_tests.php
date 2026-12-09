@@ -10068,7 +10068,9 @@ $f62LockOnLast = false;
 $f62Runner = function (string $cmd) use (&$f62LockOnLast, $tmp): array {
     if (str_contains($cmd, '--version')) return [0, ''];
     if (!preg_match("/--output\\s+'([^']+)\\/video\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
-    if ($f62LockOnLast && str_contains($cmd, 'f62vid25')) {
+    // fix66 (2026-12-09) — the last video FILE is now the 10th
+    // (f62vid10), not the 25th: only the top 10 are downloaded.
+    if ($f62LockOnLast && str_contains($cmd, 'f62vid10')) {
         $marker = $tmp . '/f62-lock-held';
         $holder = $tmp . '/f62-holder.php';
         @unlink($marker);
@@ -10117,9 +10119,14 @@ check('fix62: progress()/heartbeat() never throw on a failed status write (a tra
             chmod($tmp, 0755);
         }
     })());
-check('fix62: a failed progress write on the 25th video does NOT kill the fetch — the job still completes 25/25 (the live banner bug)',
+// fix66 (2026-12-09) — the downloading-stage progress now reports
+// FILE counts (max 10), not videos processed, so the last progress
+// write is videos_done=10 (the 10th file), not 25. The trigger moves
+// to that write; the assertion is unchanged: the job still completes
+// 25/25 videos processed.
+check('fix62: a failed progress write on the last video file does NOT kill the fetch — the job still completes 25/25 (the live banner bug)',
     (function () use ($pdo, $f62RunJob): bool {
-        $pdo->exec("CREATE TRIGGER fix62_abort_progress BEFORE UPDATE ON fetch_jobs WHEN NEW.stage = 'downloading' AND NEW.videos_done = 25 BEGIN SELECT RAISE(ABORT, 'simulated progress failure'); END;");
+        $pdo->exec("CREATE TRIGGER fix62_abort_progress BEFORE UPDATE ON fetch_jobs WHEN NEW.stage = 'downloading' AND NEW.videos_done = 10 AND OLD.videos_done < 10 BEGIN SELECT RAISE(ABORT, 'simulated progress failure'); END;");
         try {
             $job = $f62RunJob();
             return $job !== null && $job['status'] === 'complete'
@@ -10140,7 +10147,7 @@ check('fix62: a failed completion write still fails the job — but with the cla
             $pdo->exec('DROP TRIGGER IF EXISTS fix62_abort_complete');
         }
     })());
-check('fix62: a 3s exclusive DB lock held during the last video does not fail the fetch (busy_timeout rides it out — short contention is not the live cause)',
+check('fix62: a 3s exclusive DB lock held during the last video file does not fail the fetch (busy_timeout rides it out — short contention is not the live cause)',
     (function () use (&$f62LockOnLast, $f62RunJob): bool {
         $f62LockOnLast = true;
         try {
@@ -10394,6 +10401,169 @@ foreach (array_unique($f65Made) as $f) { @unlink($f65VidDir . '/' . $f); @unlink
 foreach (glob($f65VidDir . '/.dl-*') ?: [] as $l) { @unlink($l); }
 @unlink($f65VidDir . '/.feed-warmup-spawned');
 @rmdir($f65VidDir);
+
+// --- fix66 (2026-12-09): lazy profile video downloads — the fetch
+// downloads FILES only for the TOP 10 latest videos (named constant
+// FetchJobService::TOP_DOWNLOADS = 10); all 25 videos' REAL metadata
+// is still fetched, and the lower 15 carry on_demand=true with an
+// empty local_path and load in the player on tap. The job completes
+// 25/25 videos processed, but the honest status text counts files.
+check('fix66: TOP_DOWNLOADS is 10 (one named constant, changeable later)', FetchJobService::TOP_DOWNLOADS === 10);
+
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix66','fix66')")->execute();
+$f66Wid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f66Wid, $uid, 'owner']);
+Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+Settings::set('apify_actor_id', 'socialscrapers/tiktok-scraper');
+$f66Items = [['dataType' => 'profile', 'uniqueId' => 'vaultclips9', 'nickname' => 'Vault Clips',
+    'signature' => 'alpha-2DRT', 'followingCount' => 15, 'followerCount' => 5229, 'heartCount' => 83700, 'videoCount' => 229]];
+for ($f66i = 1; $f66i <= 25; $f66i++) {
+    $f66Items[] = ['id' => 'f66vid' . $f66i, 'text' => 'Fix66 video ' . $f66i, 'playCount' => 100 + $f66i,
+        'diggCount' => 10, 'commentCount' => 1, 'shareCount' => 0, 'collectCount' => 0,
+        'createTime' => 1785381300 - $f66i * 86400, 'videoMeta' => ['duration' => 30],
+        'coverUrl' => 'https://example.com/f66-' . $f66i . '.jpg'];
+}
+ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($f66Items): array {
+    if ($method === 'POST') return ['ok' => true, 'data' => ['data' => ['id' => 'run-f66', 'defaultDatasetId' => 'ds-f66']]];
+    if (str_contains($path, 'actor-runs')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    if (str_contains($path, 'datasets')) return ['ok' => true, 'data' => $f66Items];
+    return ['ok' => false, 'error' => 'apify_http_error'];
+});
+TikWmClient::setTransport(function (string $url): array {
+    if (str_contains($url, '/user/info')) {
+        return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['user' => [
+            'signature' => 'alpha-2DRT', 'follower_count' => 5229, 'following_count' => 15,
+            'total_favorited' => 83700, 'aweme_count' => 229, 'verified' => false], 'stats' => []]])];
+    }
+    return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['videos' => []]])];
+});
+$f66Calls = 0;
+$f66Runner = function (string $cmd) use (&$f66Calls): array {
+    if (str_contains($cmd, '--version')) return [0, ''];
+    $f66Calls++;
+    if (!preg_match("/--output\\s+'([^']+)\\/video\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
+    file_put_contents($m[1] . '/video.mp4', "\x00\x00\x00\x18ftypisom" . str_repeat("\x00", 2048));
+    return [0, ''];
+};
+FetchJobService::$downloadRunner = $f66Runner;
+$f66RunJob = function () use ($f66Wid, $uid): ?array {
+    $dir = APP_ROOT . '/storage/profile-videos';
+    $before = is_dir($dir) ? array_diff(scandir($dir) ?: [], ['.', '..']) : [];
+    $id = FetchJobService::create($f66Wid, $uid, 'vaultclips9', 'vaultclips9');
+    FetchJobService::runJob($id);
+    $job = FetchJobService::find($f66Wid, $id);
+    if (is_dir($dir)) {
+        foreach (array_diff(scandir($dir) ?: [], ['.', '..'], $before) as $f) @unlink($dir . '/' . $f);
+    }
+    return $job;
+};
+$f66JobRow = $f66RunJob();
+$f66Vids = is_array($f66JobRow['review']['videos'] ?? null) ? $f66JobRow['review']['videos'] : [];
+check('fix66: a 25-video fetch completes 25/25 videos processed (metadata for ALL 25, not just the top 10)',
+    $f66JobRow !== null && $f66JobRow['status'] === 'complete' && (int)($f66JobRow['videos_done'] ?? 0) === 25
+    && (int)($f66JobRow['videos_total'] ?? 0) === 25 && (int)($f66JobRow['videos_failed'] ?? 0) === 0
+    && count($f66Vids) === 25);
+$f66Dl = 0; $f66Od = 0; $f66DlIdxOk = true;
+foreach ($f66Vids as $idx => $v) {
+    if (!is_array($v)) { $f66DlIdxOk = false; continue; }
+    $hasFile = !empty($v['local_path']);
+    $od = !empty($v['on_demand']);
+    if ($idx < 10) { if ($hasFile) $f66Dl++; else $f66DlIdxOk = false; if ($od) $f66DlIdxOk = false; }
+    else { if ($od) $f66Od++; else $f66DlIdxOk = false; if ($hasFile) $f66DlIdxOk = false; }
+}
+check('fix66: exactly the top 10 videos have a local file (indices 0–9) and the lower 15 are on-demand with no file',
+    $f66Dl === 10 && $f66Od === 15 && $f66DlIdxOk);
+check('fix66: the download runner ran exactly 10 times for video files (15 fewer downloads than before)',
+    $f66Calls === 10);
+check('fix66: the complete status text is honest — "10 videos downloaded, 15 load on demand" (never 25/25 downloaded)',
+    $f66JobRow !== null && str_contains((string)(FetchJobService::publicStatus($f66JobRow)['progress_text'] ?? ''), '10 videos downloaded, 15 load on demand'));
+
+// Warm-up: only the downloaded top 10 are targets. The lower 15
+// are never warm-up targets and never counted missing.
+$f66Temp = sys_get_temp_dir() . '/fix66-' . uniqid();
+@mkdir($f66Temp, 0777, true);
+FeedWarmupService::$videoDir = $f66Temp;
+for ($f66i = 1; $f66i <= 10; $f66i++) {
+    file_put_contents($f66Temp . '/f66w' . $f66i . '.webm', "\x1A\x45\xDF\xA3" . str_repeat('x', 2000));
+}
+$f66Ins = function (array $videos) use ($pdo, $f66Wid, $uid, $f49Cols): int {
+    $pdo->prepare("INSERT INTO profiles $f49Cols VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        ->execute([$f66Wid, $uid, 'vaultclips9', 'Fix66 vaultclips9', '', '', '', 15, 5229, 83700, count($videos), '9+',
+            json_encode($videos), 0, '[]', 0, '', 0, '', 0, '', 0, 'integration', 'test']);
+    return (int)$pdo->lastInsertId();
+};
+$f66WarmVids = [];
+for ($f66i = 1; $f66i <= 25; $f66i++) {
+    $v = $f65MkVideo('f66w' . $f66i, 'vaultclips9', $f66i <= 10 ? '/storage/profile-videos/f66w' . $f66i . '.webm' : '');
+    if ($f66i > 10) $v['on_demand'] = true;
+    $f66WarmVids[] = $v;
+}
+$f66WarmId = $f66Ins($f66WarmVids);
+$f66Day = date('Y-m-d');
+$pdo->prepare('INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)')->execute([$f66Wid, $f66Day, 'home', '', '[]']);
+$pdo->prepare('INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)')->execute([$f66Wid, $f66Day, 'friends', '', '[]']);
+$f66Targets = FeedWarmupService::targets($f66Wid);
+$f66ProfTargets = array_values(array_filter($f66Targets, static fn($t) => ($t['kind'] ?? '') === 'profile'));
+$f66ProfIdx = array_map(static fn($t) => (int)($t['index'] ?? -1), $f66ProfTargets);
+check('fix66: warm-up targets only the downloaded top 10 profile videos (indices 0–9) — the lower 15 are not targets',
+    count($f66ProfTargets) === 10 && $f66ProfIdx === [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+check('fix66: warm-up has nothing missing once the top 10 files are on disk (lower 15 never counted missing)',
+    FeedWarmupService::missingTargets($f66Wid) === [] && FeedWarmupService::readiness($f66Wid) === ['ready' => 10, 'total' => 10, 'missing' => 0]);
+
+// setVideoLocalPath: storing a file clears on_demand; clearing a
+// path keeps it (the video is still on-demand).
+$f66DlVids = [
+    array_merge($f65MkVideo('f66d1', 'vaultclips9', ''), ['on_demand' => true]),
+    array_merge($f65MkVideo('f66d2', 'vaultclips9', ''), ['on_demand' => true]),
+];
+$f66DlId = $f66Ins($f66DlVids);
+$f66DlRead = function (int $id) use ($pdo): array {
+    $r = $pdo->query('SELECT videos FROM profiles WHERE id=' . $id)->fetch(PDO::FETCH_ASSOC);
+    return json_decode((string)($r['videos'] ?? '[]'), true) ?: [];
+};
+check('fix66: setVideoLocalPath clears on_demand when a real file is stored',
+    ProfileService::setVideoLocalPath($f66Wid, $f66DlId, 0, '/storage/profile-videos/f66dl.webm') === true
+    && (($f66DlVs = $f66DlRead($f66DlId)) !== []) && ($f66DlVs[0]['local_path'] ?? '') === '/storage/profile-videos/f66dl.webm' && empty($f66DlVs[0]['on_demand']));
+check('fix66: setVideoLocalPath keeps on_demand when the path is cleared (no file)',
+    ProfileService::setVideoLocalPath($f66Wid, $f66DlId, 1, '') === true
+    && (($f66DlVs = $f66DlRead($f66DlId)) !== []) && ($f66DlVs[1]['local_path'] ?? 'x') === '' && !empty($f66DlVs[1]['on_demand']));
+
+// Player render: the grid still shows all 25 tiles; exactly the
+// lower 15 slides carry data-pf-ondemand="1"; the top 10 carry a
+// local file on tile + slide; the tap-to-load branch is present.
+$f66RenderProfile = $p1Fixed;
+$f66RenderVids = [];
+for ($f66i = 1; $f66i <= 25; $f66i++) {
+    $v = $f65MkVideo('f66r' . $f66i, 'vaultclips9', $f66i <= 10 ? '/storage/profile-videos/f66r' . $f66i . '.webm' : '');
+    $v['video_width'] = 1080; $v['video_height'] = 1920; $v['is_photo'] = false;
+    if ($f66i > 10) $v['on_demand'] = true;
+    $f66RenderVids[] = $v;
+}
+$f66RenderProfile['videos'] = $f66RenderVids;
+$f66RenderProfile['video_count'] = 25;
+$f66Html = $renderProfile($f66RenderProfile, 'view');
+check('fix66: the player marks exactly the lower 15 slides on-demand (data-pf-ondemand="1" 15×) and the top 10 with a local file (data-pf-local 20×: tile + slide)',
+    substr_count($f66Html, 'data-pf-ondemand="1"') === 15
+    && substr_count($f66Html, 'data-pf-local=') === 20);
+check('fix66: the grid still shows all 25 tiles with real data (top 10 + lower 15)',
+    substr_count($f66Html, 'class="pf-tile"') === 25);
+check('fix66: the player has the tap-to-load branch (showLoadState + onDemand guard, never auto-download)',
+    str_contains($f66Html, 'showLoadState') && str_contains($f66Html, 'st.onDemand') && str_contains($f66Html, 'Tap to load video'));
+
+// Review card + form wording: the honest split is stated, and the
+// old "all 25 videos are downloaded" promise is gone.
+$f66NewSrc = file_get_contents(__DIR__ . '/../views/boards/new.php');
+check('fix66: the fetch form + running card state the honest split (all 25 details fetched, latest 10 downloaded) and never promise "all 25 downloaded"',
+    str_contains($f66NewSrc, "all 25 videos' details are fetched and the latest 10 videos are downloaded")
+    && str_contains($f66NewSrc, 'videos downloaded, ')
+    && str_contains($f66NewSrc, 'load on demand')
+    && !str_contains($f66NewSrc, 'All 25 videos are downloaded')
+    && !str_contains($f66NewSrc, 'all 25 videos are downloaded'));
+// Cleanup for this block (the file-end cleanup handles the fix54
+// fixtures; fix66 tracks its own temp dir).
+foreach (glob($f66Temp . '/*') ?: [] as $f) { @unlink($f); }
+@rmdir($f66Temp);
+FeedWarmupService::$videoDir = null;
 
 FetchJobService::$downloadRunner = null;
 

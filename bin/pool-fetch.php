@@ -45,7 +45,7 @@ require __DIR__ . '/../src/FeedService.php';
 // fix64 — same missing require as bin/fetch-worker.php: pool jobs run
 // through runJob() too, which calls FeedWarmupService::requestWarmup()
 // after complete() — without this line every pool job would flip to
-// generic worker_error after downloading all 25 videos (see
+// generic worker_error after downloading the top 10 videos (see
 // fetch-worker.php).
 require __DIR__ . '/../src/FeedWarmupService.php';
 require __DIR__ . '/../src/InboxService.php';

@@ -586,8 +586,9 @@ if ($path === '/boards/fetch/generate' && $method === 'POST') {
 // 5 min on a blank page) and Generate appeared with NO videos
 // downloaded — first playback then downloaded on demand (slow). Now:
 // the POST creates a job, spawns a detached worker
-// (bin/fetch-worker.php) that downloads ALL 25 videos before
-// Generate, and redirects to /boards/new?tab=profile&job=<id> where
+// (bin/fetch-worker.php) that downloads the top 10 videos' files
+// (fix66 — all 25 videos' details are fetched, the lower 15 load on
+// demand) before Generate, and redirects to /boards/new?tab=profile&job=<id> where
 // the UI polls GET /profiles/fetch/status?job=<id> (spinner +
 // progress) and shows Generate ONLY when the job is complete. If the
 // worker cannot be spawned (exec unavailable), the job runs
@@ -649,7 +650,9 @@ if ($path === '/profiles/generate' && $method === 'POST') {
     Csrf::requireValid();
     // fix36: Generate reads the COMPLETED job's review first — the
     // review only exists on the job row when the job is complete, so
-    // Generate cannot run before all 25 videos are downloaded. The
+    // Generate cannot run before the fetch completes (all 25
+    // videos' details fetched + the latest 10 videos' files
+    // downloaded — fix66). The
     // old session review is kept only as a fallback for fetches
     // started before this change. The job is deleted after Generate
     // (it is consumed).
@@ -667,7 +670,7 @@ if ($path === '/profiles/generate' && $method === 'POST') {
     if ($review === null) $review = $_SESSION['profile_review'] ?? null;
     if (!$review) {
         if ($job !== null && in_array($job['status'], ['queued', 'running'], true)) {
-            flash('err', 'The fetch is still running — the Generate button appears when it finishes downloading all videos.');
+            flash('err', 'The fetch is still running — the Generate button appears when it finishes.');
         } else {
             flash('err', 'No fetched profile to generate from — fetch a TikTok profile first.');
         }

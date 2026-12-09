@@ -230,7 +230,14 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php /* fix57: collect the same row for the player slides (the
          player renders one slide per video from this array, so the
          tile meta is computed once and shared). */ ?>
-      <?php $pfSlideData[] = ['meta' => $pfMeta, 'play' => $playUrls, 'local' => (string)($v['local_path'] ?? ''), 'cover' => $cover]; ?>
+      <?php /* fix66: 'onDemand' marks a video whose FILE was never
+         downloaded during the fetch (lower 15) — real metadata, no
+         local file. The player shows an honest tap-to-load for it
+         instead of trying expired CDN links or auto-downloading. A
+         video is on-demand ONLY while it has no local file: once
+         downloaded on demand, local_path is set and the flag is
+         cleared (ProfileService::setVideoLocalPath). */ ?>
+      <?php $pfSlideData[] = ['meta' => $pfMeta, 'play' => $playUrls, 'local' => (string)($v['local_path'] ?? ''), 'cover' => $cover, 'onDemand' => !empty($v['on_demand']) && empty($v['local_path'])]; ?>
       <div class="pf-tile" style="--pf-row:<?= (int)($ti / 3) ?>" data-pf-index="<?= (int)$ti ?>" data-pf-meta="<?= e(json_encode($pfMeta)) ?>"<?php if ($playUrls !== []): ?> data-pf-play="<?= e(json_encode($playUrls)) ?>"<?php endif; ?><?php if (!empty($v['local_path'])): ?> data-pf-local="<?= e((string)$v['local_path']) ?>"<?php endif; ?>>
         <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" loading="lazy"><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
         <?php if (!empty($v['pinned'])): ?><span class="pf-pinned">Pinned</span><?php endif; ?>
@@ -282,7 +289,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       if ((string)$m['date'] !== '') $whoDim .= ' · ' . $m['date'];
       // fix60: no region flag in the player who-line, ever (user
       // direction) — name · date only, even when $m['region'] is set. ?>
-      <section class="pf-player-slide" data-pf-index="<?= (int)$si ?>"<?php if ($s['local'] !== ''): ?> data-pf-local="<?= e($s['local']) ?>"<?php endif; ?><?php if ($s['play'] !== []): ?> data-pf-play="<?= e(json_encode($s['play'])) ?>"<?php endif; ?>>
+      <section class="pf-player-slide" data-pf-index="<?= (int)$si ?>"<?php if ($s['local'] !== ''): ?> data-pf-local="<?= e($s['local']) ?>"<?php endif; ?><?php if ($s['play'] !== []): ?> data-pf-play="<?= e(json_encode($s['play'])) ?>"<?php endif; ?><?php if (!empty($s['onDemand'])): ?> data-pf-ondemand="1"<?php endif; ?>>
         <div class="pf-player-video">
           <video playsinline preload="metadata"<?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>
           <div class="pf-player-rail">
@@ -487,6 +494,15 @@ $tempCls = function (string $field) use ($tempFields): string {
   }
   function showStatus(st, msg) { if (st.status) { st.status.textContent = msg; st.status.hidden = false; } }
   function hideStatus(st) { if (st.status) st.status.hidden = true; }
+  // fix66 — the honest tap-to-load state for an on-demand video (a
+  // lower-15 video whose file was never downloaded during the fetch):
+  // the red "Tap to load video" pill + a status line, and NOTHING
+  // auto-downloads. The pill's own click handler (below) runs the
+  // real download and plays the video.
+  function showLoadState(st) {
+    if (st.loadBtn) st.loadBtn.hidden = false;
+    showStatus(st, 'Tap to load this video.');
+  }
   function clearStall(st) { if (st.stallTimer) { clearTimeout(st.stallTimer); st.stallTimer = null; } }
   function armStall(st) {
     clearStall(st);
@@ -499,6 +515,9 @@ $tempCls = function (string $field) use ($tempFields): string {
       // (same bug as the feed, caught by the CDP stall test).
       if (st.video.readyState >= 2) return;
       if (st.dlBusy) return;
+      // fix66 — an on-demand video never auto-downloads, not even on
+      // stall: show the tap-to-load state and wait for the tap.
+      if (st.onDemand && st.local === '' && !st.resolvedUrl) { showLoadState(st); return; }
       goDownload();
     }, 8000);
   }
@@ -627,6 +646,11 @@ $tempCls = function (string $field) use ($tempFields): string {
     if (idx < 0 || idx >= slides.length) return;
     var st = slides[idx]._pf;
     if (!st || st.primed) return;
+    // fix66 — never prime an on-demand video: it has no local file,
+    // and its CDN candidates expired with the fetch, so priming would
+    // only burn a request and start a download the user never asked
+    // for. It loads when tapped, not before.
+    if (st.onDemand && st.local === '' && !st.resolvedUrl) return;
     var video = st.video;
     if (video.getAttribute('src')) return;
     if (st.resolvedUrl) { video.src = st.resolvedUrl; }
@@ -669,6 +693,12 @@ $tempCls = function (string $field) use ($tempFields): string {
       video.src = st.resolvedUrl; video.load(); safePlay(video);
     } else if (st.local !== '') {
       video.src = st.local; video.load(); safePlay(video);
+    } else if (st.onDemand) {
+      // fix66 — this video's file was never downloaded during the
+      // fetch (lower 15): honest tap-to-load. No CDN candidates are
+      // tried (they expired with the fetch) and nothing
+      // auto-downloads — the tap runs the real download.
+      showLoadState(st);
     } else if (st.urls.length > 0) {
       st.urlIdx = 0; tryUrl(st);
     } else {
@@ -755,7 +785,10 @@ $tempCls = function (string $field) use ($tempFields): string {
       slide: slide, idx: idx, video: video, status: status, loadBtn: loadBtn,
       captionEl: captionEl, local: '', urls: [], urlIdx: 0, resolvedUrl: '',
       primed: false, dlTried: false, dlBusy: false, stallTimer: null,
-      loopTimer: null, looping: false
+      loopTimer: null, looping: false,
+      // fix66 — this slide's file was never downloaded during the
+      // fetch (lower 15): tap-to-load, never auto-download.
+      onDemand: slide.getAttribute('data-pf-ondemand') === '1'
     };
     slide._pf = st;
     // The tile's meta blob is the source of the toggle bases (the

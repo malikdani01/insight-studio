@@ -109,7 +109,7 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
   <?php $wu = $warmupStatus ?? ['ready' => 0, 'total' => 0, 'missing' => 0, 'run' => null, 'running' => false]; $wuRun = $wu['run'] ?? null; ?>
   <div style="border:1px solid var(--hatch-widget-border, #ddd);border-radius:8px;padding:10px;margin-bottom:12px">
     <p class="small"><b>Video warm-up — instant playback</b><br>
-    <?= (int)($wu['ready'] ?? 0) ?> / <?= (int)($wu['total'] ?? 0) ?> videos ready to play instantly (today's Home 15 + Friends 10 + your profile's 25).
+    <?= (int)($wu['ready'] ?? 0) ?> / <?= (int)($wu['total'] ?? 0) ?> videos ready to play instantly (today's Home 15 + Friends 10 + your profile's top 10).
     <?php if ((int)($wu['missing'] ?? 0) > 0): ?> <?= (int)($wu['missing'] ?? 0) ?> still missing — those reels show "Loading video…" until their file downloads.<?php endif; ?>
     <?php if ($wuRun !== null): ?><br>
       <?php if (!empty($wu['running'])): ?>

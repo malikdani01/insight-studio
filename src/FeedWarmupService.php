@@ -15,9 +15,10 @@ declare(strict_types=1);
 //
 // FIX: a background worker downloads the videos that must be local
 // BEFORE the user scrolls to them — today's feed (Home 15 + Friends
-// 10) + the own profile's 25 (50 total, the user's "40–50") — one
-// yt-dlp at a time (fix28: concurrent yt-dlp bursts trip TikTok's
-// challenge from Render's shared IP). The worker runs:
+// 10) + the own profile's top 10 (35 total — fix66: the fetch
+// downloads files only for the top 10 profile videos, the lower 15
+// load on demand) — one yt-dlp at a time (fix28: concurrent yt-dlp
+// bursts trip TikTok's challenge from Render's shared IP). The worker runs:
 //   - on boot (docker-entrypoint.sh spawns it after the restore),
 //   - after a profile fetch completes (the fetch downloads its own
 //     25; the warm-up adds the feed's 25 behind it — the fetch job
@@ -31,10 +32,10 @@ declare(strict_types=1);
 // shows it honestly (never fake playback) — the goal is that state
 // almost never appears.
 //
-// COSTS (honest): 50 videos x ~2–4 MB = ~100–200 MB on the ephemeral
+// COSTS (honest): 35 videos x ~2–4 MB = ~70–140 MB on the ephemeral
 // disk; warm-up downloads are INBOUND to Render (free — the 5 GB/mo
 // outbound cap is only Render→phone, unchanged per play); sequential
-// 15–30s/video means a full 50-video warm-up takes ~12–25 min, so
+// 15–30s/video means a full 35-video warm-up takes ~9–18 min, so
 // right after a deploy the first reel may still load for a few
 // seconds while its download finishes — the system converges to
 // instant within ~10 min of boot. Videos are NOT added to the git
@@ -148,11 +149,13 @@ final class FeedWarmupService {
 
     /**
      * Everything that must be local for instant playback: today's
-     * feed (Home 15 + Friends 10) + the own profile's 25 videos.
-     * Each target: kind, profile_id, index, video_id, video_url, label.
-     * Photo posts carry no video and are skipped; a video with
-     * neither video_id nor video_url cannot be downloaded and is
-     * skipped (counted 'skipped' by the run, never faked).
+     * feed (Home 15 + Friends 10) + the own profile's TOP 10 videos
+     * (fix66 — the fetch downloads files only for the top 10; the
+     * lower videos load on demand in the player, so the warm-up never
+     * chases them). Each target: kind, profile_id, index, video_id,
+     * video_url, label. Photo posts carry no video and are skipped; a
+     * video with neither video_id nor video_url cannot be downloaded
+     * and is skipped (counted 'skipped' by the run, never faked).
      */
     public static function targets(int $wsId, ?string $day = null): array {
         $day ??= self::today();
@@ -181,6 +184,13 @@ final class FeedWarmupService {
             $videos = is_array($own['videos'] ?? null) ? $own['videos'] : [];
             foreach ($videos as $i => $v) {
                 if (!is_array($v) || !empty($v['is_photo'])) continue;
+                // fix66 — the fetch downloads files only for the top
+                // TOP_DOWNLOADS videos; a lower video's file is NOT
+                // a warm-up target (it loads on demand in the player
+                // when tapped, and only then). A lower video that was
+                // already downloaded on demand is already on disk, so
+                // skipping it here loses nothing.
+                if ((int)$i >= FetchJobService::TOP_DOWNLOADS) continue;
                 $vid = (string)($v['video_id'] ?? '');
                 $url = (string)($v['video_url'] ?? '');
                 if ($vid === '' && $url === '') continue;

@@ -519,7 +519,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
         <p class="small" id="profile-fetch-progress-text" style="margin:2px 0 0"><?= e((string)($jobStatus['progress_text'] ?? 'Fetching…')) ?></p>
       </div>
     </div>
-    <p class="small" style="margin:10px 0 0">All 25 videos + thumbnails + the avatar are downloaded before Generate appears — this usually takes 4–10 minutes. Please wait, do not close this page.</p>
+    <p class="small" style="margin:10px 0 0">All 25 videos' details, thumbnails and the avatar are fetched, and the latest 10 videos are downloaded, before Generate appears — this usually takes 4–10 minutes. Please wait, do not close this page.</p>
   </div>
   <?php elseif ($jobStatus !== null && ($jobStatus['status'] ?? '') === 'failed'): ?>
   <div class="card" id="profile-fetch-progress">
@@ -545,6 +545,14 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <div><span class="k">Likes</span><span class="v"><?= ($profileReview['likes'] ?? null) === null ? '—' : e(number_format((int)$profileReview['likes'])) ?></span></div>
       <div><span class="k">Videos fetched</span><span class="v"><?= e((string)count($profileReview['videos'] ?? [])) ?></span></div>
     </div>
+    <?php /* fix66 — the review states HONESTLY how many video files
+         were downloaded and how many load on demand: the fetch
+         downloads files only for the top 10 videos, so "25 videos
+         downloaded" would be a lie. The counts come from the review
+         itself (local_path per downloaded video, on_demand per lazy
+         video), never from a guess. */ ?>
+    <?php $prDl = 0; $prOd = 0; foreach (($profileReview['videos'] ?? []) as $prV) { if (!is_array($prV)) continue; if (!empty($prV['local_path'])) $prDl++; if (!empty($prV['on_demand'])) $prOd++; } ?>
+    <?php if ($prOd > 0): ?><p class="small" style="margin:8px 0 0"><?= $prDl ?> videos downloaded, <?= $prOd ?> load on demand — tap a video in the player to load it.</p><?php endif; ?>
     <?php $prSources = is_array($profileReview['field_sources'] ?? null) ? $profileReview['field_sources'] : [];
     $prStatus = is_array($profileReview['source_status'] ?? null) ? $profileReview['source_status'] : [];
     if ($prSources !== []):
@@ -587,10 +595,10 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <input class="in" id="profile_username" name="profile_username" type="text" autocomplete="off" placeholder="vaultclips9">
       <label class="fl" for="profile_url">Profile link</label>
       <input class="in" id="profile_url" name="profile_url" type="url" placeholder="https://www.tiktok.com/@vaultclips9">
-      <p class="small">Enter either one — username or profile link. The fetch reads the public profile (avatar, name, bio, counts, video grid) via Apify. All 25 videos are downloaded in the background before Generate appears (usually 4–10 minutes).</p>
+      <p class="small">Enter either one — username or profile link. The fetch reads the public profile (avatar, name, bio, counts, video grid) via Apify. All 25 videos' details are fetched and the latest 10 videos are downloaded in the background before Generate appears (usually 4–10 minutes).</p>
       <div style="height:14px"></div>
       <button class="btn" type="submit" id="profile-fetch-btn" <?= (ApifyClient::configured() && !$jobRunning) ? '' : 'disabled' ?>>Fetch Profile</button>
-      <p class="small" id="profile-fetch-status" hidden>Fetching profile… The fetch runs in the background — all 25 videos are downloaded before Generate appears (usually 4–10 minutes). Please wait, do not close this page.</p>
+      <p class="small" id="profile-fetch-status" hidden>Fetching profile… The fetch runs in the background — all 25 videos' details are fetched and the latest 10 videos are downloaded before Generate appears (usually 4–10 minutes). Please wait, do not close this page.</p>
       <?php if ($jobRunning): ?>
         <p class="small">A fetch is already running — wait for it to finish before starting another.</p>
       <?php endif; ?>
