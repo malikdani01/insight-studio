@@ -384,7 +384,14 @@ html[data-theme="dark"] .board-page{
 }
 /* Error flash on a board page: deep red text on light, pale on dark. */
 html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
-.board-page a{color:var(--bp-accent)}
+/* fix71: button links keep their button colour. The old rule
+   (.board-page a, specificity 0,1,1) beat .btn-primary (0,1,0), so
+   the "Open Editor Mode" link rendered BLUE text (#2563eb) on its
+   own BLUE background — the label was in the DOM and sized the pill,
+   but invisible; the user's screenshot showed a blank blue pill
+   next to a visible Dismiss. :not(.btn) keeps plain links accent
+   while .btn anchors keep their own colours (white on primary). */
+.board-page a:not(.btn){color:var(--bp-accent)}
 /* Round 52: the analytics board renders in TikTok Sans (the real TikTok
    Studio font — variable 300-900, SIL OFL, on Google Fonts since Jul 2025;
    loaded in layout.php). Scoped to the board + its bottom sheets (which

@@ -262,6 +262,63 @@ function parse_mmss($v): ?float {
     }
     return null;
 }
+/**
+ * fix71: parse a duration the way a user types it into the editor —
+ * "5h:30m", "5:30" (mm:ss), "1:05:30" (h:mm:ss), "5h 30m", "1d 5h",
+ * "90m", "4s", or a plain number of seconds. Returns null when the
+ * text is not a duration at all (validation then rejects it with a
+ * format hint — never silently guessed). parse_human() only accepts
+ * the colon+units form, so a natural "5:30" or "5h 30m" used to fail
+ * validation and reject the WHOLE save — every value the user had
+ * entered was lost, which is exactly the reported data loss.
+ */
+function parse_duration($v): ?float {
+    if ($v === null) return null;
+    $s = trim((string)$v);
+    if ($s === '') return null;
+    if (is_numeric($s)) return (float)$s;
+    $unitVal = ['d' => 86400, 'h' => 3600, 'm' => 60, 's' => 1];
+    // Colon forms: "5:30" (mm:ss), "1:05:30" (h:mm:ss), or every part
+    // unit-suffixed ("5h:30m", "1d:5h:13m").
+    if (str_contains($s, ':')) {
+        $parts = explode(':', $s);
+        if (count($parts) < 2 || count($parts) > 3) return null;
+        $vals = []; $units = [];
+        foreach ($parts as $p) {
+            if (!preg_match('/^(\d+(\.\d+)?)([dhms])?$/', $p, $pm)) return null;
+            $vals[] = (float)$pm[1];
+            $units[] = $pm[3] ?? '';
+        }
+        $nUnits = count(array_filter($units));
+        if ($nUnits > 0) {
+            if ($nUnits !== count($units)) return null; // mixed units + bare
+            $total = 0.0;
+            foreach ($vals as $i => $n) $total += $n * $unitVal[$units[$i]];
+            return $total;
+        }
+        // Bare numbers are positional: 2 parts = mm:ss, 3 = h:mm:ss.
+        // The seconds/minutes parts must be < 60 (else it is not a
+        // clock reading); the leading part may be any size ("90:00").
+        if (count($vals) === 2) {
+            if ($vals[1] >= 60) return null;
+            return $vals[0] * 60 + $vals[1];
+        }
+        if ($vals[1] >= 60 || $vals[2] >= 60) return null;
+        return $vals[0] * 3600 + $vals[1] * 60 + $vals[2];
+    }
+    // Space-separated units: "5h 30m", "1d 5h", "90m", "4s".
+    $toks = preg_split('/\s+/', $s);
+    if (count($toks) > 1) {
+        $total = 0.0;
+        foreach ($toks as $t) {
+            if (!preg_match('/^(\d+(\.\d+)?)([dhms])$/', $t, $pm)) return null;
+            $total += (float)$pm[1] * $unitVal[$pm[3]];
+        }
+        return $total;
+    }
+    if (preg_match('/^(\d+(\.\d+)?)([dhms])$/', $s, $pm)) return (float)$pm[1] * $unitVal[$pm[3]];
+    return null;
+}
 /** Parse a human-typed date to ISO "YYYY-MM-DD". Null when it cannot be
  * recognised — never silently reject a typed date: the editor accepts
  * what the user types (loop test 12: "12/2/2026" was flagged invalid

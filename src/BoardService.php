@@ -836,12 +836,24 @@ final class BoardService {
      * as-is so validation rejects it — never silently guessed.
      */
     private static function normalizeAnalysisInput(array $input): array {
-        $numFields = ['views','likes','comments','shares','saves','new_followers','total_play_time_s',
-            'total_viewers','total_viewers_delta','avg_watch_time_s','video_duration_s',
+        $numFields = ['views','likes','comments','shares','saves','new_followers',
+            'total_viewers','total_viewers_delta',
             'watched_full_pct','avg_watched_pct'];
         foreach ($numFields as $f) {
             if (isset($input['metrics'][$f]) && $input['metrics'][$f] !== '') {
                 $p = parse_human($input['metrics'][$f]);
+                if ($p !== null) $input['metrics'][$f] = $p;
+            }
+        }
+        // fix71: the three duration fields accept what a user actually
+        // types ("5:30", "5h 30m", "90m", "4s") — parse_human() only
+        // knows "5h:30m", and worse it reads "90m" as 90 MILLION, so
+        // durations are parsed here FIRST, never through parse_human.
+        // A natural format used to fail validation and reject the whole
+        // save, losing every value the user had entered.
+        foreach (['total_play_time_s','avg_watch_time_s','video_duration_s'] as $f) {
+            if (isset($input['metrics'][$f]) && $input['metrics'][$f] !== '') {
+                $p = parse_duration($input['metrics'][$f]);
                 if ($p !== null) $input['metrics'][$f] = $p;
             }
         }
@@ -939,15 +951,18 @@ final class BoardService {
         $errs = [];
         $num = function ($v) { return $v === null || $v === '' ? null : (is_numeric($v) ? (float)$v : false); };
         $m = $input['metrics'] ?? [];
-        foreach (['views','likes','comments','shares','saves','new_followers','total_play_time_s','total_viewers'] as $f) {
+        foreach (['views','likes','comments','shares','saves','new_followers','total_viewers'] as $f) {
             $v = $num($m[$f] ?? null);
             if ($v === false) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' must be a number.';
             elseif ($v !== null && $v < 0) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' cannot be negative.';
         }
-        foreach (['avg_watch_time_s','video_duration_s'] as $f) {
+        // fix71: durations name their accepted formats — a bare "must
+        // be a number" gave the user no way to fix a rejected save,
+        // and a rejected save discards EVERY value entered.
+        foreach (['total_play_time_s' => 'Total play time', 'avg_watch_time_s' => 'Average watch time', 'video_duration_s' => 'Video duration'] as $f => $label) {
             $v = $num($m[$f] ?? null);
-            if ($v === false) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' must be a number.';
-            elseif ($v !== null && $v < 0) $errs[] = ucfirst(str_replace('_', ' ', $f)) . ' cannot be negative.';
+            if ($v === false) $errs[] = $label . ' must be a duration like 5h:30m, 5:30, 90m or 4s.';
+            elseif ($v !== null && $v < 0) $errs[] = $label . ' cannot be negative.';
         }
         $dv = $num($m['total_viewers_delta'] ?? null);
         if ($dv === false) $errs[] = 'Total viewers delta must be a number.';
@@ -2080,42 +2095,17 @@ final class BoardService {
                     $diffs[] = $k . ': confirmed (value unchanged)';
                 }
             }
-            // Paste path: the editor form submits the FULL board, so a
-            // successful save means the user stands behind every
-            // submitted value — even ones that arrived without any
-            // input event (paste) and even ones whose value happens to
-            // equal the placeholder. Any provenance still 'temporary'
-            // after the change tracking above flips to 'corrected',
-            // so the Draft pill clears on a full correction pass
-            // instead of sticking forever. Only keys the save actually
-            // submitted are flipped; a partial programmatic save
-            // leaves the rest temporary.
-            $submittedProv = [];
-            if (array_key_exists('series', $input)) $submittedProv[] = 'series.views';
-            foreach (self::TREND_KINDS as $trendKind) {
-                if (array_key_exists('trend_' . $trendKind, $input)) $submittedProv[] = 'series.' . $trendKind;
-            }
-            if (array_key_exists('inspiration', $input)) $submittedProv[] = 'inspiration';
-            if (array_key_exists('retention', $input)) $submittedProv[] = 'retention';
-            if (array_key_exists('likes_series', $input)) $submittedProv[] = 'engagement.likes';
-            if (array_key_exists('search', $input)) $submittedProv[] = 'search';
-            if (array_key_exists('children', $input)) $submittedProv[] = 'locations.children';
-            if (array_key_exists('words', $input)) $submittedProv[] = 'top_words';
-            foreach (['gender', 'age', 'location', 'traffic', 'viewer_type'] as $k) {
-                if (isset($input['audience'][$k])) $submittedProv[] = 'audience.' . $k;
-            }
-            foreach (array_keys($input['metrics'] ?? []) as $f) $submittedProv[] = 'metrics.' . $f;
-            // A summary derivation rewrote is computed, not confirmed
-            // by the user — it must not flip to 'corrected' here either,
-            // or the next curve edit could not recompute it (rule (c)).
-            $derivedProvKeys = array_map(fn($d) => 'metrics.' . $d, $derivedKeys);
-            foreach ($submittedProv as $k) {
-                if (($oldSources[$k] ?? '') === 'temporary' && !isset($provMap[$k]) && !in_array($k, $derivedProvKeys, true)) {
-                    $provMap[$k] = 'corrected';
-                    $changed[] = $k;
-                    $diffs[] = $k . ': confirmed on save (value as submitted)';
-                }
-            }
+            // fix71: the blanket flip is REMOVED. The old "paste path"
+            // block below flipped EVERY submitted Temporary key to
+            // 'corrected' — but the editor form submits the FULL board,
+            // so one save cleared the Draft pill even when the user had
+            // only corrected two fields and never touched the rest.
+            // A Temporary marker now clears only when the field's value
+            // actually changed (the $noteChange tracking above) or the
+            // user typed in that field this session (the touched loop
+            // above — a placeholder that happens to equal the real
+            // value still counts as reviewed). Merely re-submitting an
+            // untouched placeholder no longer clears it.
             if ($changed) {
                 // Corrected vs filled: a changed field that had a stored
                 // value is a correction of that value, not a fresh fill.

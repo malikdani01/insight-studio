@@ -2041,13 +2041,14 @@ check('failed saves change nothing (discard)', ($unchanged['metrics']['views'] ?
 
 // Round 22 (loop test 21 note): "Temporary placeholder" badges in
 // Editor Mode must clear on SAVE for corrected values. The save path
-// already flips every submitted key from 'temporary' to 'corrected'
-// (paste path) — this pins it: mark two keys temporary, run a full
-// editor save submitting them, and assert neither is temporary after.
-// (Badges showing while typing pre-save is fine — they clear when the
-// save lands, and the Draft pill clears with them.) Placed AFTER the
-// discard check above on purpose: this save writes views 9000, which
-// the discard check expects to still be 5000.
+// flips a key from 'temporary' when its submitted value actually
+// differs from the stored one (fix71: mere submission no longer
+// flips) — this pins it: mark two keys temporary, run a save that
+// submits DIFFERENT values for them, and assert neither is temporary
+// after. (Badges showing while typing pre-save is fine — they clear
+// when the save lands, and the Draft pill clears with them.) Placed
+// AFTER the discard check above on purpose: this save writes views
+// 9000, which the discard check expects to still be 5000.
 $tmpSrc = BoardService::find($wid, $b1);
 BoardService::markProvenance($b1, 'audience.gender', 'temporary');
 BoardService::markProvenance($b1, 'metrics.views', 'temporary');
@@ -2591,9 +2592,17 @@ check('persistence: saved board survives a fresh read', ($ps2['metrics']['views'
 
 // --- Bugs 1–8 + 12–16 fix round (real 1.4M video, ZN8xjybe1) ---
 // Full correction pass, pasted (touched=''): every placeholder is
-// replaced with the real TikTok Studio numbers, then saved. The Draft
-// pill must clear — including values that arrive by paste, which fire
-// no keyboard input events.
+// replaced with the real TikTok Studio numbers, then saved. The values
+// that arrive by paste fire no keyboard input events, so the flip for
+// them comes from the value actually changing — NOT from merely being
+// submitted. fix71 (2026-12-09, user's explicit demand) SUPERSEDES
+// the old paste-path rule: the Draft pill used to clear after ANY
+// full save; now it clears only for fields whose value really
+// changed, and the sections this pass re-submits unchanged (audience,
+// search, words, series, trends, inspiration, children) stay
+// Temporary with the pill still on — exactly the data-loss complaint
+// the user reported (untouched sections looked "corrected" after one
+// save, then their real state was lost to the eye).
 $r1 = BoardService::createFromReview($wid, $uid, $review, 4.2, 707);
 $rb1 = BoardService::find($wid, $r1);
 check('bug1: generated board starts as Draft', BoardService::hasTemporary($rb1));
@@ -2626,7 +2635,26 @@ $paste = BoardService::updateAnalysis($wid, $uid, $rb1, [
 ]);
 check('bug1: full paste correction save succeeds', $paste['ok'] === true, json_encode($paste['errors'] ?? []));
 $rb1a = BoardService::find($wid, $r1);
-check('bug1: Draft pill clears after a full paste correction + save', !BoardService::hasTemporary($rb1a));
+// fix71 (2026-12-09): the pasted CHANGED values flip (total play,
+// avg watched, most stopped, watched full, most liked, total viewers,
+// the replaced retention + likes curves); the sections re-submitted
+// UNCHANGED stay Temporary, so the Draft pill stays on until they
+// are really corrected. The old assertion (!hasTemporary) pinned the
+// blanket flip the user explicitly had fixed.
+check('bug1: pasted changed values flip off Temporary',
+    ($rb1a['field_sources']['metrics.total_play_time_s'] ?? '') !== 'temporary'
+    && ($rb1a['field_sources']['metrics.avg_watched_pct'] ?? '') !== 'temporary'
+    && ($rb1a['field_sources']['metrics.most_stopped_at'] ?? '') !== 'temporary'
+    && ($rb1a['field_sources']['metrics.watched_full_pct'] ?? '') !== 'temporary'
+    && ($rb1a['field_sources']['metrics.most_liked_at'] ?? '') !== 'temporary'
+    && ($rb1a['field_sources']['metrics.total_viewers'] ?? '') !== 'temporary'
+    && ($rb1a['field_sources']['retention'] ?? '') !== 'temporary'
+    && ($rb1a['field_sources']['engagement.likes'] ?? '') !== 'temporary');
+check('bug1: re-submitted unchanged sections stay Temporary (Draft pill stays on)',
+    ($rb1a['field_sources']['series.views'] ?? '') === 'temporary'
+    && ($rb1a['field_sources']['audience.traffic'] ?? '') === 'temporary'
+    && ($rb1a['field_sources']['search'] ?? '') === 'temporary'
+    && BoardService::hasTemporary($rb1a));
 check('bug2: typed avg-watched 9% wins over curve derive', ($rb1a['metrics']['avg_watched_pct'] ?? null) == 9.0);
 check('bug2: typed most-stopped 0:01 wins over curve derive', ($rb1a['metrics']['most_stopped_at'] ?? null) === '0:01');
 check('bug2: typed watched-full 0.63% wins over curve derive', ($rb1a['metrics']['watched_full_pct'] ?? null) == 0.63);
@@ -4473,7 +4501,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v91')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v92')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4869,6 +4897,11 @@ $shellHashes = [
     // 16 -> 11.5 (tab row + grid sat 4.5 CSS too low vs real) —
     // v91 + new hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v91' => ['app.js' => 'ec7093d2af65689ef5cc2cceeac300cd', 'app.css' => '44b71979151f3224c4d58b8b50b4aec9'],
+    // fix71 (2026-12-09): video-analysis data loss — .board-page a
+    // excludes .btn (the hint's blue "Open Editor Mode" button kept
+    // white text instead of blue-on-blue) —
+    // v92 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v92' => ['app.js' => '5fc6fbfe7560706cdf577d1d7ceec656', 'app.css' => '886f31705c59a50ff562a22e83af3d32'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -6919,6 +6952,118 @@ check('fix72: no prefetch of the board document anywhere in the player (fix34 ac
             && !str_contains($feedJs, "rel = 'prefetch'");
     })());
 
+// --- fix71: saved video-analysis data must persist across navigation (2026-12-09) ---
+// User report (18:48 PKT): he corrects everything in Editor Mode, clicks
+// Save, navigates away (Home → Profile → video → insights) and the saved
+// data is GONE — "Complete your board" + Draft pill return. Three root
+// causes, each pinned here:
+// (1) The same video on a DUPLICATE profile copy resolved to a DIFFERENT
+//     (fresh, empty) board — the saved board belonged to the first
+//     profile copy's ref. resolveVideoBoard now reuses the board when
+//     it is the same video (same video_url / video id).
+// (2) A duration typed naturally ("5:30", "5h 30m") failed validation
+//     and rejected the WHOLE save — nothing was stored. parse_duration
+//     now accepts what a user types ("90m" is 90 minutes, never 90M).
+// (3) A full Editor-Mode save flipped EVERY submitted Temporary field
+//     to 'corrected' — the Draft pill cleared after one save even when
+//     the user had only corrected two fields. Only actually-changed or
+//     touched fields clear now.
+$fix71Videos = [
+    ['title' => 'Fix71 dup video', 'views' => 13800, 'likes' => 167, 'comments' => 1, 'saves' => 17, 'shares' => 26, 'duration_s' => 47.97, 'posted_at' => '2026-11-18 03:48:00', 'region' => '', 'music' => '', 'cover_url' => 'https://example.com/f71.jpg', 'play_urls' => [], 'video_url' => 'https://www.tiktok.com/@vaultclips9/video/7670112847908621590'],
+];
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$s9Wid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 1, '4', json_encode($fix71Videos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$fix71P1 = (int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO profiles $s9Cols VALUES $s9Qs")->execute([$s9Wid, $uid, 'vaultclips9', 'Vault Clips', 'alpha-2DRT', 15, 5229, 83700, 1, '4', json_encode($fix71Videos), 0, json_encode([]), 12000, '+109%', -4, '0%', 51, '-47%', 'integration', 'test']);
+$fix71P2 = (int)$pdo->lastInsertId();
+$fix71Board = ProfileService::resolveVideoBoard($s9Wid, $uid, $fix71P1, 0);
+check('fix71: same video on a duplicate profile resolves to the SAME board (saved corrections are not "gone" when the user opens the video from another profile copy)',
+    $fix71Board !== null && ProfileService::resolveVideoBoard($s9Wid, $uid, $fix71P2, 0) === $fix71Board);
+$fix71Before = BoardService::find($s9Wid, $fix71Board);
+$fix71Missing = [];
+foreach (['total_play_time_s', 'avg_watch_time_s', 'watched_full_pct', 'new_followers'] as $f) {
+    if (($fix71Before['metrics'][$f] ?? null) === null || $fix71Before['metrics'][$f] === '') $fix71Missing[] = $f;
+}
+check('fix71: the lazy board is missing exactly the 2 key metrics (total play + avg watch), like the user\'s screenshot',
+    $fix71Missing === ['total_play_time_s', 'avg_watch_time_s']);
+// The editor form submits the FULL board every save — build that input
+// from the stored board, changing only the two missing key metrics.
+// Every list is re-submitted in its stored shape (the bug1 test's
+// toStrRows form): submitting an empty list would DELETE the stored
+// rows, which is a change of its own.
+$fix71StrRows = fn(array $rows, string $a, string $b) => array_map(fn($r) => [$a => (string)($r[$a] ?? ''), $b => (string)($r[$b] ?? '')], $rows);
+$fix71FullInput = function (array $b, array $overrides, string $touched) use ($fix71StrRows): array {
+    $in = ['metrics' => [], 'touched' => $touched];
+    foreach ($b['metrics'] as $k => $v) {
+        if ($v !== null) $in['metrics'][$k] = $v;
+    }
+    foreach ($overrides as $k => $v) $in['metrics'][$k] = $v;
+    $in['series'] = $fix71StrRows($b['series'] ?? [], 'label', 'value');
+    foreach (BoardService::TREND_KINDS as $tk) $in['trend_' . $tk] = $fix71StrRows($b['trends'][$tk] ?? [], 'label', 'value');
+    $in['retention'] = $fix71StrRows($b['retention'] ?? [], 't', 'pct');
+    $in['likes_series'] = $fix71StrRows($b['engagement']['likes'] ?? [], 't', 'pct');
+    $in['search'] = $fix71StrRows($b['search'] ?? [], 'label', 'pct');
+    $flatChildren = [];
+    foreach (($b['children'] ?? []) as $parent => $rows) foreach ($rows as $r) $flatChildren[] = ['parent' => $parent, 'label' => $r['label'], 'pct' => (string)$r['pct']];
+    $in['children'] = $flatChildren;
+    $in['words'] = $fix71StrRows($b['words'] ?? [], 'word', 'cnt');
+    foreach (['gender', 'age', 'location', 'traffic', 'viewer_type'] as $ak) $in['audience'][$ak] = $fix71StrRows($b['audience'][$ak] ?? [], 'label', 'pct');
+    $in['inspiration'] = array_map(fn($r) => ['title' => (string)$r['title'], 'author' => (string)($r['author'] ?? ''), 'likes' => $r['likes'] === null ? '' : (string)$r['likes']], $b['inspiration'] ?? []);
+    return $in;
+};
+$fix71Save = BoardService::updateAnalysis($s9Wid, $uid, $fix71Before, $fix71FullInput($fix71Before, ['total_play_time_s' => '5:30', 'avg_watch_time_s' => '4s'], 'metrics.avg_watch_time_s,metrics.total_play_time_s'));
+check('fix71: a natural duration ("5:30") saves instead of rejecting the whole save',
+    ($fix71Save['ok'] ?? false) === true, json_encode($fix71Save['errors'] ?? []));
+$fix71After = BoardService::find($s9Wid, $fix71Board);
+check('fix71: the saved durations store as seconds (5:30 = 330, 4s = 4)',
+    ($fix71After['metrics']['total_play_time_s'] ?? null) == 330 && ($fix71After['metrics']['avg_watch_time_s'] ?? null) == 4.0);
+check('fix71: the 2 corrected metrics clear Temporary, but untouched sections stay Temporary (Draft pill must NOT clear after one save)',
+    ($fix71After['field_sources']['metrics.total_play_time_s'] ?? '') === 'manual'
+    && ($fix71After['field_sources']['metrics.avg_watch_time_s'] ?? '') === 'manual'
+    && ($fix71After['field_sources']['series.views'] ?? '') === 'temporary'
+    && ($fix71After['field_sources']['retention'] ?? '') === 'temporary'
+    && BoardService::hasTemporary($fix71After));
+$fix71MissingAfter = [];
+foreach (['total_play_time_s', 'avg_watch_time_s', 'watched_full_pct', 'new_followers'] as $f) {
+    if (($fix71After['metrics'][$f] ?? null) === null || $fix71After['metrics'][$f] === '') $fix71MissingAfter[] = $f;
+}
+check('fix71: filling the 2 key metrics clears "Complete your board" (no missing key metrics left)',
+    $fix71MissingAfter === []);
+check('fix71: save → navigate away → navigate back shows the saved corrections (same board from both profile copies, values persist, Draft still on for the untouched sections)',
+    (function () use ($s9Wid, $uid, $fix71P1, $fix71P2, $fix71Board): bool {
+        $again1 = ProfileService::resolveVideoBoard($s9Wid, $uid, $fix71P1, 0);
+        $again2 = ProfileService::resolveVideoBoard($s9Wid, $uid, $fix71P2, 0);
+        if ($again1 !== $fix71Board || $again2 !== $fix71Board) return false;
+        $b = BoardService::find($s9Wid, $fix71Board);
+        return ($b['metrics']['total_play_time_s'] ?? null) == 330
+            && ($b['metrics']['avg_watch_time_s'] ?? null) == 4.0
+            && BoardService::hasTemporary($b);
+    })());
+check('fix71: parse_duration accepts what a user types (5h:30m, 5:30, 1:05:30, 5h 30m, 90m, 4s, plain seconds)',
+    parse_duration('5h:30m') == 19800 && parse_duration('5:30') == 330
+    && parse_duration('1:05:30') == 3930 && parse_duration('5h 30m') == 19800
+    && parse_duration('90m') == 5400 && parse_duration('4s') == 4
+    && parse_duration('330') == 330 && parse_duration('1d:5h:13m') == 105180
+    && parse_duration('5:90') === null && parse_duration('abc') === null);
+$fix71Save2 = BoardService::updateAnalysis($s9Wid, $uid, $fix71After, $fix71FullInput($fix71After, ['total_play_time_s' => '5h 30m'], 'metrics.total_play_time_s'));
+$fix71After2 = BoardService::find($s9Wid, $fix71Board);
+check('fix71: "5h 30m" saves as 19800 seconds',
+    ($fix71Save2['ok'] ?? false) === true && ($fix71After2['metrics']['total_play_time_s'] ?? null) == 19800, json_encode($fix71Save2['errors'] ?? []));
+$fix71Save3 = BoardService::updateAnalysis($s9Wid, $uid, $fix71After2, $fix71FullInput($fix71After2, ['total_play_time_s' => '90m'], 'metrics.total_play_time_s'));
+$fix71After3 = BoardService::find($s9Wid, $fix71Board);
+check('fix71: "90m" saves as 5400 seconds (90 minutes) — not 90,000,000 (parse_human reads m as million)',
+    ($fix71Save3['ok'] ?? false) === true && ($fix71After3['metrics']['total_play_time_s'] ?? null) == 5400, json_encode($fix71Save3['errors'] ?? []));
+// fix71, blue button: the "Open Editor Mode" link in the "Complete
+// your board" hint rendered BLUE text (#2563eb) on its own BLUE
+// background — invisible. Root cause was specificity: .board-page a
+// (0,1,1) beat .btn-primary (0,1,0). The rule now excludes buttons,
+// so .btn anchors keep their own colours (white on primary). Pinned
+// here; the live headless render proved it (before: color rgb(37,99,
+// 235) == background rgb(37,99,235), blank pill; after: white on
+// blue, "Open Editor Mode" visible at 393 CSS).
+check('fix71: board-page link colour excludes .btn anchors (the hint\'s blue button keeps white text)',
+    str_contains($s9Css, '.board-page a:not(.btn){color:var(--bp-accent)}')
+    && !str_contains($s9Css, '.board-page a{color:var(--bp-accent)}'));
+
 // --- h10: Home correction (2026-12-07) — muted autoplay + sound
 // toggle, TV/Local tabs, user-supplied rail icons, avatar_url,
 // player three-dot + engagement backfill, caption "…more". ---
@@ -7790,9 +7935,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v91 (sw.js, app.css, app.js, layout.php untouched by this round; fix69 bumped v90 -> v91)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v91')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=91'));
+check('fix36: no shell file changed — CACHE stays v92 (sw.js, app.css, app.js, layout.php untouched by this round; fix71 bumped v91 -> v92)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v92')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=92'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -7829,9 +7974,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v91 (sw.js, app.css, app.js, layout.php untouched by this round; fix69 bumped v90 -> v91)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v91')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=91'));
+check('fix37: no shell file changed — CACHE stays v92 (sw.js, app.css, app.js, layout.php untouched by this round; fix71 bumped v91 -> v92)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v92')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=92'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

@@ -229,6 +229,35 @@ final class ProfileService {
     }
 
     /**
+     * fix71: true when the board's stored video is this exact fetched
+     * video — the same video_url, or the same numeric video id inside
+     * the URLs (or the profile video's video_id). A Step-10 board
+     * stores the profile video's video_url verbatim, so the same video
+     * on a duplicate profile copy matches exactly. Two different
+     * videos can share a title prefix, so the title match alone is
+     * never enough to reuse a board.
+     */
+    private static function boardIsSameVideo(int $boardId, array $video): bool {
+        $st = Database::pdo()->prepare('SELECT video_url FROM analytics_boards WHERE id=? AND deleted_at IS NULL');
+        $st->execute([$boardId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return false;
+        $bu = trim((string)($row['video_url'] ?? ''));
+        $vu = trim((string)($video['video_url'] ?? ''));
+        if ($bu !== '' && $vu !== '' && $bu === $vu) return true;
+        $idOf = function (string $u): ?string {
+            if (preg_match('#/video/(\d+)#', $u, $m)) return $m[1];
+            return null;
+        };
+        $bi = $bu !== '' ? $idOf($bu) : null;
+        $vi = $vu !== '' ? $idOf($vu) : null;
+        if ($bi !== null && $vi !== null && $bi === $vi) return true;
+        $vid = trim((string)($video['video_id'] ?? ''));
+        if ($vid !== '' && $bi !== null && $bi === $vid) return true;
+        return false;
+    }
+
+    /**
      * Resolve (or lazily create) the analytics board for one fetched
      * grid video. Returns the board id, or null when the video does
      * not exist / is a Temporary placeholder (never build a board from
@@ -268,6 +297,14 @@ final class ProfileService {
         $url = self::boardUrlForVideo($wsId, $v);
         if ($url !== null && preg_match('#^/boards/(\d+)$#', $url, $m)) {
             $id = (int)$m[1];
+            // fix71: the SAME video on a DUPLICATE profile copy — the
+            // title-matched board was created for this exact video
+            // (same video_url / video id), so the user's saved
+            // corrections belong to it. Reuse it instead of creating
+            // a second board whose data looks "gone". Do NOT re-stamp
+            // the ref: the board keeps its original ref, and this
+            // resolver returns it for every profile copy of the video.
+            if (self::boardIsSameVideo($id, $v)) return $id;
             $st = $pdo->prepare("UPDATE analytics_boards SET profile_video_ref=? WHERE id=? AND workspace_id=? AND deleted_at IS NULL AND (profile_video_ref IS NULL OR profile_video_ref='')");
             $st->execute([$ref, $id, $wsId]);
             if ($st->rowCount() > 0) {
