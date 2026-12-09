@@ -58,7 +58,9 @@
 // ▶; app.js only the SHELL_VERSION bump).
 // fix73: v94 (app.css only — Studio header grey, tabs, card, cols,
 // dummy crop rule; app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v94';
+// fix74: v95 (app.css only — Analytics labels underline removed, real
+// has none; app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v95';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

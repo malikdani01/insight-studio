@@ -1643,7 +1643,7 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-card-chevron svg{width:16px;height:16px;display:block;transform:translateY(-1px)}
 .pf-card-cols{display:flex;margin:13px -17px 0 -4px}
 .pf-col{flex:1;min-width:0}
-.pf-col-label{display:block;font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:1px}
+.pf-col-label{display:block;font-size:13px;font-weight:500;text-decoration:none}
 .pf-col-val{display:block;font-size:20px;font-weight:800;margin-top:1px}
 .pf-col-delta{display:block;font-size:12px;font-weight:600;margin-top:10px}
 .pf-col-delta.up{color:#146eb4}

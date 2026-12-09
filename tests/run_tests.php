@@ -683,6 +683,14 @@ check('fix73: Studio page has the Posts/LIVE tabs row (Posts selected) and the d
 check('fix73: Studio "Start creating" is a static block at the end, not sticky (it covered Inspiration)',
     str_contains($cssSrc, '.pf-studio-create{position:static;')
     && !str_contains($cssSrc, '.pf-studio-create{position:sticky;'));
+check('fix74: Analytics labels have NO underline (real TikTok has none — pixel scan found 0 dark pixels below the labels; fix73 wrongly underlined them)',
+    str_contains($cssSrc, '.pf-col-label{display:block;font-size:13px;font-weight:500;text-decoration:none}')
+    && !str_contains($cssSrc, '.pf-col-label{display:block;font-size:13px;font-weight:500;text-decoration:underline'));
+check('fix74: Studio header icons are filled shapes matching real (back = filled chevron, gear = filled 9-tooth ring with large hole, fill-rule evenodd; no stroked thin chevron or 8-tooth gear with small hole)',
+    str_contains(file_get_contents(__DIR__ . '/../views/profiles/studio.php'), '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.57 12 L15.02 4.15')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/studio.php'), '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M20.16 12.00')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/studio.php'), '<path d="M15 5l-7 7 7 7"/>')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/studio.php'), '<circle cx="12" cy="12" r="3.2"/>'));
 check('cmpdec7: updateStudio saves the real Dec 7 values (11K / -4 / 46, +44% / 0% / -33%) and clears the six studio temp flags',
     (function () use ($wid, $uid): bool {
         $pdo = Database::pdo();
@@ -4519,7 +4527,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v94')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v95')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -4929,6 +4937,11 @@ $shellHashes = [
     // cropped sections below Analytics, Start creating static —
     // v94 + new hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v94' => ['app.js' => 'adc1f5a6ee8d5d22056a16b56ae753b7', 'app.css' => '0c8bec64fd0613ffc39a82010daa9e46'],
+    // fix74 (2026-12-09): Studio Analytics labels underline REMOVED
+    // (real has none — pixel scan found 0 dark pixels below the
+    // labels; fix73 wrongly underlined them) —
+    // v95 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v95' => ['app.js' => 'd885aefcaef2c8e442f3dbcae0dda8cf', 'app.css' => '2fb305940cf4b2525a0e61636e651fc3'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -7962,9 +7975,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: no shell file changed — CACHE stays v94 (sw.js, app.css, app.js, layout.php untouched by this round; fix73 bumped v93 -> v94)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v94')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=94'));
+check('fix36: no shell file changed — CACHE stays v95 (sw.js, app.css, app.js, layout.php untouched by this round; fix74 bumped v94 -> v95)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v95')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=95'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8001,9 +8014,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: no shell file changed — CACHE stays v94 (sw.js, app.css, app.js, layout.php untouched by this round; fix73 bumped v93 -> v94)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v94')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=94'));
+check('fix37: no shell file changed — CACHE stays v95 (sw.js, app.css, app.js, layout.php untouched by this round; fix74 bumped v94 -> v95)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v95')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=95'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

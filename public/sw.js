@@ -236,11 +236,14 @@
 // Posts/LIVE tabs, Analytics underline/cols/delta-blue, dummy cropped
 // sections below Analytics, Start creating static — v94 + new hashes
 // (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v94';
+// fix74 (2026-12-09): Studio Analytics labels underline REMOVED (real
+// has none — pixel scan found 0 dark pixels below the labels) — v95 +
+// new hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v95';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=94',
-  '/assets/js/app.js?v=94',
+  '/assets/css/app.css?v=95',
+  '/assets/js/app.js?v=95',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
