@@ -12,6 +12,19 @@ final class Database {
             self::$pdo = new PDO('sqlite:' . $path);
             self::$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
             self::$pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+            // fix62 (2026-12-09) — a fetch worker writes its progress
+            // row after EVERY video while the UI poll (sweepStale
+            // UPDATE every ~3s), the warm-up worker and a backup
+            // VACUUM INTO all touch the same file. Without a busy
+            // timeout ANY transient lock makes the write throw
+            // immediately and the whole 10-minute fetch dies with the
+            // generic "stopped unexpectedly" banner. Ride out transient
+            // locks instead (a VACUUM INTO holds its lock for seconds;
+            // a poll write for ms). PHP's pdo_sqlite already defaults
+            // this to 60s — the pragma makes the requirement explicit
+            // so a different build cannot silently reintroduce the
+            // fail-fast behaviour.
+            self::$pdo->exec('PRAGMA busy_timeout = 60000');
             self::$pdo->exec('PRAGMA foreign_keys = ON');
         }
         return self::$pdo;

@@ -17,13 +17,17 @@ declare(strict_types=1);
 // storage/profile-videos/ BEFORE Generate, so playback after Generate
 // is instant (the feed/player read the stored local_path instead of
 // downloading on demand). Each video gets up to 3 attempts; the whole
-// job is bounded at 10 minutes — past the deadline, remaining videos
-// are recorded as failed-noted and the job completes with the rest
-// (never blocks forever on one blocked video). A video with no
-// downloadable URL (no video_id and no video_url) is counted failed
-// honestly, never faked. The review stored on the job carries
-// local_path per downloaded video, so createFromReview stores it and
-// the feed serves the file.
+// job is bounded at 15 minutes (fix62 — was 10, too tight for a real
+// live fetch) — past the deadline, remaining videos are recorded as
+// failed-noted and the job completes with the rest (never blocks
+// forever on one blocked video). A video with no downloadable URL (no
+// video_id and no video_url) is counted failed honestly, never faked.
+// The review stored on the job carries local_path per downloaded
+// video, so createFromReview stores it and the feed serves the file.
+// fix62: the per-video progress/heartbeat writes are best-effort —
+// a transient DB error on one must never kill the job (before this
+// fix it threw out of runJob and the fetch died with the generic
+// "stopped unexpectedly" banner, typically near the last video).
 //
 // A worker that dies (container restart) leaves a 'running' job with
 // a stale heartbeat; sweepStale() marks it failed so the UI can say
@@ -31,8 +35,17 @@ declare(strict_types=1);
 // truth — the old $_SESSION['profile_review'] path is kept only as a
 // fallback for the synchronous fallback below.
 final class FetchJobService {
-    /** Whole-job bound: 10 minutes (the plan's 4–10 min expectation). */
-    public const MAX_JOB_SECONDS = 600;
+    /** Whole-job bound: 15 minutes (fix62 raised it from 10 — the
+        plan's 4–10 min expectation does not fit a real live fetch:
+        the Apify actor run alone takes ~2 min, TikWM timeouts +
+        Novi ~1–2 min, covers ~1 min, and 25 yt-dlp downloads at
+        Render speed run ~15–25 s each, so the old 600 s bound
+        routinely cut the download loop short around video 15–20 and
+        the job "completed" with videos skipped. The user allows
+        10–15 min when the videos actually download. Past the
+        deadline, remaining videos are still recorded as failed-noted
+        and the job completes with the rest (never blocks forever). */
+    public const MAX_JOB_SECONDS = 900;
     /** Attempts per video (yt-dlp itself retries 2x inside one call). */
     public const VIDEO_ATTEMPTS = 3;
     /** A 'running' job with no heartbeat for this long is dead. */
@@ -173,6 +186,12 @@ final class FetchJobService {
         if ($code === 'worker_error') {
             return 'The fetch stopped unexpectedly. Please try again.';
         }
+        if ($code === 'worker_error_db' || $code === 'worker_error_db_locked' || $code === 'worker_error_db_readonly') {
+            return 'The fetch was interrupted by a database error. Please try again.';
+        }
+        if ($code === 'worker_error_disk_full') {
+            return 'The fetch stopped because the server ran out of disk space. Please try again later.';
+        }
         return 'Profile fetch failed: ' . $code;
     }
 
@@ -184,22 +203,64 @@ final class FetchJobService {
         return $st->rowCount() === 1;
     }
 
+    /** fix62 — classify a runJob failure so the job row (and the
+        banner) names the cause instead of the generic 'worker_error'.
+        Only PDO failures are classified (the message is matched
+        against known SQLite phrases, never shown raw — it can carry
+        a path). Anything else stays the generic worker_error. */
+    public static function workerErrorCode(Throwable $e): string {
+        if ($e instanceof PDOException) {
+            $m = strtolower($e->getMessage());
+            if (str_contains($m, 'disk is full') || str_contains($m, 'disk full')) return 'worker_error_disk_full';
+            if (str_contains($m, 'readonly') || str_contains($m, 'read-only')) return 'worker_error_db_readonly';
+            if (str_contains($m, 'locked') || str_contains($m, 'busy')) return 'worker_error_db_locked';
+            return 'worker_error_db';
+        }
+        return 'worker_error';
+    }
+
     public static function heartbeat(int $id): void {
-        Database::pdo()->prepare(
-            "UPDATE fetch_jobs SET heartbeat_at=datetime('now') WHERE id=?")
-            ->execute([$id]);
+        // fix62 — a heartbeat is a best-effort status write: a
+        // transient DB failure here must never kill a running fetch
+        // (the job's progress writes are what the UI shows; the
+        // completion write below is the essential one and still
+        // throws, so a genuinely broken DB still fails the job —
+        // with the classified code, not silently).
+        try {
+            Database::pdo()->prepare(
+                "UPDATE fetch_jobs SET heartbeat_at=datetime('now') WHERE id=?")
+                ->execute([$id]);
+        } catch (Throwable $e) {
+            error_log('Insight Studio fetch job ' . $id . ' heartbeat failed (ignored): ' . $e->getMessage());
+        }
     }
 
     public static function progress(int $id, string $stage, int $done, int $total, int $failed): void {
-        Database::pdo()->prepare(
-            "UPDATE fetch_jobs SET stage=?, videos_total=?, videos_done=?, videos_failed=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
-            ->execute([$stage, $total, $done, $failed, $id]);
+        // fix62 — same as heartbeat: a progress write is best-effort.
+        // Before this fix a single failed progress UPDATE (e.g. a
+        // transient DB error on the 25th video's write) threw out of
+        // runJob and the whole fetch died with the generic
+        // "stopped unexpectedly" banner, even though every video had
+        // downloaded fine.
+        try {
+            Database::pdo()->prepare(
+                "UPDATE fetch_jobs SET stage=?, videos_total=?, videos_done=?, videos_failed=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
+                ->execute([$stage, $total, $done, $failed, $id]);
+        } catch (Throwable $e) {
+            error_log('Insight Studio fetch job ' . $id . ' progress write failed (ignored): ' . $e->getMessage());
+        }
     }
 
-    public static function complete(int $id, array $review, array $failedTitles): void {
+    /** fix62 — complete() is the ESSENTIAL final write and it owns
+        the final counts: it writes videos_total/done/failed from the
+        loop's own counters, so the row is exact even when the last
+        best-effort progress() write was swallowed (before this fix
+        complete() left the counts untouched, so a lost video-25
+        progress write left a completed job showing 24/25). */
+    public static function complete(int $id, array $review, array $failedTitles, int $done, int $total, int $failed): void {
         Database::pdo()->prepare(
-            "UPDATE fetch_jobs SET status='complete', stage='complete', failed_titles=?, review=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
-            ->execute([json_encode(array_values($failedTitles)), json_encode($review), $id]);
+            "UPDATE fetch_jobs SET status='complete', stage='complete', failed_titles=?, review=?, videos_total=?, videos_done=?, videos_failed=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
+            ->execute([json_encode(array_values($failedTitles)), json_encode($review), $total, $done, $failed, $id]);
     }
 
     public static function fail(int $id, string $error): void {
@@ -359,7 +420,7 @@ final class FetchJobService {
                 }
                 $stored = null;
                 for ($attempt = 1; $attempt <= self::VIDEO_ATTEMPTS; $attempt++) {
-                    if (time() >= $deadline) break; // bound the job at 10 min
+                    if (time() >= $deadline) break; // bound the job at 15 min (fix62)
                     $stored = YtDlpDownload::download($url, 0, $dir, YtDlpDownload::MAX_BYTES, self::$downloadRunner);
                     if ($stored !== null) break;
                 }
@@ -399,7 +460,7 @@ final class FetchJobService {
             }
             unset($v);
             $review = ProfileService::reviewFromFetch($d, $username, $avatarPath, $videos, $attribution);
-            self::complete($jobId, $review, $failedTitles);
+            self::complete($jobId, $review, $failedTitles, $done, $total, $failed);
             // fix54: the fetch downloaded this profile's 25 videos —
             // warm the Home/Friends feed videos (25) in the background
             // too, so the reels play instantly instead of each showing
@@ -411,7 +472,17 @@ final class FetchJobService {
             error_log('Insight Studio fetch job ' . $jobId . ': complete @' . $username . ' — ' . $done . '/' . $total . ' videos downloaded, ' . $failed . ' failed.');
         } catch (Throwable $e) {
             error_log('Insight Studio fetch job ' . $jobId . ' failed: ' . $e->getMessage());
-            self::fail($jobId, 'worker_error');
+            // fix62 — record the classified cause (a PDO failure now
+            // names itself on the job instead of the generic
+            // 'worker_error'), and never let the fail() write itself
+            // throw: if the DB is broken the job simply stays
+            // 'running' and sweepStale marks it worker_stopped on the
+            // next poll, instead of the worker dying uncaught.
+            try {
+                self::fail($jobId, self::workerErrorCode($e));
+            } catch (Throwable) {
+                error_log('Insight Studio fetch job ' . $jobId . ' could not record its failure (database unavailable).');
+            }
         }
     }
 }

@@ -10019,6 +10019,139 @@ check('fix54: refreshLocalPaths clears a stale path whose file is gone (no 404 +
     (string)($f54RefItems[2]['local_path'] ?? 'x') === '');
 check('fix54: refreshLocalPaths leaves an empty path empty when the profile has no file either',
     (string)($f54RefItems[3]['local_path'] ?? 'x') === '');
+// --- fix62 (2026-12-09): the fetch dies at the 25th video ---
+// Root cause, proven by audit + repro (see
+// ~/workspace/.local-test/fix62/repro-lock.php): the banner
+// "The fetch stopped unexpectedly" is errorMessage('worker_error'),
+// set ONLY by runJob's catch — so a Throwable was thrown inside
+// runJob. Every call in the download loop is catch-all-guarded or
+// pure EXCEPT the PDO writes (progress/heartbeat/complete): a
+// failed progress write threw out of runJob and the whole fetch
+// died, even though the videos had downloaded fine. Short lock
+// contention is NOT the cause (pdo_sqlite defaults busy_timeout to
+// 60s; a 3s exclusive lock held during the last video lets the job
+// complete — T7 below). The fix: (1) Database::pdo() sets
+// busy_timeout explicitly, (2) progress()/heartbeat() are
+// best-effort and never throw, (3) the runJob catch records a
+// classified code so the banner names the cause, (4) the job bound
+// is 15 min (was 10 — too tight for a real live fetch: Apify
+// ~2 min + enrich ~1–2 min + covers ~1 min + 25 downloads at
+// Render speed, so the old bound routinely cut the loop short
+// around video 15–20 and the job "completed" with videos skipped).
+$pdo->prepare("INSERT INTO workspaces (name, slug) VALUES ('Fix62','fix62')")->execute();
+$f62Wid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,?)')->execute([$f62Wid, $uid, 'owner']);
+Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
+Settings::set('apify_actor_id', 'socialscrapers/tiktok-scraper');
+$f62Items = [['dataType' => 'profile', 'uniqueId' => 'vaultclips9', 'nickname' => 'Vault Clips',
+    'signature' => 'alpha-2DRT', 'followingCount' => 15, 'followerCount' => 5229, 'heartCount' => 83700, 'videoCount' => 229]];
+for ($f62i = 1; $f62i <= 25; $f62i++) {
+    $f62Items[] = ['id' => 'f62vid' . $f62i, 'text' => 'Fix62 video ' . $f62i, 'playCount' => 100 + $f62i,
+        'diggCount' => 10, 'commentCount' => 1, 'shareCount' => 0, 'collectCount' => 0,
+        'createTime' => 1785381300 - $f62i * 86400, 'videoMeta' => ['duration' => 30],
+        'coverUrl' => 'https://example.com/f62-' . $f62i . '.jpg'];
+}
+ApifyClient::setApiTransport(function (string $method, string $path, ?array $body = null) use ($f62Items): array {
+    if ($method === 'POST') return ['ok' => true, 'data' => ['data' => ['id' => 'run-f62', 'defaultDatasetId' => 'ds-f62']]];
+    if (str_contains($path, 'actor-runs')) return ['ok' => true, 'data' => ['data' => ['status' => 'SUCCEEDED']]];
+    if (str_contains($path, 'datasets')) return ['ok' => true, 'data' => $f62Items];
+    return ['ok' => false, 'error' => 'apify_http_error'];
+});
+TikWmClient::setTransport(function (string $url): array {
+    if (str_contains($url, '/user/info')) {
+        return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['user' => [
+            'signature' => 'alpha-2DRT', 'follower_count' => 5229, 'following_count' => 15,
+            'total_favorited' => 83700, 'aweme_count' => 229, 'verified' => false], 'stats' => []]])];
+    }
+    return ['ok' => true, 'code' => 200, 'body' => json_encode(['code' => 0, 'data' => ['videos' => []]])];
+});
+$f62LockOnLast = false;
+$f62Runner = function (string $cmd) use (&$f62LockOnLast, $tmp): array {
+    if (str_contains($cmd, '--version')) return [0, ''];
+    if (!preg_match("/--output\\s+'([^']+)\\/video\\.%\\(ext\\)s'/", $cmd, $m)) return [1, 'no output path'];
+    if ($f62LockOnLast && str_contains($cmd, 'f62vid25')) {
+        $marker = $tmp . '/f62-lock-held';
+        $holder = $tmp . '/f62-holder.php';
+        @unlink($marker);
+        file_put_contents($holder, '<?php $p = new PDO("sqlite:' . $tmp . '/app.sqlite"); $p->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); $p->exec("BEGIN IMMEDIATE"); file_put_contents("' . $marker . '", "locked"); sleep(3); $p->exec("COMMIT");');
+        exec('php ' . escapeshellarg($holder) . ' > /dev/null 2>&1 &');
+        for ($i = 0; $i < 200 && !is_file($marker); $i++) usleep(10000);
+    }
+    file_put_contents($m[1] . '/video.mp4', "\x00\x00\x00\x18ftypisom" . str_repeat("\x00", 2048));
+    return [0, ''];
+};
+FetchJobService::$downloadRunner = $f62Runner;
+$f62RunJob = function () use ($f62Wid, $uid): ?array {
+    $dir = APP_ROOT . '/storage/profile-videos';
+    $before = is_dir($dir) ? array_diff(scandir($dir) ?: [], ['.', '..']) : [];
+    $id = FetchJobService::create($f62Wid, $uid, 'vaultclips9', 'vaultclips9');
+    FetchJobService::runJob($id);
+    $job = FetchJobService::find($f62Wid, $id);
+    if (is_dir($dir)) {
+        foreach (array_diff(scandir($dir) ?: [], ['.', '..'], $before) as $f) @unlink($dir . '/' . $f);
+    }
+    return $job;
+};
+check('fix62: Database::pdo() sets an explicit busy_timeout (transient locks must wait, never fail the fetch fast)',
+    (int)Database::pdo()->query('PRAGMA busy_timeout')->fetchColumn() >= 10000);
+check('fix62: MAX_JOB_SECONDS is 900 (15 min — the old 600 s bound cut a real live fetch short before all 25 videos downloaded)',
+    FetchJobService::MAX_JOB_SECONDS === 900);
+check('fix62: workerErrorCode classifies PDO failures (disk full / locked / readonly / other) and leaves non-PDO errors generic',
+    FetchJobService::workerErrorCode(new PDOException('SQLSTATE[HY000]: General error: 1 database or disk is full')) === 'worker_error_disk_full'
+    && FetchJobService::workerErrorCode(new PDOException('SQLSTATE[HY000]: General error: 5 database is locked')) === 'worker_error_db_locked'
+    && FetchJobService::workerErrorCode(new PDOException('SQLSTATE[HY000]: General error: 8 attempt to write a readonly database')) === 'worker_error_db_readonly'
+    && FetchJobService::workerErrorCode(new PDOException('SQLSTATE[HY000]: General error: 11 database disk image is malformed')) === 'worker_error_db'
+    && FetchJobService::workerErrorCode(new RuntimeException('boom')) === 'worker_error'
+    && str_contains(FetchJobService::errorMessage('worker_error_db'), 'database')
+    && str_contains(FetchJobService::errorMessage('worker_error_disk_full'), 'disk space'));
+check('fix62: progress()/heartbeat() never throw on a failed status write (a transient DB error must not kill the fetch)',
+    (function () use ($f62Wid, $tmp): bool {
+        $id = FetchJobService::create($f62Wid, 1, 't2user', 't2user');
+        chmod($tmp, 0555);
+        try {
+            FetchJobService::progress($id, 'downloading', 24, 25, 0);
+            FetchJobService::heartbeat($id);
+            return true;
+        } catch (Throwable) {
+            return false;
+        } finally {
+            chmod($tmp, 0755);
+        }
+    })());
+check('fix62: a failed progress write on the 25th video does NOT kill the fetch — the job still completes 25/25 (the live banner bug)',
+    (function () use ($pdo, $f62RunJob): bool {
+        $pdo->exec("CREATE TRIGGER fix62_abort_progress BEFORE UPDATE ON fetch_jobs WHEN NEW.stage = 'downloading' AND NEW.videos_done = 25 BEGIN SELECT RAISE(ABORT, 'simulated progress failure'); END;");
+        try {
+            $job = $f62RunJob();
+            return $job !== null && $job['status'] === 'complete'
+                && (int)($job['videos_done'] ?? 0) === 25 && (int)($job['videos_failed'] ?? 0) === 0
+                && FetchJobService::publicStatus($job)['review_ready'] === true;
+        } finally {
+            $pdo->exec('DROP TRIGGER IF EXISTS fix62_abort_progress');
+        }
+    })());
+check('fix62: a failed completion write still fails the job — but with the classified code, not the generic banner',
+    (function () use ($pdo, $f62RunJob): bool {
+        $pdo->exec("CREATE TRIGGER fix62_abort_complete BEFORE UPDATE ON fetch_jobs WHEN NEW.stage = 'complete' BEGIN SELECT RAISE(ABORT, 'simulated complete failure'); END;");
+        try {
+            $job = $f62RunJob();
+            return $job !== null && $job['status'] === 'failed' && $job['error'] === 'worker_error_db'
+                && str_contains(FetchJobService::errorMessage((string)$job['error']), 'database');
+        } finally {
+            $pdo->exec('DROP TRIGGER IF EXISTS fix62_abort_complete');
+        }
+    })());
+check('fix62: a 3s exclusive DB lock held during the last video does not fail the fetch (busy_timeout rides it out — short contention is not the live cause)',
+    (function () use (&$f62LockOnLast, $f62RunJob): bool {
+        $f62LockOnLast = true;
+        try {
+            $job = $f62RunJob();
+            return $job !== null && $job['status'] === 'complete' && (int)($job['videos_done'] ?? 0) === 25;
+        } finally {
+            $f62LockOnLast = false;
+        }
+    })());
+FetchJobService::$downloadRunner = null;
 // Cleanup: the suite's temp DB is discarded, but the tree storage
 // files + temp dir must not leak into the parent's diff.
 FeedWarmupService::$downloadRunner = null;
