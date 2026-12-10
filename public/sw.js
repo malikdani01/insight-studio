@@ -307,11 +307,13 @@
 // fix96 (2026-12-10): no loading indicator anywhere + instant
 // playback — merged as v113 (v112 already taken by fix95) + new
 // hashes (app.js only the SHELL_VERSION bump).
-const CACHE = 'insight-studio-v113';
+// fix97 (2026-12-10): More insights pill exact real 127x44.6 —
+// v114 + new hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v114';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=113',
-  '/assets/js/app.js?v=113',
+  '/assets/css/app.css?v=114',
+  '/assets/js/app.js?v=114',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

@@ -1253,16 +1253,18 @@ check('fix94: stats play ink 11.4x12.7 (box 14.25x15.9), cropped real stats shar
     && str_contains($cssSrc, '.pf-player-stat-ico{display:block;width:15.3px;height:14px;flex:none}')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), '<img class="pf-player-stat-ico" src="/assets/img/stats-share-real.png"')
     && is_file(__DIR__ . '/../public/assets/img/stats-share-real.png'));
-check('fix95: player rows on real lines status-bar-adjusted — who margin 32.3 (panel -3.9), scrubber margin 6.65, bottom 1.85, pill translateY(-4.7px) (127x44 real), disc top -8',
+check('fix95: player rows on real lines status-bar-adjusted — who margin 32.3 (panel -3.9), scrubber margin 6.65, bottom 1.85, pill translateY(-4.7px) (127x44.6 exact real, fix97), disc top -8',
     str_contains($cssSrc, '.pf-player-who{margin:32.3px 0 0;')
     && str_contains($cssSrc, 'border-radius:2px;margin-top:6.65px}')
     && str_contains($cssSrc, 'gap:12px;margin-top:1.85px}')
-    && str_contains($cssSrc, 'width:127px;height:44px;transform:translateY(-4.7px);')
+    && str_contains($cssSrc, 'width:127px;height:44.6px;margin:-0.3px 0;transform:translateY(-4.7px);')
     && str_contains($cssSrc, '.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-8px;margin-top:0}'));
-check('fix94: insights pill 127x44 (real, was 142x38), chart icon ink 18.8x14.4 (was 18x18 box)',
-    str_contains($cssSrc, 'width:127px;height:44px;transform:translateY(-4.7px);box-sizing:border-box;background:#333')
+check('fix94: insights pill 127x44.6 exact real (fix97; was 142x38, then 127x44), chart icon ink 18.8x14.4 (was 18x18 box)',
+    str_contains($cssSrc, 'width:127px;height:44.6px;margin:-0.3px 0;transform:translateY(-4.7px);box-sizing:border-box;background:#333')
     && str_contains($cssSrc, '.pf-player-insights svg{width:18.8px;height:14.4px;display:block;flex:none}')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'viewBox="0 0 18.8 14.4"'));
+check('fix97: More insights pill exact real 127x44.6, margin -0.3px keeps row/centre (user final direction; supersedes variant C)',
+    str_contains($cssSrc, '.pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:127px;height:44.6px;margin:-0.3px 0;transform:translateY(-4.7px);box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500'));
 // fix91 (2026-12-10): Profile exact-match micro-adjustments vs real
 // 96028, closing fix87 residuals (see CSS comment). Plus disc and
 // top icons untouched here (fix90 approved preview merged after).
@@ -5007,7 +5009,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v113')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v114')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5509,6 +5511,9 @@ $shellHashes = [
     // fix96 (2026-12-10): no loading indicator + instant playback —
     // merged as v113 (v112 already taken by fix95) + new hashes.
     'insight-studio-v113' => ['app.js' => '16b37e4962236d88a0124cf9d8b69a13', 'app.css' => '67b7447c6eb8b4c1e681ee832f12ea04'],
+    // fix97 (2026-12-10): More insights pill exact real 127x44.6 —
+    // v114 + new hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v114' => ['app.js' => 'be343dde10633191f3520dac16445dc7', 'app.css' => 'ac3c1fa5a94f79f8eaa4e528ead612d6'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8566,9 +8571,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: shell file changed — CACHE v113 (fix96 merged as v113 after fix95\'s v112: no loading indicator + instant playback; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v113')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=113'));
+check('fix36: shell file changed — CACHE v114 (fix97: More insights pill exact real 127x44.6; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v114')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=114'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8605,9 +8610,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: shell file changed — CACHE v113 (fix96 merged as v113 after fix95\'s v112: no loading indicator + instant playback; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v113')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=113'));
+check('fix37: shell file changed — CACHE v114 (fix97: More insights pill exact real 127x44.6; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v114')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=114'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

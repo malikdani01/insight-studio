@@ -1558,6 +1558,11 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-reactions{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;display:flex;gap:10px;background:#fff;border-radius:999px;padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,.4);font-size:26px;line-height:1}
 .pf-player-reactions[hidden]{display:none}
 .pf-player-reactions span{cursor:pointer}
+/* fix97 (2026-12-10): More insights pill exact real size per user
+   final direction — 127x44.6 (real grey y844.1-888.3 abs = h44.6;
+   was 127x44). margin:-0.3px 0 keeps bottom-row height 44, right
+   edge 385 and vertical centre 828.94 held (top806.64/bottom851.24);
+   stats row unmoved. */
 /* fix95 (2026-12-10): player positions vs real 96079 status-bar
    adjusted (real incl. 37.2 status bar; CDP capture has none):
    who/caption were +2.4 low -> who margin 30.8 -> 28.4; disc cy
@@ -1670,7 +1675,7 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-stat b{font-weight:600;letter-spacing:-0.3px}
 /* fix93: 'More insights' ink real 89.2 wide (13/600 = 86,
    14/500 = 89) -> 14/500; pill bg #2f2f2f -> #333 (real core 51). */
-.pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:127px;height:44px;transform:translateY(-4.7px);box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500;text-decoration:none;padding:0;border-radius:999px}
+.pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:127px;height:44.6px;margin:-0.3px 0;transform:translateY(-4.7px);box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500;text-decoration:none;padding:0;border-radius:999px}
 .pf-player-insights[hidden]{display:none}
 .pf-player-insights svg{width:18.8px;height:14.4px;display:block;flex:none}
 .pf-player-status{color:#fff;font-size:13px;text-align:center;margin:10px 0 0}
