@@ -296,11 +296,16 @@
 // fix89 (2026-12-10): Home/Friends share icon is the cropped real
 // TikTok icon (rail-share-real.png, user-approved preview) — v110
 // + new hashes (app.css + _item.php + new asset; app.js bump).
-const CACHE = 'insight-studio-v110';
+// fix93 (2026-12-10): Profile Video Player font audit (who 16px,
+// caption 14.5/19, more grey 500, stats ls/colour, insights 14/500).
+// fix94 (2026-12-10): player exact same-to-same (icons/layout/crop
+// stats share; app.css + show.php + new asset) — merged as v111
+// (v110 already taken by fix89) + new hashes (app.js bump).
+const CACHE = 'insight-studio-v111';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=110',
-  '/assets/js/app.js?v=110',
+  '/assets/css/app.css?v=111',
+  '/assets/js/app.js?v=111',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

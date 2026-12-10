@@ -1471,7 +1471,7 @@ details.card[open] summary::after{content:" ⌄"}
    shallow chevron was the wrong shape). The 28px svg fills the 28px
    button at left:17/top:12 so the ink centres on real's. */
 .pf-player-back{position:absolute;left:17px;top:12px;z-index:3;width:28px;height:28px;padding:0;background:none;border:0;color:#fff;cursor:pointer}
-.pf-player-back svg{width:28px;height:28px;display:block}
+.pf-player-back svg{width:28.8px;height:28.8px;margin:-0.4px;display:block}
 /* fix59 measured the search pill as a ROUNDED RECTANGLE (radius ~8 CSS),
    not a capsule — real (58.3, 8.5 rel) 317.7x35, radius 8.3, border ~1.1.
    fix61 (2026-12-09) REMOVED the pill entirely — magnifier icon only
@@ -1489,9 +1489,9 @@ details.card[open] summary::after{content:" ⌄"}
    margin 4→10, bottom 16→10 so the "9" ink lands on real's line
    (the video bottom sits +4.1 low in the 9:16 fixture, so the rail
    anchor is 10, not real's ~9.85 offset). */
-.pf-player-rail{position:absolute;right:8px;bottom:10px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:15px}
-.pf-player-rail-avatar{width:44px;height:44px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;margin-bottom:10px}
-.pf-player-rail-avatar svg{width:33px;height:33px;display:block}
+.pf-player-rail{position:absolute;right:8px;bottom:10px;z-index:3;width:44px;display:flex;flex-direction:column;align-items:center;gap:14.7px}
+.pf-player-rail-avatar{width:41.6px;height:41.6px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;margin-bottom:12.4px}
+.pf-player-rail-avatar svg{width:31.2px;height:31.2px;display:block}
 .pf-player-rail-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .pf-player-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 /* h10: player rail icons are the same user PNGs as the feed rail
@@ -1512,9 +1512,9 @@ details.card[open] summary::after{content:" ⌄"}
    The player has NO +
    badge on its avatar (Steer 20 check: nothing to fix there). */
 .pf-player-rail-ico{display:block;background-color:#fff;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
-.pf-player-rail-ico.tk-ico-heart{width:28px;height:24px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
-.pf-player-rail-ico.tk-ico-comment{width:28px;height:26px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
-.pf-player-rail-ico.tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
+.pf-player-rail-ico.tk-ico-heart{width:28px;height:25px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
+.pf-player-rail-ico.tk-ico-comment{width:28px;height:26.2px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
+.pf-player-rail-ico.tk-ico-bookmark{width:21px;height:23.2px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
 /* Bookmark toggle (spec 2 §3): a button, not a label. Saved = yellow
    filled (#efd31a, measured from the recording's rail crop) + count+1;
    unsaved = white outline. No toast. */
@@ -1561,15 +1561,27 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-spinner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.3);border-top-color:#fff;animation:pf-spin 0.8s linear infinite}
 .pf-player-spinner[hidden]{display:none}
 @keyframes pf-spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
-.pf-player-panel{position:relative;flex:1;min-height:165px;background:#000;color:#fff;padding:8px 16px 10px}
+/* fix94 (2026-12-10): player exact same-to-same vs real 96079 —
+   rail avatar 44 -> 41.6 (rail width pinned 44, centre 363 kept),
+   heart 28x25, comment 28x26.2, bookmark 21x23.2, disc 44 ->
+   40.2x39.3 at real right edge, panel inset 16 -> 12.5 left / 8
+   right (real text x12.7, pill right 385), dots 22.7x5.7,
+   stats play ink 11.4x12.7, cropped real stats share 15.3x14,
+   insights pill 127x44 with 18.8x14.4 chart icon. */
+.pf-player-panel{position:relative;flex:1;min-height:165px;background:#000;color:#fff;padding:8px 8px 10px 12.5px}
 /* fix59: the panel "···" — measured real centre (362.5, 759.4 abs)
    = (362.5, 721.8 rel), span 21.5 wide; fix57's top:23/right:12 put
    ours 7.5 right and 2.4 low (below the guide line while real sits
    above it). top:20.6/right:19.5 lands the dots on real's line. */
-.pf-player-panel-more{position:absolute;top:20.6px;right:19.5px;width:22px;height:5px;background-color:#fff;-webkit-mask-image:url(/assets/img/rail-threedot.png);mask-image:url(/assets/img/rail-threedot.png);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;border:0;padding:0;cursor:pointer}
-.pf-player-who{margin:30.8px 0 0;font-size:15px;line-height:1.3}
+.pf-player-panel-more{position:absolute;top:20.25px;right:18.8px;width:22.7px;height:5.7px;background-color:#fff;-webkit-mask-image:url(/assets/img/rail-threedot.png);mask-image:url(/assets/img/rail-threedot.png);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;border:0;padding:0;cursor:pointer}
+/* fix93 (2026-12-10): player font audit vs real 96079 (scale 2.288) —
+   who name ink real 84.8 wide vs ours 78 at 15/700; 16/700 lands 84.
+   Dim date ink real 33.2 (15/400 = 34) so dim stays 15px, colour
+   #b0b0b0 -> #8c8c8c (real core 125, JPEG-scaled ~140). Line-height
+   pinned 19.5px so panel geometry does not move. */
+.pf-player-who{margin:30.8px 0 0;font-size:16px;line-height:19.5px}
 .pf-player-who b{font-weight:700}
-.pf-player-who-dim{color:#b0b0b0;font-weight:400}
+.pf-player-who-dim{color:#8c8c8c;font-size:15px;font-weight:400}
 /* fix57: the caption's margin lives on the WRAPPER now — the disc
    centres on the caption row, and a disc absolutely positioned
    against the caption <p> would be clipped by its line-clamp
@@ -1584,21 +1596,27 @@ details.card[open] summary::after{content:" ⌄"}
    bottom margin 14→6.1 — every row lands on its line and the
    insights pill top lands on real's 853.0. */
 .pf-player-caption-wrap{position:relative;margin:7.6px 0 0}
-.pf-player-caption-wrap--disc .pf-player-caption{padding-right:52px}
-.pf-player-caption{margin:0;font-size:15px;line-height:21.4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pf-player-caption-wrap--disc .pf-player-caption{padding-right:46px}
+/* fix93: caption cap ink real 10.49, 'EVERY SINGLE TIME' 136.8 wide
+   (15/400 = 141, 14/400 = 131) -> 14.5/400; real line pitch 18.94
+   -> line-height 19px (was 21.4). */
+.pf-player-caption{margin:0;font-size:14.5px;line-height:19px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pf-player-caption-full{display:block;-webkit-line-clamp:unset;overflow:visible}
-.pf-player-caption-more{display:inline;cursor:pointer;font-weight:600}
-.pf-player-music{position:relative;margin:2px 0 0;display:flex;align-items:center;gap:6px;font-size:14px;padding-right:52px}
+/* fix93: real 'more' is grey (core 188, scaled ~210) medium, not
+   white 600 -> weight 500, colour #d2d2d2; text '...more' (real
+   three dots) in show.php JS. */
+.pf-player-caption-more{display:inline;cursor:pointer;font-weight:500;color:#d2d2d2}
+.pf-player-music{position:relative;margin:2px 0 0;display:flex;align-items:center;gap:6px;font-size:14px;padding-right:46px}
 .pf-player-music[hidden]{display:none}
 .pf-player-music-note{flex:none}
 .pf-player-music-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pf-player-disc{position:absolute;right:0;top:50%;margin-top:-21px;width:42px;height:42px;flex:none;border-radius:50%;background:radial-gradient(circle,#111 0 22%,#555 23% 58%,#222 59% 100%);background-size:cover;background-position:center}
+.pf-player-disc{position:absolute;right:0;top:50%;margin-top:-19.65px;width:40.2px;height:39.3px;flex:none;border-radius:50%;background:radial-gradient(circle,#111 0 22%,#555 23% 58%,#222 59% 100%);background-size:cover;background-position:center}
 /* fix59: the CAPTION disc is bigger and further right than the music
    disc — measured real centre (366.5, 809.5 abs), diameter ~44
    (ours was 42 at centre x 356). right:-12px + top:-15px (centre
    3.7 CSS above the caption's first line) lands it on real's line.
    The music-row disc keeps the base 42px rules above. */
-.pf-player-caption-wrap .pf-player-disc{right:-12px;width:44px;height:44px;top:-15px;margin-top:0}
+.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-12px;margin-top:0}
 .pf-player-disc-img{background-color:#222}
 /* h10: the disc rotates ONLY while its video plays (real TikTok) —
    show.php toggles .pf-playing on #pf-player on play/pause. (The
@@ -1619,7 +1637,9 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6.1px}
 /* fix57: real stats glyphs AND numbers are GREY (top-decile RGB
    197-199), not white — the whole row is #c6c6c6 (measured 198). */
-.pf-player-stats{display:flex;gap:5px;font-size:14px;color:#c6c6c6}
+/* fix93: stats colour #c6c6c6 -> #cecece (real core 187, scaled
+   ~209); numbers ls -0.3 (14.4K ink 41 -> ~39.5, real 39.35). */
+.pf-player-stats{display:flex;gap:5.5px;margin-left:2.8px;font-size:14px;color:#cecece}
 /* fix59: the stats share is the real TikTok share icon (compact
    curved arrow pointing up-right), NOT the "↗" text glyph and NOT
    the feed's rail-share.png — the PNG is a long horizontal swoosh
@@ -1629,19 +1649,21 @@ details.card[open] summary::after{content:" ⌄"}
    The inter-stat gap is 5px (real ink-to-ink 5.7; fix57's 16px put
    the icon +11.8 too far right). Stat spans are inline-flex so
    icon and number share one baseline. */
-.pf-player-stat{display:inline-flex;align-items:center;gap:6px}
-.pf-player-stat-ico{display:block;width:14px;height:13.1px;flex:none}
+.pf-player-stat{display:inline-flex;align-items:center;gap:3.75px}
+.pf-player-stat-ico{display:block;width:15.3px;height:14px;flex:none}
 /* fix70 — the views ▶ is a filled SVG, not a text glyph: the glyph's
    ink was 8x8 shot px (6.4 CSS) vs real's 13x15 shot px (10.4x12.0
    CSS at the 1.25 panel scale, user screenshot 18:42 PKT). viewBox
    0 0 10 12, path ink 8x9.6 units, at 13x15px the ink is 10.4x12.0
    CSS — real's size exactly. currentColor keeps the #c6c6c6 stats
    colour. Same display/flex shape as .pf-player-stat-ico. */
-.pf-player-stat-play{display:block;width:13px;height:15px;flex:none}
-.pf-player-stat b{font-weight:600}
-.pf-player-insights{display:inline-flex;align-items:center;gap:6px;background:#2f2f2f;color:#fff;font-size:13px;font-weight:600;text-decoration:none;padding:10px 14px;border-radius:999px}
+.pf-player-stat-play{display:block;width:14.25px;height:15.9px;flex:none}
+.pf-player-stat b{font-weight:600;letter-spacing:-0.3px}
+/* fix93: 'More insights' ink real 89.2 wide (13/600 = 86,
+   14/500 = 89) -> 14/500; pill bg #2f2f2f -> #333 (real core 51). */
+.pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:127px;height:44px;box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500;text-decoration:none;padding:0;border-radius:999px}
 .pf-player-insights[hidden]{display:none}
-.pf-player-insights svg{width:18px;height:18px;display:block}
+.pf-player-insights svg{width:18.8px;height:14.4px;display:block;flex:none}
 .pf-player-status{color:#fff;font-size:13px;text-align:center;margin:10px 0 0}
 .pf-player-load{display:block;margin:12px auto 0;background:#fe2c55;color:#fff;border:0;border-radius:999px;padding:10px 20px;font-size:14px;font-weight:700;cursor:pointer}
 /* Profile Edit Mode inputs (in place, same positions as the texts). */

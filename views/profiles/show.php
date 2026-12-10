@@ -327,8 +327,8 @@ $tempCls = function (string $field) use ($tempFields): string {
           <?php if ($hasAuthor): ?><div class="pf-player-music"><span class="pf-player-music-note">♫</span><span class="pf-player-music-title"><?= e($m['music']) ?></span><span class="pf-player-disc<?= $hasDisc ? ' pf-player-disc-img' : '' ?>"<?php if ($hasDisc): ?> style="background-image:url(&quot;<?= e(str_replace('"', '', (string)$m['musicCover'])) ?>&quot;)"<?php endif; ?>></span></div><?php endif; ?>
           <div class="pf-player-progress"><div class="pf-player-progress-fill"></div><span class="pf-player-progress-knob"></span></div>
           <div class="pf-player-bottom">
-            <span class="pf-player-stats"><span class="pf-player-stat"><svg class="pf-player-stat-play" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 1.2 L9 6 L1 10.8 Z" fill="currentColor"/></svg> <b><?= e($m['views']) ?></b></span><span class="pf-player-stat"><svg class="pf-player-stat-ico" viewBox="0 0 14 13.1" fill="#c6c6c6" aria-hidden="true"><path d="M6.6 0.0 L6.6 0.9 L6.6 1.8 L6.1 2.6 L5.7 3.5 L4.4 4.0 L3.5 4.4 L2.6 4.8 L1.8 5.7 L0.9 6.6 L0.5 7.4 L0.5 8.3 L0.0 9.2 L0.0 10.1 L0.0 10.9 L6.6 11.4 L6.6 12.2 L6.6 13.1 L7.4 13.1 L8.3 12.2 L9.2 11.4 L10.1 10.5 L10.9 10.1 L11.8 9.2 L12.7 8.3 L13.6 7.4 L14.0 6.6 L13.6 5.7 L12.7 4.8 L11.8 4.0 L10.9 3.1 L10.1 2.2 L9.2 1.8 L8.3 0.9 L7.4 0.0 Z"/></svg> <b><?= e($m['shares']) ?></b></span></span>
-            <a class="pf-player-insights" href="<?= e((string)$m['board'] !== '' ? (string)$m['board'] : '#') ?>"<?= (string)$m['board'] === '' ? ' hidden' : '' ?>><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 15l4-4 3 3 5-6"/><path d="M19 8.5V11h-2.5"/></svg> More insights</a>
+            <span class="pf-player-stats"><span class="pf-player-stat"><svg class="pf-player-stat-play" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 1.2 L9 6 L1 10.8 Z" fill="currentColor"/></svg> <b><?= e($m['views']) ?></b></span><span class="pf-player-stat"><img class="pf-player-stat-ico" src="/assets/img/stats-share-real.png" alt="" aria-hidden="true"> <b><?= e($m['shares']) ?></b></span></span>
+            <a class="pf-player-insights" href="<?= e((string)$m['board'] !== '' ? (string)$m['board'] : '#') ?>"<?= (string)$m['board'] === '' ? ' hidden' : '' ?>><svg viewBox="0 0 18.8 14.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="0.9" y="0.9" width="17" height="12.6" rx="2"/><path d="M4.5 10.5l3.4-3.4 2.6 2.6 4.3-5.2"/><path d="M14.8 4.5h-2.4M14.8 4.5v2.4"/></svg> More insights</a>
           </div>
           <p class="pf-player-status" hidden></p>
           <button type="button" class="pf-player-load" hidden>Tap to load video</button>
@@ -644,7 +644,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       if (captionEl.scrollHeight > captionEl.clientHeight + 2) {
         var more = document.createElement('span');
         more.className = 'pf-player-caption-more';
-        more.textContent = '…more';
+        more.textContent = '...more'; // fix93: real shows three dots, not ellipsis glyph
         more.addEventListener('click', function (ev) {
           ev.stopPropagation();
           captionEl.classList.add('pf-player-caption-full');
