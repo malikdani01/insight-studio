@@ -1890,7 +1890,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    bar track #ededed, fill #0374d8; Search empty text 14px #8e8e93;
    Want card h3 16px/700, chevron 22px Inter/600; Custom sheet white,
    title 18px/700, Update pink #fe2c55 (disabled #fdb4c8). */
-.pa-page{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f5f5f5;color:#111;margin:0 -20px;padding-bottom:24px;min-height:100vh}
+.pa-page{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f5f5f5;color:#111;margin:0 -20px;padding-bottom:0;min-height:100vh}
 .pa-head{position:sticky;top:0;z-index:21;background:#f5f5f5;height:56px;padding:0 16px;display:flex;align-items:center}
 .pa-head .pf-ic-btn svg{width:28px;height:28px}
 /* fix80: back arrow — real TikTok arrow is a left-arrow WITH shaft
@@ -1914,10 +1914,16 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-tab{flex:none;background:none;border:0;padding:7px 9.5px 10px;font-family:inherit;font-size:15px;font-weight:400;color:#8a8a8a;cursor:pointer;white-space:nowrap}
 .pa-tab.on{color:#111;font-weight:600}
 .pa-tab-underline{position:absolute;bottom:1px;margin-left:-3px;height:2px;background:#111;transition:left .3s ease,width .3s ease}
-.pa-panel{padding:0 0 8px}
-.pa-pills{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:12px 16px 0}
+/* fix113 (2026-12-10): no khaali gap below the last card — real
+   Overview Want card bottom sits 8.3 CSS above screen bottom at full
+   scroll; ours was 40.2 (card margin 8 + panel pad 8 + page pad 24).
+   Panel/page bottom padding removed; card margin alone = real gap.
+   Applies all analytics panels (same last-card structure). */
+.pa-panel{padding:0;display:flow-root}
+.pa-panel[hidden]{display:none}
+.pa-pills{display:flex;gap:8.5px;overflow-x:auto;scrollbar-width:none;padding:12px 16px 0;margin-right:8px}
 .pa-pills::-webkit-scrollbar{display:none}
-.pa-pill{flex:none;height:32.5px;padding:0 16px;border:0;border-radius:999px;background:#e9e9e9;color:#757575;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+.pa-pill{flex:none;height:32.5px;padding:0 12px;border:0;border-radius:999px;background:#e9e9e9;color:#757575;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
 .pa-pill.on{background:#000;color:#fff;font-weight:600}
 .pa-card{background:#fff;border-radius:12px;margin:10px;padding:20px 16px 16px}
 .pa-card-head{display:flex;justify-content:space-between;align-items:center}
@@ -1956,8 +1962,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
      Search card 113 -> 111 (real ~111.0), Traffic card likewise. */
 .pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:11px}
 .pa-panel[data-pa-panel="overview"] .pa-chart{margin-top:19px}
-.pa-panel[data-pa-panel="overview"] .pa-pill{padding:0 11.5px}
-.pa-panel[data-pa-panel="overview"] .pa-pills{gap:8px;padding-top:11.5px}
+.pa-panel[data-pa-panel="overview"] .pa-pills{padding-top:11.5px}
 .pa-panel[data-pa-panel="overview"] .pa-card-head{justify-content:flex-start;gap:6px}
 .pa-panel[data-pa-panel="overview"] .pa-info{width:13px;height:13px;font-size:9px}
 .pa-panel[data-pa-panel="overview"] .pa-traffic{gap:15.3px}
@@ -2011,7 +2016,6 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    their 11px until their own measurement round. Gridlines are
    DASHED in real TikTok (dash ~3.5, gap ~2.5 SVG units). */
 #pa-chart-svg .pa-axis-label{font-size:17px}
-#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.1}
 .pa-delta.up{color:#0374d8}
 .pa-delta.down{color:#a0a4a8}
 .pa-tri{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;flex:none}
@@ -2235,6 +2239,11 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    moves (no body overflow lock — that breaks sticky headers). */
 .pa-viewers-sheets{position:fixed;inset:0;z-index:70;pointer-events:none}
 .pa-viewers-sheet-layer{position:absolute;inset:0;pointer-events:auto}
+.pa-viewers-sheet-layer[hidden],.pa-followers-sheet-layer[hidden]{display:none}
+@keyframes paSheetUp{from{transform:translateY(105%)}to{transform:translateY(0)}}
+.pa-sheet-in{animation:paSheetUp .34s cubic-bezier(.32,.72,.24,1)}
+.pa-sheet-out{transition:transform .3s cubic-bezier(.32,.72,.24,1);transform:translateY(105%)!important}
+.pa-viewers-sheet-backdrop,.pa-followers-sheet-backdrop{transition:opacity .3s}
 .pa-viewers-sheet-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.5)}
 .pa-viewers-sheet-card{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:16px 16px 0 0;padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px));max-width:560px;margin:0 auto;max-height:85vh;display:flex;flex-direction:column}
 .pa-viewers-sheet-head{position:relative;display:flex;align-items:center;justify-content:center;height:40px;flex:none}
@@ -2582,6 +2591,17 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-rail-avatar img,.tk-rail-avatar svg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .tk-rail-avatar img{position:absolute;inset:0;z-index:1}
 .tk-item.tk-item-photo{justify-content:center}
+/* fix113 (2026-12-10): landscape (16:9 / YouTube-ratio) videos centre
+   vertically in the feed area — black band above AND below, video in
+   the middle, like real TikTok (user screenshot 96292). Portrait
+   behaviour unchanged: 9:16/wider-portrait keeps the established
+   top-anchored black band below; taller-than-item cover-fills.
+   Caption/rail are absolute bottom overlays, unmoved. */
+.tk-item.tk-item-landscape{justify-content:center}
+/* fix113: player landscape — the video box takes the whole area above
+   the caption panel and object-fit:contain centres the 16:9 frame in
+   it (black above and below). Portrait keeps the 9:16 box. */
+.pf-player-slide.pf-player-landscape .pf-player-video{flex:1;min-height:0;aspect-ratio:auto}
 /* fix27 Steer 20: z-index:2 — the avatar photo (.tk-rail-avatar img)
    is z-index:1 and the badge had NO z-index (auto = 0), so the photo
    stacked ABOVE the badge and hid its top 12px; only the bottom 8px
@@ -3235,3 +3255,139 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .pa-panel[data-pa-panel="followers"] .pa-followers-see-more{margin-top:3.7px}
 .pa-panel[data-pa-panel="followers"] #pa-followers-days-wrap{margin-top:9.8px}
 .pa-panel[data-pa-panel="followers"] .pa-followers-sentence{font-size:14.7px;letter-spacing:-0.2px}
+
+/* fix113 (2026-12-10): Viewers tile values + insight percentages were
+   bolder than real (user split-screen: ours 8.7K/8.2K, 43%/55% zyada
+   bold vs real 9.5K/8.1K). Tile value 800 -> 700 (size 24 unchanged,
+   real ink h 16.4 CSS); gender/age/locations % 700 -> 600, matching
+   the real row-label weight. Scoped Viewers only — Followers tiles
+   share 24/800 + % 700 and are NOT changed here (user scoped
+   Viewers); Overview tiles are 22/700 already. */
+.pa-panel[data-pa-panel="viewers"] .pa-tile-val{font-weight:700}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-pct{font-weight:600}
+.pa-panel[data-pa-panel="viewers"] .bar-head b{font-weight:600}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-loc-pct{font-weight:600}
+
+/* fix114 (2026-12-10): Locations See-more sheet % were still 700 —
+   the sheet stack lives OUTSIDE .pa-panel, so fix113's panel-scoped
+   600 never reached it (user split-screen sheet vs real). Sheet and
+   cities rows use the same .pa-viewers-loc-pct class; scope the
+   sheet container to the same 600, size 15 unchanged. Followers
+   sheet (.pa-followers-loc-pct 700) left unchanged — user scoped
+   Viewers; flagged for consistency. */
+.pa-viewers-sheets .pa-viewers-loc-pct{font-weight:600}
+
+/* fix114b (2026-12-10): Most-active bars axis numbers invisible-small
+   (user 96303 ours vs 96304 real). Bars SVG viewBox 560 wide renders
+   ~345 CSS (scale .616), so 11px units = 6.8 CSS font. Real axis ink
+   8.7-9.2 CSS cap = ~13 CSS font => 21 SVG units. Scoped to the
+   Viewers + Followers bars SVGs (Hours + Days, same renderBarChart
+   classes); Overview chart keeps its measured 17. */
+.pa-viewers-bars .pa-axis-label,.pa-followers-bars .pa-axis-label{font-size:21px}
+
+/* fix114c (2026-12-10): gridlines dashed cutting wali har chart mein
+   (user crop IMG_20261210_222550 — ours solid straight galat; real
+   dashed #cccccc). Overview pehle se dashed tha; ab Viewers/Followers
+   chart + bars bhi. Chart axis labels 17 units jaise Overview
+   (real ink ~7.4 CSS cap), bars axis 21 (fix114b). */
+.pa-gridline{stroke-dasharray:3.5 2.1}
+#pa-viewers-chart-svg .pa-axis-label,#pa-followers-chart-svg .pa-axis-label{font-size:17px}
+
+/* fix114e (2026-12-10): graph line patli real jaisi — measured real
+   blue run ~0.9 CSS vs ours ~1.3 (2.5 units x .616). Stroke 2.5->1.6
+   units (~1.0 CSS), colour #0374d8 exact; dot stroke same; returning
+   grey line 2->1.3. Shared = Overview/Viewers/Followers sab ranges. */
+.pa-line{stroke-width:1.3}
+.pa-dot{stroke-width:1.3}
+.pa-viewers-ret-line{stroke-width:1.3}
+/* fix114f (2026-12-10): 365d tiles height kam real mein (delta nahi) —
+   blank delta line height reserve karti thi, sab ranges same height.
+   Blank delta hide + tile min-height auto jab delta blank ho; sab
+   analytics panels (Overview/Viewers/Followers) 365d. */
+.pa-delta-blank{display:none}
+.pa-tile:has(.pa-delta-blank){min-height:0}
+
+/* fix115 (2026-12-10): range pills Custom peek + chart re-audit vs real
+   crop IMG_20261210_222550 / 96307. Pills unified all panels
+   (Overview/Content/Viewers/Followers): padding 12, gap 8.5, left 16,
+   height 32.5 — real Custom left 355.4, text 368.1, sirf "Cu" peek;
+   ours Overview Custom 349.7/"Cust", baqi panels padding 16 se Custom
+   off-screen tha. Chart: gridline dash real 2.5/1.0 CSS #c3c3c3 =>
+   4/1.7 units #c8c8c8; baseline solid #d6d6d6 (real, ours missing thi). */
+.pa-gridline{stroke:#c8c8c8;stroke-dasharray:4 1.7}
+.pa-baseline{stroke:#d6d6d6;stroke-width:1.3}
+
+/* fix116: har graph ek design — returning dot stroke bhi 1.3,
+   editor graphs axis 17 jaise view charts. */
+.pa-viewers-ret-dot{stroke-width:1.3}
+[id^="pa-chart-svg-"] .pa-axis-label{font-size:17px;fill:#8a8a8a}
+
+/* fix118: loading system exact copy (recording 2026-12-10 22:59,
+   62.8s full watch). Overview range: skeleton tiles+chart,
+   Article link metrics card first, Traffic source appears with
+   new data mid-load, then tiles/chart fade in. Followers tab+
+   range: heading stays, date gone, grey tile/chart/insights
+   boxes. Viewers/Content range: instant swap (cached in real)
+   with fade. Skeleton grey #f5f5f5 boxes, no spinner. */
+@keyframes paFadeIn{from{opacity:0}to{opacity:1}}
+.pa-panel.pa-loaded .pa-tile,.pa-panel.pa-loaded .pa-chart,.pa-panel.pa-loaded .pa-content-row{animation:paFadeIn .45s ease both}
+.pa-panel[data-pa-panel="overview"].pa-loading:not(.pa-stage2) .pa-traffic-card{display:none}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-card,.pa-panel[data-pa-panel="followers"].pa-loading .pa-card{background:#fff}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-card>*,.pa-panel[data-pa-panel="followers"].pa-loading .pa-card>*{visibility:visible}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-date-label,.pa-panel[data-pa-panel="followers"].pa-loading .pa-date-label{visibility:hidden}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-tile,.pa-panel[data-pa-panel="followers"].pa-loading .pa-tile{background:#f5f5f5;border-color:transparent}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-tile>*,.pa-panel[data-pa-panel="followers"].pa-loading .pa-tile>*{visibility:hidden}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-chart,.pa-panel[data-pa-panel="followers"].pa-loading .pa-chart{background:#f5f5f5;border-radius:8px;min-height:196px}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-chart svg,.pa-panel[data-pa-panel="followers"].pa-loading .pa-chart svg{visibility:hidden}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-card:not(.pa-viewers-km-card):not(.pa-followers-km-card)>:not(.pa-card-head),.pa-panel[data-pa-panel="followers"].pa-loading .pa-card:not(.pa-viewers-km-card):not(.pa-followers-km-card)>:not(.pa-card-head){visibility:hidden}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-card:not(.pa-viewers-km-card):not(.pa-followers-km-card),.pa-panel[data-pa-panel="followers"].pa-loading .pa-card:not(.pa-viewers-km-card):not(.pa-followers-km-card){position:relative;min-height:220px}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-card:not(.pa-viewers-km-card):not(.pa-followers-km-card)::after,.pa-panel[data-pa-panel="followers"].pa-loading .pa-card:not(.pa-viewers-km-card):not(.pa-followers-km-card)::after{content:"";position:absolute;left:16px;right:16px;top:52px;bottom:16px;background:#f5f5f5;border-radius:8px}
+
+/* fix118b (2026-12-10 23:02): Followers boldness = Viewers
+   correction (user: Total/Net zyada bold). Tiles 800->700 size
+   24, gender/age/locations % 700->600 incl See-more sheet.
+   Section names already 17/700 both pages (verified). */
+.pa-panel[data-pa-panel="followers"] .pa-tile-val{font-weight:700}
+.pa-panel[data-pa-panel="followers"] .pa-followers-gender-pct{font-weight:600}
+.pa-panel[data-pa-panel="followers"] .bar-head b{font-weight:600}
+.pa-panel[data-pa-panel="followers"] .pa-followers-loc-pct{font-weight:600}
+.pa-followers-sheets .pa-followers-loc-pct{font-weight:600}
+
+/* fix119 (2026-12-10 23:04): Locations % = Video analysis board
+   design copy (user). Board .bp-loc-card .bp-loc-head b computed:
+   clamp(13px,3.5vw,14px) = 13.76px @393, weight 650. Profile
+   Viewers+Followers locations panel+sheet+cities same. */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-loc-pct,
+.pa-viewers-sheets .pa-viewers-loc-pct,
+.pa-panel[data-pa-panel="followers"] .pa-followers-loc-pct,
+.pa-followers-sheets .pa-followers-loc-pct{font-size:clamp(13px,3.5vw,14px);font-weight:650}
+
+/* fix119b (2026-12-10 23:07-23:08): Gender+Age % and Key metrics
+   tile quantities = board Video analysis copy (user).
+   Board gender .bp-legend-pct clamp(13px,3.5vw,14px)/600;
+   age .bp-age-card .bar-head same size, b 650;
+   tiles .bp-km-val clamp(17px,5.5vw,22px)/700 (21.6px @393). */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-pct,
+.pa-panel[data-pa-panel="followers"] .pa-followers-gender-pct{font-size:clamp(13px,3.5vw,14px);font-weight:600}
+.pa-panel[data-pa-panel="viewers"] .bar-head,
+.pa-panel[data-pa-panel="followers"] .bar-head{font-size:clamp(13px,3.5vw,14px)}
+.pa-panel[data-pa-panel="viewers"] .bar-head b,
+.pa-panel[data-pa-panel="followers"] .bar-head b{font-weight:650}
+.pa-panel[data-pa-panel="overview"] .pa-tile-val,
+.pa-panel[data-pa-panel="viewers"] .pa-tile-val,
+.pa-panel[data-pa-panel="followers"] .pa-tile-val{font-size:clamp(17px,5.5vw,22px);font-weight:700}
+
+/* fix120b: Followers tiles height kam real jaisi (93->89), All time
+   ke neeche extra free gap khatam. Overview 365d columns (delta
+   nahi) height/gaps compact real jaisay, baqi ranges unchanged. */
+.pa-panel[data-pa-panel="followers"] .pa-tile{padding-bottom:5px}
+.pa-panel[data-pa-panel="followers"] .pa-tile-sub{margin-top:1px}
+.pa-panel[data-pa-panel="overview"] .pa-tile:has(.pa-delta-blank){min-height:0;padding-top:10px;padding-bottom:9px;gap:3px}
+
+/* fix121 (2026-12-10 23:23): Viewers 365d tiles height/width real
+   jaisi — panel min-height:89 blank-delta rule ko overpower karta
+   tha (specificity), tiles sab ranges same height thay. Scoped
+   blank-delta compact jaise Overview fix120; Followers 365 same
+   check (Net blank, Total All-time sub rehta hai). */
+.pa-panel[data-pa-panel="viewers"] .pa-tile:has(.pa-delta-blank),
+.pa-panel[data-pa-panel="followers"] .pa-tile:has(.pa-delta-blank){min-height:0;padding-top:10px;padding-bottom:9px;gap:3px}

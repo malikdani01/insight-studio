@@ -853,6 +853,9 @@
     var itemAr = item.clientWidth / item.clientHeight;
     var media = item.querySelector('.tk-item-media');
     if (!media) return;
+    // fix113: landscape centres vertically (black above + below);
+    // portrait keeps the established top + band-below behaviour.
+    item.classList.toggle('tk-item-landscape', ar > 1);
     if (itemAr > 0 && ar <= itemAr) {
       // fix53 (2026-12-08): the video is TALLER than the item, so it
       // cover-fills (no band). The old code returned here WITHOUT
@@ -896,6 +899,7 @@
       if (rw <= 0 || rh <= 0) continue;
       var media = it.querySelector('.tk-item-media');
       if (!media) continue;
+      it.classList.toggle('tk-item-landscape', rw / rh > 1);
       if (rw / rh <= itemAr) {
         media.style.aspectRatio = '';
         media.style.flex = '';

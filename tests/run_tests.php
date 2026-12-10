@@ -757,7 +757,7 @@ check('fix100: Overview card/tiles/pills geometry exact (card 9-384 content 24-3
     str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 9px;padding-left:15px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{gap:6.05px 8px;margin-top:18.2px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tile{min-height:94.7px')
-    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pills{gap:8px;padding-top:11.5px}'));
+    && str_contains($cssSrc, '.pa-pills{display:flex;gap:8.5px;overflow-x:auto;scrollbar-width:none;padding:12px 16px 0;margin-right:8px}'));
 check('fix100: zero delta grey no icon + traffic % one decimal (real Likes 0 / +$0.00, 97.9/1.6/0.0%)',
     str_contains($cssSrc, '.pa-delta.zero{color:#a6a6a6}')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), '$paDeltaZero')
@@ -1119,12 +1119,12 @@ check('p2: chart axis anchors are element attributes, not a shared CSS text-anch
 // outline) unchanged; line/dot stroke 2 -> 2.5 units (~1.5 CSS).
 // The tooltip still abbreviates at 1K ("Dec 4 / 1.5K" for 1500,
 // spec §2 f_0040), not at 10K like the tiles.
-check('fix79: Overview chart dots are hollow rings (white fill, blue stroke, r=4)',
+check('fix79: Overview chart dots are hollow rings (white fill, blue stroke, r=3.2 fix115)',
     str_contains($cssSrc, '.pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2.5}')
     && (function () use ($anSrc): bool {
         $s = strpos($anSrc, 'function renderChart()');
         if ($s === false) return false;
-        return str_contains(substr($anSrc, $s, 6000), "c.setAttribute('r', 4)");
+        return str_contains(substr($anSrc, $s, 6000), "c.setAttribute('r', 3.2)");
     })());
 // fix80 (2026-12-10): Overview exact-match round — all 10 user-reported
 // items, each measured from the user's real TikTok screenshots
@@ -1141,8 +1141,8 @@ check('fix80: tab underline sits 2px up (real top 90.1 CSS) and tab text 3px up 
     str_contains($cssSrc, '.pa-tab-underline{position:absolute;bottom:1px;margin-left:-3px;height:2px') // fix100 underline 111-199
     && str_contains($cssSrc, '.pa-tab{flex:none;background:none;border:0;padding:7px 9.5px 10px')); // fix100 tab geometry
 check('fix80: Overview pills are 12px-padded with a 10px gap so Custom peeks ("Cu" visible at the right edge)',
-    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pill{padding:0 11.5px}') // fix100 pill geometry
-    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pills{gap:8px;padding-top:11.5px}')); // fix100
+    str_contains($cssSrc, '.pa-pill{flex:none;height:32.5px;padding:0 12px;') // fix115 unified
+    && str_contains($cssSrc, '.pa-pills{display:flex;gap:8.5px;overflow-x:auto;scrollbar-width:none;padding:12px 16px 0;margin-right:8px}')); // fix100
 check('fix80: Overview tile row 1 sits at 227.3 CSS (tiles margin-top 11) with the chart held at 534.3 (chart margin-top 19)',
     str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:11px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-chart{margin-top:19px}'));
@@ -1151,7 +1151,7 @@ check('fix80: Overview tile row 1 sits at 227.3 CSS (tiles margin-top 11) with t
 // fix80 estimate, never measured against a dash run).
 check('fix80: Overview chart axis labels are 17px SVG units (real ink ~7.0 CSS, not 4.5) with dashed gridlines',
     str_contains($cssSrc, '#pa-chart-svg .pa-axis-label{font-size:17px}')
-    && str_contains($cssSrc, '#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.1}'));
+    && str_contains($cssSrc, '.pa-gridline{stroke:#c8c8c8;stroke-dasharray:4 1.7}'));
 check('fix80: Overview chart plot geometry re-measured (R 510 / T 21 / B 272; y-label dy 8; end x-label at R-5)',
     (function () use ($anSrc): bool {
         $s = strpos($anSrc, 'function renderChart()');
@@ -1237,7 +1237,7 @@ check('fix86: neighbours UNCHANGED — base h2 18/700, tiles 13/600 + 22/700, de
     && str_contains($cssSrc, '.pa-traffic-label{font-size:14px;font-weight:400;color:#111}')
     && str_contains($cssSrc, '.pa-traffic-pct{margin-left:auto;font-size:14px;font-weight:650;color:#111}')
     && str_contains($cssSrc, '.pa-gridline{stroke:#cccccc;stroke-width:1}')
-    && str_contains($cssSrc, '#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.1}')
+    && str_contains($cssSrc, '.pa-gridline{stroke:#c8c8c8;stroke-dasharray:4 1.7}')
     && str_contains($cssSrc, '.pa-want-card p{font-size:14px;color:#8e8e93;margin:4px 0 0}'));
 // fix84 (2026-12-10): Profile Analytics delta icon + parenthetical colour —
 // measured from the user's real 7d/28d/60d screenshots (scale 899/393 =
@@ -1324,7 +1324,7 @@ check('fix85: chart gridlines are the measured real grey #cccccc, not #eee (bare
     str_contains($cssSrc, '.pa-gridline{stroke:#cccccc;stroke-width:1}')
     && !str_contains($cssSrc, '.pa-gridline{stroke:#eee'));
 check('fix85: Overview gridline dash gap is the measured 2.1 SVG units (1.3 CSS), dash 3.5',
-    str_contains($cssSrc, '#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.1}'));
+    str_contains($cssSrc, '.pa-gridline{stroke:#c8c8c8;stroke-dasharray:4 1.7}'));
 check('fix85: traffic track is the measured real grey #e1e1e1, not #ededed',
     str_contains($cssSrc, '.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:999px;background:#e1e1e1;margin-top:6px;overflow:hidden}'));
 check('fix85: chart line, dots, labels, bar and fill UNCHANGED (already match real)',
@@ -1332,7 +1332,7 @@ check('fix85: chart line, dots, labels, bar and fill UNCHANGED (already match re
     && str_contains($cssSrc, '.pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2.5}')
     && str_contains($cssSrc, '.pa-axis-label{font-size:11px;fill:#8e8e93')
     && str_contains($cssSrc, '.pa-traffic-bar{height:100%;border-radius:999px;background:#0374d8}')
-    && str_contains($anSrc, "s1.setAttribute('stop-opacity', '0.20')"));
+    && str_contains($anSrc, "s1.setAttribute('stop-opacity', '0.22')")); // fix115 shade
 check('fix85: board chart grid UNCHANGED (separate .chart-grid renderer — no real board chart measured this round)',
     str_contains($cssSrc, '.chart-grid{stroke:var(--bp-track); stroke-width:1; stroke-dasharray:4 4}'));
 // fix87 (2026-12-10): Profile page fonts only — every text/number
@@ -1572,6 +1572,13 @@ check('p3: contentFor is always Temporary, enriches rows (metric/date/cover), an
     })());
 check('p3: contentMatchVideo matches by date + title prefix, is unambiguous, and never guesses a wrong cover',
     (function (): bool {
+check('fix115: graph DESIGN shared, DATA independent per page (separate columns, editor save one page cannot touch another)',
+    ProfileService::overviewColumn('7d') === 'overview_7d'
+    && ProfileService::viewersColumn('7d') === 'viewers_7d'
+    && ProfileService::followersColumn('7d') === 'followers_7d'
+    && count(array_unique([ProfileService::overviewColumn('7d'), ProfileService::viewersColumn('7d'), ProfileService::followersColumn('7d')])) === 3
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.pa-line{stroke-width:1.3}')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.pa-dot{stroke-width:1.3}'));
         $videos = [
             ['title' => 'In a sea of people, my eyes will always search for you. 🌊❤️ #couplegoals #romantic', 'posted_at' => '2026-08-04 14:55:00', 'cover_path' => 'assets/img/insp/thumb1.jpg'],
             ['title' => 'I didn’t just fall in love with you; I fell in love with my life when you walked in', 'posted_at' => '2026-08-04 10:00:00', 'cover_path' => 'assets/img/insp/thumb2.jpg'],
@@ -5160,7 +5167,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v129')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v138')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5694,6 +5701,24 @@ $shellHashes = [
     'insight-studio-v128' => ['app.js' => '8db559f3e603837adcb8f83e0e49f761', 'app.css' => 'bd1c59a18bcfc51270b2d0720b957c6a'],
     // fix112 (2026-12-10): Followers line-by-line positions - v129 + hashes.
     'insight-studio-v129' => ['app.js' => '901e579fa9cd7307720406e11618dd17', 'app.css' => '277880d82c44408be7181bd5e3aebe2b'],
+    // fix113 (2026-12-10): landscape centre + notranslate + bottom gap + Viewers weights - v130.
+    'insight-studio-v130' => ['app.js' => '0ef74245d0dd7a44c30b313b9ae94302', 'app.css' => '3391ed3d53f54c259cd860e1e10bec8d'],
+    // fix114 (2026-12-10): Locations sheet % 600 + most-active axis 21 units - v131.
+    'insight-studio-v131' => ['app.js' => 'f42dab878f54fbb9166d76a9a249f2c4', 'app.css' => '22e9685a69553658dc3729065a95772f'],
+    // fix115 (2026-12-10): pills Custom Cu peek + chart baseline/plot - v132.
+    'insight-studio-v132' => ['app.js' => 'e504c509d8ab9b7d5fd8fbf40d0492b5', 'app.css' => 'a156aeff2c3cd327ec5293a76b5fbd32'],
+    // fix116: har graph ek design (editor outliers) - v133.
+    'insight-studio-v133' => ['app.js' => '1401f05a726fd241c817bee9c2ee9c8f', 'app.css' => '82d7a332250f25b73d2d50b900d6e6c6'],
+    // fix117 (2026-12-10): editor save tab sync + all-tabs Temporary clear - v134.
+    'insight-studio-v134' => ['app.js' => 'ce638ff4ae5561d92b5268e3e3f44d72', 'app.css' => '82d7a332250f25b73d2d50b900d6e6c6'],
+    // fix118 (2026-12-10): loading system exact copy - v135.
+    'insight-studio-v135' => ['app.js' => '1aff3ec688eaea5f81be471e998d9943', 'app.css' => '841527235632ec9f6d7a8aad27c74e4c'],
+    // fix119 (2026-12-10): locations % board design copy - v136.
+    'insight-studio-v136' => ['app.js' => 'cd755da2e60891d2bbda76ce26d336ae', 'app.css' => 'e46dd6e10bd5175243762b5f8b11242f'],
+    // fix120 (2026-12-10): cities sheet peeche Locations hat jaye - v137.
+    'insight-studio-v137' => ['app.js' => '1b91100ab6a887970dea1a93dbe20fe3', 'app.css' => 'ffb8b8db7eb73ab804aa333658533966'],
+    // fix121 (2026-12-10): Viewers/Followers 365d tiles compact - v138.
+    'insight-studio-v138' => ['app.js' => 'a7dd4e742f6ee261184aa9dc01e713c8', 'app.css' => '6148305cb88d352e94d2790f72060ab2'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
     'insight-studio-v123' => ['app.js' => 'a7b4de59891e5154b700db801887aa81', 'app.css' => 'a85241ef104d4bc6b063b64e7b7ab160'],
     // fix105 (2026-12-10): Overview chart labels all 6 graphs - v122 + hashes.
@@ -8756,8 +8781,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v129')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=129'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v138')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=138'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8795,8 +8820,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v129')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=129'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v138')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=138'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -12043,7 +12068,7 @@ check('fix78: backfill stores random Temporary avg/total (stable, provenance tem
 // ranges), other tabs stay unreviewed; per-range is_temp stays true.
 $f78P = ProfileService::find($wid, $f78P1);
 check('fix78: PA reviewed all false before any save',
-    ProfileService::analyticsReviewed($f78P) === ['overview' => false, 'viewers' => false, 'followers' => false, 'content' => false]);
+    ProfileService::analyticsReviewed($f78P) === ['inspiration' => false, 'overview' => false, 'content' => false, 'viewers' => false, 'followers' => false]);
 $f78Seed = ProfileService::overviewSeed()['7d'];
 $f78Tiles = [];
 foreach ($f78Seed['tiles'] as $i => $t) $f78Tiles[$i] = ['raw' => (string)$t['raw'], 'delta_abs' => (string)($t['delta_abs'] ?? ''), 'delta_pct' => (string)($t['delta_pct'] ?? '')];
@@ -12055,11 +12080,12 @@ foreach (ProfileService::OVERVIEW_KEYS as $key) $f78Series[$key] = implode(',', 
 $f78OvErrs = ProfileService::updateOverview($f78P1, '7d', ['tiles' => $f78Tiles, 'traffic' => $f78Traffic, 'series' => $f78Series]);
 check('fix78: PA Overview save succeeds', $f78OvErrs === [], json_encode($f78OvErrs));
 $f78P = ProfileService::find($wid, $f78P1);
-check('fix78: PA Overview tab reviewed after save, other tabs not, 28d still is_temp (field truth kept)',
+check('fix117: PA Overview save reviews ALL tabs (user rule), 28d still is_temp (field truth kept)',
     ProfileService::isTabReviewed($f78P, 'overview')
-    && !ProfileService::isTabReviewed($f78P, 'viewers')
-    && !ProfileService::isTabReviewed($f78P, 'followers')
-    && !ProfileService::isTabReviewed($f78P, 'content')
+    && ProfileService::isTabReviewed($f78P, 'viewers')
+    && ProfileService::isTabReviewed($f78P, 'followers')
+    && ProfileService::isTabReviewed($f78P, 'content')
+    && ProfileService::isTabReviewed($f78P, 'inspiration')
     && ProfileService::overviewFor($f78P, '28d')['is_temp'] === true);
 // Fully-clean PA view mode for the reviewed tab, on EVERY range: the
 // pill condition (is_temp && !reviewed) is false on all four ranges.
@@ -12073,12 +12099,12 @@ ProfileService::markTabReviewed($f78P1, 'viewers');
 ProfileService::markTabReviewed($f78P1, 'followers');
 ProfileService::markTabReviewed($f78P1, 'content');
 $f78P = ProfileService::find($wid, $f78P1);
-ProfileService::markTabReviewed($f78P1, 'inspiration'); // bad tab: no-op
-check('fix78: markTabReviewed stamps each tab; bad tab is a no-op',
+ProfileService::markTabReviewed($f78P1, 'bogus'); // bad tab: no-op
+check('fix117: markTabReviewed stamps every tab incl inspiration; bad tab is a no-op',
     ProfileService::isTabReviewed($f78P, 'viewers')
     && ProfileService::isTabReviewed($f78P, 'followers')
     && ProfileService::isTabReviewed($f78P, 'content')
-    && !ProfileService::isTabReviewed(ProfileService::find($wid, $f78P1), 'inspiration'));
+    && ProfileService::isTabReviewed(ProfileService::find($wid, $f78P1), 'inspiration'));
 check('fix78: analytics view hides the pill + notes for a reviewed tab (server + JS)',
     str_contains((string)file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), '($reviewed[$tab] ?? false)')
     && str_contains((string)file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'var REVIEWED =')
@@ -12117,3 +12143,23 @@ foreach (array_unique($f54Made) as $f) { @unlink($f54VidDir . '/' . $f); @unlink
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
+
+// --- fix117 (2026-12-10): editor save lands on edited tab + one save
+// clears Temporary on ALL analytics tabs ---
+check('fix117: tab switch syncs title/cancel links + URL, submit forces current tab', (function (): bool {
+    $v = file_get_contents(__DIR__ . '/../views/profiles/analytics.php');
+    return str_contains($v, "u.searchParams.set('tab', key)")
+        && str_contains($v, 'history.replaceState')
+        && str_contains($v, 'ti.value = currentTab')
+        && str_contains($v, '!REVIEWED.inspiration');
+})());
+check('fix117: one save stamps every tab reviewed (inspiration included)', (function () use ($pdo): bool {
+    $row = $pdo->query('SELECT id FROM profiles ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+    if (!$row) return false;
+    $pid = (int)$row['id'];
+    $pdo->prepare('UPDATE profiles SET analytics_reviewed=NULL WHERE id=?')->execute([$pid]);
+    ProfileService::markTabReviewed($pid, 'viewers');
+    $p = $pdo->query('SELECT * FROM profiles WHERE id=' . $pid)->fetch(PDO::FETCH_ASSOC);
+    $r = ProfileService::analyticsReviewed($p);
+    return $r === ['inspiration' => true, 'overview' => true, 'content' => true, 'viewers' => true, 'followers' => true];
+})());

@@ -1819,7 +1819,7 @@ final class ProfileService {
         $dec = $raw !== '' ? json_decode($raw, true) : null;
         if (!is_array($dec)) $dec = [];
         $out = [];
-        foreach (['overview', 'viewers', 'followers', 'content'] as $tab) {
+        foreach (['inspiration', 'overview', 'content', 'viewers', 'followers'] as $tab) {
             $out[$tab] = !empty($dec[$tab]);
         }
         return $out;
@@ -1831,16 +1831,24 @@ final class ProfileService {
         return !empty($r[$tab]);
     }
 
-    /** Stamp one tab as reviewed (called on a successful tab save). */
+    /**
+     * Stamp reviewed on a successful Editor Mode save (fix117).
+     * User rule 2026-12-10: one save confirms the whole analytics —
+     * Temporary labels/marks clear on Inspiration, Overview, Content,
+     * Viewers AND Followers together (he knows which data is right;
+     * what he did not touch is already correct). So any tab's save
+     * stamps every tab.
+     */
     public static function markTabReviewed(int $profileId, string $tab): void {
-        if (!in_array($tab, ['overview', 'viewers', 'followers', 'content'], true)) return;
+        if (!in_array($tab, ['inspiration', 'overview', 'content', 'viewers', 'followers'], true)) return;
         $st = Database::pdo()->prepare('SELECT analytics_reviewed FROM profiles WHERE id=?');
         $st->execute([$profileId]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if (!$row) return;
         $dec = json_decode((string)($row['analytics_reviewed'] ?? ''), true);
         if (!is_array($dec)) $dec = [];
-        $dec[$tab] = gmdate('Y-m-d\TH:i:s\Z');
+        $now = gmdate('Y-m-d\TH:i:s\Z');
+        foreach (['inspiration', 'overview', 'content', 'viewers', 'followers'] as $t) $dec[$t] = $now;
         Database::pdo()->prepare('UPDATE profiles SET analytics_reviewed=? WHERE id=?')
             ->execute([json_encode($dec), $profileId]);
     }
@@ -2253,6 +2261,9 @@ final class ProfileService {
      */
     public static function updateContent(int $id, string $range, array $input): array {
         // fix110: Content auto-ranked from fetched videos — no editing.
+        // fix117: a Content save still confirms the analytics, so the
+        // Temporary marks clear on every tab like any other save.
+        self::markTabReviewed($id, 'content');
         return [];
     }
 

@@ -398,7 +398,7 @@ $fmtDateShort = function (string $d): string {
             <?php $key = $keys[$i]; ?>
             <section class="pa-graph-section" data-pa-graph="<?= e($key) ?>">
               <h3 class="pa-graph-name"><?= e($t['label']) ?></h3>
-              <span class="pa-source-pill"><?= ($ov['is_temp'] ?? true) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
+              <span class="pa-source-pill"><?= (($ov['is_temp'] ?? true) && !($reviewed['overview'] ?? false)) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
               <div class="pa-chart pa-chart-edit">
                 <svg id="pa-chart-svg-<?= e($key) ?>" viewBox="0 0 560 320" role="img" aria-label="<?= e($t['label']) ?> graph"></svg>
                 <div class="pa-tooltip" id="pa-tooltip-<?= e($key) ?>" hidden></div>
@@ -479,7 +479,7 @@ $fmtDateShort = function (string $d): string {
     </section>
     <?php endif; ?>
 
-    <section class="pa-card">
+    <section class="pa-card pa-traffic-card">
       <div class="pa-card-head">
         <h2 data-pa-text="traffic_heading"><?= e($ovTexts['traffic_heading']) ?></h2>
         <span class="pa-info" title="Where your profile views came from">i</span>
@@ -608,7 +608,7 @@ $fmtDateShort = function (string $d): string {
       <?php if (!$edit): ?>
         <div class="pa-viewers-legend" id="pa-viewers-legend" hidden><span><i class="pa-viewers-legend-dot" style="background:#0374d8"></i>New viewers</span><span><i class="pa-viewers-legend-dot" style="background:#9ca3af"></i>Returning viewers</span></div>
         <div class="pa-chart" id="pa-viewers-chart" aria-label="Viewers per-day chart">
-          <svg id="pa-viewers-chart-svg" viewBox="0 0 560 210" role="img" aria-label="Viewers per-day chart"></svg>
+          <svg id="pa-viewers-chart-svg" viewBox="0 0 560 300" role="img" aria-label="Viewers per-day chart"></svg>
           <div class="pa-tooltip" id="pa-viewers-tooltip" hidden></div>
         </div>
       <?php else: ?>
@@ -617,7 +617,7 @@ $fmtDateShort = function (string $d): string {
           <?php foreach ([['total', 'Total viewers'], ['new', 'New viewers'], ['returning', 'Returning viewers']] as [$skey, $slabel]): ?>
             <section class="pa-graph-section" data-pa-vgraph="<?= e($skey) ?>">
               <h3 class="pa-graph-name"><?= e($slabel) ?></h3>
-              <span class="pa-source-pill"><?= ($viewers['is_temp'] ?? true) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
+              <span class="pa-source-pill"><?= (($viewers['is_temp'] ?? true) && !($reviewed['viewers'] ?? false)) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
               <div class="pa-chart pa-chart-edit"><svg id="pa-vchart-svg-<?= e($skey) ?>" viewBox="0 0 560 320" role="img" aria-label="<?= e($slabel) ?> graph"></svg></div>
               <div class="pa-dp-head"><h4>Data points</h4><button type="button" class="pa-add-point" data-pa-vadd="<?= e($skey) ?>">+ Add point</button></div>
               <p class="pa-drag-hint">Drag dots to reshape. Edit label (date) and value per point.</p>
@@ -895,7 +895,7 @@ $fmtDateShort = function (string $d): string {
           <?php foreach ([['total', 'Total followers'], ['net', 'Net followers']] as [$skey, $slabel]): ?>
             <section class="pa-graph-section" data-pa-fgraph="<?= e($skey) ?>">
               <h3 class="pa-graph-name"><?= e($slabel) ?></h3>
-              <span class="pa-source-pill"><?= ($followers['is_temp'] ?? true) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
+              <span class="pa-source-pill"><?= (($followers['is_temp'] ?? true) && !($reviewed['followers'] ?? false)) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
               <div class="pa-chart pa-chart-edit"><svg id="pa-fchart-svg-<?= e($skey) ?>" viewBox="0 0 560 320" role="img" aria-label="<?= e($slabel) ?> graph"></svg></div>
               <div class="pa-dp-head"><h4>Data points</h4><button type="button" class="pa-add-point" data-pa-fadd="<?= e($skey) ?>">+ Add point</button></div>
               <p class="pa-drag-hint">Drag dots to reshape. Edit label (date) and value per point.</p>
@@ -1090,7 +1090,7 @@ $fmtDateShort = function (string $d): string {
     <div class="pa-insp-empty" data-pa-insp-subpanel="followers" hidden>
       <p class="pa-empty">No follower-view topics recorded for this profile yet.</p>
     </div>
-    <p class="pa-note">Temporary — these Inspiration topics are placeholders from the recording's values ledger (Dec 7, 2026). Similar posts and the third sub-tab were never opened in the recording, so they show an honest empty state rather than guessed data. Randomisation rules come in Step 8.</p>
+    <p class="pa-note" id="pa-inspiration-note"<?= !($reviewed['inspiration'] ?? false) ? '' : ' style="display:none"' ?>>Temporary — these Inspiration topics are placeholders from the recording's values ledger (Dec 7, 2026). Similar posts and the third sub-tab were never opened in the recording, so they show an honest empty state rather than guessed data. Randomisation rules come in Step 8.</p>
   </div>
   <?php if ($edit): ?></form><?php endif; ?>
 
@@ -1225,12 +1225,50 @@ $fmtDateShort = function (string $d): string {
       // Editor Mode, or a Viewers save would land on the Overview.
       var tabInput = $('#pa-edit-tab');
       if (tabInput) tabInput.value = key;
+      // fix117 root cause: the "Analytics" title link (Editor Mode
+      // entry) and the editor Cancel link were server-rendered with
+      // the INITIAL tab. Switching to Viewers client-side then
+      // tapping the title opened the OVERVIEW editor, and Save
+      // redirected to Overview with Viewers unsaved. Keep both
+      // links (and the URL) on the tab actually on screen.
+      $$('.pa-title-link, .pa-head .pf-ic-btn').forEach(function (a) {
+        try {
+          var u = new URL(a.getAttribute('href'), location.origin);
+          if (u.pathname.indexOf('/analytics') !== -1) {
+            u.searchParams.set('tab', key);
+            a.setAttribute('href', u.pathname + u.search);
+          }
+        } catch (e) {}
+      });
+      try {
+        var cur = new URL(location.href);
+        cur.searchParams.set('tab', key);
+        history.replaceState(null, '', cur.pathname + cur.search);
+      } catch (e) {}
       $$('.pa-panel').forEach(function (p) { p.hidden = p.getAttribute('data-pa-panel') !== key; });
       if (key === 'content') renderContent();
       if (key === 'viewers') renderViewersRange(currentRange);
       if (key === 'followers') renderFollowersRange(currentRange);
+      // fix118 (recording): Followers tab opens on skeleton boxes
+      // (~1.4s) then fades in; Content/Viewers/Overview tabs swap
+      // instantly with the same fade. Editor Mode never skeletons.
+      var shown = $('[data-pa-panel="' + key + '"]');
+      if (shown && !PA_EDIT && (key === 'followers')) {
+        shown.classList.remove('pa-loaded'); shown.classList.add('pa-loading');
+        setTimeout(function () { shown.classList.remove('pa-loading'); shown.classList.add('pa-loaded'); }, 1400);
+      } else if (shown && !PA_EDIT) {
+        shown.classList.remove('pa-loaded'); void shown.offsetWidth; shown.classList.add('pa-loaded');
+      }
       updateTempRow();
     });
+  });
+  // fix117: belt-and-braces — at Save time the hidden tab field is
+  // forced to the tab on screen, so the save always lands (and
+  // redirects back) on the page the user actually edited.
+  var paEditForm = $('#pa-edit-tab') ? $('#pa-edit-tab').form : null;
+  if (paEditForm) paEditForm.addEventListener('submit', function () {
+    var ti = $('#pa-edit-tab');
+    if (ti) ti.value = currentTab;
   });
   window.addEventListener('resize', function () { moveUnderline($('.pa-tab.on')); });
   moveUnderline($('.pa-tab.on'));
@@ -1415,19 +1453,21 @@ $fmtDateShort = function (string $d): string {
   // then values. Selected pill scrolls into view (365/Custom).
   var paSkelTimer = null;
   function scrollPillIntoView(p) {
+    // fix121 (recording 23:31): 7->28 no scroll, 60 slight left
+    // scroll (Cust peek), 365 more (Custom full), back reverse fit.
     var row = p.parentElement;
     if (!row) return;
-    if (p.offsetLeft >= row.scrollLeft && p.offsetLeft + p.offsetWidth <= row.scrollLeft + row.clientWidth) return;
-    var target = p.offsetLeft - 16;
-    if (target < 0) target = 0;
+    var idx = Array.prototype.indexOf.call(row.children, p);
+    var max = Math.max(0, row.scrollWidth - row.clientWidth);
+    var frac = [0, 0, 0.34, 1, 1][idx] || 0;
+    var target = max * frac;
     if (row.scrollTo) row.scrollTo({ left: target, behavior: 'smooth' }); else row.scrollLeft = target;
   }
   pills.forEach(function (p) {
     p.addEventListener('click', function () {
       var key = p.getAttribute('data-pa-range');
-      if (key === 'custom') { openSheet(); return; }
       scrollPillIntoView(p);
-      if (key === '365d') { var prow = p.parentElement; if (prow && prow.scrollTo) prow.scrollTo({ left: prow.scrollWidth, behavior: 'smooth' }); }
+      if (key === 'custom') { openSheet(); return; }
       var panel = $('[data-pa-panel="overview"]');
       var cpanel2 = $('[data-pa-panel="content"]');
       if (key !== currentRange && cpanel2 && !cpanel2.hidden) {
@@ -1438,16 +1478,25 @@ $fmtDateShort = function (string $d): string {
         return;
       }
       if (key === currentRange || !panel || panel.hidden) { renderRange(key); return; }
-      panel.classList.add('pa-loading');
+      panel.classList.add('pa-loading'); panel.classList.remove('pa-loaded','pa-stage2');
       var article = $('#pa-article-card');
       if (article) article.hidden = false;
       pills.forEach(function (q) { q.classList.toggle('on', q === p); });
       clearTimeout(paSkelTimer);
-      paSkelTimer = setTimeout(function () {
-        panel.classList.remove('pa-loading');
+      // fix118 staged (recording): ~halfway Article card gives way
+      // to Traffic source with the NEW data while tiles/chart are
+      // still skeleton; then tiles/chart fade in (~1.6s total).
+      setTimeout(function () {
+        if (!panel.classList.contains('pa-loading')) return;
         if (article) article.hidden = true;
+        panel.classList.add('pa-stage2');
         renderRange(key);
-      }, 650);
+      }, 800);
+      paSkelTimer = setTimeout(function () {
+        panel.classList.remove('pa-loading','pa-stage2');
+        if (article) article.hidden = true;
+        panel.classList.add('pa-loaded');
+      }, 1600);
     });
   });
 
@@ -1567,10 +1616,11 @@ $fmtDateShort = function (string $d): string {
     var defs = document.createElementNS(NS, 'defs');
     var grad = document.createElementNS(NS, 'linearGradient');
     grad.setAttribute('id', 'pa-fill-grad');
-    grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
-    grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
+    grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+    grad.setAttribute('x1', '0'); grad.setAttribute('y1', T);
+    grad.setAttribute('x2', '0'); grad.setAttribute('y2', B);
     var s1 = document.createElementNS(NS, 'stop');
-    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.20');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.22');
     var s2 = document.createElementNS(NS, 'stop');
     s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
     grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); svg.appendChild(defs);
@@ -1584,7 +1634,7 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('class', 'pa-gridline');
       svg.appendChild(line);
       var tx = document.createElementNS(NS, 'text');
-      tx.setAttribute('x', 552); tx.setAttribute('y', y + 8);
+      tx.setAttribute('x', 558); tx.setAttribute('y', y + 8);
       // fix80: y-label dy 6->8 — with the 17px label font the glyphs
       // centre on the gridline + ~5 SVG units, as in real TikTok
       // (real "2.4K" spans CSS 543.8-550.4 around gridline 547.1).
@@ -1612,6 +1662,11 @@ $fmtDateShort = function (string $d): string {
     // area + line
     var pts = series.map(function (v, i) { return [X(i), Y(v)]; });
     if (pts.length) {
+      var base = document.createElementNS(NS, 'line');
+      base.setAttribute('x1', L); base.setAttribute('x2', R);
+      base.setAttribute('y1', B); base.setAttribute('y2', B);
+      base.setAttribute('class', 'pa-baseline');
+      svg.appendChild(base);
       var areaD = 'M' + pts[0][0] + ',' + B + ' L' + pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' L') + ' L' + pts[pts.length - 1][0] + ',' + B + ' Z';
       var area = document.createElementNS(NS, 'path');
       area.setAttribute('d', areaD);
@@ -1626,7 +1681,7 @@ $fmtDateShort = function (string $d): string {
         pts.forEach(function (p, i) {
           var c = document.createElementNS(NS, 'circle');
           c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]);
-          c.setAttribute('r', 4);
+          c.setAttribute('r', 3.2); // fix115 real dot outer ~4.7 CSS
           c.setAttribute('class', 'pa-dot');
           c.setAttribute('data-i', i);
           svg.appendChild(c);
@@ -1682,7 +1737,7 @@ $fmtDateShort = function (string $d): string {
     grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
     grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
     var s1 = document.createElementNS(NS, 'stop');
-    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.20');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.22');
     var s2 = document.createElementNS(NS, 'stop');
     s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
     grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); svgEl.appendChild(defs);
@@ -1693,7 +1748,7 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('y1', y); line.setAttribute('y2', y);
       line.setAttribute('class', 'pa-gridline'); svgEl.appendChild(line);
       var tx = document.createElementNS(NS, 'text');
-      tx.setAttribute('x', 552); tx.setAttribute('y', y + 8);
+      tx.setAttribute('x', 558); tx.setAttribute('y', y + 8);
       tx.setAttribute('class', 'pa-axis-label'); tx.setAttribute('text-anchor', 'end');
       tx.textContent = axis[gi]; svgEl.appendChild(tx);
     });
@@ -1709,6 +1764,10 @@ $fmtDateShort = function (string $d): string {
     });
     var pts = series.map(function (v, i) { return [X(i), Y(v)]; });
     if (pts.length) {
+      var base = document.createElementNS(NS, 'line'); // fix116 same design har graph
+      base.setAttribute('x1', L); base.setAttribute('x2', R);
+      base.setAttribute('y1', B); base.setAttribute('y2', B);
+      base.setAttribute('class', 'pa-baseline'); svgEl.appendChild(base);
       var area = document.createElementNS(NS, 'path');
       area.setAttribute('d', 'M' + pts[0][0] + ',' + B + ' L' + pts.map(function (q) { return q[0] + ',' + q[1]; }).join(' L') + ' L' + pts[pts.length - 1][0] + ',' + B + ' Z');
       area.setAttribute('class', 'pa-area');
@@ -2003,7 +2062,7 @@ $fmtDateShort = function (string $d): string {
       text = 'Top posts are placeholders — tap “Analytics” above to correct them in Editor Mode.';
       if (cNote) cNote.style.display = show ? '' : 'none';
     } else if (currentTab === 'inspiration') {
-      show = true;
+      show = !REVIEWED.inspiration;
       text = 'Inspiration topics are placeholders from the recording’s values ledger (Dec 7, 2026).';
     } else {
       show = false;
@@ -2070,7 +2129,10 @@ $fmtDateShort = function (string $d): string {
     var axis = isNew ? (d.y_axis_new || []) : (d.y_axis_total || []);
     var n = series.length;
     var max = parseAxis(axis[0]) || 1;
-    var W = 560, H = 210, L = 8, R = 492, T = 10, B = 168;
+    // fix114c: viewBox 210 in a 185px box letterboxed the plot to
+    // ~129 CSS (gridlines close, no height — user 96308 vs real
+    // 96307). Same 300 geometry as Followers: T26 B270 fills 185.
+    var W = 560, H = 300, L = 8, R = 510, T = 26, B = 270; // fix115: plot right real 337 CSS (was 327)
     var X = function (i) { return n <= 1 ? L : L + (R - L) * i / (n - 1); };
     var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
     while (viewersSvg.firstChild) viewersSvg.removeChild(viewersSvg.firstChild);
@@ -2078,10 +2140,11 @@ $fmtDateShort = function (string $d): string {
     var defs = document.createElementNS(NS, 'defs');
     var grad = document.createElementNS(NS, 'linearGradient');
     grad.setAttribute('id', 'pa-viewers-fill-grad');
-    grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
-    grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
+    grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+    grad.setAttribute('x1', '0'); grad.setAttribute('y1', T);
+    grad.setAttribute('x2', '0'); grad.setAttribute('y2', B);
     var s1 = document.createElementNS(NS, 'stop');
-    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.20');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.22');
     var s2 = document.createElementNS(NS, 'stop');
     s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
     grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); viewersSvg.appendChild(defs);
@@ -2096,17 +2159,17 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('class', 'pa-gridline');
       viewersSvg.appendChild(line);
       var tx = document.createElementNS(NS, 'text');
-      tx.setAttribute('x', 552); tx.setAttribute('y', y + 4);
+      tx.setAttribute('x', 558); tx.setAttribute('y', y + 8);
       tx.setAttribute('class', 'pa-axis-label');
       tx.setAttribute('text-anchor', 'end');
       tx.textContent = axis[gi];
       viewersSvg.appendChild(tx);
     });
     // X labels
-    [['start', L, 'start'], ['end', R, 'end']].forEach(function (pair) {
+    [['start', L, 'start'], ['end', R - 5, 'end']].forEach(function (pair) {
       var tx = document.createElementNS(NS, 'text');
       tx.setAttribute('x', pair[1]);
-      tx.setAttribute('y', 196);
+      tx.setAttribute('y', 298);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', pair[2]);
       tx.textContent = pair[0] === 'start' ? d.x_start : d.x_end;
@@ -2114,6 +2177,11 @@ $fmtDateShort = function (string $d): string {
     });
     var pts = series.map(function (v, i) { return [X(i), Y(v)]; });
     if (pts.length) {
+      var base = document.createElementNS(NS, 'line');
+      base.setAttribute('x1', L); base.setAttribute('x2', R);
+      base.setAttribute('y1', B); base.setAttribute('y2', B);
+      base.setAttribute('class', 'pa-baseline');
+      viewersSvg.appendChild(base);
       var areaD = 'M' + pts[0][0] + ',' + B + ' L' + pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' L') + ' L' + pts[pts.length - 1][0] + ',' + B + ' Z';
       var area = document.createElementNS(NS, 'path');
       area.setAttribute('d', areaD);
@@ -2123,11 +2191,11 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('points', pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' '));
       line.setAttribute('class', 'pa-line');
       viewersSvg.appendChild(line);
-      if (n <= 28) {
+      if (currentRange === '7d') { // fix114d: dots SIRF 7 days, 28/60/365 no dots (all analytics)
         pts.forEach(function (p, i) {
           var c = document.createElementNS(NS, 'circle');
           c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]);
-          c.setAttribute('r', 7);
+          c.setAttribute('r', 3.2); // fix115: real dot outer ~4.7 CSS (crop 96310)
           c.setAttribute('class', 'pa-dot');
           c.setAttribute('data-i', i);
           viewersSvg.appendChild(c);
@@ -2143,11 +2211,11 @@ $fmtDateShort = function (string $d): string {
         rline.setAttribute('points', rpts.map(function (p) { return p[0] + ',' + p[1]; }).join(' '));
         rline.setAttribute('class', 'pa-viewers-ret-line');
         viewersSvg.appendChild(rline);
-        if (n <= 28) {
+        if (currentRange === '7d') { // fix114d: dots SIRF 7 days, 28/60/365 no dots (all analytics)
           rpts.forEach(function (p, i) {
             var c = document.createElementNS(NS, 'circle');
             c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]);
-            c.setAttribute('r', 4);
+            c.setAttribute('r', 2.4);
             c.setAttribute('class', 'pa-viewers-ret-dot');
             c.setAttribute('data-i', i);
             viewersSvg.appendChild(c);
@@ -2280,7 +2348,7 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('class', 'pa-gridline');
       svg.appendChild(line);
       var tx = document.createElementNS(NS, 'text');
-      tx.setAttribute('x', 552); tx.setAttribute('y', y + 4);
+      tx.setAttribute('x', 558); tx.setAttribute('y', y + 7);
       tx.setAttribute('class', 'pa-axis-label');
       tx.setAttribute('text-anchor', 'end');
       tx.textContent = lab;
@@ -2398,10 +2466,28 @@ $fmtDateShort = function (string $d): string {
   var viewersSheets = $('#pa-viewers-sheets');
   var viewersStack = [];
   function closeViewersSheetTop() {
-    var top = viewersStack.pop();
-    if (!top) return;
-    top.layer.remove();
-    if (!viewersStack.length && viewersSheets) viewersSheets.hidden = true;
+    var top = viewersStack[viewersStack.length-1];
+    if (!top || top.closing) return;
+    top.closing = true;
+    // fix120 slide: top sheet neeche slide down, phir peeche wali
+    // Locations sheet neeche se slide up wapas.
+    var card = top.layer.querySelector('.pa-viewers-sheet-card');
+    var bd = top.layer.querySelector('.pa-viewers-sheet-backdrop');
+    if (card) { card.classList.remove('pa-sheet-in'); card.classList.add('pa-sheet-out'); }
+    if (bd) bd.style.opacity = '0';
+    setTimeout(function () {
+      viewersStack.pop();
+      top.layer.remove();
+      if (viewersStack.length) {
+        var below = viewersStack[viewersStack.length-1].layer;
+        below.hidden = false;
+        var bc = below.querySelector('.pa-viewers-sheet-card');
+        if (bc) { bc.classList.remove('pa-sheet-out'); void bc.offsetWidth; bc.classList.add('pa-sheet-in'); }
+        var bb = below.querySelector('.pa-viewers-sheet-backdrop');
+        if (bb) bb.style.opacity = '';
+      }
+      if (!viewersStack.length && viewersSheets) viewersSheets.hidden = true;
+    }, 300);
   }
   function viewersSheetBody(kind, arg) {
     var d = VIEWERS[currentRange];
@@ -2440,7 +2526,7 @@ $fmtDateShort = function (string $d): string {
     backdrop.addEventListener('wheel', function (e) { e.preventDefault(); }, { passive: false });
     backdrop.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
     var card = document.createElement('div');
-    card.className = 'pa-viewers-sheet-card';
+    card.className = 'pa-viewers-sheet-card pa-sheet-in';
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     var head = document.createElement('div');
@@ -2469,6 +2555,13 @@ $fmtDateShort = function (string $d): string {
     body.innerHTML = viewersSheetBody(kind, arg);
     card.append(head, body);
     layer.append(backdrop, card);
+    // fix120 slide: purani sheet neeche slide down hokar hat jaye,
+    // nayi (cities) sheet neeche se slide up — stacked show na hon.
+    viewersStack.forEach(function (e) {
+      var pc = e.layer.querySelector('.pa-viewers-sheet-card');
+      if (pc) { pc.classList.remove('pa-sheet-in'); pc.classList.add('pa-sheet-out'); }
+      setTimeout(function () { e.layer.hidden = true; if (pc) pc.classList.remove('pa-sheet-out'); }, 300);
+    });
     viewersSheets.appendChild(layer);
     viewersSheets.hidden = false;
     viewersStack.push({ layer: layer });
@@ -2513,12 +2606,13 @@ $fmtDateShort = function (string $d): string {
   $$('.pa-pill[data-pa-viewers-range]').forEach(function (p) {
     p.addEventListener('click', function () {
       var key = p.getAttribute('data-pa-viewers-range');
+      scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
       var fpanel = $('[data-pa-panel="followers"]');
       if (fpanel && !fpanel.hidden && key !== currentRange) {
         fpanel.classList.add('pa-loading');
         $$('.pa-pill[data-pa-followers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
-        setTimeout(function(){ fpanel.classList.remove('pa-loading'); renderRange(key); }, 650);
+        fpanel.classList.remove('pa-loaded'); setTimeout(function(){ fpanel.classList.remove('pa-loading'); renderRange(key); fpanel.classList.add('pa-loaded'); }, 1400);
       } else renderRange(key);
     });
   });
@@ -2536,11 +2630,11 @@ $fmtDateShort = function (string $d): string {
       var X=i=>pl+i*(W-pl-pr)/Math.max(v.length-1,1), Y=x=>pt+(1-x/max)*(H-pt-pb);
       var pts=v.map((x,i)=>X(i)+','+Y(x)).join(' ');
       var axis=[max*7/8,max*7/12,max*7/24].map(a=>Math.round(a).toLocaleString());
-      svg.innerHTML='<defs><linearGradient id="pa-vfill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.20"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
-       +[0,1,2].map(i=>{var y=pt+i*(H-pt-pb)/3;return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#cccccc" stroke-dasharray="3.5 2.1"/><text x="'+(W-pr+6)+'" y="'+(y+4)+'" font-size="11" fill="#8a8a8a">'+axis[i]+'</text>'}).join('')
+      svg.innerHTML='<defs><linearGradient id="pa-vfill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.22"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
+       +[0,1,2].map(i=>{var y=pt+i*(H-pt-pb)/3;return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#c8c8c8" stroke-dasharray="4 1.7"/><text x="558" y="'+(y+4)+'" font-size="17" fill="#8a8a8a" text-anchor="end">'+axis[i]+'</text>'}).join('')
        +'<polygon points="'+pl+','+(H-pb)+' '+pts+' '+(W-pr)+','+(H-pb)+'" fill="url(#pa-vfill-'+metric+')"/>'
-       +'<polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="2.5"/>'
-       +v.map((x,i)=>'<circle class="pa-vdrag" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="14" fill="transparent" style="touch-action:none;cursor:grab"/><circle cx="'+X(i)+'" cy="'+Y(x)+'" r="5" fill="#fff" stroke="#0374d8" stroke-width="2.5" pointer-events="none"/>').join('');
+       +'<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+(H-pb)+'" y2="'+(H-pb)+'" stroke="#d6d6d6" stroke-width="1.3"/><polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>'
+       +v.map((x,i)=>'<circle class="pa-vdrag" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="14" fill="transparent" style="touch-action:none;cursor:grab"/><circle cx="'+X(i)+'" cy="'+Y(x)+'" r="8" fill="#fff" stroke="#0374d8" stroke-width="3" pointer-events="none"/>').join('');
       svg.querySelectorAll('.pa-vdrag').forEach(function(dot){
         dot.addEventListener('pointerdown',function(ev){
           ev.preventDefault(); dot.setPointerCapture(ev.pointerId);
@@ -2582,11 +2676,11 @@ $fmtDateShort = function (string $d): string {
       var pts=v.map((x,i)=>X(i)+','+Y(x)).join(' ');
       var axis=[mx,(mx+mn)/2,mn].map(a=>Math.round(a).toLocaleString());
       var zeroY=Y(Math.max(mn,Math.min(mx,0)));
-      svg.innerHTML='<defs><linearGradient id="pa-ffill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.20"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
-       +[0,1,2].map(i=>{var y=pt+i*(H-pt-pb)/2;return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#cccccc" stroke-dasharray="3.5 2.1"/><text x="'+(W-pr+6)+'" y="'+(y+4)+'" font-size="11" fill="#8a8a8a">'+axis[i]+'</text>'}).join('')
+      svg.innerHTML='<defs><linearGradient id="pa-ffill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.22"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
+       +[0,1,2].map(i=>{var y=pt+i*(H-pt-pb)/2;return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#c8c8c8" stroke-dasharray="4 1.7"/><text x="558" y="'+(y+4)+'" font-size="17" fill="#8a8a8a" text-anchor="end">'+axis[i]+'</text>'}).join('')
        +'<polygon points="'+pl+','+zeroY+' '+pts+' '+(W-pr)+','+zeroY+'" fill="url(#pa-ffill-'+metric+')"/>'
-       +'<polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="2.5"/>'
-       +v.map((x,i)=>'<circle class="pa-fdrag" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="14" fill="transparent" style="touch-action:none;cursor:grab"/><circle cx="'+X(i)+'" cy="'+Y(x)+'" r="5" fill="#fff" stroke="#0374d8" stroke-width="2.5" pointer-events="none"/>').join('');
+       +'<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+(H-pb)+'" y2="'+(H-pb)+'" stroke="#d6d6d6" stroke-width="1.3"/><polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>'
+       +v.map((x,i)=>'<circle class="pa-fdrag" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="14" fill="transparent" style="touch-action:none;cursor:grab"/><circle cx="'+X(i)+'" cy="'+Y(x)+'" r="8" fill="#fff" stroke="#0374d8" stroke-width="3" pointer-events="none"/>').join('');
       svg.querySelectorAll('.pa-fdrag').forEach(function(dot){
         dot.addEventListener('pointerdown',function(ev){
           ev.preventDefault(); dot.setPointerCapture(ev.pointerId);
@@ -2711,7 +2805,7 @@ $fmtDateShort = function (string $d): string {
     var series = d.series[isNet ? 'net' : 'total'] || [];
     var axis = isNet ? (d.y_axis_net || []) : (d.y_axis_total || []);
     var n = series.length;
-    var W = 560, H = 300, L = 8, R = 492, T = 26, B = 270;
+    var W = 560, H = 300, L = 8, R = 510, T = 26, B = 270; // fix115: plot right real 337 CSS (was 327)
     var X = function (i) { return n <= 1 ? L : L + (R - L) * i / (n - 1); };
     var Y, fillBase;
     if (isNet) {
@@ -2729,10 +2823,11 @@ $fmtDateShort = function (string $d): string {
     var defs = document.createElementNS(NS, 'defs');
     var grad = document.createElementNS(NS, 'linearGradient');
     grad.setAttribute('id', 'pa-followers-fill-grad');
-    grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
-    grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
+    grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+    grad.setAttribute('x1', '0'); grad.setAttribute('y1', T);
+    grad.setAttribute('x2', '0'); grad.setAttribute('y2', B);
     var s1 = document.createElementNS(NS, 'stop');
-    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.20');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.22');
     var s2 = document.createElementNS(NS, 'stop');
     s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
     grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); followersSvg.appendChild(defs);
@@ -2748,17 +2843,17 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('class', 'pa-gridline');
       followersSvg.appendChild(line);
       var tx = document.createElementNS(NS, 'text');
-      tx.setAttribute('x', 552); tx.setAttribute('y', y + 4);
+      tx.setAttribute('x', 558); tx.setAttribute('y', y + 8);
       tx.setAttribute('class', 'pa-axis-label');
       tx.setAttribute('text-anchor', 'end');
       tx.textContent = lab;
       followersSvg.appendChild(tx);
     });
     // X labels
-    [['start', L, 'start'], ['end', R, 'end']].forEach(function (pair) {
+    [['start', L, 'start'], ['end', R - 5, 'end']].forEach(function (pair) {
       var tx = document.createElementNS(NS, 'text');
       tx.setAttribute('x', pair[1]);
-      tx.setAttribute('y', 292);
+      tx.setAttribute('y', 298);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', pair[2]);
       tx.textContent = pair[0] === 'start' ? d.x_start : d.x_end;
@@ -2766,6 +2861,11 @@ $fmtDateShort = function (string $d): string {
     });
     var pts = series.map(function (v, i) { return [X(i), Y(v)]; });
     if (pts.length) {
+      var base = document.createElementNS(NS, 'line');
+      base.setAttribute('x1', L); base.setAttribute('x2', R);
+      base.setAttribute('y1', B); base.setAttribute('y2', B);
+      base.setAttribute('class', 'pa-baseline');
+      followersSvg.appendChild(base);
       var areaD = 'M' + pts[0][0] + ',' + fillBase + ' L' + pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' L') + ' L' + pts[pts.length - 1][0] + ',' + fillBase + ' Z';
       var area = document.createElementNS(NS, 'path');
       area.setAttribute('d', areaD);
@@ -2775,11 +2875,11 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('points', pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' '));
       line.setAttribute('class', 'pa-line');
       followersSvg.appendChild(line);
-      if (n <= 28) {
+      if (currentRange === '7d') { // fix114d: dots SIRF 7 days, 28/60/365 no dots (all analytics)
         pts.forEach(function (p, i) {
           var c = document.createElementNS(NS, 'circle');
           c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]);
-          c.setAttribute('r', 7);
+          c.setAttribute('r', 3.2); // fix115: real dot outer ~4.7 CSS (crop 96310)
           c.setAttribute('class', 'pa-dot');
           c.setAttribute('data-i', i);
           followersSvg.appendChild(c);
@@ -2909,7 +3009,7 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('class', 'pa-gridline');
       svg.appendChild(line);
       var tx = document.createElementNS(NS, 'text');
-      tx.setAttribute('x', 552); tx.setAttribute('y', y + 4);
+      tx.setAttribute('x', 558); tx.setAttribute('y', y + 7);
       tx.setAttribute('class', 'pa-axis-label');
       tx.setAttribute('text-anchor', 'end');
       tx.textContent = lab;
@@ -3001,10 +3101,28 @@ $fmtDateShort = function (string $d): string {
   var followersSheets = $('#pa-followers-sheets');
   var followersStack = [];
   function closeFollowersSheetTop() {
-    var top = followersStack.pop();
-    if (!top) return;
-    top.layer.remove();
-    if (!followersStack.length && followersSheets) followersSheets.hidden = true;
+    var top = followersStack[followersStack.length-1];
+    if (!top || top.closing) return;
+    top.closing = true;
+    // fix120 slide: top sheet neeche slide down, phir peeche wali
+    // Locations sheet neeche se slide up wapas.
+    var card = top.layer.querySelector('.pa-followers-sheet-card');
+    var bd = top.layer.querySelector('.pa-followers-sheet-backdrop');
+    if (card) { card.classList.remove('pa-sheet-in'); card.classList.add('pa-sheet-out'); }
+    if (bd) bd.style.opacity = '0';
+    setTimeout(function () {
+      followersStack.pop();
+      top.layer.remove();
+      if (followersStack.length) {
+        var below = followersStack[followersStack.length-1].layer;
+        below.hidden = false;
+        var bc = below.querySelector('.pa-followers-sheet-card');
+        if (bc) { bc.classList.remove('pa-sheet-out'); void bc.offsetWidth; bc.classList.add('pa-sheet-in'); }
+        var bb = below.querySelector('.pa-followers-sheet-backdrop');
+        if (bb) bb.style.opacity = '';
+      }
+      if (!followersStack.length && followersSheets) followersSheets.hidden = true;
+    }, 300);
   }
   function followersSheetBody(kind, arg) {
     var d = FOLLOWERS[currentRange];
@@ -3043,7 +3161,7 @@ $fmtDateShort = function (string $d): string {
     backdrop.addEventListener('wheel', function (e) { e.preventDefault(); }, { passive: false });
     backdrop.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
     var card = document.createElement('div');
-    card.className = 'pa-followers-sheet-card';
+    card.className = 'pa-followers-sheet-card pa-sheet-in';
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     var head = document.createElement('div');
@@ -3072,6 +3190,13 @@ $fmtDateShort = function (string $d): string {
     body.innerHTML = followersSheetBody(kind, arg);
     card.append(head, body);
     layer.append(backdrop, card);
+    // fix120 slide: purani sheet neeche slide down hokar hat jaye,
+    // nayi (cities) sheet neeche se slide up — stacked show na hon.
+    followersStack.forEach(function (e) {
+      var pc = e.layer.querySelector('.pa-followers-sheet-card');
+      if (pc) { pc.classList.remove('pa-sheet-in'); pc.classList.add('pa-sheet-out'); }
+      setTimeout(function () { e.layer.hidden = true; if (pc) pc.classList.remove('pa-sheet-out'); }, 300);
+    });
     followersSheets.appendChild(layer);
     followersSheets.hidden = false;
     followersStack.push({ layer: layer });
@@ -3114,12 +3239,13 @@ $fmtDateShort = function (string $d): string {
   $$('.pa-pill[data-pa-followers-range]').forEach(function (p) {
     p.addEventListener('click', function () {
       var key = p.getAttribute('data-pa-followers-range');
+      scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
       var fpanel = $('[data-pa-panel="followers"]');
       if (fpanel && !fpanel.hidden && key !== currentRange) {
         fpanel.classList.add('pa-loading');
         $$('.pa-pill[data-pa-followers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
-        setTimeout(function(){ fpanel.classList.remove('pa-loading'); renderRange(key); }, 650);
+        fpanel.classList.remove('pa-loaded'); setTimeout(function(){ fpanel.classList.remove('pa-loading'); renderRange(key); fpanel.classList.add('pa-loaded'); }, 1400);
       } else renderRange(key);
     });
   });

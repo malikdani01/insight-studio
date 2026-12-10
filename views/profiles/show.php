@@ -855,7 +855,10 @@ $tempCls = function (string $field) use ($tempFields): string {
     video.addEventListener('pause', function () { if (!video.ended) playBtn.hidden = false; slide.classList.remove('pf-playing'); });
     video.addEventListener('ended', function () { slide.classList.remove('pf-playing'); });
     video.addEventListener('error', function () { st.urlIdx++; tryUrl(st); });
-    video.addEventListener('loadedmetadata', function () { hideStatus(st); });
+    video.addEventListener('loadedmetadata', function () { hideStatus(st);
+      // fix113: landscape centres in the player area (black above +
+      // below); portrait keeps the 9:16 box.
+      slide.classList.toggle('pf-player-landscape', video.videoWidth > video.videoHeight); });
     // fix96 (2026-12-10): NO loading indicator anywhere (user
     // standing rule) — buffering shows the cover poster cleanly,
     // never a spinner circle. 'waiting' is deliberately unhandled.

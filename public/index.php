@@ -1193,11 +1193,11 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
     if ($errs) {
         $_SESSION['profile_analytics_errors'] = $errs;
         $_SESSION['profile_analytics_old'] = $_POST;
-        redirect('/profiles/' . $id . '/analytics?range=' . $range . '&mode=edit');
+        redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=overview&mode=edit');
     }
     Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Overview ' . $range . ' edit save');
     flash('ok', 'Overview numbers updated.');
-    redirect('/profiles/' . $id . '/analytics?range=' . $range);
+    redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=overview');
 }
 
 // Custom date range (calendar bottom sheet): pick a start + end date;
