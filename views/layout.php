@@ -4,7 +4,7 @@
 <html lang="en" translate="no" class="notranslate" data-theme="<?= e($theme ?? 'light') ?>">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <?php /* fix113 (2026-12-10): Chrome's "Translate page?" popup appeared
    on every page (foreign-language captions made it detect German).
    English hi rakhna hai, translate nahi — notranslate everywhere. */ ?>
@@ -17,8 +17,17 @@
    browser pays a full DNS+TLS round-trip before the first glyph, which
    delayed first paint on the user's phone. */ ?>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/app.css?v=145">
+<link rel="stylesheet" href="/assets/css/app.css?v=150">
+<?php /* fix129: rail icons + splash preload - splash ke baad Home
+   video/icons instant, load wait nahi. */ ?>
+<link rel="preload" as="image" href="/assets/img/rail-heart.png">
+<link rel="preload" as="image" href="/assets/img/rail-comment.png">
+<link rel="preload" as="image" href="/assets/img/rail-bookmark.png">
+<link rel="preload" as="image" href="/assets/img/rail-share-real.png">
+<link rel="preload" as="image" href="/app-icons/splash.jpg">
 <link rel="manifest" href="/manifest.webmanifest">
+<?php /* fix132: instant nav prerender/prefetch main pages */ ?>
+<script type="speculationrules">{"prerender":[{"urls":["/home","/friends","/inbox"],"eagerness":"moderate"}],"prefetch":[{"urls":["/home","/friends","/inbox"],"eagerness":"eager"}]}</script>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="48x48" href="/app-icons/favicon.png">
 <?php /* Section matching 1: on chrome-free board pages the status-bar
@@ -73,6 +82,6 @@
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
   <?php endif; ?>
 </div>
-<script src="/assets/js/app.js?v=145"></script>
+<script src="/assets/js/app.js?v=150"></script>
 </body>
 </html>

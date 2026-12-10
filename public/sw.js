@@ -321,14 +321,19 @@
 // auto-distribute REMOVED (type % = fill that % only) — v121.
 // fix105: Overview chart labels all 6 graphs — v122.
 // fix123 (2026-12-11): tabs auto-scroll centred - v140 (analytics.php inline JS; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v145';
+const CACHE = 'insight-studio-v150';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=145',
-  '/assets/js/app.js?v=145',
+  '/assets/css/app.css?v=150',
+  '/assets/js/app.js?v=150',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
+  '/assets/img/rail-heart.png',
+  '/assets/img/rail-comment.png',
+  '/assets/img/rail-bookmark.png',
+  '/assets/img/rail-share-real.png',
+  '/app-icons/splash.jpg',
   '/manifest.webmanifest',
 ];
 
@@ -372,13 +377,23 @@ async function rangedVideoResponse(req, full) {
     'Cache-Control': 'public, max-age=31536000, immutable'
   }});
 }
-async function permanentVideo(req) {
+async function permanentVideo(req, event) {
   const cache = await caches.open(VIDEO_CACHE);
   const hit = await cache.match(req.url);
   if (hit) return rangedVideoResponse(req, hit);
-  const res = await fetch(req.url, { credentials: 'same-origin' }); // full file, no Range
-  if (res.ok) await cache.put(req.url, res.clone());
-  return rangedVideoResponse(req, res);
+  // fix129: cache miss par full download ka wait NAHI - original
+  // request (Range ke saath) foran stream, taake video instant play
+  // ho. Permanent copy background mein alag se cache hoti hai.
+  const res = await fetch(req);
+  if (res.ok && event) {
+    event.waitUntil((async () => {
+      try {
+        const full = await fetch(req.url, { credentials: 'same-origin' });
+        if (full.ok) await cache.put(req.url, full);
+      } catch (e) {}
+    })());
+  }
+  return res;
 }
 self.addEventListener('message', (event) => {
   const data = event.data || {};
@@ -403,27 +418,45 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (url.pathname.startsWith('/storage/profile-videos/')) {
-    event.respondWith(permanentVideo(req).catch(() => fetch(req)));
+    event.respondWith(permanentVideo(req, event).catch(() => fetch(req)));
     return;
   }
   // Static assets: cache-first.
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/app-icons/') || url.pathname === '/manifest.webmanifest') {
     event.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
       }))
     );
     return;
   }
 
+  // fix132: instant navigation — main pages cache se foran
+  // (stale-while-revalidate background update), taake Home->
+  // Friends/Inbox/Profile par loading line/wait na aaye. Edit/
+  // analytics fresh network-first rehte hain.
+  var instantPage = req.mode === 'navigate' && !url.search.includes('mode=edit') &&
+    (url.pathname === '/home' || url.pathname === '/friends' || url.pathname === '/inbox' ||
+     /^\/profiles\/\d+$/.test(url.pathname));
+  if (instantPage) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const hit = await cache.match(req);
+      const net = fetch(req).then((res) => {
+        if (res.ok) cache.put(req, res.clone());
+        return res;
+      }).catch(() => hit || cache.match('/offline'));
+      if (hit) { event.waitUntil(net.catch(() => {})); return hit; }
+      return net;
+    })());
+    return;
+  }
   // Pages: network-first, offline fallback.
   event.respondWith(
     fetch(req).then((res) => {
       if (res.ok && (req.mode === 'navigate' || req.destination === 'document')) {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
+        const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy));
       }
       return res;
     }).catch(() => caches.match(req).then((hit) => hit || caches.match('/offline')))

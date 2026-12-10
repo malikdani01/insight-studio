@@ -1049,6 +1049,19 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/liked$#', $path, $m) && $method =
     exit;
 }
 
+// fix131: Player Editor Mode save.
+if (preg_match('#^/profiles/(\d+)/videos/(\d+)/player-edit$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    Csrf::requireValid();
+    if (!ProfileService::updatePlayerVideo($wid, (int)$m[1], (int)$m[2], $_POST)) {
+        http_response_code(422); header('Content-Type: application/json');
+        echo json_encode(['ok' => false]); exit;
+    }
+    Audit::log($wid, (int)$user['id'], 'profile.player.edit', 'profile', (int)$m[1], 'Player Editor Mode save');
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => true]); exit;
+}
+
 if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     $p = ProfileService::find($wid, (int)$m[1]);
     if (!$p) not_found();

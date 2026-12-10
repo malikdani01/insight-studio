@@ -941,9 +941,28 @@
 
   // h10: pause the active video when the page hides (tab switch /
   // lock screen); the observer resumes it on return.
+  // fix130: minimize/reopen — video wahin se auto-play, black
+  // screen/pause button na aaye. Hide par was-playing yaad rakho
+  // (user-paused video paused hi rahe), show/pageshow/focus par
+  // same currentTime se resume, triangle chhupao, opacity restore.
+  var fx130WasPlaying = false;
+  function fx130Resume() {
+    if (!fx130WasPlaying || !active || document.hidden) return;
+    var v = videoOf(active); if (!v) return;
+    var b = playBtnOf(active); if (b) b.hidden = true;
+    v.style.opacity = '';
+    if (v.paused && !v.ended) safePlay(v);
+  }
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden && active) { var v = videoOf(active); if (v) v.pause(); }
+    if (document.hidden && active) {
+      var v = videoOf(active);
+      fx130WasPlaying = !!(v && !v.paused && !v.ended);
+      if (v) v.pause();
+      var b = playBtnOf(active); if (b && fx130WasPlaying) b.hidden = true;
+    } else if (!document.hidden) fx130Resume();
   });
+  window.addEventListener('pageshow', fx130Resume);
+  window.addEventListener('focus', fx130Resume);
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;

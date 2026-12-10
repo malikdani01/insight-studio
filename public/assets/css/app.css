@@ -3444,7 +3444,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .pa-page,.board-page{animation:fx124-slide .22s ease-out}
 .pf-player:not([hidden]){animation:fx124-fade .22s ease-out}
 .fx124-splash{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .35s ease}
-.fx124-splash img{width:100%;height:100%;object-fit:cover}
+.fx124-splash img{width:100%;height:100%;object-fit:contain;background:#000}
 .fx124-splash span{color:#fff;font:700 30px/1 "TikTok Sans",Inter,sans-serif;letter-spacing:-.5px}
 .fx124-splash.out{opacity:0;pointer-events:none}
 .fx124-dots{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);z-index:900;display:flex;gap:6px}
@@ -3486,3 +3486,15 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .pf-tile{position:relative}
 .pf-tile-views-edit{position:absolute;left:4px;right:4px;bottom:26px;z-index:5;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.72);color:#fff;border-radius:6px;padding:3px 5px;font-size:11px;font-weight:700}
 .pf-tile-views-edit input{width:100%;min-width:0;border:0;border-radius:4px;padding:3px 4px;font-size:12px}
+
+.fx130-dots{position:fixed;inset:0;z-index:9998;background:#000;display:flex;align-items:center;justify-content:center;gap:7px}
+.fx130-dots i{width:8px;height:8px;border-radius:50%;animation:fx124-dot .7s ease-in-out infinite}
+.fx130-dots i:nth-child(1){background:#fe2c55}
+.fx130-dots i:nth-child(2){background:#25f4ee;animation-delay:.15s}
+
+.pf-player-save{position:absolute;top:12px;right:17px;z-index:4}
+.fx131-input{background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.7);border-radius:6px;padding:2px 6px;font:inherit;max-width:220px;width:100%}
+.pf-player-rail .fx131-input{width:64px;text-align:center}
+.fx131-editing .pf-player-play{display:none!important}
+
+html,body{touch-action:pan-x pan-y}

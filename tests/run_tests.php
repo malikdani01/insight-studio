@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v145')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v150')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5738,6 +5738,16 @@ $shellHashes = [
     'insight-studio-v144' => ['app.js' => 'b1ef882af5e8b0c56dfe1015df8d4f7b', 'app.css' => 'd1f48f238830578347c88229c9d9a030'],
     // fix128 (2026-12-11): permanent videos + root Home - v145.
     'insight-studio-v145' => ['app.js' => '3baaaa1d65daee6ed04eae951899de53', 'app.css' => 'ca22f3ba22a3e3a4f6501dde6f80edcf'],
+    // fix129 (2026-12-11): icon/splash fit real - v146.
+    'insight-studio-v146' => ['app.js' => 'ea076184f42fd5347715d0471ad4ea1d', 'app.css' => '1c34d153ed58ea5f62184a15496e36ad'],
+    // fix130 (2026-12-11): minimize/reopen resume + splash dots - v147.
+    'insight-studio-v147' => ['app.js' => '9afd7d285035864b8adaa02c9f4098b2', 'app.css' => 'c167ecac2e862fd7430776e79fefa06f'],
+    // fix131 (2026-12-11): player search Editor Mode - v148.
+    'insight-studio-v148' => ['app.js' => 'db1c22a8f3a9dc6956dd2bce276cf609', 'app.css' => '5062887a3c7be132d5175e730c005560'],
+    // fix132 (2026-12-11): instant nav SWR+prefetch - v149.
+    'insight-studio-v149' => ['app.js' => '26ea58959390fbef08f81f241c8297b3', 'app.css' => '5062887a3c7be132d5175e730c005560'],
+    // fix133 (2026-12-11): zoom off viewport - v150.
+    'insight-studio-v150' => ['app.js' => '8d1e259f06313e57655ec7736147843e', 'app.css' => '1599fdc64d3fe4a23ff721a23c4432e8'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
     'insight-studio-v123' => ['app.js' => 'a7b4de59891e5154b700db801887aa81', 'app.css' => 'a85241ef104d4bc6b063b64e7b7ab160'],
     // fix105 (2026-12-10): Overview chart labels all 6 graphs - v122 + hashes.
@@ -6696,7 +6706,7 @@ check('p3: update hooks the backup', $p3WriteHasBackup('update'));
 check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
 check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
 check('p7: updateContent auto no backup (fix110)', !$p3WriteHasBackup('updateContent'));
-check('p5: exactly twelve profile write hooks (fix125 replace) (fix110 content auto) (Step 7 adds updateContent; p9corr adds setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; fix55 adds pruneSupersededProfiles; fix68 REMOVES setVideoLocalPath\'s hook — a backup per video download cloned the backup repo on a fresh container and OOM-looped the 512 MB service; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 12);
+check('p5: exactly thirteen profile write hooks (fix131 player edit) (fix125 replace) (fix110 content auto) (Step 7 adds updateContent; p9corr adds setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; fix55 adds pruneSupersededProfiles; fix68 REMOVES setVideoLocalPath\'s hook — a backup per video download cloned the backup repo on a fresh container and OOM-looped the 512 MB service; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 13);
 
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);
@@ -8800,8 +8810,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v145')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=145'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v150')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=150'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8839,8 +8849,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v145')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=145'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v150')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=150'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -12196,6 +12206,33 @@ check('fix128: root splash->Home, Studio Panel sirf /dashboard, permanent video 
         && str_contains($sw, "VIDEO_CACHE = 'insight-studio-videos-v1'")
         && str_contains($sw, 'SYNC_PERMANENT_VIDEOS') && str_contains($sw, 'rangedVideoResponse')
         && str_contains($js, 'syncPermanentVideos') && str_contains($js, 'navigator.storage.persist');
+})());
+check('fix130: minimize/reopen resume wahin se + splash red/cyan dots', (function (): bool {
+    $feed = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
+    $prof = file_get_contents(__DIR__ . '/../views/profiles/show.php');
+    $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    return str_contains($feed, 'fx130WasPlaying') && str_contains($feed, "addEventListener('pageshow', fx130Resume)")
+        && str_contains($prof, 'fx130WasPlaying') && str_contains($prof, "addEventListener('pageshow', fx130Resume)")
+        && str_contains($js, 'fx130-dots');
+})());
+check('fix131: player search Editor Mode pura page editable + persist', (function (): bool {
+    $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
+    $i = file_get_contents(__DIR__ . '/../public/index.php');
+    $svc = file_get_contents(__DIR__ . '/../src/ProfileService.php');
+    return str_contains($v, 'fx131Enter') && str_contains($v, 'pf-player-save') && str_contains($v, '/player-edit')
+        && str_contains($i, 'player-edit') && str_contains($svc, 'updatePlayerVideo');
+})());
+check('fix132: instant nav SWR + prerender/prefetch, koi apni progress bar nahi', (function (): bool {
+    $sw = file_get_contents(__DIR__ . '/../public/sw.js');
+    $lay = file_get_contents(__DIR__ . '/../views/layout.php');
+    $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    return str_contains($sw, 'instantPage') && str_contains($lay, 'speculationrules')
+        && !str_contains($css, 'nprogress') && !str_contains($css, 'loading-bar');
+})());
+check('fix133: zoom in/out off viewport user-scalable=no', (function (): bool {
+    $lay = file_get_contents(__DIR__ . '/../views/layout.php');
+    $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    return str_contains($lay, 'maximum-scale=1, user-scalable=no') && str_contains($css, 'touch-action:pan-x pan-y');
 })());
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

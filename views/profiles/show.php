@@ -209,6 +209,8 @@ $tempCls = function (string $field) use ($tempFields): string {
           'date' => ProfileService::fmtPlayerDate(is_array($v) ? ($v['posted_at'] ?? null) : null),
           'region' => (string)($v['region'] ?? ''),
           'views' => ProfileService::fmtCount($v['views'] ?? null),
+          'viewsRaw' => (int)($v['views'] ?? 0),
+          'sharesRaw' => (int)($v['shares'] ?? 0),
           'shares' => ProfileService::fmtCount($v['shares'] ?? null),
           'likes' => ProfileService::fmtCount($v['likes'] ?? null),
           'likesRaw' => (int)($v['likes'] ?? 0),
@@ -348,6 +350,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     <div class="pf-player-topshade" aria-hidden="true"></div>
     <button type="button" class="pf-player-back" id="pf-player-back" aria-label="Back to profile"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6.5L6.5 14L13 21.5M6.5 14H21.5"/></svg></button>
     <a href="/search" class="pf-player-search" id="pf-player-search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5L19.2 19.2"/></svg></a>
+    <button type="button" class="pf-player-save pf-save-btn" id="pf-player-save" hidden>Save</button>
     <div class="pf-player-list" id="pf-player-list">
     <?php foreach ($pfSlideData as $si => $s): ?>
       <?php $m = $s['meta']; $hasAuthor = str_contains((string)$m['music'], ' — '); $hasDisc = (string)$m['musicCover'] !== ''; $discInCaption = !$hasAuthor && $hasDisc;
@@ -814,8 +817,85 @@ $tempCls = function (string $field) use ($tempFields): string {
     if (themeMeta && savedThemeColor !== null) themeMeta.setAttribute('content', savedThemeColor);
   }
   // h10: pause when the page hides (tab switch / lock screen).
+  // fix130: minimize/reopen player wahin se auto-play, black/
+  // pause button na aaye (feed jaisa; user-paused paused rahe).
+  var fx130WasPlaying = false;
+  function fx130Resume() {
+    if (!fx130WasPlaying || player.hidden || !activeSt || document.hidden) return;
+    var v = activeSt.video;
+    var b = activeSlide ? activeSlide.querySelector('.pf-player-play') : null;
+    if (b) b.hidden = true;
+    v.style.opacity = '';
+    if (v.paused && !v.ended) safePlay(v);
+  }
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden && !player.hidden && activeSt) activeSt.video.pause();
+    if (document.hidden && !player.hidden && activeSt) {
+      fx130WasPlaying = !activeSt.video.paused && !activeSt.video.ended;
+      activeSt.video.pause();
+      var b = activeSlide ? activeSlide.querySelector('.pf-player-play') : null;
+      if (b && fx130WasPlaying) b.hidden = true;
+    } else if (!document.hidden) fx130Resume();
+  });
+  window.addEventListener('pageshow', fx130Resume);
+  window.addEventListener('focus', fx130Resume);
+  // fix131: search icon click = Player Editor Mode. Pura page
+  // editable (name/caption/music/likes/comments/saves/bottom
+  // views+shares), search hide Save aaye, save persist + search wapas.
+  var searchBtn = document.getElementById('pf-player-search');
+  var saveBtn = document.getElementById('pf-player-save');
+  var fx131Fields = [];
+  function fx131Enter() {
+    if (!activeSlide || activeIdx < 0) return;
+    var tile = grid.querySelectorAll('.pf-tile')[activeIdx];
+    var m = tile ? metaOf(tile) : {};
+    var specs = [
+      ['display_name', activeSlide.querySelector('.pf-player-who b'), (activeSlide.querySelector('.pf-player-who b') || {}).textContent || '', 'text'],
+      ['title', activeSlide.querySelector('.pf-player-caption'), m.title || '', 'text'],
+      ['music', activeSlide.querySelector('.pf-player-music-title'), m.music || '', 'text'],
+      ['likes', activeSlide.querySelector('.pf-player-rail-likes'), m.likesRaw || 0, 'number'],
+      ['comments', activeSlide.querySelector('.pf-player-rail-comments'), m.commentsRaw || 0, 'number'],
+      ['saves', activeSlide.querySelector('.pf-player-rail-saves'), m.savesRaw || 0, 'number'],
+      ['views', activeSlide.querySelectorAll('.pf-player-stat b')[0], m.viewsRaw || 0, 'number'],
+      ['shares', activeSlide.querySelectorAll('.pf-player-stat b')[1], m.sharesRaw || 0, 'number']
+    ];
+    fx131Fields = [];
+    specs.forEach(function (sp) {
+      if (!sp[1]) return;
+      var inp = document.createElement('input');
+      inp.className = 'fx131-input'; inp.type = sp[3]; inp.value = sp[2];
+      inp.setAttribute('aria-label', sp[0]);
+      sp[1].dataset.fx131Old = sp[1].textContent;
+      sp[1].textContent = ''; sp[1].appendChild(inp);
+      fx131Fields.push({ key: sp[0], el: sp[1], inp: inp });
+    });
+    if (searchBtn) searchBtn.hidden = true;
+    if (saveBtn) saveBtn.hidden = false;
+    player.classList.add('fx131-editing');
+    if (activeSt) { activeSt.video.pause(); var pb = activeSlide.querySelector('.pf-player-play'); if (pb) pb.hidden = true; }
+  }
+  function fx131Exit(data) {
+    fx131Fields.forEach(function (f) {
+      var v = data ? data[f.key] : null;
+      f.el.textContent = (v === null || v === undefined) ? (f.el.dataset.fx131Old || '') :
+        (f.inp.type === 'number' ? (f.key === 'comments' && Number(v) <= 0 ? 'Add 1st' : fmtCount(v)) : String(v));
+    });
+    fx131Fields = [];
+    if (searchBtn) searchBtn.hidden = false;
+    if (saveBtn) saveBtn.hidden = true;
+    player.classList.remove('fx131-editing');
+    if (activeSt) safePlay(activeSt.video);
+  }
+  if (searchBtn) searchBtn.addEventListener('click', function (ev) { ev.preventDefault(); fx131Enter(); });
+  if (saveBtn) saveBtn.addEventListener('click', function () {
+    var data = {}, body = 'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '');
+    fx131Fields.forEach(function (f) { data[f.key] = f.inp.value; body += '&' + f.key + '=' + encodeURIComponent(f.inp.value); });
+    saveBtn.disabled = true;
+    fetch('/profiles/' + profileId + '/videos/' + activeIdx + '/player-edit', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
+    }).then(function (r) { return r.json(); }).then(function (r) {
+      saveBtn.disabled = false;
+      if (r && r.ok) { updateTileMeta(activeIdx, { title: data.title, music: data.music, likesRaw: Number(data.likes) || 0, commentsRaw: Number(data.comments) || 0, savesRaw: Number(data.saves) || 0, viewsRaw: Number(data.views) || 0, sharesRaw: Number(data.shares) || 0 }); fx131Exit(data); }
+    }).catch(function () { saveBtn.disabled = false; });
   });
   // The feed's observer, ported: a slide that is >=60% visible
   // becomes the active one (autoplay + caption + rail all belong to

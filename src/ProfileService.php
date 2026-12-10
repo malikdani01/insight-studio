@@ -1659,6 +1659,34 @@ final class ProfileService {
         return true;
     }
 
+    // fix131: Player Editor Mode save (search icon) — pura page
+    // editable, values persist on the video row + display_name.
+    public static function updatePlayerVideo(int $wsId, int $id, int $index, array $input): bool {
+        $p = self::find($wsId, $id);
+        if ($p === null) return false;
+        $videos = $p['videos'] ?? null;
+        if (is_string($videos)) $videos = json_decode($videos, true);
+        if (!is_array($videos) || !isset($videos[$index]) || !is_array($videos[$index])) return false;
+        foreach (['likes', 'comments', 'saves', 'views', 'shares'] as $k) {
+            if (isset($input[$k]) && trim((string)$input[$k]) !== '') {
+                if (!is_numeric(trim((string)$input[$k])) || (float)$input[$k] < 0) return false;
+                $videos[$index][$k] = (int)$input[$k];
+            }
+        }
+        if (isset($input['title'])) $videos[$index]['title'] = trim((string)$input['title']);
+        if (isset($input['music'])) $videos[$index]['music'] = trim((string)$input['music']);
+        $name = trim((string)($input['display_name'] ?? ''));
+        if ($name !== '') {
+            Database::pdo()->prepare('UPDATE profiles SET videos=?, display_name=? WHERE id=? AND workspace_id=?')
+                ->execute([json_encode($videos), $name, $id, $wsId]);
+        } else {
+            Database::pdo()->prepare('UPDATE profiles SET videos=? WHERE id=? AND workspace_id=?')
+                ->execute([json_encode($videos), $id, $wsId]);
+        }
+        Backup::requestBackup();
+        return true;
+    }
+
     /**
      * Save whole-profile edits (pencil / hamburger Edit Mode). Only the
      * listed fields are writable; every saved value clears that field's

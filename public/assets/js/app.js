@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v145';
+const SHELL_VERSION = 'insight-studio-v150';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -394,8 +394,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (worker) worker.postMessage({ type: 'SYNC_PERMANENT_VIDEOS', urls: data.urls });
           }).catch(() => {});
       };
-      setTimeout(syncPermanentVideos, 1200);
-      navigator.serviceWorker.addEventListener('controllerchange', () => setTimeout(syncPermanentVideos, 300));
+      setTimeout(syncPermanentVideos, 12000); // fix129: pehli video/icons ko bandwidth pehle
+      navigator.serviceWorker.addEventListener('controllerchange', () => setTimeout(syncPermanentVideos, 12000));
     }).catch(() => { /* offline/PWA unavailable; app still works */ });
   }
 
@@ -3064,6 +3064,12 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(function () {
       sp.classList.add('out');
       setTimeout(function () { sp.remove(); }, 380);
+      // fix130 recording 6665: splash ke baad black par chhote
+      // red/cyan dots load, phir instant video+icons.
+      var dd = document.createElement('div');
+      dd.className = 'fx130-dots'; dd.innerHTML = '<i></i><i></i>';
+      document.body.appendChild(dd);
+      setTimeout(function () { dd.remove(); }, 700);
     }, 1900); // fix128 audit: splash real ~5s cold, ours 1.9s
   }
   if (path === '/inbox') dots(750);
@@ -3083,3 +3089,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (/\/analytics$/.test(path) && !edit) skeleton(false, 1800);
   if (/^\/boards\/\d+$/.test(path) && !edit) skeleton(true, 2200);
 })();
+
+// fix132: bottom-nav pages idle prefetch (instant Home/Friends/Inbox/Profile)
+(function(){if(typeof document==='undefined')return;function pf(){document.querySelectorAll('a[href="/home"],a[href="/friends"],a[href="/inbox"],a[href^="/profiles/"]').forEach(function(a){try{fetch(a.getAttribute('href'),{credentials:'same-origin'}).catch(function(){});}catch(e){}});}if('requestIdleCallback' in window)requestIdleCallback(pf,{timeout:2500});else if(typeof setTimeout!=='undefined')setTimeout(pf,1500);})();
