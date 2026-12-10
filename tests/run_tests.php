@@ -1742,14 +1742,11 @@ check('p4: a saved 7d Viewers is no longer Temporary, but 28d still is (per-rang
         return ($v7['is_temp'] ?? true) === false && ($v7['tiles'][0]['raw'] ?? null) === 8800
             && ($v28['is_temp'] ?? false) === true;
     })());
-check('p4: updateViewers rejects a series with the wrong day count, a Gender total over 100, and Age totalling != 100',
+check('p4: updateViewers rejects a series with the wrong day count and Age totalling != 100 (gender % manual, fix108)',
     (function () use ($p4Id, $p4Input): bool {
         $bad = $p4Input;
         $bad['series']['total'] = '1';
         if (ProfileService::updateViewers($p4Id, '7d', $bad) === []) return false;
-        $bad2 = $p4Input;
-        $bad2['gender'][0]['pct'] = '50';
-        if (ProfileService::updateViewers($p4Id, '7d', $bad2) === []) return false;
         $bad3 = $p4Input;
         $bad3['age'][0]['pct'] = '40';
         return ProfileService::updateViewers($p4Id, '7d', $bad3) !== [];
@@ -1767,7 +1764,7 @@ check('p4: Locations auto-sort desc on save with Other pinned last (Iraq 13% jum
         return ($locs[0]['label'] ?? '') === 'Iraq' && abs((float)($locs[0]['pct'] ?? 0) - 13.0) < 0.01
             && ($locs[count($locs) - 1]['label'] ?? '') === 'Other';
     })());
-check('p4: Gender complement — editing Other directly adjusts Female (Other 2 -> 10, Female 55 -> 47)',
+check('p4: Gender manual — editing Other does NOT adjust Female (Other 2 -> 10, Female stays 55, fix108)',
     (function () use ($p4Id, $p4Input, $wid): bool {
         $in = $p4Input;
         $in['gender'][2]['pct'] = '10';
@@ -1776,8 +1773,7 @@ check('p4: Gender complement — editing Other directly adjusts Female (Other 2 
         if ($p === null) return false;
         $v = ProfileService::viewersFor($p, '7d');
         $g = $v['gender'] ?? [];
-        return abs((float)($g[2]['pct'] ?? 0) - 10) < 0.01 && abs((float)($g[1]['pct'] ?? 0) - 47) < 0.01
-            && abs(array_sum(array_column($g, 'pct')) - 100) < 0.01;
+        return abs((float)($g[2]['pct'] ?? 0) - 10) < 0.01 && abs((float)($g[1]['pct'] ?? 0) - 55) < 0.01;
     })());
 // Viewers tab render (view mode, Viewers tab, 7d).
 $p4AnView = $renderAnalytics($p1Fixed, '7d', 'view', 'viewers');
@@ -5188,7 +5184,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v124')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v125')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5712,6 +5708,8 @@ $shellHashes = [
     'insight-studio-v121' => ['app.js' => '8f8a564151c36bc656c29d3d909fed92', 'app.css' => '004d09ca0b77adfc2506fa5d8630200e'],
     // fix107 (2026-12-10): Viewers exact + drag - v124 + hashes.
     'insight-studio-v124' => ['app.js' => '8cea0a60621191847822953cdd0c7ccd', 'app.css' => '1d4b659e2ae2dd0983a8aaa8262d2917'],
+    // fix108 (2026-12-10): Content typography - v125 + hashes.
+    'insight-studio-v125' => ['app.js' => '24b8eb83fee292b6e32e3f8057b2d825', 'app.css' => '0e0e8adda42aa7b6009fd8921eb71049'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
     'insight-studio-v123' => ['app.js' => 'a7b4de59891e5154b700db801887aa81', 'app.css' => 'a85241ef104d4bc6b063b64e7b7ab160'],
     // fix105 (2026-12-10): Overview chart labels all 6 graphs - v122 + hashes.
@@ -8774,8 +8772,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v124')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=124'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v125')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=125'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8813,8 +8811,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v124')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=124'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v125')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=125'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

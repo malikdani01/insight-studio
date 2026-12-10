@@ -681,14 +681,14 @@ $fmtDateShort = function (string $d): string {
       <div class="pa-viewers-subpanel" data-pa-viewers-subpanel="gender">
         <?php if ($edit): ?>
           <div class="pa-viewers-edit-block">
-            <h3>Gender split (percentages — Other is the remainder of 100%)</h3>
+            <h3>Gender split (percentages — manual, total 100% yourself)</h3>
             <?php foreach ($viewers['gender'] as $i => $g): ?>
               <div class="pa-viewers-edit-row">
                 <input class="pa-in pa-viewers-edit-label" type="text" name="gender[<?= $i ?>][label]" value="<?= e($vGenderVal($i, 'label')) ?>" aria-label="Gender row <?= $i + 1 ?> label">
                 <span class="pa-viewers-edit-pct-wrap"><input class="pa-in pa-viewers-edit-pct" type="text" inputmode="decimal" name="gender[<?= $i ?>][pct]" value="<?= e($vGenderVal($i, 'pct')) ?>" aria-label="Gender row <?= $i + 1 ?> percent"> %</span>
               </div>
             <?php endforeach; ?>
-            <p class="pa-series-hint">Male + Female + Other always total 100% — Other is filled in automatically; editing Other directly adjusts Female.</p>
+            <p class="pa-series-hint">Type each percentage yourself — nothing auto-distributes.</p>
           </div>
         <?php else: ?>
           <div class="pa-viewers-donut" id="pa-viewers-donut"><?= $viewersDonuts[$viewersRangeKey] ?></div>
@@ -790,7 +790,7 @@ $fmtDateShort = function (string $d): string {
         </div>
       <?php else: ?>
         <p class="pa-viewers-sentence" id="pa-viewers-sentence"><?= e($viewers['most_active']['sentence']) ?></p>
-        <p class="pa-viewers-nav"><span aria-hidden="true">‹</span> <span id="pa-viewers-nav-date"><?= e($viewers['most_active']['hours_date']) ?></span> <span aria-hidden="true">›</span></p>
+        <p class="pa-viewers-nav"><button type="button" class="pa-viewers-nav-btn" data-pa-viewers-nav="-1" aria-label="Previous day">‹</button> <span id="pa-viewers-nav-date"><?= e($viewers['most_active']['hours_date']) ?></span> <button type="button" class="pa-viewers-nav-btn" data-pa-viewers-nav="1" aria-label="Next day">›</button></p>
         <div class="pa-viewers-bars" id="pa-viewers-hours-wrap">
           <svg id="pa-viewers-hours-svg" viewBox="0 0 560 210" role="img" aria-label="Viewers by hour"></svg>
           <div class="pa-tooltip pa-viewers-bar-tooltip" id="pa-viewers-hours-tooltip" hidden></div>
@@ -922,14 +922,14 @@ $fmtDateShort = function (string $d): string {
       <div class="pa-followers-subpanel" data-pa-followers-subpanel="gender">
         <?php if ($edit): ?>
           <div class="pa-followers-edit-block">
-            <h3>Gender split (percentages — Other is the remainder of 100%)</h3>
+            <h3>Gender split (percentages — manual, total 100% yourself)</h3>
             <?php foreach ($followers['gender'] as $i => $g): ?>
               <div class="pa-followers-edit-row">
                 <input class="pa-in pa-followers-edit-label" type="text" name="fgender[<?= $i ?>][label]" value="<?= e($fGenderVal($i, 'label')) ?>" aria-label="Gender row <?= $i + 1 ?> label">
                 <span class="pa-followers-edit-pct-wrap"><input class="pa-in pa-followers-edit-pct" type="text" inputmode="decimal" name="fgender[<?= $i ?>][pct]" value="<?= e($fGenderVal($i, 'pct')) ?>" aria-label="Gender row <?= $i + 1 ?> percent"> %</span>
               </div>
             <?php endforeach; ?>
-            <p class="pa-series-hint">Male + Female + Other always total 100% — Other is filled in automatically; editing Other directly adjusts Female.</p>
+            <p class="pa-series-hint">Type each percentage yourself — nothing auto-distributes.</p>
           </div>
         <?php else: ?>
           <div class="pa-followers-donut" id="pa-followers-donut"><?= $followersDonuts[$followersRangeKey] ?></div>
@@ -2306,14 +2306,35 @@ $fmtDateShort = function (string $d): string {
       tooltip.hidden = true;
     }
   }
+  var viewersNavOffset = 0;
   function renderViewersActive() {
     var d = VIEWERS[currentRange];
     if (!d || !d.most_active) return;
     var ma = d.most_active;
     var sentence = $('#pa-viewers-sentence');
-    if (sentence) sentence.textContent = ma.sentence;
     var navDate = $('#pa-viewers-nav-date');
-    if (navDate) navDate.textContent = ma.hours_date;
+    // fix108: date arrows step through the range days; sentence
+    // weekday follows the selected date (peak hour from hours data).
+    var baseDate = d.chart_start ? new Date(d.chart_start + 'T00:00:00') : null;
+    if (baseDate && !isNaN(baseDate)) {
+      var totalDays = Math.max(1, d.days || ma.days.length || 7);
+      var idx = Math.max(0, Math.min(totalDays - 1, totalDays - 1 + viewersNavOffset));
+      viewersNavOffset = idx - (totalDays - 1);
+      var sel = new Date(baseDate.getTime() + idx * 86400000);
+      var mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][sel.getMonth()];
+      if (navDate) navDate.textContent = mon + ' ' + sel.getDate();
+      if (sentence && viewersNavOffset !== 0) {
+        var pk = 0; ma.hours.forEach(function (v, i) { if (v > ma.hours[pk]) pk = i; });
+        var hl = (ma.hours_labels || [])[pk] || '9a';
+        var h24 = parseInt(hl, 10) + (/p$/.test(hl) && parseInt(hl, 10) !== 12 ? 12 : 0);
+        var fmtH = function (h) { var ap = h >= 12 ? 'pm' : 'am'; var hh = h % 12; if (!hh) hh = 12; return hh + ap; };
+        var wd = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][sel.getDay()];
+        sentence.textContent = 'In the last ' + totalDays + ' days, your viewers were most active on ' + wd + ', between ' + fmtH(h24) + ' to ' + fmtH(h24 + 1) + '.';
+      } else if (sentence) sentence.textContent = ma.sentence;
+    } else {
+      if (sentence) sentence.textContent = ma.sentence;
+      if (navDate) navDate.textContent = ma.hours_date;
+    }
     var hoursPeak = 0;
     ma.hours.forEach(function (v, i) { if (v > ma.hours[hoursPeak]) hoursPeak = i; });
     var daysPeak = 0;
@@ -2335,6 +2356,12 @@ $fmtDateShort = function (string $d): string {
     }
     renderBarChart($('#pa-viewers-days-svg'), $('#pa-viewers-days-tooltip'), ma.days, daysLabels, ma.days_y_axis, daysPeak, daysTip);
   }
+  $$('[data-pa-viewers-nav]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      viewersNavOffset += parseInt(btn.getAttribute('data-pa-viewers-nav'), 10) || 0;
+      renderViewersActive();
+    });
+  });
   $$('[data-pa-viewers-ma]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       $$('[data-pa-viewers-ma]').forEach(function (b) { b.classList.remove('on'); });

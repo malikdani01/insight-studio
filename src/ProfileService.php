@@ -2740,24 +2740,7 @@ final class ProfileService {
             }
             $gender[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
         }
-        if (count($gender) === 3) {
-            // Other is the remainder; editing Other directly adjusts Female.
-            $cur = $seed['gender'];
-            $editedOther = abs($gender[2]['pct'] - (float)$cur[2]['pct']) > 0.001
-                && abs($gender[0]['pct'] - (float)$cur[0]['pct']) < 0.001
-                && abs($gender[1]['pct'] - (float)$cur[1]['pct']) < 0.001;
-            if ($editedOther) {
-                $gender[1]['pct'] = round(100 - $gender[0]['pct'] - $gender[2]['pct'], 1);
-                if ($gender[1]['pct'] < 0) {
-                    $errs[] = 'Male + Other must not exceed 100% (Female is the remainder).';
-                }
-            } else {
-                $gender[2]['pct'] = round(100 - $gender[0]['pct'] - $gender[1]['pct'], 1);
-                if ($gender[2]['pct'] < 0) {
-                    $errs[] = 'Male + Female must not exceed 100% (Other is the remainder).';
-                }
-            }
-        }
+        // fix108: gender % manual — no auto-distribute/remainder.
         // --- Age (5 rows, must total 100 — NO bucket auto-adjusted) ---
         $ageIn = $input['age'] ?? [];
         $age = null;
