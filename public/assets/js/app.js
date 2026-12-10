@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v153';
+const SHELL_VERSION = 'insight-studio-v154';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -394,8 +394,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (worker) worker.postMessage({ type: 'SYNC_PERMANENT_VIDEOS', urls: data.urls });
           }).catch(() => {});
       };
-      setTimeout(syncPermanentVideos, 12000); // fix129: pehli video/icons ko bandwidth pehle
-      navigator.serviceWorker.addEventListener('controllerchange', () => setTimeout(syncPermanentVideos, 12000));
+      setTimeout(syncPermanentVideos, 4000); // fix129: pehli video/icons ko bandwidth pehle
+      navigator.serviceWorker.addEventListener('controllerchange', () => setTimeout(syncPermanentVideos, 4000));
     }).catch(() => { /* offline/PWA unavailable; app still works */ });
   }
 

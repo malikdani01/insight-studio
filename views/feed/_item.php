@@ -73,7 +73,13 @@ $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
     // with high priority (the rest stay lazy) — it is the poster the
     // user sees at first paint, so it must never arrive after the
     // video element paints black. ?>
-    <video class="tk-video" playsinline muted preload="auto"<?php if (!empty($item['cover'])): ?> poster="<?= e((string)$item['cover']) ?>"<?php endif; ?>></video>
+    <?php /* fix137: pehli video ka src HTML mein hi (local file, warna
+       pehla CDN candidate) + autoplay muted - splash ke dauran hi
+       buffer/play shuru, JS ka wait nahi. Dusri local bhi prime. */
+    $fx137Src = '';
+    if (($itemIndex ?? 99) === 0) $fx137Src = (string)($item['local_path'] ?? '') !== '' ? (string)$item['local_path'] : (string)($playUrls[0] ?? '');
+    elseif (($itemIndex ?? 99) === 1) $fx137Src = (string)($item['local_path'] ?? ''); ?>
+    <video class="tk-video" playsinline muted preload="auto"<?php if (($itemIndex ?? 99) === 0): ?> autoplay fetchpriority="high"<?php endif; ?><?php if ($fx137Src !== ''): ?> src="<?= e($fx137Src) ?>"<?php endif; ?><?php if (!empty($item['cover'])): ?> poster="<?= e((string)$item['cover']) ?>"<?php endif; ?>></video>
     <button type="button" class="tk-play" aria-label="Play video" hidden><svg viewBox="0 0 32 38" aria-hidden="true"><path d="M3 2 L29 19 L3 36 Z"/></svg></button>
     <button type="button" class="tk-load" hidden>Tap to load video</button>
     <p class="tk-status" hidden></p>

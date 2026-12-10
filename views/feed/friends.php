@@ -27,7 +27,7 @@ $feedKind = 'friends';
       </div>
     <?php else: ?>
       <?php foreach ($items as $i => $item): ?>
-        <?php $itemFirst = ($i === 0); include APP_ROOT . '/views/feed/_item.php'; ?>
+        <?php $itemFirst = ($i === 0); $itemIndex = $i; include APP_ROOT . '/views/feed/_item.php'; ?>
       <?php endforeach; ?>
     <?php endif; ?>
   </div>

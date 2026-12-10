@@ -1908,14 +1908,14 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-temp-row{display:flex;align-items:center;gap:8px;padding:8px 16px 0}
 .pa-temp-pill{background:#fef3c7;color:#92400e;border:1px solid #fde68a;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;flex:none}
 .pa-temp-note{font-size:12px;color:#8e8e93;line-height:1.4}
-.pa-tabs{position:sticky;top:56px;z-index:20;background:#f5f5f5;display:flex;overflow-x:auto;scrollbar-width:none;padding:0 0 0 15.5px;border-bottom:1px solid #e3e3e3;box-sizing:border-box}
+.pa-tabs{position:sticky;top:56px;z-index:20;background:#f5f5f5;display:flex;overflow-x:auto;scrollbar-width:none;padding:0 15.5px;border-bottom:1px solid #e3e3e3;box-sizing:border-box}
 /* fix123 (recording 2026-12-11 00:08): real tab row scrolls 0 ->
    40.4 (Content centred) -> 114.1 (Viewers centred, Followers same
    settled) CSS; ours has NO Live tab (established), so without
    trailing room max scroll was only 46 and Viewers could not centre.
    68px invisible trailing spacer restores the real scroll range
    (max 114) — no LIVE text, blank where real LIVE sits. */
-.pa-tabs::after{content:'';flex:none;width:68px}
+/* fix137: Followers ke aage khaali gap khatam (user 02:37) - spacer hata, end flush */
 .pa-tabs::-webkit-scrollbar{display:none}
 .pa-tab{flex:none;background:none;border:0;padding:7px 9.5px 10px;font-family:inherit;font-size:15px;font-weight:400;color:#8a8a8a;cursor:pointer;white-space:nowrap}
 .pa-tab.on{color:#111;font-weight:600}
@@ -3516,3 +3516,11 @@ html,body,.tk-feed,.tk-feed-list,.tk-inbox,.pf-page{overscroll-behavior:none!imp
 .pf-scrolled .pf-sticky-name,.pf-edit .pf-sticky-name{opacity:1;transform:translate(-50%,0)}
 /* fix136 sticky real measure 8fc4: name ink 88.4 CSS cap 12 (=17px), badge 27.3x17.5, gap 4.4, total centre 196.5 */
 .pf-sticky-name .pf-badge{height:17.5px;min-width:27px;font-size:11.1px;padding:0 7px}
+
+/* fix137: avatar clipped nahi, thumbs aadhe black nahi */
+.pf-hero,.pf-hero-top{overflow:visible}
+.pf-avatar-wrap{flex:0 0 97px}
+.pf-avatar{object-position:center;max-width:97px}
+.pf-plus{right:0}
+.pf-tile{background:#222}
+.pf-tile img{position:absolute;inset:0;object-position:center}

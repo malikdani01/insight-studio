@@ -322,12 +322,14 @@
 // fix105: Overview chart labels all 6 graphs — v122.
 // fix123 (2026-12-11): tabs auto-scroll centred - v140 (analytics.php inline JS; app.js SHELL_VERSION bump).
 // fix136: back white grid/fade glitch khatam, entrance animations off - v153.
-const CACHE = 'insight-studio-v153';
+// fix137: instant video (HTML src/autoplay, blob range, stall 3s) - v154.
+const CACHE = 'insight-studio-v154';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
+const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=153',
-  '/assets/js/app.js?v=153',
+  '/assets/css/app.css?v=154',
+  '/assets/js/app.js?v=154',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',
@@ -347,6 +349,12 @@ const SHELL = [
   '/assets/img/pf-tab-heart.png',
   '/assets/img/pf-tab-drop.png',
   '/manifest.webmanifest',
+  '/assets/img/rail-threedot.png',
+  '/assets/img/stats-share-real.png',
+  '/assets/img/studio-below-analytics.jpg',
+  '/assets/img/studio-inspiration-rest.jpg',
+  '/assets/img/studio-tools-activities.jpg',
+  '/assets/img/studio-academy.jpg',
 ];
 
 self.addEventListener('install', (event) => {
@@ -366,7 +374,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE && k !== VIDEO_CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE && k !== VIDEO_CACHE && k !== MEDIA_CACHE).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -376,13 +384,15 @@ async function rangedVideoResponse(req, full) {
   if (!range) return full;
   const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
   if (!m || (m[1] === '' && m[2] === '')) return full;
-  const buf = await full.arrayBuffer();
-  const size = buf.byteLength;
+  // fix137: blob slice - poora file memory mein copy nahi, pehla
+  // frame foran (arrayBuffer bade video par delay karta tha).
+  const blob = await full.blob();
+  const size = blob.size;
   let start, end;
   if (m[1] === '') { start = Math.max(0, size - Number(m[2])); end = size - 1; }
   else { start = Number(m[1]); end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1); }
   if (start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } });
-  return new Response(buf.slice(start, end + 1), { status: 206, headers: {
+  return new Response(blob.slice(start, end + 1), { status: 206, headers: {
     'Content-Type': full.headers.get('content-type') || 'video/mp4',
     'Content-Range': 'bytes ' + start + '-' + end + '/' + size,
     'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1),
@@ -400,6 +410,8 @@ async function permanentVideo(req, event) {
   if (res.ok && event) {
     event.waitUntil((async () => {
       try {
+        // fix137: background full-download stream se compete na kare
+        await new Promise((r) => setTimeout(r, 8000));
         const full = await fetch(req.url, { credentials: 'same-origin' });
         if (full.ok) await cache.put(req.url, full);
       } catch (e) {}
@@ -437,10 +449,10 @@ self.addEventListener('fetch', (event) => {
   // network wait se grey avatar + black tiles aate thay.
   if (url.pathname.startsWith('/storage/uploads/')) {
     event.respondWith(
-      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+      caches.open(MEDIA_CACHE).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
+        if (res.ok) c.put(req, res.clone());
         return res;
-      }))
+      })))
     );
     return;
   }

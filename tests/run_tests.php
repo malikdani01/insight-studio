@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v153')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v154')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5750,6 +5750,8 @@ $shellHashes = [
     'insight-studio-v151' => ['app.js' => 'e753add602c30a83b6ae0a794804519e', 'app.css' => 'b3b06467b78ed039aeb22067558b6fa1'],
     // fix136 (2026-12-11): back white grid/fade glitch khatam - v153.
     'insight-studio-v153' => ['app.js' => '9bc95490a5f8a8ed1ba5dae13235841a', 'app.css' => 'dcd5bc6b87e9975f934e9062e03ef5cb'],
+    // fix137 (2026-12-11): instant video - v154.
+    'insight-studio-v154' => ['app.js' => 'b616e288f8a83581f1e861c020380443', 'app.css' => '4fa342fd083175039d4d43c8066791f9'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8036,7 +8038,7 @@ check('h10: backfillFromFreshest copies avatar + engagement + region/music empty
             && ($v['music_cover'] ?? '') === 'https://cdn.example.com/disc.jpg';
     })());
 check('h10: player has ONE three-dot row (panel, user PNG mask 22×5.2) — no rail "···", no share slot; rail icons are the feed PNGs; video UNMUTED by default + NO sound button (fix59: the mute button has no use, sound turns on by itself)',
-    str_contains($h10PlayerView, '<video playsinline preload="auto"')
+    str_contains($h10PlayerView, "<video playsinline preload=\"<?= \$si < 3 ? 'auto' : 'metadata' ?>\"")
     && !str_contains($h10PlayerView, '<video playsinline muted')
     && !str_contains($h10PlayerView, 'pf-player-rail-more')
     && !str_contains($h10PlayerView, '>⋯</button>')
@@ -8814,8 +8816,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v153')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=153'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v154')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=154'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8853,8 +8855,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v153')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=153'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v154')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=154'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -12250,9 +12252,19 @@ check('fix135: SPA soft nav + single inline splash + profile images eager/precac
     $sw = file_get_contents(__DIR__ . '/../public/sw.js');
     $pf = file_get_contents(__DIR__ . '/../views/profiles/show.php');
     return str_contains($js, 'SPA soft navigation') && str_contains($js, "headers: { 'X-SPA': '1' }")
-        && substr_count($lay, 'fx135-splash') >= 1 && !str_contains($js, "sp.className = 'fx124-splash'")
+        && !str_contains($lay, 'fx135-splash') && str_contains($lay, 'fx130-dots') && !str_contains($js, "sp.className = 'fx124-splash'")
         && str_contains($sw, '/storage/uploads/') && str_contains($sw, 'pf-add-friends.png')
         && str_contains($pf, 'fetchpriority="high"') && str_contains($lay, 'href_matches');
+})());
+check('fix137: instant video HTML src/autoplay + top10 prime + blob range + stall 3s', (function (): bool {
+    $item = file_get_contents(__DIR__ . '/../views/feed/_item.php');
+    $feed = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
+    $pf = file_get_contents(__DIR__ . '/../views/profiles/show.php');
+    $sw = file_get_contents(__DIR__ . '/../public/sw.js');
+    return str_contains($item, 'autoplay fetchpriority="high"') && str_contains($item, '$fx137Src')
+        && str_contains($feed, 'activate(items[0])') && str_contains($feed, '}, 3000); // fix137')
+        && str_contains($pf, 'fx137Prime') && str_contains($pf, 'fx137Prime(idx)')
+        && str_contains($sw, 'await full.blob()') && !str_contains($sw, 'await full.arrayBuffer()');
 })());
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

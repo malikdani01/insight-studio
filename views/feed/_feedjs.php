@@ -487,7 +487,7 @@
       // are buffered) — re-assigning src + load() would throw the
       // buffer away and start cold again. When the element already
       // holds this URL with data, just play it.
-      if (u !== '' && (video.currentSrc || '').indexOf(u) !== -1 && video.readyState >= 2) { safePlay(video); return; }
+      if (u !== '' && (video.currentSrc || '').indexOf(u) !== -1) { safePlay(video); return; } // fix137: HTML-src buffer dobara load nahi
       video.src = u;
       video.load();
       // cmpdec7: re-call play after EVERY src change — the old code
@@ -537,7 +537,7 @@
       if ((v.currentTime || 0) > stallAtTime + 0.25) return; // actually playing
       if (item.dataset.tkDlBusy) return;
       goDownload(item);
-    }, 8000);
+    }, 3000); // fix137: dead CDN par 8s wait khatam
   }
   function clearStall() { if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; } }
   // fix27: loop restart + loop-stall recovery. The live loop tail
@@ -614,12 +614,13 @@
     armStall(item);
     // fix27: fill the prewarm queue (next 2) on every activation so
     // the queue refills as the user advances.
-    queuePrewarmNext(item, 3);
+    // fix137: prewarm downloads pehli video ki bandwidth/CPU se
+    // compete na karein - thoda ruk kar queue bharo.
+    setTimeout(function () { if (active === item) { queuePrewarmNext(item, 3); queuePrewarmPrev(item, 2); } }, 2500);
     // fix54: prewarm the previous item too (back-scroll was always
     // cold), prime both neighbours' <video> elements so their first
     // frames are buffered before the swipe, and drop sources more
     // than one item away so at most 3 elements buffer at once.
-    queuePrewarmPrev(item, 2);
     primeNeighbours(item);
     trimSources(item);
   }
@@ -938,6 +939,9 @@
   // observer even fires, so the first reel plays instantly.
   primeItem(items[0]);
   primeItem(items[1]);
+  // fix137: observer callback ka wait nahi - pehli video foran active
+  // (splash ke neeche hi muted play/buffer shuru ho jata hai).
+  activate(items[0]);
 
   // h10: pause the active video when the page hides (tab switch /
   // lock screen); the observer resumes it on return.

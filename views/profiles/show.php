@@ -260,7 +260,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php $pfLocal = FeedWarmupService::localFor((int)($p['workspace_id'] ?? 0), is_array($v) ? $v : []); ?>
       <?php $pfSlideData[] = ['meta' => $pfMeta, 'play' => $playUrls, 'local' => $pfLocal, 'cover' => $cover, 'onDemand' => !empty($v['on_demand']) && empty($v['local_path'])]; ?>
       <div class="pf-tile" style="--pf-row:<?= (int)($ti / 3) ?>" data-pf-index="<?= (int)$ti ?>" data-pf-meta="<?= e(json_encode($pfMeta)) ?>"<?php if ($playUrls !== []): ?> data-pf-play="<?= e(json_encode($playUrls)) ?>"<?php endif; ?><?php if ($pfLocal !== ''): ?> data-pf-local="<?= e($pfLocal) ?>"<?php endif; ?>>
-        <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" decoding="async"<?php if ((int)$ti < 12): ?> fetchpriority="high"<?php else: ?> loading="lazy"<?php endif; ?>><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
+        <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" <?php if ((int)$ti < 12): ?> loading="eager" decoding="sync" fetchpriority="high"<?php else: ?> loading="lazy"<?php endif; ?>><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
         <?php if (!empty($v['pinned'])): ?><span class="pf-pinned">Pinned</span><?php endif; ?>
         <?php if ($edit): ?><label class="pf-tile-views-edit"><span>Views</span><input type="number" min="0" name="video_views[<?= (int)$ti ?>]" value="<?= e((string)($v['views'] ?? '')) ?>" aria-label="Video <?= (int)$ti + 1 ?> views"></label><?php endif; ?>
         <span class="pf-tile-meta"><span class="pf-tile-views"><svg class="pf-tile-play" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 1.5 L14.5 8 L2 14.5 Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg> <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?></span></span>
@@ -368,7 +368,10 @@ $tempCls = function (string $field) use ($tempFields): string {
       // direction) — name · date only, even when $m['region'] is set. ?>
       <section class="pf-player-slide" data-pf-index="<?= (int)$si ?>"<?php if ($s['local'] !== ''): ?> data-pf-local="<?= e($s['local']) ?>"<?php endif; ?><?php if ($s['play'] !== []): ?> data-pf-play="<?= e(json_encode($s['play'])) ?>"<?php endif; ?><?php if (!empty($s['onDemand'])): ?> data-pf-ondemand="1"<?php endif; ?>>
         <div class="pf-player-video">
-          <video playsinline preload="auto"<?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>
+          <?php /* fix137: top-10 local src HTML mein hi prime - thumbnail
+             tap par instant play. Pehle 3 preload auto, baqi metadata
+             (JS stagger se auto karta hai, bandwidth burst nahi). */ ?>
+          <video playsinline preload="<?= $si < 3 ? 'auto' : 'metadata' ?>"<?php if ($si < 10 && $s['local'] !== ''): ?> src="<?= e($s['local']) ?>"<?php endif; ?><?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>
           <div class="pf-player-rail">
             <span class="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php if ($avatarSrc !== ''): ?><img class="pf-player-rail-avatar-img" src="<?= e($avatarSrc) ?>" alt="" hidden><?php endif; ?></span>
             <button type="button" class="pf-player-rail-item pf-player-heart<?= !empty($m['liked']) ? ' pf-player-heart-liked' : '' ?>" aria-label="Like video"><span class="pf-player-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="pf-player-rail-likes"><?= e($m['likes']) ?></span></button>
@@ -607,7 +610,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       // stall: show the tap-to-load state and wait for the tap.
       if (st.onDemand && st.local === '' && !st.resolvedUrl) { showLoadState(st); return; }
       goDownload();
-    }, 8000);
+    }, 3000); // fix137
   }
   function refreshPlayerCsrf(cb) {
     fetch(window.location.pathname + window.location.search, { credentials: 'same-origin' })
@@ -1201,6 +1204,22 @@ $tempCls = function (string $field) use ($tempFields): string {
       if (prev) prev.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
+  // fix137: top-10 baqi slides stagger prime + tile pointerdown par
+  // usi video ko foran prime (click se pehle buffer shuru).
+  function fx137Prime(idx) {
+    var sl = slides[idx]; if (!sl || !sl._pf) return;
+    var v = sl._pf.video;
+    if (v.getAttribute('src') && v.preload !== 'auto') { v.preload = 'auto'; try { v.load(); } catch (e) {} }
+    else prewarm(idx);
+  }
+  for (var fxI = 3; fxI < Math.min(10, slides.length); fxI++) {
+    (function (i) { setTimeout(function () { if (player.hidden) fx137Prime(i); }, 600 + (i - 3) * 700); })(fxI);
+  }
+  grid.addEventListener('pointerdown', function (ev) {
+    var tile = ev.target.closest('.pf-tile'); if (!tile) return;
+    var idx = parseInt(tile.getAttribute('data-pf-index') || '-1', 10);
+    fx137Prime(idx); fx137Prime(idx - 1); fx137Prime(idx + 1);
+  }, { passive: true });
   grid.addEventListener('click', function (ev) {
     var tile = ev.target.closest('.pf-tile');
     if (!tile) return;
