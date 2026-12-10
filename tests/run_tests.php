@@ -1200,21 +1200,44 @@ check('fix85: board chart grid UNCHANGED (separate .chart-grid renderer — no r
 // Name 31.5/700 ls -1, username 12/400, labels 12/400, bio 13/400,
 // tile counts 12/700, nav 10/500-700 measured matching real — kept.
 check('fix87: profile counts are 17px/600 at a pinned 21px line-height (real digit ink h 12.24; was 17.5px, ~8% too wide)',
-    str_contains($cssSrc, '.pf-count-num{display:block;font-size:17px;font-weight:600;line-height:21px}')
+    str_contains($cssSrc, '.pf-count-num{display:block;font-size:17px;font-weight:600;letter-spacing:-0.2px;line-height:21px}')
     && !str_contains($cssSrc, '.pf-count-num{display:block;font-size:17.5px'));
 check('fix87: badge text letter-spacing 0, not the name\'s inherited -1px (real 9+ ink 13.11 wide; 11/700 ls 0 = 13.0)',
-    str_contains($cssSrc, '.pf-badge{background:#fe2c55;color:#fff;font-size:11px;font-weight:700;letter-spacing:0;line-height:1;'));
+    str_contains($cssSrc, '.pf-badge{background:#fe2c55;color:#fff;font-size:11.1px;font-weight:700;letter-spacing:0;line-height:1;'));
 check('fix87: avatar plus glyph is 27px/700 (real ink 12.24x11.8; was 23px, ink 10.05) — disc geometry untouched',
     str_contains($cssSrc, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px;border-radius:50%;background:#27d0d5;color:#fff;font-size:27px;font-weight:700;'));
 check('fix87: sticky name matches the measured name font 31.5/700 ls -1 (was 800, no letter-spacing)',
-    str_contains($cssSrc, '.pf-sticky-name{position:absolute;left:50%;transform:translateX(-50%);font-size:31.5px;font-weight:700;letter-spacing:-1px;'));
+    str_contains($cssSrc, '.pf-sticky-name{position:absolute;left:50%;transform:translateX(-50%);font-size:31.5px;font-weight:700;letter-spacing:-1.08px;'));
 check('fix87: name/username/labels/bio/tile-counts/nav UNCHANGED (measured matching real in true TikTok Sans)',
-    str_contains($cssSrc, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1px;margin:0}')
-    && str_contains($cssSrc, '.pf-user{font-size:12px;color:#737373;margin:9px 0 0;line-height:10px}')
-    && str_contains($cssSrc, '.pf-count-label{display:block;font-size:12px;line-height:1;color:#8e8e93;margin-top:1px}')
-    && str_contains($cssSrc, '.pf-bio{font-size:13px;line-height:1.25;margin:12px 0 0}')
-    && str_contains($cssSrc, '.pf-tile-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:12px;font-weight:700;')
+    str_contains($cssSrc, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1.08px;margin:0}')
+    && str_contains($cssSrc, '.pf-user{font-size:12px;color:#808080;letter-spacing:0.25px;margin:9px 0 0;line-height:10px}')
+    && str_contains($cssSrc, '.pf-count-label{display:block;font-size:12px;line-height:1;color:#828282;letter-spacing:0.04px;margin-top:1px}')
+    && str_contains($cssSrc, '.pf-bio{font-size:13px;letter-spacing:-0.18px;line-height:1.25;margin:12px 0 0}')
+    && str_contains($cssSrc, '.pf-tile-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:12px;font-weight:700;letter-spacing:0.05px;')
     && str_contains($cssSrc, '.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;font-weight:500'));
+// fix91 (2026-12-10): Profile exact-match micro-adjustments vs real
+// 96028, closing fix87 residuals (see CSS comment). Plus disc and
+// top icons untouched (separate preview pending user pass).
+check('fix91: hero inset 16.6 + name ls -1.08 + badge pill at real x/height (real ink x 16.61, name 154.75 wide, pill x 174.4 h 18.4)',
+    str_contains($cssSrc, '.pf-hero{padding:23px 16px 0 16.6px}')
+    && str_contains($cssSrc, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1.08px;margin:0}')
+    && str_contains($cssSrc, '.pf-name .pf-badge{vertical-align:middle;margin-left:-5.56px;transform:translateY(-2px)}')
+    && str_contains($cssSrc, 'height:18.4px;min-width:28px'));
+check('fix91: username ls +0.25 and colour #808080 (real ink 74.32 wide, core ~131; was 71.5 and #737373)',
+    str_contains($cssSrc, '.pf-user{font-size:12px;color:#808080;letter-spacing:0.25px;margin:9px 0 0;line-height:10px}'));
+check('fix91: counts general ls -0.2 + column gap 25.85 + labels ls +0.04 colour #828282 (real starts 16.6/95.3/172.7, labels 51.58 wide core ~133)',
+    str_contains($cssSrc, '.pf-counts{display:flex;gap:25.85px;margin-top:17px}')
+    && str_contains($cssSrc, '.pf-count-num{display:block;font-size:17px;font-weight:600;letter-spacing:-0.2px;line-height:21px}')
+    && str_contains($cssSrc, '.pf-count-label{display:block;font-size:12px;line-height:1;color:#828282;letter-spacing:0.04px;margin-top:1px}'));
+check('fix91: bio ls -0.18 + tile count ls +0.05 (real bio ink 69.51, tile text 32.8)',
+    str_contains($cssSrc, '.pf-bio{font-size:13px;letter-spacing:-0.18px;line-height:1.25;margin:12px 0 0}')
+    && str_contains($cssSrc, 'font-size:12px;font-weight:700;letter-spacing:0.05px;text-shadow:0 1px 2px'));
+check('fix91: profile-scoped nav inactive labels 600, shared nav rule untouched (real Friends 34.97 vs 33.5 at 500; Home/Inbox within ~0.8; active Profile kept 700)',
+    str_contains($cssSrc, '.pf-page .tk-nav-item:not(.on){font-weight:600}')
+    && str_contains($cssSrc, '.tk-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;font-weight:500'));
+check('fix91: plus disc and top icons UNCHANGED (separate preview pending user pass)',
+    str_contains($cssSrc, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px;border-radius:50%;background:#27d0d5;color:#fff;font-size:27px;font-weight:700;')
+    && str_contains($cssSrc, '.pf-ic-edit{height:21.5px}.pf-ic-cal{height:21.5px}.pf-ic-add{height:21.5px}.pf-ic-menu{height:21.5px}'));
 check('p2: chart tooltip abbreviates at 1K (1.5K) and shows rewards as dollars',
     str_contains($anSrc, 'function fmtTooltip(key, v)')
     && str_contains($anSrc, "if (v >= 1000) return trimNum(v / 1000) + 'K';")
@@ -4648,7 +4671,7 @@ check('p9corr: measured CSS — top icons are supplied PNGs (ink 19-21px), usern
     str_contains($p9Css, '.pf-ic-btn svg{width:24px;height:24px')
     && str_contains($p9Css, '.pf-user{font-size:12px')
     && str_contains($p9Css, '.pf-count-num{display:block;font-size:17px')
-    && str_contains($p9Css, '.pf-counts{display:flex;gap:25px')
+    && str_contains($p9Css, '.pf-counts{display:flex;gap:25.85px')
     && str_contains($p9Css, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px')
     && str_contains($p9Css, '.pf-studio{display:inline-flex;align-items:center;height:30px;padding:0;border:0;background:none;text-decoration:none}')
     && str_contains($p9Css, '.pf-studio img{display:block;width:118px;height:auto}'));
@@ -4898,7 +4921,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v107')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v108')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5378,6 +5401,9 @@ $shellHashes = [
     // 700 -> 750 — merged as v107 (v106 already taken by fix87) + new
     // hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v107' => ['app.js' => 'f9fb6ca3813f759197ad4949cc393511', 'app.css' => '11f8dad904fc77ec4057e2ebbf327f6c'],
+    // fix91 (2026-12-10): Profile exact-match micro-adjustments vs
+    // real 96028 — v108 + new hashes (app.css only; app.js bump).
+    'insight-studio-v108' => ['app.js' => '33de7a06fb035dd175be5741cd5801d8', 'app.css' => '5876e3473d848f374e0e107107f3cead'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8425,9 +8451,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: shell file changed — CACHE v107 (fix86 merged as v107 after fix87\'s v106: heading boldness 650 -> 700, Want 700 -> 750, user-approved preview; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v107')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=107'));
+check('fix36: shell file changed — CACHE v108 (fix91: Profile exact-match micro-adjustments; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v108')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=108'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8464,9 +8490,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: shell file changed — CACHE v107 (fix86 merged as v107 after fix87\'s v106: heading boldness 650 -> 700, Want 700 -> 750, user-approved preview; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v107')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=107'));
+check('fix37: shell file changed — CACHE v108 (fix91: Profile exact-match micro-adjustments; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v108')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=108'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -8844,10 +8870,10 @@ check('fix39: Studio button is the composite\'s button crop as an <img> (NOT rem
     })());
 check('fix39: title 31.5px/700 (fix42 2026-12-08: 800 was visibly bolder than real — 700 matches real\'s ink 154.75 vs 154.72 and stems 4.4 vs 4.6; fix87: sticky header name 800 -> 700 + ls -1, same text as title) and sticky name matches',
     str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;')
-    && str_contains($fix39Css, 'font-size:31.5px;font-weight:700;letter-spacing:-1px;line-height:1.1;white-space:nowrap;'));
+    && str_contains($fix39Css, 'font-size:31.5px;font-weight:700;letter-spacing:-1.08px;line-height:1.1;white-space:nowrap;'));
 check('fix39: badge is a PILL 19px tall, min-width 28px (real 28.0x18.8 CSS px — fix41 re-measured with scale 2.288; fix39\'s 27x20 used the wrong 2.50; renders "4" and "9+" without breaking) — value stays dynamic from badge_count',
-    str_contains($fix39Css, 'height:19px;min-width:28px;')
-    && str_contains($fix39Css, '.pf-name .pf-badge{vertical-align:middle;margin-left:-3.7px;transform:translateY(-2px)}')
+    str_contains($fix39Css, 'height:18.4px;min-width:28px;')
+    && str_contains($fix39Css, '.pf-name .pf-badge{vertical-align:middle;margin-left:-5.56px;transform:translateY(-2px)}')
     && str_contains($fix39Show, '<?= e($badge) ?>'));
 check('fix39: avatar 97px (user-flagged: original bigger — real 221 shot px / 2.288 = 96.6 ≈ 97; fix41 corrects fix39\'s 88px from the wrong 2.50 scale) and plus badge 30px disc, bottom-right overlap',
     str_contains($fix39Css, '.pf-avatar-wrap{position:relative;flex:none;width:97px;height:97px;margin-top:16px}')
@@ -8855,13 +8881,13 @@ check('fix39: avatar 97px (user-flagged: original bigger — real 221 shot px / 
     && str_contains($fix39Css, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px;')
     && str_contains($fix39Css, 'font-size:27px;font-weight:700;display:flex;align-items:center;justify-content:center;border:3px solid #fff;'));
 check('fix39: stats numbers 17px/600 (fix87: 17.5 -> 17, true-font re-measure) (fix45 2026-12-08: user-flagged numbers slightly too bold vs real — real stems ~2.4 CSS, ours 700 was ~2.9, 600 is ~2.5; 650 renders pixel-identical to 700; fix41: real cap 28-29 shot px / 2.288 = 12.2-12.7; fix39\'s 16px used the wrong scale) and labels 12px (line-height 1); bio 13px',
-    str_contains($fix39Css, '.pf-count-num{display:block;font-size:17px;font-weight:600;line-height:21px}')
+    str_contains($fix39Css, '.pf-count-num{display:block;font-size:17px;font-weight:600;letter-spacing:-0.2px;line-height:21px}')
     && str_contains($fix39Css, '.pf-count-label{display:block;font-size:12px;line-height:1;')
-    && str_contains($fix39Css, '.pf-bio{font-size:13px;line-height:1.25;margin:12px 0 0}'));
+    && str_contains($fix39Css, '.pf-bio{font-size:13px;letter-spacing:-0.18px;line-height:1.25;margin:12px 0 0}'));
 check('fix39: header vertical spacing matches the real section tops (hero pad 23, user/counts margins, bio margin 12, tabs 34px row + 11.5px margin so the grid lands ~291.75 CSS px — fix41: fix39\'s 281 was ~15px too high from the wrong 2.50 scale; fix42: username line-height 10px + counts margin 17px keep the counts top at 134.5 while the name-user ink gap closes to real; fix69 2026-12-09: margin 16 -> 11.5, the 2026-12-09 18:40 split-screen shot proves the tab row + grid sat 4.5 CSS too low — icon cy 275.94 vs real 271.5, underline 295.25 vs 290.7, grid 296.25 vs 292.4)',
-    str_contains($fix39Css, '.pf-hero{padding:23px 16px 0}')
-    && str_contains($fix39Css, '.pf-user{font-size:12px;color:#737373;margin:9px 0 0;line-height:10px}')
-    && str_contains($fix39Css, '.pf-counts{display:flex;gap:25px;margin-top:17px}')
+    str_contains($fix39Css, '.pf-hero{padding:23px 16px 0 16.6px}')
+    && str_contains($fix39Css, '.pf-user{font-size:12px;color:#808080;letter-spacing:0.25px;margin:9px 0 0;line-height:10px}')
+    && str_contains($fix39Css, '.pf-counts{display:flex;gap:25.85px;margin-top:17px}')
     && str_contains($fix39Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:11.5px}'));
 check('fix40: repost tab is the EXACT vertical two-arrow artwork extracted from the user\'s real strip (mask PNG) — fix39\'s loop SVG and the old reply-arrow are both gone',
     str_contains($fix39Show, 'pf-tab-ic-repost')
@@ -8934,18 +8960,18 @@ check('fix41: scale is 2.288 (899 shot px / 393 CSS px) — the profile header c
     str_contains($fix39Show, 'scale 2.288 shot px = 1 CSS px')
     && str_contains($fix39Show, 'fix39\'s 2.50 was WRONG'));
 check('fix41: title keeps 31.5px but weight is 700 (fix42: 800 was visibly bolder than real) with letter-spacing -1px (advance 162.11 at 700/-1, real ~156.3; ink 154.75 vs real 154.72 exact; height exact; the web font renders wider than the app font — the advance excess is invisible side bearing, absorbed by the badge margin)',
-    str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1px;margin:0}'));
+    str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1.08px;margin:0}'));
 check('fix41: badge pill sits TIGHT against the name (badge left 174.42 CSS, real 174.4; visible ink-to-badge gap ~3.65, real 3.5) via margin-left -3.7px (fix42: -5px put it 1.6px left of real at 700/-1) — the web font\'s \'s\' right bearing is wider than real\'s, so a negative margin compensates; never overlapping the S',
-    str_contains($fix39Css, '.pf-name .pf-badge{vertical-align:middle;margin-left:-3.7px;transform:translateY(-2px)}'));
+    str_contains($fix39Css, '.pf-name .pf-badge{vertical-align:middle;margin-left:-5.56px;transform:translateY(-2px)}'));
 check('fix41: pencil icon is 21.5px (real ink 20.5x20.5 CSS; ours was 18x18.5 at 20px) — the supplied pf-edit.png artwork is scaled, never redrawn',
     str_contains($fix39Css, '.pf-ic-edit{height:21.5px}'));
 check('fix41: stats columns use a 25px gap (real ~25; fix39\'s 27px put col 3 ~5px too far right) and labels use line-height 1 (number-to-label gap 6.9 CSS, real 7.0); counts margin-top is 17px (fix42: the username line-height 10px shrank its box 17->10, so the counts margin re-derives 10->17 to keep the counts top at real 134.5)',
-    str_contains($fix39Css, '.pf-counts{display:flex;gap:25px;margin-top:17px}')
+    str_contains($fix39Css, '.pf-counts{display:flex;gap:25.85px;margin-top:17px}')
     && str_contains($fix39Css, '.pf-count-label{display:block;font-size:12px;line-height:1;'));
 check('fix41: plus glyph is 27px font (fix87 true-font re-measure: real ink 12.24x12.24 CSS from the cyan-disc gap, was 23px ink ~10.5; fix41\'s 10.9 real reading was contaminated) inside the 30px disc with 3px white border',
     str_contains($fix39Css, 'font-size:27px;font-weight:700;display:flex;align-items:center;justify-content:center;border:3px solid #fff;'));
 check('fix41: section tops land on real\'s lines (bio margin 12, tabs margin 11.5, grid 291.75) — no arbitrary margin, each section\'s own size/spacing re-derived under 2.288 (fix42: tabs margin 18->16 compensates the Studio button growing 28->30px, so the tabs top stays at real 262.25; fix69 2026-12-09: the 2026-12-09 18:40 split-screen shot, panel scale 1.246, proves the tab row + grid sat 4.5 CSS too low — margin 16 -> 11.5, tabs top 262.25 -> 257.75, grid 296.25 -> 291.75; fix46\'s "no grid/tab fix needed" verdict is superseded for this screenshot)',
-    str_contains($fix39Css, '.pf-bio{font-size:13px;line-height:1.25;margin:12px 0 0}')
+    str_contains($fix39Css, '.pf-bio{font-size:13px;letter-spacing:-0.18px;line-height:1.25;margin:12px 0 0}')
     && str_contains($fix39Css, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:11.5px}'));
 // --- fix42: HEADER ICONS SAME SIZE + COMPOSITE STUDIO BUTTON + TITLE 700/-1 + NAME-USER GAP (2026-12-08) ---
 // User observations 14:53-15:08 PKT (clean comparison sheet): right three header icons smaller than real;
@@ -8970,11 +8996,11 @@ check('fix42: Studio button is the composite\'s capsule crop (pf-studio-btn2.png
         return $sz !== false && $sz[0] === 610 && $sz[1] === 155;
     })());
 check('fix42: title is 700 + letter-spacing -1px (CDP font grid on the real tree page: advance 162.11, ink 154.75 vs real 154.72, cap 24.25, stems 4.4 vs real 4.6; 800/-1 gave ink 157.50 and stems 5.0 — visibly bolder; 700/-1.5 gave ink 149.75 — too narrow; no transform stretch) and badge margin -3.7px lands the badge left at 174.42 (real 174.4)',
-    str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1px;margin:0}')
-    && str_contains($fix39Css, '.pf-name .pf-badge{vertical-align:middle;margin-left:-3.7px;transform:translateY(-2px)}'));
+    str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1.08px;margin:0}')
+    && str_contains($fix39Css, '.pf-name .pf-badge{vertical-align:middle;margin-left:-5.56px;transform:translateY(-2px)}'));
 check('fix42: name-username ink gap closes to real (7.25 CSS vs real 6.99; was 10.75) via .pf-user line-height 10px — the web font\'s line box sits the \'@\' ~3.6px lower than the app font\'s, so the tight line-height raises the ink to 108.5 (real 108.39) while the box top stays at real 107.5; counts margin-top 17px re-derives the counts top to real 134.5 (bio 192 / tabs 262.25 / grid 296.25 unchanged at fix42 time; fix69 2026-12-09 moved tabs to 257.75 and grid to 291.75)',
-    str_contains($fix39Css, '.pf-user{font-size:12px;color:#737373;margin:9px 0 0;line-height:10px}')
-    && str_contains($fix39Css, '.pf-counts{display:flex;gap:25px;margin-top:17px}'));
+    str_contains($fix39Css, '.pf-user{font-size:12px;color:#808080;letter-spacing:0.25px;margin:9px 0 0;line-height:10px}')
+    && str_contains($fix39Css, '.pf-counts{display:flex;gap:25.85px;margin-top:17px}'));
 check('fix42: avatar (97px, top 83, right gap 16.0) and plus badge (disc 30, cyan 24.0, centre 364,166, overhang 1.0) already match real within ~0.5px — verified from the real shot, NOT changed; the user was commenting on the old fix40 sheet (avatar 88, disc 25)',
     str_contains($fix39Css, '.pf-avatar-wrap{position:relative;flex:none;width:97px;height:97px;margin-top:16px}')
     && str_contains($fix39Css, '.pf-avatar{width:97px;height:97px;')
@@ -9971,7 +9997,7 @@ check('fix46: grid geometry VERIFIED matches real (tile 130.33x173.77 at 393, pi
     str_contains($fix39Css, '.pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}')
     && str_contains($fix39Css, '.pf-tile{position:relative;aspect-ratio:3/4;background:#111;overflow:hidden}'));
 check('fix46: tile meta VERIFIED matches real (digit-bottom offset 9.0 CDP vs real ~8.1 shot, cap 7.9-8.3 vs 8.3, left 6px vs 6.6, play-to-digit gap 4px vs 4.4) — NO change: meta stays padding 18px 6px 6px, 12px/700, play stays 15px, views gap stays 4px',
-    str_contains($fix39Css, '.pf-tile-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.5)}')
+    str_contains($fix39Css, '.pf-tile-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:12px;font-weight:700;letter-spacing:0.05px;text-shadow:0 1px 2px rgba(0,0,0,.5)}')
     && str_contains($fix39Css, '.pf-tile-views{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}')
     && str_contains($fix39Css, '.pf-tile-play{width:15px;height:15px;flex:none;display:block}'));
 
@@ -10021,8 +10047,8 @@ check('fix47: Inbox badge sits lower — top -4px (was -7px), 16px circle, right
 // ~/workspace/.local-test/fix43/proof/fix43-summary.md (+ fix43-gap-zoom.png, fix43-plus-zoom.png,
 // fix43-before-profile-393-header.png, CDP log cdp-before.log). ---
 check('fix43: name-user ink gap VERIFIED matches real (6.50 CSS CDP pixels vs real 6.55 same-method; sheet 7.50 vs 7.00) — NO move: the name stays at top 67 (margin:0, no margin-top) and the username keeps line-height 10px / margin-top 9px; moving the name down would push the gap below real\'s',
-    str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1px;margin:0}')
-    && str_contains($fix39Css, '.pf-user{font-size:12px;color:#737373;margin:9px 0 0;line-height:10px}'));
+    str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;line-height:1;letter-spacing:-1.08px;margin:0}')
+    && str_contains($fix39Css, '.pf-user{font-size:12px;color:#808080;letter-spacing:0.25px;margin:9px 0 0;line-height:10px}'));
 check('fix43: plus badge VERIFIED matches real (disc 30, cyan 24.00, centre 364,166, overhang 1.00 vs real 1.2, glyph 11.00 vs 10.9) — NO enlargement, NO inward move: disc stays 30px, font 23px, border 3px, right -2px, bottom -1px; enlarging it would exceed real\'s 29.6 disc',
     str_contains($fix39Css, '.pf-plus{position:absolute;right:-2px;bottom:-1px;width:30px;height:30px;border-radius:50%;background:#27d0d5;color:#fff;font-size:27px;font-weight:700;display:flex;align-items:center;justify-content:center;border:3px solid #fff;line-height:1}'));
 
@@ -10041,11 +10067,11 @@ check('fix43: plus badge VERIFIED matches real (disc 30, cyan 24.00, centre 364,
 // ~/workspace/.local-test/fix45/proof/fix45-summary.md (+ lined sheet,
 // stats zoom, CDP log cdp-after.log). ---
 check('fix45: stats numbers are 600, not 700 (user-flagged too bold — weight grid proves 600 matches real stems ~2.4 CSS; 650 renders identical to 700)',
-    str_contains($fix39Css, '.pf-count-num{display:block;font-size:17px;font-weight:600;line-height:21px}')
+    str_contains($fix39Css, '.pf-count-num{display:block;font-size:17px;font-weight:600;letter-spacing:-0.2px;line-height:21px}')
     && !str_contains($fix39Css, '.pf-count-num{display:block;font-size:17px;font-weight:700;line-height:21px}'));
 check('fix45: scope — title stays 700 (sticky name 800 -> 700 in fix87, same text as title)',
     str_contains($fix39Css, '.pf-name{font-size:31.5px;font-weight:700;')
-    && str_contains($fix39Css, '.pf-sticky-name{position:absolute;left:50%;transform:translateX(-50%);font-size:31.5px;font-weight:700;letter-spacing:-1px;'));
+    && str_contains($fix39Css, '.pf-sticky-name{position:absolute;left:50%;transform:translateX(-50%);font-size:31.5px;font-weight:700;letter-spacing:-1.08px;'));
 
 check('fix39: the five profile tabs actually switch (a tap moves .on and filters the grid by stored flags only) — the empty state is one neutral line, never fake tiles',
     str_contains($fix39Show, '<div class="pf-empty" hidden></div>')

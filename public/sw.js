@@ -288,11 +288,13 @@
 // approved preview) — title + Overview h2s 650 -> 700, Want h3
 // 700 -> 750 — merged as v107 (v106 already taken by fix87) + new
 // hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v107';
+// fix91 (2026-12-10): Profile exact-match micro-adjustments vs real
+// 96028 — v108 + new hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v108';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=107',
-  '/assets/js/app.js?v=107',
+  '/assets/css/app.css?v=108',
+  '/assets/js/app.js?v=108',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

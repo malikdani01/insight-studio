@@ -89,7 +89,9 @@
 // fix86: v106 in-tree (app.css only — heading boldness 650 -> 700, Want
 // 700 -> 750, user-approved preview; app.js only the SHELL_VERSION
 // bump). Merged as v107 — v106 already taken by fix87.
-const SHELL_VERSION = 'insight-studio-v107';
+// fix91: v108 (app.css only — Profile exact-match micro-adjustments;
+// app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v108';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
