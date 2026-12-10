@@ -107,7 +107,9 @@
 // v112 already taken by fix95.
 // fix97: v114 (app.css only — More insights pill exact real
 // 127x44.6; app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v114';
+// fix98: v115 (app.css only — TikTok Studio exact same-to-same;
+// app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v115';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
