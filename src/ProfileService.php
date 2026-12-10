@@ -2721,8 +2721,8 @@ final class ProfileService {
                 if ($p === '' || !is_numeric($p) || (float)$p < 0) { $bad = true; break; }
                 $vals[] = (float)$p;
             }
-            if ($bad || count($vals) !== (int)$seed['days']) {
-                $errs[] = 'The ' . $key . ' viewers series must have exactly ' . $seed['days'] . ' numbers (one per day), each ≥ 0.';
+            if ($bad || count($vals) < 2) {
+                $errs[] = 'The ' . $key . ' viewers series must have at least 2 numbers, each ≥ 0.';
                 continue;
             }
             $series[$key] = $vals;

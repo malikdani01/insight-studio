@@ -1745,7 +1745,7 @@ check('p4: a saved 7d Viewers is no longer Temporary, but 28d still is (per-rang
 check('p4: updateViewers rejects a series with the wrong day count, a Gender total over 100, and Age totalling != 100',
     (function () use ($p4Id, $p4Input): bool {
         $bad = $p4Input;
-        $bad['series']['total'] = '1, 2, 3';
+        $bad['series']['total'] = '1';
         if (ProfileService::updateViewers($p4Id, '7d', $bad) === []) return false;
         $bad2 = $p4Input;
         $bad2['gender'][0]['pct'] = '50';
@@ -5188,7 +5188,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v122')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v124')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5710,6 +5710,10 @@ $shellHashes = [
     'insight-studio-v120' => ['app.js' => '37d642f29a8757a50a9235777518e37c', 'app.css' => '8f01fbd5101e8c4935e6712400a79a07'],
     // fix104 (2026-12-10): board Chart labels + traffic no-distribute - v121 + hashes.
     'insight-studio-v121' => ['app.js' => '8f8a564151c36bc656c29d3d909fed92', 'app.css' => '004d09ca0b77adfc2506fa5d8630200e'],
+    // fix107 (2026-12-10): Viewers exact + drag - v124 + hashes.
+    'insight-studio-v124' => ['app.js' => '8cea0a60621191847822953cdd0c7ccd', 'app.css' => '1d4b659e2ae2dd0983a8aaa8262d2917'],
+    // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
+    'insight-studio-v123' => ['app.js' => 'a7b4de59891e5154b700db801887aa81', 'app.css' => 'a85241ef104d4bc6b063b64e7b7ab160'],
     // fix105 (2026-12-10): Overview chart labels all 6 graphs - v122 + hashes.
     'insight-studio-v122' => ['app.js' => 'a36784e40064438eb5b356a1131cf1b8', 'app.css' => '004d09ca0b77adfc2506fa5d8630200e'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
@@ -8770,8 +8774,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v122')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=122'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v124')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=124'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8809,8 +8813,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v122')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=122'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v124')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=124'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -12113,6 +12117,8 @@ check('fix78: PA fills are stable across reads',
     ProfileService::overviewFor($f78P, '365d')['tiles'][5]['raw'] === 0
     && ProfileService::viewersFor($f78P, '365d')['age'] === $f78V365['age']);
 
+check('fix107: Viewers exact + drag editor', str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'fix107: Viewers exact') && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'data-pa-vgraph'));
+check('fix106: Content exact CSS + skeleton JS', str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'fix106: Content exact') && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'cpanel2'));
 FetchJobService::$downloadRunner = null;
 
 FetchJobService::$downloadRunner = null;

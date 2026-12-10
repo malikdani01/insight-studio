@@ -2974,3 +2974,36 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .bp-chart-labels-card .pa-axis-in,.bp-chart-labels-card .pa-series-input{box-sizing:border-box}
 .bp-cl-graph{border-top:1px solid #efefef;padding-bottom:6px}
 .bp-cl-graph:first-of-type{border-top:0}
+
+/* fix106: Content exact (96249/96250, scale 2.288, status 37.2):
+   card x8-385.6, content x24, heading ink 24.6-163 y175.7-187.4,
+   chips y207.5-239.4 h31.9 sel x24-124.6 bg #e5f2fb, thumb
+   x48.7-114.8 y263.3 h88.4 pitch 104.1, caption x127.9 16/700,
+   metric/date 14, rank x24.6 centred on thumb. Scoped content only. */
+.pa-panel[data-pa-panel="content"] .pa-card{margin:20px 8px 8px;padding:14px 16px 16px}
+.pa-panel[data-pa-panel="content"] .pa-content-head{margin-top:0}
+.pa-panel[data-pa-panel="content"] .pa-content-head h2{font-size:17px;font-weight:700;line-height:22px}
+.pa-panel[data-pa-panel="content"] .pa-sort-pills{margin-top:12px;gap:8px}
+.pa-panel[data-pa-panel="content"] .pa-sort-pill{height:31.9px;padding:0 13.5px;background:#f2f2f2;color:#737373;font-size:14px;font-weight:500}
+.pa-panel[data-pa-panel="content"] .pa-sort-pill.on{background:#e5f2fb;color:#0374d8;font-weight:600}
+.pa-panel[data-pa-panel="content"] .pa-content-list{margin-top:23.9px;gap:15.7px}
+.pa-panel[data-pa-panel="content"] .pa-content-rank{width:24px;margin-top:37px;font-size:14px;font-weight:500;color:#8a8a8a}
+.pa-panel[data-pa-panel="content"] .pa-content-thumb{width:66.1px;height:88.4px;border-radius:6px}
+.pa-panel[data-pa-panel="content"] .pa-content-text{margin-left:13px;min-height:88.4px}
+.pa-panel[data-pa-panel="content"] .pa-content-title{font-size:16px;font-weight:700;line-height:24px;min-height:24px}
+.pa-panel[data-pa-panel="content"] .pa-content-metric{font-size:14px;line-height:20px;margin-top:6px}
+.pa-panel[data-pa-panel="content"] .pa-content-date{font-size:14px;line-height:20px;color:#8a8a8a}
+/* fix106 skeleton rows on range/filter switch (recording) */
+.pa-panel[data-pa-panel="content"].pa-loading .pa-content-row>*{visibility:hidden}
+.pa-panel[data-pa-panel="content"].pa-loading .pa-content-row{background:#f5f5f5;border-radius:8px;min-height:88.4px}
+
+/* fix107: Viewers exact alignment (Overview/Content geometry:
+   card x8 content x24 heading 17/700 chips h31.9 sel #e5f2fb) */
+.pa-panel[data-pa-panel="viewers"] .pa-card{margin:8px;padding:14px 16px 16px}
+.pa-panel[data-pa-panel="viewers"] .pa-card-head h2{font-size:17px;font-weight:700;line-height:22px}
+.pa-panel[data-pa-panel="viewers"] .pa-sort-pills{margin-top:12px;gap:8px}
+.pa-panel[data-pa-panel="viewers"] .pa-sort-pill{height:31.9px;padding:0 13.5px;background:#f2f2f2;color:#737373;font-size:14px;font-weight:500}
+.pa-panel[data-pa-panel="viewers"] .pa-sort-pill.on{background:#e5f2fb;color:#0374d8;font-weight:600}
+.pa-panel[data-pa-panel="viewers"] .pa-tile{min-height:94.7px;box-sizing:border-box}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-card{background:#f5f5f5}
+.pa-panel[data-pa-panel="viewers"].pa-loading .pa-card>*{visibility:hidden}

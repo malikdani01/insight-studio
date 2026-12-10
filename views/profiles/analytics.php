@@ -523,6 +523,15 @@ $fmtDateShort = function (string $d): string {
 
   <?php /* ---- Content panel (Step 3) — "Your top posts", no editing ---- */ ?>
   <div class="pa-panel" data-pa-panel="content"<?= $tab === 'content' ? '' : ' hidden' ?>>
+    <div class="pa-pills" role="group" aria-label="Date range">
+      <?php foreach ($pills as [$key, $label]): ?>
+        <?php if ($edit): ?>
+          <a class="pa-pill<?= $range === $key ? ' on' : '' ?>" href="/profiles/<?= (int)$p['id'] ?>/analytics?range=<?= e($key) ?>&tab=content&mode=edit"><?= e($label) ?><?= $key === 'custom' ? ' ⌄' : '' ?></a>
+        <?php else: ?>
+          <button type="button" class="pa-pill<?= $range === $key ? ' on' : '' ?>" data-pa-range="<?= e($key) ?>"><?= e($label) ?><?= $key === 'custom' ? ' ⌄' : '' ?></button>
+        <?php endif; ?>
+      <?php endforeach; ?>
+    </div>
     <section class="pa-card">
       <div class="pa-content-head">
         <h2>Your top posts</h2>
@@ -624,13 +633,37 @@ $fmtDateShort = function (string $d): string {
           <div class="pa-tooltip" id="pa-viewers-tooltip" hidden></div>
         </div>
       <?php else: ?>
+        <div class="pa-graph-sections">
+          <p class="pa-drag-hint">Drag the graph points up / down to change each graph — no typing needed.</p>
+          <?php foreach ([['total', 'Total viewers'], ['new', 'New viewers'], ['returning', 'Returning viewers']] as [$skey, $slabel]): ?>
+            <section class="pa-graph-section" data-pa-vgraph="<?= e($skey) ?>">
+              <h3 class="pa-graph-name"><?= e($slabel) ?></h3>
+              <span class="pa-source-pill"><?= ($viewers['is_temp'] ?? true) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
+              <div class="pa-chart pa-chart-edit"><svg id="pa-vchart-svg-<?= e($skey) ?>" viewBox="0 0 560 320" role="img" aria-label="<?= e($slabel) ?> graph"></svg></div>
+              <div class="pa-dp-head"><h4>Data points</h4><button type="button" class="pa-add-point" data-pa-vadd="<?= e($skey) ?>">+ Add point</button></div>
+              <p class="pa-drag-hint">Drag dots to reshape. Edit label (date) and value per point.</p>
+              <div class="pa-dp-cols"><span>LABEL (DATE)</span><span>VALUE</span><span></span></div>
+              <div class="pa-dp-rows" data-pa-vrows="<?= e($skey) ?>">
+                <?php foreach (($viewers['series'][$skey] ?? []) as $pi => $pv): ?>
+                  <div class="pa-dp-row">
+                    <input class="pa-dp-label" type="text" value="<?= e($fmtDateShort(date('Y-m-d', strtotime($viewers['chart_start'] . ' +' . $pi . ' days')))) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> label">
+                    <input class="pa-dp-value" type="text" inputmode="decimal" value="<?= e(rtrim(rtrim(number_format((float)$pv, 4, '.', ''), '0'), '.')) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> value">
+                    <span class="pa-dp-ctl"><button type="button" class="pa-dp-up" aria-label="Move point up">↑</button><button type="button" class="pa-dp-down" aria-label="Move point down">↓</button><button type="button" class="pa-dp-del" aria-label="Delete point">×</button></span>
+                  </div>
+                <?php endforeach; ?>
+              </div>
+            </section>
+          <?php endforeach; ?>
+        </div>
         <div class="pa-series-edit">
+          <details class="pa-series-details"><summary>Typed chart values (optional)</summary>
           <h3>Chart data — one value per day (<?= (int)$viewers['days'] ?> values, comma-separated)</h3>
           <p class="pa-series-hint">Dates run <?= e($fmtDateShort($viewers['chart_start'])) ?> → <?= e($fmtDateShort($viewers['chart_end'])) ?>. Leave a series empty to keep its current values.</p>
           <?php foreach ([['total', 'Total viewers'], ['new', 'New viewers'], ['returning', 'Returning viewers']] as [$skey, $slabel]): ?>
             <label class="pa-series-label" for="vseries-<?= e($skey) ?>"><?= e($slabel) ?> (per day)</label>
             <textarea class="pa-in pa-series-input" id="vseries-<?= e($skey) ?>" name="series[<?= e($skey) ?>]" rows="2"><?= e($vSeriesVal($skey)) ?></textarea>
           <?php endforeach; ?>
+          </details>
         </div>
       <?php endif; ?>
     </section>
@@ -1225,7 +1258,9 @@ $fmtDateShort = function (string $d): string {
       contentSortPills.forEach(function (b) { b.classList.remove('on'); });
       btn.classList.add('on');
       currentSort = btn.getAttribute('data-pa-sort');
-      renderContent();
+      var cpanel = $('[data-pa-panel="content"]');
+      if (cpanel) { cpanel.classList.add('pa-loading'); setTimeout(function(){ cpanel.classList.remove('pa-loading'); renderContent(); }, 650); }
+      else renderContent();
     });
   });
 
@@ -1376,6 +1411,14 @@ $fmtDateShort = function (string $d): string {
       scrollPillIntoView(p);
       if (key === '365d') { var prow = p.parentElement; if (prow && prow.scrollTo) prow.scrollTo({ left: prow.scrollWidth, behavior: 'smooth' }); }
       var panel = $('[data-pa-panel="overview"]');
+      var cpanel2 = $('[data-pa-panel="content"]');
+      if (key !== currentRange && cpanel2 && !cpanel2.hidden) {
+        cpanel2.classList.add('pa-loading');
+        pills.forEach(function (q) { q.classList.toggle('on', q === p); });
+        clearTimeout(paSkelTimer);
+        paSkelTimer = setTimeout(function () { cpanel2.classList.remove('pa-loading'); renderRange(key); }, 650);
+        return;
+      }
       if (key === currentRange || !panel || panel.hidden) { renderRange(key); return; }
       panel.classList.add('pa-loading');
       var article = $('#pa-article-card');
@@ -2426,8 +2469,58 @@ $fmtDateShort = function (string $d): string {
     p.addEventListener('click', function () {
       var key = p.getAttribute('data-pa-viewers-range');
       if (key === 'custom') { openSheet(); return; }
-      renderRange(key);
+      var vpanel = $('[data-pa-panel="viewers"]');
+      if (vpanel && !vpanel.hidden && key !== currentRange) {
+        vpanel.classList.add('pa-loading');
+        setTimeout(function(){ vpanel.classList.remove('pa-loading'); renderRange(key); }, 650);
+      } else renderRange(key);
     });
+  });
+
+  /* fix107: Viewers Editor drag graphs (Total/New/Returning) —
+     drag dots + Add point, blue shade, syncs typed series. */
+  ['total','new','returning'].forEach(function(metric){
+    var svg=document.getElementById('pa-vchart-svg-'+metric); if(!svg) return;
+    var rowsWrap=document.querySelector('[data-pa-vrows="'+metric+'"]');
+    var seriesIn=document.getElementById('vseries-'+metric);
+    function vals(){return [...rowsWrap.querySelectorAll('.pa-dp-value')].map(i=>parseFloat(i.value)||0)}
+    function sync(){if(seriesIn)seriesIn.value=vals().join(', ')}
+    function draw(){
+      var v=vals(),max=Math.max(...v,1)*1.15,W=560,H=320,pl=10,pr=60,pt=16,pb=34;
+      var X=i=>pl+i*(W-pl-pr)/Math.max(v.length-1,1), Y=x=>pt+(1-x/max)*(H-pt-pb);
+      var pts=v.map((x,i)=>X(i)+','+Y(x)).join(' ');
+      var axis=[max*7/8,max*7/12,max*7/24].map(a=>Math.round(a).toLocaleString());
+      svg.innerHTML='<defs><linearGradient id="pa-vfill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.20"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
+       +[0,1,2].map(i=>{var y=pt+i*(H-pt-pb)/3;return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#cccccc" stroke-dasharray="3.5 2.1"/><text x="'+(W-pr+6)+'" y="'+(y+4)+'" font-size="11" fill="#8a8a8a">'+axis[i]+'</text>'}).join('')
+       +'<polygon points="'+pl+','+(H-pb)+' '+pts+' '+(W-pr)+','+(H-pb)+'" fill="url(#pa-vfill-'+metric+')"/>'
+       +'<polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="2.5"/>'
+       +v.map((x,i)=>'<circle class="pa-vdrag" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="14" fill="transparent" style="touch-action:none;cursor:grab"/><circle cx="'+X(i)+'" cy="'+Y(x)+'" r="5" fill="#fff" stroke="#0374d8" stroke-width="2.5" pointer-events="none"/>').join('');
+      svg.querySelectorAll('.pa-vdrag').forEach(function(dot){
+        dot.addEventListener('pointerdown',function(ev){
+          ev.preventDefault(); dot.setPointerCapture(ev.pointerId);
+          var move=function(e){var r=svg.getBoundingClientRect();var yy=(e.clientY-r.top)/r.height*H;
+            var val=Math.max(0,(1-(yy-pt)/(H-pt-pb))*max);
+            var inp=rowsWrap.querySelectorAll('.pa-dp-value')[+dot.dataset.i];
+            if(inp)inp.value=Math.round(val); sync(); draw();};
+          var up=function(){dot.removeEventListener('pointermove',move);dot.removeEventListener('pointerup',up)};
+          dot.addEventListener('pointermove',move); dot.addEventListener('pointerup',up);
+        });
+      });
+    }
+    function bind(row){
+      row.querySelector('.pa-dp-value').addEventListener('input',function(){sync();draw()});
+      row.querySelector('.pa-dp-up').addEventListener('click',function(){var p=row.previousElementSibling;if(p)row.parentNode.insertBefore(row,p);sync();draw()});
+      row.querySelector('.pa-dp-down').addEventListener('click',function(){var n=row.nextElementSibling;if(n)row.parentNode.insertBefore(n,row);sync();draw()});
+      row.querySelector('.pa-dp-del').addEventListener('click',function(){if(row.parentNode.children.length<=2)return;row.remove();sync();draw()});
+    }
+    [...rowsWrap.querySelectorAll('.pa-dp-row')].forEach(bind);
+    var add=document.querySelector('[data-pa-vadd="'+metric+'"]');
+    if(add)add.addEventListener('click',function(){
+      var last=rowsWrap.lastElementChild,row=document.createElement('div');row.className='pa-dp-row';
+      row.innerHTML='<input class="pa-dp-label" type="text" value="" aria-label="New point label"><input class="pa-dp-value" type="text" inputmode="decimal" value="'+(last?last.querySelector('.pa-dp-value').value:'0')+'" aria-label="New point value"><span class="pa-dp-ctl"><button type="button" class="pa-dp-up">↑</button><button type="button" class="pa-dp-down">↓</button><button type="button" class="pa-dp-del">×</button></span>';
+      rowsWrap.appendChild(row);bind(row);sync();draw();
+    });
+    sync();draw();
   });
   // Age running total (Editor Mode): buckets must total 100%.
   var ageTotal = $('#pa-viewers-age-total');
@@ -2927,7 +3020,11 @@ $fmtDateShort = function (string $d): string {
     p.addEventListener('click', function () {
       var key = p.getAttribute('data-pa-followers-range');
       if (key === 'custom') { openSheet(); return; }
-      renderRange(key);
+      var vpanel = $('[data-pa-panel="viewers"]');
+      if (vpanel && !vpanel.hidden && key !== currentRange) {
+        vpanel.classList.add('pa-loading');
+        setTimeout(function(){ vpanel.classList.remove('pa-loading'); renderRange(key); }, 650);
+      } else renderRange(key);
     });
   });
   // Age running total (Editor Mode): buckets must total 100%.

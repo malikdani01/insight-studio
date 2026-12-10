@@ -320,11 +320,11 @@
 // fix104 (2026-12-10): board Chart labels editor section + traffic
 // auto-distribute REMOVED (type % = fill that % only) — v121.
 // fix105: Overview chart labels all 6 graphs — v122.
-const CACHE = 'insight-studio-v122';
+const CACHE = 'insight-studio-v124';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=122',
-  '/assets/js/app.js?v=122',
+  '/assets/css/app.css?v=124',
+  '/assets/js/app.js?v=124',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
