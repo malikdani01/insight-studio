@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v152';
+const SHELL_VERSION = 'insight-studio-v153';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3034,7 +3034,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* fix124 page loading/opening system (recording f4b8ea29).
    fix135: callable taake SPA soft-nav ke baad naye page par bhi chale. */
-window.__fxPageInit = function () {
+window.__fxPageInit = function (isBack) {
+  // fix136: back par koi skeleton/dots/dark/staged nahi - seedha
+  // pichla page, white screen bilkul nahi. Full-page back-forward
+  // navigation bhi back hai.
+  try {
+    var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    if (nav && nav.type === 'back_forward') isBack = true;
+  } catch (e) {}
+  if (isBack) return;
   if (typeof document === 'undefined' || typeof location === 'undefined') return;
   var path = location.pathname, edit = /[?&]mode=edit/.test(location.search);
   if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('fx134-ptr')) { sessionStorage.removeItem('fx134-ptr'); document.documentElement.classList.add('fx134-nofade'); return; }
@@ -3143,14 +3151,17 @@ window.__fxPtrInit();
    instant. Fallback: koi bhi error = normal navigation. */
 (function () {
   if (typeof document === 'undefined' || !window.fetch || !window.DOMParser || !window.history) return;
-  var OK = /^\/(home|friends|inbox|profiles\/\d+(\/studio|\/analytics)?|boards\/\d+)$/;
+  // fix136 audit: sab main routes SPA - koi full reload/loading line nahi.
+  // Sirf editor (mode=edit, app.js DOMContentLoaded init), logout/login/
+  // setup/docs/assets/storage/api full navigation rahenge.
+  var OK = /^\/(home|friends|inbox(\/\d+)?|search|dashboard|settings|team|boards(\/new|\/\d+)?|profiles\/\d+(\/studio|\/analytics)?|admin(\/[a-z-]+)?)$/;
   var cache = {}, busy = false;
   function eligible(a) {
     if (!a || a.target === '_blank' || a.hasAttribute('download')) return null;
     var u;
     try { u = new URL(a.href, location.href); } catch (e) { return null; }
     if (u.origin !== location.origin || !OK.test(u.pathname)) return null;
-    if (/[?&](mode=edit|video=)/.test(u.search)) return null;
+    if (/[?&]mode=edit/.test(u.search)) return null;
     return u;
   }
   function load(u) {
@@ -3165,7 +3176,7 @@ window.__fxPtrInit();
     }
     return cache[key];
   }
-  function swap(html, u, push) {
+  function swap(html, u, push, isBack) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var next = doc.querySelector('.app'), cur = document.querySelector('.app');
     if (!next || !cur) throw new Error('spa-shell');
@@ -3186,15 +3197,15 @@ window.__fxPtrInit();
       sc.textContent = '(function(){\n' + old.textContent + '\n})();';
       old.replaceWith(sc);
     });
-    if (window.__fxPageInit) window.__fxPageInit();
+    if (window.__fxPageInit) window.__fxPageInit(isBack);
     if (window.__fxPtrInit) window.__fxPtrInit();
     document.dispatchEvent(new CustomEvent('fx:page', { detail: { path: u.pathname } }));
   }
-  function go(u, push) {
+  function go(u, push, isBack) {
     if (busy) return;
     busy = true;
     load(u).then(function (html) {
-      swap(html, u, push); busy = false;
+      swap(html, u, push, isBack); busy = false;
       // fix135 instant back/data: cache se foran khula, background
       // mein fresh copy cache kar lo taake agli dafa data naya ho.
       var key = u.pathname + u.search;
@@ -3238,10 +3249,11 @@ window.__fxPtrInit();
     if (!u) return;
     if (u.pathname === location.pathname && u.search === location.search) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     e.preventDefault();
-    go(u, true);
+    var isBack = /back/i.test(a.getAttribute('aria-label') || '') || /back/.test(a.className || '');
+    go(u, true, isBack);
   });
   window.addEventListener('popstate', function () {
     var u = new URL(location.href);
-    if (OK.test(u.pathname) && !/[?&](mode=edit|video=)/.test(u.search)) go(u, false);
+    if (OK.test(u.pathname) && !/[?&]mode=edit/.test(u.search)) go(u, false, true);
   });
 })();

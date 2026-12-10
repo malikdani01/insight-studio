@@ -321,13 +321,13 @@
 // auto-distribute REMOVED (type % = fill that % only) — v121.
 // fix105: Overview chart labels all 6 graphs — v122.
 // fix123 (2026-12-11): tabs auto-scroll centred - v140 (analytics.php inline JS; app.js SHELL_VERSION bump).
-// fix135: SPA soft nav (white line khatam), single splash, profile images eager/precache - v152.
-const CACHE = 'insight-studio-v152';
+// fix136: back white grid/fade glitch khatam, entrance animations off - v153.
+const CACHE = 'insight-studio-v153';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=152',
-  '/assets/js/app.js?v=152',
+  '/assets/css/app.css?v=153',
+  '/assets/js/app.js?v=153',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',

@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v152')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v153')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5748,6 +5748,8 @@ $shellHashes = [
     'insight-studio-v149' => ['app.js' => '26ea58959390fbef08f81f241c8297b3', 'app.css' => '5062887a3c7be132d5175e730c005560'],
     // fix133 (2026-12-11): zoom off viewport - v150.
     'insight-studio-v151' => ['app.js' => 'e753add602c30a83b6ae0a794804519e', 'app.css' => 'b3b06467b78ed039aeb22067558b6fa1'],
+    // fix136 (2026-12-11): back white grid/fade glitch khatam - v153.
+    'insight-studio-v153' => ['app.js' => '9bc95490a5f8a8ed1ba5dae13235841a', 'app.css' => 'dcd5bc6b87e9975f934e9062e03ef5cb'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -7375,10 +7377,10 @@ check('s9fix: marking a row read then regenerating keeps it read (seed + rebuild
         }
         return false;
     })());
-check('s9fix/fix128: profile instant fade (recording audit) + tiles row by row and tiles fade in row by row (CSS, 0 .bp- rules)',
-    str_contains($s9Css, '@keyframes pf-slide-in{from{transform:translateX(100%)}to{transform:translateX(0)}}')
-    && str_contains($s9Css, '.pf-page{animation:pf-fade-in .22s ease-out}')
-    && str_contains($s9Css, '.pf-tile{animation:pf-fade-in .4s ease-out calc(var(--pf-row,0)*.18s) both}')
+check('fix136: profile entrance fade/stagger khatam (back white grid glitch) - page seedha pura (CSS, 0 .bp- rules)',
+    str_contains($s9Css, '.pf-page,.pf-hero,.pf-tabs,.pf-bio,.pf-actions,.pf-tile{animation:none}')
+    && !str_contains($s9Css, '.pf-tile{animation:pf-fade-in')
+    && str_contains($s9Css, '.tk-feed,.tk-inbox,.pa-page,.board-page,.pf-player:not([hidden]){animation:none}')
     && str_contains($s9Css, '@media (prefers-reduced-motion:reduce)')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'style="--pf-row:<?= (int)($ti / 3) ?>"')
     // The s9fix block is the contiguous segment from its comment to
@@ -8812,8 +8814,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v152')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=152'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v153')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=153'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8851,8 +8853,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v152')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=152'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v153')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=153'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -12236,10 +12238,10 @@ check('fix133: zoom in/out off viewport user-scalable=no', (function (): bool {
     $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
     return str_contains($lay, 'maximum-scale=1, user-scalable=no') && str_contains($css, 'touch-action:pan-x pan-y');
 })());
-check('fix135: sticky name smooth fade centre 18px hero-name threshold', (function (): bool {
+check('fix136: sticky name smooth fade centre 17px real + badge 27.3x17.5 hero-name threshold', (function (): bool {
     $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
     $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
-    return str_contains($css, '.pf-sticky-name{font-size:18px') && str_contains($css, 'transition:opacity .25s')
+    return str_contains($css, '.pf-sticky-name{font-size:17px') && str_contains($css, '.pf-sticky-name .pf-badge{height:17.5px;min-width:27px;font-size:11.1px') && str_contains($css, 'transition:opacity .25s')
         && str_contains($v, 'getBoundingClientRect().bottom <= 52');
 })());
 check('fix135: SPA soft nav + single inline splash + profile images eager/precache', (function (): bool {

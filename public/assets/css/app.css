@@ -1405,11 +1405,10 @@ details.card[open] summary::after{content:" ⌄"}
    image-load state. Respects prefers-reduced-motion. */
 @keyframes pf-slide-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
 @keyframes pf-fade-in{from{opacity:0}to{opacity:1}}
-.pf-page{animation:pf-fade-in .22s ease-out} /* fix128 audit: back/profile instant fade, no slide */
-.pf-hero{animation:pf-fade-in .25s ease-out both}
-.pf-tabs{animation:pf-fade-in .3s ease-out .15s both}
-.pf-bio,.pf-actions{animation:pf-fade-in .3s ease-out .35s both}
-.pf-tile{animation:pf-fade-in .4s ease-out calc(var(--pf-row,0)*.18s) both}
+/* fix136: profile entrance fade/stagger khatam - back par white grid
+   flash hota tha (tiles opacity:0 rows, hero/tabs delayed). Page
+   seedha pura dikhe, real TikTok jaisa. */
+.pf-page,.pf-hero,.pf-tabs,.pf-bio,.pf-actions,.pf-tile{animation:none}
 @media (prefers-reduced-motion:reduce){.pf-page,.pf-hero,.pf-tabs,.pf-bio,.pf-actions,.pf-tile{animation:none}}
 .pf-tile img{width:100%;height:100%;object-fit:cover;display:block}
 .pf-tile-empty{display:block;width:100%;height:100%;background:#222}
@@ -3439,10 +3438,9 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 @keyframes fx124-fade{from{opacity:0}to{opacity:1}}
 @keyframes fx124-slide{from{transform:translateX(100%)}to{transform:translateX(0)}}
 @keyframes fx124-dot{0%,100%{transform:translateY(0);opacity:.35}50%{transform:translateY(-5px);opacity:1}}
-.tk-feed{animation:fx124-fade .15s ease-out}
-.tk-inbox{animation:fx124-fade .25s ease-out}
-.pa-page,.board-page{animation:fx124-slide .22s ease-out}
-.pf-player:not([hidden]){animation:fx124-fade .22s ease-out}
+/* fix136: page entrance fade/slide khatam - back/forward dono par
+   white screen flash hota tha. Skeleton/dots staged system alag hai. */
+.tk-feed,.tk-inbox,.pa-page,.board-page,.pf-player:not([hidden]){animation:none}
 .fx124-splash{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .35s ease}
 .fx124-splash img{width:100%;height:100%;object-fit:contain;background:#000}
 .fx124-splash span{color:#fff;font:700 30px/1 "TikTok Sans",Inter,sans-serif;letter-spacing:-.5px}
@@ -3459,8 +3457,8 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .fx124-skel .row{display:flex;gap:12px}
 .fx124-skel .row .b{flex:1;height:92px}
 .fx124-skel .wide{height:185px}
-.fx124-staged{animation:fx124-fade .45s ease-out both}
-.tk-inbox>*:not(.tk-inbox-head):not(.tk-bottom-nav){animation:fx124-fade .4s ease-out .75s both}
+.fx124-staged{animation:none} /* fix136: studio cards white flash nahi */
+/* fix136: inbox list delay fade khatam - list seedha dikhe */
 /* fix128 recording re-audit: Friends dark video-area transition (header/nav visible), Studio dots inside each card */
 .fx128-dark{position:fixed;left:0;right:0;top:48px;bottom:64px;background:#12060d;z-index:800;pointer-events:none;animation:fx124-fade .65s ease-out reverse both}
 .fx128-cardwrap{position:relative;display:block}
@@ -3514,6 +3512,7 @@ html,body,.tk-feed,.tk-feed-list,.tk-inbox,.pf-page{overscroll-behavior:none!imp
    aata tha, hero name ke saath double dikhta tha. Real: chhota
    ~18px naam centre mein fade+rise se aata hai jab hero name header
    ke neeche chala jaye, badge chhota, icons se kabhi overlap nahi. */
-.pf-sticky-name{font-size:18px;letter-spacing:-.3px;max-width:44vw;display:inline-flex;opacity:0;transform:translate(-50%,6px);transition:opacity .25s ease,transform .25s ease;pointer-events:none}
+.pf-sticky-name{font-size:17px;letter-spacing:-.3px;gap:4.5px;max-width:44vw;display:inline-flex;opacity:0;transform:translate(-50%,6px);transition:opacity .25s ease,transform .25s ease;pointer-events:none}
 .pf-scrolled .pf-sticky-name,.pf-edit .pf-sticky-name{opacity:1;transform:translate(-50%,0)}
-.pf-sticky-name .pf-badge{height:16px;min-width:24px;font-size:10px;padding:0 5px}
+/* fix136 sticky real measure 8fc4: name ink 88.4 CSS cap 12 (=17px), badge 27.3x17.5, gap 4.4, total centre 196.5 */
+.pf-sticky-name .pf-badge{height:17.5px;min-width:27px;font-size:11.1px;padding:0 7px}
