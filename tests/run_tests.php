@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v154')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v155')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5752,6 +5752,8 @@ $shellHashes = [
     'insight-studio-v153' => ['app.js' => '9bc95490a5f8a8ed1ba5dae13235841a', 'app.css' => 'dcd5bc6b87e9975f934e9062e03ef5cb'],
     // fix137 (2026-12-11): instant video - v154.
     'insight-studio-v154' => ['app.js' => 'b616e288f8a83581f1e861c020380443', 'app.css' => '4fa342fd083175039d4d43c8066791f9'],
+    // fix138 (2026-12-11): board load sirf pehli dafa, tabs instant - v155.
+    'insight-studio-v155' => ['app.js' => '66665f91717873ee731af3f23b351ee2', 'app.css' => 'c6da298bf0626f7391cec379d2d5d110'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8816,8 +8818,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v154')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=154'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v155')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=155'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8855,8 +8857,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v154')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=154'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v155')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=155'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -12265,6 +12267,15 @@ check('fix137: instant video HTML src/autoplay + top10 prime + blob range + stal
         && str_contains($feed, 'activate(items[0])') && str_contains($feed, '}, 3000); // fix137')
         && str_contains($pf, 'fx137Prime') && str_contains($pf, 'fx137Prime(idx)')
         && str_contains($sw, 'await full.blob()') && !str_contains($sw, 'await full.arrayBuffer()');
+})());
+check('fix138: board load sirf pehli dafa per video + tabs instant + skeleton full cover + scroll unlock', (function (): bool {
+    $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    return str_contains($js, "sessionStorage.getItem('fx138-board-' + bm[1])")
+        && str_contains($js, '__fxBoardTab') && str_contains($js, 'fx138-board-skel')
+        && str_contains($css, '.fx124-skel.fx138-board-skel{top:54px')
+        && str_contains($js, "document.body.style.overflow = '';")
+        && str_contains($js, 'board tab link in-page swap');
 })());
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

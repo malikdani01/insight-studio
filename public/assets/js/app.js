@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v154';
+const SHELL_VERSION = 'insight-studio-v155';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3035,6 +3035,8 @@ document.addEventListener('DOMContentLoaded', () => {
 /* fix124 page loading/opening system (recording f4b8ea29).
    fix135: callable taake SPA soft-nav ke baad naye page par bhi chale. */
 window.__fxPageInit = function (isBack) {
+  // fix138: har page init par scroll lock saaf (player band ho to).
+  try { if (!document.querySelector('.pf-player:not([hidden])')) { document.body.style.overflow = ''; document.documentElement.style.overflow = ''; } } catch (e) {}
   // fix136: back par koi skeleton/dots/dark/staged nahi - seedha
   // pichla page, white screen bilkul nahi. Full-page back-forward
   // navigation bhi back hai.
@@ -3054,14 +3056,22 @@ window.__fxPageInit = function (isBack) {
   }
   function skeleton(hero, ms) {
     var s = document.createElement('div');
-    s.className = 'fx124-skel';
-    s.innerHTML = (hero ? '<div class="b hero"></div>' : '') +
-      '<div class="row"><div class="b"></div><div class="b"></div></div>' +
-      '<div class="b wide"></div><div class="row"><div class="b"></div><div class="b"></div></div>';
+    // fix138: board skeleton header ke bilkul neeche se pura cover -
+    // pehle top:104px thumbnail ke beech se shuru hota tha, aadhi
+    // thumbnail upar aadhi loading screen neeche dikhti thi.
+    s.className = 'fx124-skel' + (hero ? ' fx138-board-skel' : '');
+    // fix138: skeleton boxes sections/columns ke upar exact fit -
+    // hero thumb, posted line, stats row, tabs bar, tiles 2-col, chart.
+    s.innerHTML = hero
+      ? '<div class="b hero"></div><div class="b posted"></div><div class="b stats"></div><div class="b tabsbar"></div>' +
+        '<div class="row"><div class="b"></div><div class="b"></div></div>' +
+        '<div class="row"><div class="b"></div><div class="b"></div></div><div class="b wide"></div>'
+      : '<div class="row"><div class="b"></div><div class="b"></div></div>' +
+        '<div class="b wide"></div><div class="row"><div class="b"></div><div class="b"></div></div>';
     document.body.appendChild(s);
     setTimeout(function () {
       s.classList.add('out');
-      setTimeout(function () { s.remove(); }, 320);
+      setTimeout(function () { s.remove(); }, hero ? 130 : 320);
     }, ms);
   }
   // fix135: splash layout.php mein inline single hai - yahan dusri nahi.
@@ -3080,7 +3090,15 @@ window.__fxPageInit = function (isBack) {
     });
   }
   if (/\/analytics$/.test(path) && !edit) skeleton(false, 1800);
-  if (/^\/boards\/\d+$/.test(path) && !edit) skeleton(true, 2200);
+  // fix138: Video analysis load sirf PEHLI dafa per video (board id).
+  // Tabs Overview/Viewers/Engagement par kabhi load nahi; dusri video
+  // (dusra board) khule to uski ek dafa load. Session mein yaad rakho.
+  var bm = path.match(/^\/boards\/(\d+)$/);
+  if (bm && !edit) {
+    var seen = false;
+    try { seen = !!sessionStorage.getItem('fx138-board-' + bm[1]); sessionStorage.setItem('fx138-board-' + bm[1], '1'); } catch (e) {}
+    if (!seen) skeleton(true, 1600);
+  }
 };
 window.__fxPageInit();
 
@@ -3145,6 +3163,51 @@ window.__fxPtrInit = function () {
 window.__fxPtrInit();
 
 
+
+/* fix138: board tabs hamesha instant in-page swap - SPA se board par
+   aane ke baad purane tab handlers naye DOM par nahi hote thay, tab
+   tap SPA fetch + dobara skeleton lata tha. Delegated handler har
+   haal mein chalta hai: koi fetch, koi load, sirf section swap. */
+(function () {
+  if (typeof document === 'undefined') return;
+  var scrolls = {};
+  function showBoardTab(tab, push, href) {
+    var sec = document.getElementById('sec-' + tab);
+    if (!sec) return false;
+    var cur = document.querySelector('.bp-tabs a[data-tab].on');
+    if (cur) scrolls[cur.dataset.tab] = window.scrollY || 0;
+    ['inspiration', 'overview', 'viewers', 'engagement'].forEach(function (t) {
+      var el = document.getElementById('sec-' + t);
+      if (el) el.hidden = t !== tab;
+    });
+    document.querySelectorAll('.bp-tabs a[data-tab]').forEach(function (a) {
+      var on = a.dataset.tab === tab;
+      a.classList.toggle('on', on);
+      a.setAttribute('aria-selected', on ? 'true' : 'false');
+      if (on) {
+        var ink = a.closest('.bp-tabs') && a.closest('.bp-tabs').querySelector('.bp-tab-ink');
+        if (ink && typeof a.offsetLeft === 'number') { ink.style.left = a.offsetLeft + 'px'; ink.style.width = a.offsetWidth + 'px'; }
+      }
+    });
+    try { if (typeof window.scrollTo === 'function') window.scrollTo(0, scrolls[tab] || 0); } catch (e) {}
+    if (push && href) { try { history.pushState(null, '', href); } catch (e) {} }
+    return true;
+  }
+  window.__fxBoardTab = showBoardTab;
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented) return; // purana handler pehle hi kar chuka
+    var a = e.target.closest && e.target.closest('.bp-tabs a[data-tab]');
+    if (!a) return;
+    if (showBoardTab(a.dataset.tab, true, a.getAttribute('href'))) e.preventDefault();
+  });
+  window.addEventListener('popstate', function () {
+    if (!/^\/boards\/\d+$/.test(location.pathname)) return;
+    if (!document.querySelector('.bp-tabs a[data-tab]')) return;
+    var m = location.search.match(/[?&]tab=(\w+)/);
+    showBoardTab(m ? m[1] : 'overview', false);
+  });
+})();
+
 /* fix135 SPA soft navigation: full-page reload hi Chrome ki white/
    orange loading line lata tha (installed app mein bhi). Main pages
    ab bina reload ke swap hotay hain - line ka mauqa hi nahi, page
@@ -3162,6 +3225,8 @@ window.__fxPtrInit();
     try { u = new URL(a.href, location.href); } catch (e) { return null; }
     if (u.origin !== location.origin || !OK.test(u.pathname)) return null;
     if (/[?&]mode=edit/.test(u.search)) return null;
+    // fix138: board tab link in-page swap hai, SPA fetch nahi.
+    if (/^\/boards\/\d+$/.test(u.pathname) && /[?&]tab=/.test(u.search) && u.pathname === location.pathname) return null;
     return u;
   }
   function load(u) {
@@ -3187,6 +3252,10 @@ window.__fxPtrInit();
     if (tm && cm) cm.setAttribute('content', tm.getAttribute('content') || '#000000');
     document.documentElement.setAttribute('data-theme', doc.documentElement.getAttribute('data-theme') || 'light');
     cur.replaceWith(next);
+    // fix138: player overflow lock restore - player se back/SPA par
+    // body overflow hidden reh jata tha, profile scroll stuck.
+    document.body.style.overflow = '';
+    document.documentElement.style.overflow = '';
     if (push) history.pushState({ spa: 1 }, '', u.pathname + u.search + u.hash);
     window.scrollTo(0, 0);
     // inline scripts dobara chalao (feed/profile/inbox/analytics);
@@ -3254,6 +3323,8 @@ window.__fxPtrInit();
   });
   window.addEventListener('popstate', function () {
     var u = new URL(location.href);
+    // fix138: board ke andar tab back/forward in-page hai, SPA swap nahi.
+    if (/^\/boards\/\d+$/.test(u.pathname) && document.querySelector('.bp-tabs a[data-tab]')) return;
     if (OK.test(u.pathname) && !/[?&]mode=edit/.test(u.search)) go(u, false, true);
   });
 })();
