@@ -1345,10 +1345,10 @@ check('fix93: kept with evidence — rail counts 12/600 (real digit ink h8.0), m
 // difference corrected (user: 1% difference bhi na ho).
 check('fix94: rail avatar 41.6 (real ~41.6, was 44) centre kept, heart 28x25, comment 28x26.2, bookmark 21x23.2 (real sizes); feed rail icons untouched',
     str_contains($cssSrc, '.pf-player-rail-avatar{width:41.6px;height:41.6px;')
-    && str_contains($cssSrc, '.pf-player-rail{position:absolute;right:8px;bottom:10px;z-index:3;width:44px;')
-    && str_contains($cssSrc, '.pf-player-rail-ico.tk-ico-heart{width:28px;height:25px')
-    && str_contains($cssSrc, '.pf-player-rail-ico.tk-ico-comment{width:28px;height:26.2px')
-    && str_contains($cssSrc, '.pf-player-rail-ico.tk-ico-bookmark{width:21px;height:23.2px')
+    && str_contains($cssSrc, '.pf-player-rail{position:absolute;right:8px;bottom:11px;z-index:3;width:44px;')
+    && str_contains($cssSrc, '.pf-player-rail-ico.tk-ico-heart{width:28.9px;height:25.8px')
+    && str_contains($cssSrc, '.pf-player-rail-ico.tk-ico-comment{width:28px;height:27.5px')
+    && str_contains($cssSrc, '.pf-player-rail-ico.tk-ico-bookmark{width:24px;height:23.6px')
     && str_contains($cssSrc, '.tk-ico-heart{width:28px;height:24px'));
 check('fix94: disc 40.2x39.3 at real right edge (was 44), panel inset 12.5/8 (real text x12.7, pill right 385), dots 22.7x5.7 (real)',
     str_contains($cssSrc, '.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-8px;margin-top:0}')
@@ -1363,14 +1363,32 @@ check('fix95: player rows on real lines status-bar-adjusted — who margin 32.3 
     str_contains($cssSrc, '.pf-player-who{margin:32.3px 0 0;')
     && str_contains($cssSrc, 'border-radius:2px;margin-top:6.65px}')
     && str_contains($cssSrc, 'gap:12px;margin-top:1.85px}')
-    && str_contains($cssSrc, 'width:127px;height:44.6px;margin:-0.3px 0;transform:translateY(-4.7px);')
+    && str_contains($cssSrc, 'width:134.5px;height:35.8px;margin:4.1px -8px 4.1px 0;transform:translateY(-0.2px);')
     && str_contains($cssSrc, '.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-8px;margin-top:0}'));
 check('fix94: insights pill 127x44.6 exact real (fix97; was 142x38, then 127x44), chart icon ink 18.8x14.4 (was 18x18 box)',
-    str_contains($cssSrc, 'width:127px;height:44.6px;margin:-0.3px 0;transform:translateY(-4.7px);box-sizing:border-box;background:#333')
+    str_contains($cssSrc, 'width:134.5px;height:35.8px;margin:4.1px -8px 4.1px 0;transform:translateY(-0.2px);box-sizing:border-box;background:#333')
     && str_contains($cssSrc, '.pf-player-insights svg{width:18.8px;height:14.4px;display:block;flex:none}')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'viewBox="0 0 18.8 14.4"'));
 check('fix97: More insights pill exact real 127x44.6, margin -0.3px keeps row/centre (user final direction; supersedes variant C)',
-    str_contains($cssSrc, '.pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:127px;height:44.6px;margin:-0.3px 0;transform:translateY(-4.7px);box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500'));
+    str_contains($cssSrc, '.pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:134.5px;height:35.8px;margin:4.1px -8px 4.1px 0;transform:translateY(-0.2px);box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500'));
+// fix103 (2026-12-10): user phone-check - pill REAL measured pair
+// 96239/96241 (134.5x35.8, right edge 392.6, top 852.7 abs), rail
+// icons real ink sizes, restart-from-beginning, editor blue fill.
+check('fix103: pill 134.5x35.8 real measured, rail heart 28.9x25.8 comment 28x27.5 bookmark box 24x23.6, rail bottom 11 gap 15.6',
+    str_contains($cssSrc, 'width:134.5px;height:35.8px;margin:4.1px -8px 4.1px 0;transform:translateY(-0.2px);')
+    && str_contains($cssSrc, '.pf-player-rail-ico.tk-ico-heart{width:28.9px;height:25.8px')
+    && str_contains($cssSrc, '.pf-player-rail-ico.tk-ico-comment{width:28px;height:27.5px')
+    && str_contains($cssSrc, '.pf-player-rail-ico.tk-ico-bookmark{width:24px;height:23.6px')
+    && str_contains($cssSrc, '.pf-player-rail{position:absolute;right:8px;bottom:11px;z-index:3;width:44px;display:flex;flex-direction:column;align-items:center;gap:15.6px}'));
+check('fix103: player restarts from beginning on reopen/scroll-back (deactivate + activate reset currentTime, src kept)',
+    str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'fix103: real TikTok restarts from the beginning')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'if (video.currentTime > 0.05) video.currentTime = 0;'));
+check('fix103: Overview Editor graphs blue shade fill (gradient id per metric)',
+    str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), "area.style.fill = 'url(#pa-fill-grad-' + metric + ')';"));
+check('fix103: traffic % typing fills bar + total always 100 auto-distribute (typing and dragging)',
+    str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'var distributeTraffic = function (editedRow)')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), "pctIn.addEventListener('input', function () { distributeTraffic(row); });")
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'if (row) distributeTraffic(row);'));
 // fix91 (2026-12-10): Profile exact-match micro-adjustments vs real
 // 96028, closing fix87 residuals (see CSS comment). Plus disc and
 // top icons untouched here (fix90 approved preview merged after).
@@ -5036,7 +5054,7 @@ check('fix59: measured layout residuals — back arrow is the real "←" (compac
     str_contains($fix57View, 'M13 6.5L6.5 14L13 21.5M6.5 14H21.5')
     && str_contains($fix57Css, '.pf-player-back{position:absolute;left:17px;top:12px;z-index:3;width:28px;height:28px')
     && str_contains($fix57Css, '.pf-player-back svg{width:28.8px;height:28.8px;margin:-0.4px;display:block}') /* fix94: ink 17.5 real */
-    && str_contains($fix57Css, 'margin-bottom:12.4px}') /* fix94: avatar 41.6, pitch kept */
+    && str_contains($fix57Css, 'margin-bottom:4.4px}') /* fix94: avatar 41.6, pitch kept */
     && str_contains($fix57Css, '.pf-player-panel-more{position:absolute;top:24.15px;right:18.8px;width:22.7px;height:5.7px') /* fix94: real dots */
     && str_contains($fix57Css, '.pf-player-stats{display:flex;gap:5.5px;margin-left:2.8px;font-size:14px;color:#cecece}') /* fix93: #c6c6c6 -> #cecece */
     && str_contains($fix57Css, '.pf-player-progress{position:relative;height:2px;')
@@ -5115,7 +5133,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v119')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v120')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5633,6 +5651,8 @@ $shellHashes = [
     'insight-studio-v118' => ['app.js' => '00d4abaa43ec5deeb7d641835974f71e', 'app.css' => 'eec543e6da528b7da2c5c72e7ce96c95'],
     // fix102 (2026-12-10): Overview Editor Mode full editing — v119 + hashes.
     'insight-studio-v119' => ['app.js' => '96f720120ba3d1f1aab8fea5993023b1', 'app.css' => 'db0e5f199b7767f344bafc6eb8695d28'],
+    // fix103 (2026-12-10): pill real 134.5x35.8 + rail icons + restart + editor fill - v120 + hashes.
+    'insight-studio-v120' => ['app.js' => '37d642f29a8757a50a9235777518e37c', 'app.css' => '8f01fbd5101e8c4935e6712400a79a07'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8108,9 +8128,9 @@ check('fix27: rail sizes (Steer 18+22+24, agent-measured on FIVE shots) — avat
     && str_contains($s9Css, '.tk-rail-plus{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);z-index:2;width:20px;height:20px'));
 check('fix27: profile player rail matches the feed rail exactly (Steer 18+19+21+24) — avatar 35, heart 28×24, comment 28×26, bookmark 21.5×23.5, disc 35 (was 40; real player disc 105px in the new PLAYER shot = 9.72% of width = 35.0 CSS, and the player disc renders at its box size); three-dot stays 22×5 proportional (never forced square) — SUPERSEDED by fix29 (2026-12-08): user-directed enlargement, shared rail — avatar 35→44, heart 28×24→34×32, comment 28×26→35×34, bookmark 21.5×23.5→28×34, disc 35→42, rail gap 14→20 — PARTLY REVERTED by fix31 (2026-12-08): user — the player rail reverts the SAME way as the feed rail (heart/comment/bookmark back to fix27; avatar 44 + disc 42 KEPT; player gap 20→14, player rail-item font 14→12)',
     str_contains($s9Css, '.pf-player-rail-avatar{width:41.6px;height:41.6px')
-    && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-heart{width:28px;height:25px')
-    && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-comment{width:28px;height:26.2px')
-    && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-bookmark{width:21px;height:23.2px')
+    && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-heart{width:28.9px;height:25.8px')
+    && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-comment{width:28px;height:27.5px')
+    && str_contains($s9Css, '.pf-player-rail-ico.tk-ico-bookmark{width:24px;height:23.6px')
     && str_contains($s9Css, 'margin-top:-19.65px;width:40.2px;height:39.3px') /* fix94: real disc */
     // fix59: the "···" sits at top 20.6/right 19.5 (measured real dots
     // centre (362.5, 759.4 abs); fix57's 23/12 put ours 7.5 right and
@@ -8690,9 +8710,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: shell file changed — CACHE v119 (fix102: Overview Editor Mode full editing; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v119')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=119'));
+check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v120')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=120'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8729,9 +8749,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: shell file changed — CACHE v119 (fix102: Overview Editor Mode full editing; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v119')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=119'));
+check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v120')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=120'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

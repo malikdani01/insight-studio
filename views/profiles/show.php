@@ -689,6 +689,10 @@ $tempCls = function (string $field) use ($tempFields): string {
     // indicator on scroll-back). activate() trims sources more
     // than 2 slides away, bounding buffered elements.
     video.pause();
+    // fix103: real TikTok restarts from the beginning on reopen /
+    // scroll-back — reset time on deactivate (src/buffer kept,
+    // fix96 instant playback preserved).
+    try { if (video.currentTime > 0) video.currentTime = 0; } catch (e) { /* not ready */ }
     slide.classList.remove('pf-playing');
     if (activeSlide === slide) { activeSlide = null; activeIdx = -1; activeSt = null; }
   }
@@ -701,7 +705,9 @@ $tempCls = function (string $field) use ($tempFields): string {
     var video = st.video;
     setupMore(st);
     if (video.getAttribute('src')) {
-      // Primed by the neighbour prewarm — just play it.
+      // fix103: every activation starts from the beginning (real
+      // TikTok), never resumes where it was left.
+      try { if (video.currentTime > 0.05) video.currentTime = 0; } catch (e) { /* not ready */ }
       safePlay(video);
     } else if (st.resolvedUrl) {
       video.src = st.resolvedUrl; video.load(); safePlay(video);

@@ -1495,8 +1495,8 @@ details.card[open] summary::after{content:" ⌄"}
    margin 4→10, bottom 16→10 so the "9" ink lands on real's line
    (the video bottom sits +4.1 low in the 9:16 fixture, so the rail
    anchor is 10, not real's ~9.85 offset). */
-.pf-player-rail{position:absolute;right:8px;bottom:10px;z-index:3;width:44px;display:flex;flex-direction:column;align-items:center;gap:13.6px}
-.pf-player-rail-avatar{width:41.6px;height:41.6px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;margin-bottom:12.4px}
+.pf-player-rail{position:absolute;right:8px;bottom:11px;z-index:3;width:44px;display:flex;flex-direction:column;align-items:center;gap:15.6px}
+.pf-player-rail-avatar{width:41.6px;height:41.6px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;margin-bottom:4.4px}
 .pf-player-rail-avatar svg{width:31.2px;height:31.2px;display:block}
 .pf-player-rail-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .pf-player-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
@@ -1518,9 +1518,10 @@ details.card[open] summary::after{content:" ⌄"}
    The player has NO +
    badge on its avatar (Steer 20 check: nothing to fix there). */
 .pf-player-rail-ico{display:block;background-color:#fff;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
-.pf-player-rail-ico.tk-ico-heart{width:28px;height:25px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
-.pf-player-rail-ico.tk-ico-comment{width:28px;height:26.2px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
-.pf-player-rail-ico.tk-ico-bookmark{width:21px;height:23.2px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
+/* fix103: rail icons REAL measured user pair 96239/96241 — heart ink 28.9x25.8, comment 28x27.5, bookmark 21x23.6 (ours ink 28x24 / 28.9x26.7 / 18.4x23.6). */
+.pf-player-rail-ico.tk-ico-heart{width:28.9px;height:25.8px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
+.pf-player-rail-ico.tk-ico-comment{width:28px;height:27.5px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
+.pf-player-rail-ico.tk-ico-bookmark{width:24px;height:23.6px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
 /* Bookmark toggle (spec 2 §3): a button, not a label. Saved = yellow
    filled (#efd31a, measured from the recording's rail crop) + count+1;
    unsaved = white outline. No toast. */
@@ -1681,7 +1682,8 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-stat b{font-weight:600;letter-spacing:-0.3px}
 /* fix93: 'More insights' ink real 89.2 wide (13/600 = 86,
    14/500 = 89) -> 14/500; pill bg #2f2f2f -> #333 (real core 51). */
-.pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:127px;height:44.6px;margin:-0.3px 0;transform:translateY(-4.7px);box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500;text-decoration:none;padding:0;border-radius:999px}
+/* fix103: pill REAL measured from user pair 96239/96241 — real 134.5x35.8, left258.4 right392.6 (edge), top852.7 bottom888.5 abs (status-bar 37.2); was 127x44.6 (fix97 scrubber-merge mismeasure). margin-right:-8 reaches real right edge. */
+.pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:134.5px;height:35.8px;margin:4.1px -8px 4.1px 0;transform:translateY(-0.2px);box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500;text-decoration:none;padding:0;border-radius:999px}
 .pf-player-insights[hidden]{display:none}
 .pf-player-insights svg{width:18.8px;height:14.4px;display:block;flex:none}
 .pf-player-status{color:#fff;font-size:13px;text-align:center;margin:10px 0 0}

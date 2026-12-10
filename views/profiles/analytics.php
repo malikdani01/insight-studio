@@ -1644,7 +1644,12 @@ $fmtDateShort = function (string $d): string {
     if (pts.length) {
       var area = document.createElementNS(NS, 'path');
       area.setAttribute('d', 'M' + pts[0][0] + ',' + B + ' L' + pts.map(function (q) { return q[0] + ',' + q[1]; }).join(' L') + ' L' + pts[pts.length - 1][0] + ',' + B + ' Z');
-      area.setAttribute('class', 'pa-area'); svgEl.appendChild(area);
+      area.setAttribute('class', 'pa-area');
+      // fix103: blue shade under the line — CSS .pa-area points at
+      // #pa-fill-grad (view chart) but editor gradients are
+      // #pa-fill-grad-<metric>, so the fill never rendered.
+      area.style.fill = 'url(#pa-fill-grad-' + metric + ')'; // inline style beats .pa-area CSS
+      svgEl.appendChild(area);
       var line = document.createElementNS(NS, 'polyline');
       line.setAttribute('points', pts.map(function (q) { return q[0] + ',' + q[1]; }).join(' '));
       line.setAttribute('class', 'pa-line'); svgEl.appendChild(line);
@@ -1790,8 +1795,71 @@ $fmtDateShort = function (string $d): string {
         row.querySelector('.pa-dp-label').focus();
       });
     });
+    /* fix103 traffic rule (user): total always 100%. Edit one
+       section to 50 -> remaining 50 auto-distributes among the
+       others; edit to 90 -> remaining 10 distributes. Proportional
+       to existing shares, one decimal, total exactly 100.0, bars
+       fill automatically. Typing AND dragging. */
+    var distributeTraffic = function (editedRow) {
+      var wrap = editedRow.closest('.pa-traffic'); if (!wrap) return;
+      var rows = $$('.pa-traffic-row', wrap);
+      var inpOf = function (r) { return r.querySelector('.pa-traffic-pct-in'); };
+      var valOf = function (r) { var i = inpOf(r); return i ? (parseFloat(String(i.value).replace('%', '')) || 0) : 0; };
+      var setRow = function (r, pct) {
+        pct = Math.round(Math.max(0, Math.min(100, pct)) * 10) / 10;
+        var i = inpOf(r); if (i && r !== editedRow) i.value = pct.toFixed(1);
+        var bar = r.querySelector('.pa-traffic-bar');
+        var handle = r.querySelector('.pa-traffic-handle');
+        if (bar) bar.style.width = pct + '%';
+        if (handle) handle.style.left = pct + '%';
+        return pct;
+      };
+      var v = Math.round(Math.max(0, Math.min(100, valOf(editedRow))) * 10) / 10;
+      if (rows.length <= 1) { setRow(editedRow, 100); var ei = inpOf(editedRow); if (ei) ei.value = '100.0'; return; }
+      setRow(editedRow, v);
+      var others = rows.filter(function (r) { return r !== editedRow; });
+      var remaining = Math.round((100 - v) * 10) / 10;
+      var sum = others.reduce(function (a, r) { return a + Math.max(0, valOf(r)); }, 0);
+      var assigned = 0, biggest = null, biggestVal = -1;
+      others.forEach(function (r) {
+        var share = sum > 0 ? remaining * Math.max(0, valOf(r)) / sum : remaining / others.length;
+        var got = setRow(r, share);
+        assigned = Math.round((assigned + got) * 10) / 10;
+        if (got > biggestVal) { biggestVal = got; biggest = r; }
+      });
+      var diff = Math.round((remaining - assigned) * 10) / 10;
+      if (diff !== 0 && biggest) setRow(biggest, valOf(biggest) + diff);
+    };
     /* Traffic rows: up/down/delete/add (board pattern). */
     var bindTrafficRow = function (row) {
+      // fix103: EXACTLY the Video Analytics traffic editor system —
+      // typing a % fills the bar to that % immediately (board
+      // ed-bar-fill input sync), drag syncs the input (below),
+      // auto-sort descending on commit (change/blur + save rule).
+      var pctIn = row.querySelector('.pa-traffic-pct-in');
+      if (pctIn) {
+        var syncBar = function () {
+          var pct = Math.max(0, Math.min(100, parseFloat(String(pctIn.value).replace('%', '')) || 0));
+          pct = Math.round(pct * 10) / 10;
+          var bar = row.querySelector('.pa-traffic-bar');
+          var handle = row.querySelector('.pa-traffic-handle');
+          if (bar) bar.style.width = pct + '%';
+          if (handle) handle.style.left = pct + '%';
+        };
+        pctIn.addEventListener('input', function () { distributeTraffic(row); });
+        pctIn.addEventListener('change', function () {
+          syncBar();
+          var wrap = row.closest('.pa-traffic'); if (!wrap) return;
+          var rows = $$('.pa-traffic-row', wrap);
+          rows.sort(function (a, b) {
+            var av = parseFloat((a.querySelector('.pa-traffic-pct-in') || {}).value) || 0;
+            var bv = parseFloat((b.querySelector('.pa-traffic-pct-in') || {}).value) || 0;
+            return bv - av;
+          });
+          rows.forEach(function (r) { wrap.appendChild(r); });
+        });
+        syncBar(); // initial render: bar = stored % exact
+      }
       var up = row.querySelector('.pa-tr-up'), dn = row.querySelector('.pa-tr-down'), del = row.querySelector('.pa-tr-del');
       if (up) up.addEventListener('click', function () {
         var prev = row.previousElementSibling;
@@ -1837,6 +1905,7 @@ $fmtDateShort = function (string $d): string {
         if (bar) bar.style.width = pct + '%';
         if (handle) handle.style.left = pct + '%';
         if (input) input.value = pct;
+        if (row) distributeTraffic(row);
       };
       track.addEventListener('pointerdown', function (ev) {
         dragging = true; ev.preventDefault();
