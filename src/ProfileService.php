@@ -1950,6 +1950,54 @@ final class ProfileService {
         return self::fmtCount($raw);
     }
 
+
+    /** fix105: default Y axis for one Overview metric — thirds of
+     *  max x 8/7 (JS axisForMetric mirror); Post views keeps its
+     *  stored/seed axis. Corrected chart_labels win over defaults. */
+    public static function overviewAxisDefault(array $d, string $key, ?array $series = null): array {
+        if ($key === 'post_views' && !empty($d['y_axis']) && is_array($d['y_axis'])) {
+            return array_values(array_map('strval', $d['y_axis']));
+        }
+        $max = 0.0;
+        foreach (($series ?? $d['series'][$key] ?? []) as $v) $max = max($max, (float)$v);
+        if ($max <= 0) return ['3', '2', '1'];
+        $third = ceil($max * 8 / 7 / 3 * 10) / 10;
+        if ($third < 10) $third = ceil($third);
+        $out = [];
+        foreach ([3, 2, 1] as $m) {
+            $v = $third * $m;
+            $out[] = $v >= 10000 ? rtrim(rtrim(number_format($v / 1000, 1, '.', ''), '0'), '.') . 'K'
+                : rtrim(rtrim(number_format(round($v * 10) / 10, 1, '.', ''), '0'), '.');
+        }
+        return $out;
+    }
+    public static function overviewAxisFor(array $d, string $key): array {
+        $cl = $d['chart_labels'][$key]['y_axis'] ?? null;
+        if (is_array($cl) && count($cl) === 3) return array_values(array_map('strval', $cl));
+        return self::overviewAxisDefault($d, $key);
+    }
+    /** fix105: default X start/end labels for one metric. */
+    public static function overviewXDefault(array $d, string $key, ?array $labels = null): array {
+        $labs = $labels ?? ($d['series_labels'][$key] ?? null);
+        if (is_array($labs) && $labs) return [(string)$labs[0], (string)$labs[count($labs) - 1]];
+        $xs = (string)($d['x_start'] ?? ''); $xe = (string)($d['x_end'] ?? '');
+        if ($key === 'rewards') { // fix101: rewards dates shift +1 day
+            foreach ([&$xs, &$xe] as &$x) {
+                $ts = strtotime($x);
+                if ($ts !== false) $x = date('M j', $ts + 86400);
+            }
+        }
+        return [$xs, $xe];
+    }
+    public static function overviewXFor(array $d, string $key): array {
+        $cl = $d['chart_labels'][$key] ?? [];
+        $def = self::overviewXDefault($d, $key);
+        return [(string)($cl['x_start'] ?? $def[0]), (string)($cl['x_end'] ?? $def[1])];
+    }
+    public static function overviewChartStartFor(array $d, string $key): string {
+        return (string)($d['chart_labels'][$key]['chart_start'] ?? $d['chart_start'] ?? '');
+    }
+
     /** Per-day dates for a range's chart series (chart_start + days). */
     public static function overviewDates(array $rangeData): array {
         $out = [];
@@ -2417,6 +2465,67 @@ final class ProfileService {
                 $data['chart_start'] = $cs;
                 $data['chart_end'] = date('Y-m-d', strtotime($cs) + ((int)$seed['days'] - 1) * 86400);
             }
+        }
+        // fix105: per-graph chart labels for ALL six metrics.
+        // Only fields differing from BOTH old and new defaults are
+        // stored, so untouched graphs keep rescaling on drag and
+        // corrected labels survive. Legacy post_views fields sync.
+        if (isset($input['chart_labels']) && is_array($input['chart_labels'])) {
+            $clAll = is_array($data['chart_labels'] ?? null) ? $data['chart_labels'] : [];
+            foreach (self::OVERVIEW_KEYS as $key) {
+                $in = $input['chart_labels'][$key] ?? null;
+                if (!is_array($in)) continue;
+                $entry = [];
+                if (isset($in['y_axis']) && is_array($in['y_axis'])) {
+                    $axis = [];
+                    foreach ([0, 1, 2] as $ai) {
+                        $v = trim((string)($in['y_axis'][$ai] ?? ''));
+                        $pv = self::parseQuantity($v);
+                        if ($v === '' || $pv === null || $pv < 0) $errs[] = 'Chart Y-axis labels must be numbers (e.g. 2.4K, 1.6K, 809).';
+                        else $axis[] = $v;
+                    }
+                    if (count($axis) === 3) {
+                        $oldDef = self::overviewAxisFor($current, $key);
+                        // new default: thirds of new series (post_views
+                        // default is its stored axis, handled above)
+                        $tmpD = $current; unset($tmpD['chart_labels'][$key]);
+                        if ($key !== 'post_views') unset($tmpD['y_axis']);
+                        $newDef = self::overviewAxisDefault($tmpD, $key, $series[$key] ?? []);
+                        if ($axis !== $oldDef && $axis !== $newDef) $entry['y_axis'] = $axis;
+                        elseif (isset($clAll[$key]['y_axis']) && $axis === $clAll[$key]['y_axis']) $entry['y_axis'] = $axis;
+                        if ($key === 'post_views' && isset($entry['y_axis'])) $data['y_axis'] = $axis;
+                    }
+                }
+                $oldX = self::overviewXFor($current, $key);
+                $tmpD = $current; unset($tmpD['chart_labels'][$key]);
+                $newX = self::overviewXDefault($tmpD, $key, $seriesLabels[$key] ?? null);
+                foreach (['x_start' => 0, 'x_end' => 1] as $f => $xi) {
+                    if (!isset($in[$f])) continue;
+                    $v = trim((string)$in[$f]);
+                    if ($v === '') { $errs[] = 'Chart X-axis labels cannot be empty.'; continue; }
+                    $v = mb_substr($v, 0, 60);
+                    if ($v !== $oldX[$xi] && $v !== $newX[$xi]) $entry[$f] = $v;
+                    elseif (($clAll[$key][$f] ?? null) === $v) $entry[$f] = $v;
+                    if ($key === 'post_views' && isset($entry[$f])) $data[$f] = $v;
+                }
+                if (isset($in['chart_start']) && trim((string)$in['chart_start']) !== '') {
+                    $cs = trim((string)$in['chart_start']);
+                    $parts = explode('-', $cs);
+                    if (count($parts) !== 3 || !checkdate((int)$parts[1], (int)$parts[2], (int)$parts[0])) {
+                        $errs[] = 'Chart start date must be a valid date.';
+                    } else {
+                        $oldCs = self::overviewChartStartFor($current, $key);
+                        if ($cs !== $oldCs && $cs !== (string)($current['chart_start'] ?? '')) $entry['chart_start'] = $cs;
+                        elseif (($clAll[$key]['chart_start'] ?? null) === $cs) $entry['chart_start'] = $cs;
+                        if ($key === 'post_views' && isset($entry['chart_start'])) {
+                            $data['chart_start'] = $cs;
+                            $data['chart_end'] = date('Y-m-d', strtotime($cs) + ((int)$seed['days'] - 1) * 86400);
+                        }
+                    }
+                }
+                if ($entry) $clAll[$key] = $entry; else unset($clAll[$key]);
+            }
+            if ($clAll) $data['chart_labels'] = $clAll; else unset($data['chart_labels']);
         }
         if ($errs) return $errs;
         if (count($tiles) !== 6 || count($traffic) < 1 || count($traffic) > 10) return ['Overview data is incomplete — traffic needs 1–10 rows.'];

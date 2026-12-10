@@ -435,18 +435,26 @@ $fmtDateShort = function (string $d): string {
           <?php endforeach; ?>
           </details>
           <h3 style="margin-top:16px">Chart labels</h3>
-          <p class="pa-series-hint">Y-axis labels are the Post views axis (other tiles rescale from their data, like real TikTok). X labels and the chart start date drive the date labels and tooltips.</p>
-          <label class="pa-series-label">Y-axis (top / middle / bottom)</label>
-          <span class="pa-axis-edit">
-            <?php foreach ([0, 1, 2] as $ai): ?><input class="pa-in pa-axis-in" type="text" name="y_axis[<?= $ai ?>]" value="<?= e((string)($old['y_axis'][$ai] ?? $ov['y_axis'][$ai] ?? '')) ?>" aria-label="Y-axis label <?= $ai + 1 ?>"><?php endforeach; ?>
-          </span>
-          <label class="pa-series-label">X-axis (start / end)</label>
-          <span class="pa-axis-edit">
-            <input class="pa-in pa-axis-in" type="text" name="x_start" value="<?= e($ovFieldVal('x_start')) ?>" aria-label="X-axis start label">
-            <input class="pa-in pa-axis-in" type="text" name="x_end" value="<?= e($ovFieldVal('x_end')) ?>" aria-label="X-axis end label">
-          </span>
-          <label class="pa-series-label" for="pa-chart-start">Chart start date</label>
-          <input class="pa-in" id="pa-chart-start" type="date" name="chart_start" value="<?= e($ovFieldVal('chart_start')) ?>">
+          <p class="pa-series-hint">Har graph ke apne labels — Y-axis, X-axis aur chart start date har metric ke liye alag correct kar sakte ho. Jo label nahi badloge wo graph ke saath khud rescale hoga.</p>
+          <?php foreach ($ov['tiles'] as $i => $t): ?>
+            <?php $key = $keys[$i];
+              $clAxis = ProfileService::overviewAxisFor($ov, $key);
+              $clX = ProfileService::overviewXFor($ov, $key);
+              $clStart = ProfileService::overviewChartStartFor($ov, $key);
+              $clOld = $old['chart_labels'][$key] ?? null; ?>
+            <h4 class="pa-graph-name" style="margin-top:14px"><?= e($t['label']) ?></h4>
+            <label class="pa-series-label">Y-axis (top / middle / bottom)</label>
+            <span class="pa-axis-edit">
+              <?php foreach ([0, 1, 2] as $ai): ?><input class="pa-in pa-axis-in" type="text" name="chart_labels[<?= e($key) ?>][y_axis][<?= $ai ?>]" value="<?= e((string)($clOld['y_axis'][$ai] ?? $clAxis[$ai] ?? '')) ?>" aria-label="<?= e($t['label']) ?> Y-axis label <?= $ai + 1 ?>" data-pa-cl="<?= e($key) ?>" data-pa-cl-field="y_axis" data-pa-cl-i="<?= $ai ?>"><?php endforeach; ?>
+            </span>
+            <label class="pa-series-label">X-axis (start / end)</label>
+            <span class="pa-axis-edit">
+              <input class="pa-in pa-axis-in" type="text" name="chart_labels[<?= e($key) ?>][x_start]" value="<?= e((string)($clOld['x_start'] ?? $clX[0])) ?>" aria-label="<?= e($t['label']) ?> X-axis start label" data-pa-cl="<?= e($key) ?>" data-pa-cl-field="x_start">
+              <input class="pa-in pa-axis-in" type="text" name="chart_labels[<?= e($key) ?>][x_end]" value="<?= e((string)($clOld['x_end'] ?? $clX[1])) ?>" aria-label="<?= e($t['label']) ?> X-axis end label" data-pa-cl="<?= e($key) ?>" data-pa-cl-field="x_end">
+            </span>
+            <label class="pa-series-label" for="pa-chart-start-<?= e($key) ?>">Chart start date</label>
+            <input class="pa-in" id="pa-chart-start-<?= e($key) ?>" type="date" name="chart_labels[<?= e($key) ?>][chart_start]" value="<?= e((string)($clOld['chart_start'] ?? $clStart)) ?>" data-pa-cl="<?= e($key) ?>" data-pa-cl-field="chart_start">
+          <?php endforeach; ?>
           <h3 style="margin-top:16px">Rewards texts</h3>
           <label class="pa-series-label" for="pa-rewards-btn-in">Button text</label>
           <input class="pa-in pa-text-in" id="pa-rewards-btn-in" type="text" name="texts[rewards_btn]" value="<?= e($textVal('rewards_btn')) ?>">
@@ -1400,9 +1408,10 @@ $fmtDateShort = function (string $d): string {
   var svg = $('#pa-chart-svg');
   var tooltip = $('#pa-tooltip');
   var NS = 'http://www.w3.org/2000/svg';
-  function seriesDates(d) {
+  function seriesDates(d, metric) {
     var out = [];
-    var start = new Date(d.chart_start + 'T00:00:00');
+    var cs = (metric && d.chart_labels && d.chart_labels[metric] && d.chart_labels[metric].chart_start) || d.chart_start;
+    var start = new Date(cs + 'T00:00:00');
     for (var i = 0; i < d.days; i++) {
       var t = new Date(start.getTime() + i * 86400000);
       out.push(t.toISOString().slice(0, 10));
@@ -1415,6 +1424,8 @@ $fmtDateShort = function (string $d): string {
   // other metrics derive thirds of max x 8/7 (viewersYAxis rule).
   function axisForMetric(metric, series) {
     var d = DATA[currentRange];
+    var cl = d && d.chart_labels && d.chart_labels[metric];
+    if (cl && cl.y_axis && cl.y_axis.length === 3) return cl.y_axis;
     if (metric === 'post_views' && d && d.y_axis) return d.y_axis;
     var max = 0;
     (series || []).forEach(function (v) { max = Math.max(max, Number(v) || 0); });
@@ -1436,6 +1447,8 @@ $fmtDateShort = function (string $d): string {
         return v >= 10000 ? trimNum(v / 1000) + 'K' : String(Math.round(v * 10) / 10).replace(/\.0$/, '');
       });
     }
+    var clA = d && d.chart_labels && d.chart_labels[currentMetric];
+    if (clA && clA.y_axis && clA.y_axis.length === 3) return clA.y_axis;
     if (currentMetric === 'post_views' && d && d.y_axis) return d.y_axis;
     var max = 0;
     (series || []).forEach(function (v) { max = Math.max(max, Number(v) || 0); });
@@ -1530,8 +1543,9 @@ $fmtDateShort = function (string $d): string {
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', pair[2]);
       var labs = d.series_labels && d.series_labels[currentMetric];
-      var xl = labs && labs.length ? (pair[0] === 'start' ? labs[0] : labs[labs.length - 1]) : (pair[0] === 'start' ? d.x_start : d.x_end);
-      tx.textContent = (!labs && currentMetric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
+      var clX = d.chart_labels && d.chart_labels[currentMetric];
+      var xl = clX && clX[pair[0] === 'start' ? 'x_start' : 'x_end'] ? clX[pair[0] === 'start' ? 'x_start' : 'x_end'] : (labs && labs.length ? (pair[0] === 'start' ? labs[0] : labs[labs.length - 1]) : (pair[0] === 'start' ? d.x_start : d.x_end));
+      tx.textContent = (!clX && !labs && currentMetric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
       svg.appendChild(tx);
     });
     // area + line
@@ -1571,7 +1585,7 @@ $fmtDateShort = function (string $d): string {
       showTooltip(best);
     }
     function showTooltip(i) {
-      var dates = seriesDates(d);
+      var dates = seriesDates(d, currentMetric);
       var v = series[i];
       tooltip.innerHTML = '<b>' + escapeHtml(fmtShortDate(dates[i] || '')) + '</b><br>' + escapeHtml(fmtTooltip(currentMetric, v));
       tooltip.hidden = false;
@@ -1627,8 +1641,9 @@ $fmtDateShort = function (string $d): string {
       tx.setAttribute('x', pair[1]); tx.setAttribute('y', 299);
       tx.setAttribute('class', 'pa-axis-label pa-x-label'); tx.setAttribute('text-anchor', pair[2]);
       var labs = d.series_labels && d.series_labels[metric];
-      var xl = labs && labs.length ? (pair[0] === 'start' ? labs[0] : labs[labs.length - 1]) : (pair[0] === 'start' ? d.x_start : d.x_end);
-      tx.textContent = (!labs && metric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
+      var clX = d.chart_labels && d.chart_labels[metric];
+      var xl = clX && clX[pair[0] === 'start' ? 'x_start' : 'x_end'] ? clX[pair[0] === 'start' ? 'x_start' : 'x_end'] : (labs && labs.length ? (pair[0] === 'start' ? labs[0] : labs[labs.length - 1]) : (pair[0] === 'start' ? d.x_start : d.x_end));
+      tx.textContent = (!clX && !labs && metric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
       svgEl.appendChild(tx);
     });
     var pts = series.map(function (v, i) { return [X(i), Y(v)]; });
@@ -1659,6 +1674,28 @@ $fmtDateShort = function (string $d): string {
   function renderEditCharts() {
     KEYS.forEach(function (metric) { drawGraph($('#pa-chart-svg-' + metric), metric, null); });
   }
+  // fix105: chart-label inputs mirror live onto their graph.
+  if (PA_EDIT) {
+    $$('[data-pa-cl]').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        var metric = inp.getAttribute('data-pa-cl');
+        var field = inp.getAttribute('data-pa-cl-field');
+        var d = DATA[currentRange]; if (!d) return;
+        d.chart_labels = d.chart_labels || {};
+        d.chart_labels[metric] = d.chart_labels[metric] || {};
+        if (field === 'y_axis') {
+          var vals = [0, 1, 2].map(function (ai) {
+            var el = document.querySelector('[data-pa-cl="' + metric + '"][data-pa-cl-field="y_axis"][data-pa-cl-i="' + ai + '"]');
+            return el ? el.value : '';
+          });
+          d.chart_labels[metric].y_axis = vals;
+        } else {
+          d.chart_labels[metric][field] = inp.value;
+        }
+        drawGraph($('#pa-chart-svg-' + metric), metric, null);
+      });
+    });
+  }
   if (PA_EDIT) {
     var syncSeriesInput = function (metric) {
       var ta = document.querySelector('[name="series[' + metric + ']"]');
@@ -1688,7 +1725,7 @@ $fmtDateShort = function (string $d): string {
         var rowEl = $$('[data-pa-rows="' + metric + '"] .pa-dp-row')[drag.idx];
         if (rowEl) rowEl.querySelector('.pa-dp-value').value = v;
         syncPoints(metric);
-        var dates = seriesDates(d);
+        var dates = seriesDates(d, metric);
         var n = series.length;
         var x = n <= 1 ? 8 : 8 + (510 - 8) * drag.idx / (n - 1);
         if (tip) {
@@ -2071,7 +2108,7 @@ $fmtDateShort = function (string $d): string {
     }
     function showViewersTooltip(i) {
       if (!viewersTooltip) return;
-      var dates = seriesDates(d);
+      var dates = seriesDates(d, currentMetric);
       var v = series[i];
       viewersTooltip.innerHTML = '<b>' + escapeHtml(fmtShortDate(dates[i] || '')) + '</b><br>' + escapeHtml(fmtTooltip(isNew ? 'new_viewers' : 'post_views', v));
       viewersTooltip.hidden = false;
@@ -2578,7 +2615,7 @@ $fmtDateShort = function (string $d): string {
     }
     function showFollowersTooltip(i) {
       if (!followersTooltip) return;
-      var dates = seriesDates(d);
+      var dates = seriesDates(d, currentMetric);
       var v = series[i];
       followersTooltip.innerHTML = '<b>' + escapeHtml(fmtShortDate(dates[i] || '')) + '</b><br>' + escapeHtml(fmtTooltip('post_views', v));
       followersTooltip.hidden = false;
