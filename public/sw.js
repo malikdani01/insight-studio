@@ -316,12 +316,12 @@
 // fix100 (2026-12-10): Profile Analytics Overview full exact
 // same-to-same — v117 + new hashes (app.css only; app.js bump).
 // fix101 (2026-12-10): Overview recording system (per-metric axis,
-// rewards shift/note, skeleton) — v118 + new hashes.
-const CACHE = 'insight-studio-v118';
+// rewards shift/note, skeleton) — v119 + new hashes (fix102).
+const CACHE = 'insight-studio-v119';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=118',
-  '/assets/js/app.js?v=118',
+  '/assets/css/app.css?v=119',
+  '/assets/js/app.js?v=119',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

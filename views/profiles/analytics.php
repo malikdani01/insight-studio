@@ -166,7 +166,21 @@ $trafficVal = function (int $i, string $field) use ($ov, $oldTraffic) {
 };
 $seriesVal = function (string $key) use ($ov, $oldSeries) {
     if ($oldSeries !== null && isset($oldSeries[$key])) return (string)$oldSeries[$key];
-    return implode(', ', array_map(fn($v) => (string)(int)$v, $ov['series'][$key] ?? []));
+    // fix102: keep decimals (rewards series) — was (int) cast, which
+    // silently truncated $0.50 points to 0 in the editor.
+    return implode(', ', array_map(fn($v) => rtrim(rtrim(number_format((float)$v, 4, '.', ''), '0'), '.'), $ov['series'][$key] ?? []));
+};
+// fix102: section texts (headings/bodies/button/note) — editable in
+// Editor Mode, defaults from ProfileService::OVERVIEW_TEXT_DEFAULTS.
+$ovTexts = ProfileService::overviewTexts($ov);
+$oldTexts = ($old && isset($old['texts'])) ? $old['texts'] : null;
+$textVal = function (string $key) use ($ovTexts, $oldTexts) {
+    if ($oldTexts !== null && isset($oldTexts[$key])) return (string)$oldTexts[$key];
+    return (string)$ovTexts[$key];
+};
+$ovFieldVal = function (string $field) use ($ov, $old) {
+    if ($old !== null && isset($old[$field]) && !is_array($old[$field])) return (string)$old[$field];
+    return (string)($ov[$field] ?? '');
 };
 // Step 4 — Viewers edit-mode values: repost the failed POST when
 // present, else the stored range (same pattern as the Overview).
@@ -335,23 +349,23 @@ $fmtDateShort = function (string $d): string {
 
     <section class="pa-card pa-km-card">
       <div class="pa-card-head">
-        <h2>Key metrics</h2>
+        <?php if ($edit): ?><input class="pa-in pa-head-in" type="text" name="texts[km_heading]" value="<?= e($textVal('km_heading')) ?>" aria-label="Key metrics heading"><?php else: ?><h2 data-pa-text="km_heading"><?= e($ovTexts['km_heading']) ?></h2><?php endif; ?>
         <span class="pa-info" title="Key metrics for the selected date range">i</span>
       </div>
-      <p class="pa-date-label" data-pa-date-label><?= e($ov['date_label']) ?></p>
+      <?php if ($edit): ?><input class="pa-in pa-date-in" type="text" name="date_label" value="<?= e($ovFieldVal('date_label')) ?>" aria-label="Date range label"><?php else: ?><p class="pa-date-label" data-pa-date-label><?= e($ov['date_label']) ?></p><?php endif; ?>
       <div class="pa-tiles">
         <?php foreach ($ov['tiles'] as $i => $t): ?>
           <?php $key = $keys[$i]; ?>
           <div class="pa-tile<?= $i === 0 ? ' on' : '' ?>" data-pa-tile="<?= e($key) ?>"<?= $edit ? '' : ' role="button" tabindex="0" aria-label="Show ' . e($t['label']) . ' chart"' ?>>
             <?php if ($edit): ?>
-              <label class="pa-tile-label" for="tile-<?= $i ?>-raw"><?= e($t['label']) ?></label>
+              <input class="pa-in pa-tile-label-in" type="text" name="tiles[<?= $i ?>][label]" value="<?= e($tileVal($i, 'label')) ?>" aria-label="Tile <?= $i + 1 ?> label">
               <input class="pa-in pa-tile-input" id="tile-<?= $i ?>-raw" type="text" inputmode="decimal" name="tiles[<?= $i ?>][raw]" value="<?= e($tileVal($i, 'raw')) ?>" aria-label="<?= e($t['label']) ?> value" placeholder="<?= $key === 'rewards' ? '0.00 (empty = –)' : '0' ?>">
               <span class="pa-tile-delta-edit">
                 <input class="pa-in pa-delta-input" type="text" name="tiles[<?= $i ?>][delta_abs]" value="<?= e($tileVal($i, 'delta_abs')) ?>" aria-label="<?= e($t['label']) ?> change" placeholder="+0">
                 <input class="pa-in pa-delta-input" type="text" name="tiles[<?= $i ?>][delta_pct]" value="<?= e($tileVal($i, 'delta_pct')) ?>" aria-label="<?= e($t['label']) ?> change percent" placeholder="+0%">
               </span>
             <?php else: ?>
-              <span class="pa-tile-label"><?= e($t['label']) ?></span>
+              <span class="pa-tile-label" data-pa-tile-label><?= e($t['label']) ?></span>
               <span class="pa-tile-val" data-pa-tile-val><?= e(ProfileService::overviewTileDisplay($key, $t['raw'])) ?></span>
               <?php if ($t['delta_abs'] !== null): ?>
                 <?php $dz = $paDeltaZero($t); ?><span class="pa-delta <?= $dz ? 'zero' : (($t['dir'] ?? 'up') === 'down' ? 'down' : 'up') ?>" data-pa-tile-delta><?php if (!$dz): ?><span class="pa-tri"><?= $paDeltaArrow ?></span> <?php endif; ?><span class="pa-delta-abs"><?= e($t['delta_abs']) ?></span><?php if ($t['delta_pct'] !== null): ?> <span class="pa-delta-pct">(<?= e($t['delta_pct']) ?>)</span><?php endif; ?></span>
@@ -365,22 +379,81 @@ $fmtDateShort = function (string $d): string {
           </div>
         <?php endforeach; ?>
       </div>
-      <?php if (!$edit): ?>
+        <?php if (!$edit): ?>
         <div class="pa-chart" id="pa-chart" aria-label="Per-day chart">
           <svg id="pa-chart-svg" viewBox="0 0 560 320" role="img" aria-label="Per-day chart"></svg>
           <div class="pa-tooltip" id="pa-tooltip" hidden></div>
         </div>
-        <p class="pa-rewards-note" id="pa-rewards-note" hidden><span class="pa-info" aria-hidden="true">i</span><span>Rewards data is only available for the last 60 days.</span></p>
-        <div class="pa-rewards-btn" id="pa-rewards-btn" hidden>View rewards analytics</div>
-      <?php else: ?>
+        <?php else: ?>
+        <?php /* fix102 (user design): Editor Mode = step-by-step named
+                 graph sections, one per Key metric — Post views,
+                 Profile views, Likes, Comments, Shares AND Est.
+                 rewards (flat at zero until earning, still a real
+                 drag-editable graph). Drag points up/down, graph
+                 redraws live, no typing quantities. View mode above
+                 stays exact real TikTok. */ ?>
+        <div class="pa-graph-sections">
+          <p class="pa-drag-hint">Drag the graph points up / down to change each graph — no typing needed.</p>
+          <?php foreach ($ov['tiles'] as $i => $t): ?>
+            <?php $key = $keys[$i]; ?>
+            <section class="pa-graph-section" data-pa-graph="<?= e($key) ?>">
+              <h3 class="pa-graph-name"><?= e($t['label']) ?></h3>
+              <span class="pa-source-pill"><?= ($ov['is_temp'] ?? true) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
+              <div class="pa-chart pa-chart-edit">
+                <svg id="pa-chart-svg-<?= e($key) ?>" viewBox="0 0 560 320" role="img" aria-label="<?= e($t['label']) ?> graph"></svg>
+                <div class="pa-tooltip" id="pa-tooltip-<?= e($key) ?>" hidden></div>
+              </div>
+              <div class="pa-dp-head"><h4>Data points</h4><button type="button" class="pa-add-point" data-pa-add="<?= e($key) ?>">+ Add point</button></div>
+              <p class="pa-drag-hint">Drag dots to reshape. Edit label (date) and value per point.</p>
+              <div class="pa-dp-cols"><span>LABEL (DATE)</span><span>VALUE</span><span></span></div>
+              <div class="pa-dp-rows" data-pa-rows="<?= e($key) ?>">
+                <?php foreach (($ov['series'][$key] ?? []) as $pi => $pv): ?>
+                  <?php $plabel = $ov['series_labels'][$key][$pi] ?? $fmtDateShort($dates[$pi] ?? ''); ?>
+                  <div class="pa-dp-row">
+                    <input class="pa-dp-label" type="text" value="<?= e($plabel) ?>" aria-label="<?= e($t['label']) ?> point <?= $pi + 1 ?> label">
+                    <input class="pa-dp-value" type="text" inputmode="decimal" value="<?= e(rtrim(rtrim(number_format((float)$pv, 4, '.', ''), '0'), '.')) ?>" aria-label="<?= e($t['label']) ?> point <?= $pi + 1 ?> value">
+                    <span class="pa-dp-ctl"><button type="button" class="pa-dp-up" aria-label="Move point up">↑</button><button type="button" class="pa-dp-down" aria-label="Move point down">↓</button><button type="button" class="pa-dp-del" aria-label="Delete point">×</button></span>
+                  </div>
+                <?php endforeach; ?>
+              </div>
+              <input type="hidden" name="points_json[<?= e($key) ?>]" value="">
+            </section>
+          <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
+        <p class="pa-rewards-note" id="pa-rewards-note" hidden><span class="pa-info" aria-hidden="true">i</span><span data-pa-text="rewards_note"><?= e($ovTexts['rewards_note']) ?></span></p>
+        <div class="pa-rewards-btn" id="pa-rewards-btn" data-pa-text="rewards_btn" hidden><?= e($ovTexts['rewards_btn']) ?></div>
+      <?php if ($edit): ?>
         <div class="pa-series-edit">
-          <h3>Chart data — one value per day (<?= (int)$ov['days'] ?> values, comma-separated)</h3>
+          <details class="pa-series-details">
+          <summary>Typed chart values (optional)</summary>
           <p class="pa-series-hint">Dates run <?= e($fmtDateShort($dates[0] ?? '')) ?> → <?= e($fmtDateShort($dates[count($dates) - 1] ?? '')) ?>. Leave a series empty to keep its current values.</p>
           <?php foreach ($ov['tiles'] as $i => $t): ?>
             <?php $key = $keys[$i]; ?>
             <label class="pa-series-label" for="series-<?= e($key) ?>"><?= e($t['label']) ?> (per day)</label>
             <textarea class="pa-in pa-series-input" id="series-<?= e($key) ?>" name="series[<?= e($key) ?>]" rows="2"><?= e($seriesVal($key)) ?></textarea>
           <?php endforeach; ?>
+          </details>
+          <h3 style="margin-top:16px">Chart labels</h3>
+          <p class="pa-series-hint">Y-axis labels are the Post views axis (other tiles rescale from their data, like real TikTok). X labels and the chart start date drive the date labels and tooltips.</p>
+          <label class="pa-series-label">Y-axis (top / middle / bottom)</label>
+          <span class="pa-axis-edit">
+            <?php foreach ([0, 1, 2] as $ai): ?><input class="pa-in pa-axis-in" type="text" name="y_axis[<?= $ai ?>]" value="<?= e((string)($old['y_axis'][$ai] ?? $ov['y_axis'][$ai] ?? '')) ?>" aria-label="Y-axis label <?= $ai + 1 ?>"><?php endforeach; ?>
+          </span>
+          <label class="pa-series-label">X-axis (start / end)</label>
+          <span class="pa-axis-edit">
+            <input class="pa-in pa-axis-in" type="text" name="x_start" value="<?= e($ovFieldVal('x_start')) ?>" aria-label="X-axis start label">
+            <input class="pa-in pa-axis-in" type="text" name="x_end" value="<?= e($ovFieldVal('x_end')) ?>" aria-label="X-axis end label">
+          </span>
+          <label class="pa-series-label" for="pa-chart-start">Chart start date</label>
+          <input class="pa-in" id="pa-chart-start" type="date" name="chart_start" value="<?= e($ovFieldVal('chart_start')) ?>">
+          <h3 style="margin-top:16px">Rewards texts</h3>
+          <label class="pa-series-label" for="pa-rewards-btn-in">Button text</label>
+          <input class="pa-in pa-text-in" id="pa-rewards-btn-in" type="text" name="texts[rewards_btn]" value="<?= e($textVal('rewards_btn')) ?>">
+          <label class="pa-series-label" for="pa-rewards-note-in">365-day note</label>
+          <input class="pa-in pa-text-in" id="pa-rewards-note-in" type="text" name="texts[rewards_note]" value="<?= e($textVal('rewards_note')) ?>">
+          <label class="pa-series-label" for="pa-article-in">Article link metrics heading (loading card)</label>
+          <input class="pa-in pa-text-in" id="pa-article-in" type="text" name="texts[article_heading]" value="<?= e($textVal('article_heading')) ?>">
         </div>
       <?php endif; ?>
     </section>
@@ -392,7 +465,7 @@ $fmtDateShort = function (string $d): string {
          directly in every range (recording 2026-12-10). -->
     <section class="pa-card pa-article-card" id="pa-article-card" hidden>
       <div class="pa-card-head">
-        <h2>Article link metrics</h2>
+        <h2 data-pa-text="article_heading"><?= e($ovTexts['article_heading']) ?></h2>
         <span class="pa-info" title="Article link metrics for the selected date range">i</span>
         <span class="pa-view-all">View all &rsaquo;</span>
       </div>
@@ -402,9 +475,10 @@ $fmtDateShort = function (string $d): string {
 
     <section class="pa-card">
       <div class="pa-card-head">
-        <h2>Traffic source</h2>
+        <?php if ($edit): ?><input class="pa-in pa-head-in" type="text" name="texts[traffic_heading]" value="<?= e($textVal('traffic_heading')) ?>" aria-label="Traffic source heading"><?php else: ?><h2 data-pa-text="traffic_heading"><?= e($ovTexts['traffic_heading']) ?></h2><?php endif; ?>
         <span class="pa-info" title="Where your profile views came from">i</span>
       </div>
+      <?php if ($edit): ?><p class="pa-drag-hint">Drag a bar left / right to set its %. Drag dots to reshape — same system as the graphs.</p><?php endif; ?>
       <div class="pa-traffic">
         <?php foreach ($ov['traffic'] as $i => $row): ?>
           <div class="pa-traffic-row">
@@ -415,24 +489,31 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-traffic-label" data-pa-traffic-label><?= e($row['label']) ?></span>
               <span class="pa-traffic-pct" data-pa-traffic-pct><?= e(number_format((float)$row['pct'], 1)) ?>%</span>
             <?php endif; ?>
-            <div class="pa-traffic-track"><div class="pa-traffic-bar" data-pa-traffic-bar style="width:<?= e((string)max(0, min(100, (float)$row['pct']))) ?>%"></div></div>
+            <div class="pa-traffic-track<?= $edit ? ' pa-traffic-track-edit' : '' ?>"><div class="pa-traffic-bar" data-pa-traffic-bar style="width:<?= e((string)max(0, min(100, (float)$row['pct']))) ?>%"></div><?php if ($edit): ?><span class="pa-traffic-handle" style="left:<?= e((string)max(0, min(100, (float)$row['pct']))) ?>%" aria-hidden="true"></span><?php endif; ?></div>
+            <?php if ($edit): ?><span class="pa-dp-ctl pa-traffic-ctl"><button type="button" class="pa-tr-up" aria-label="Move row up">↑</button><button type="button" class="pa-tr-down" aria-label="Move row down">↓</button><button type="button" class="pa-tr-del" aria-label="Delete row">×</button></span><?php endif; ?>
           </div>
         <?php endforeach; ?>
       </div>
+      <?php if ($edit): ?><button type="button" class="pa-add-point" id="pa-traffic-add">+ Add row</button><?php endif; ?>
     </section>
 
     <section class="pa-card">
       <div class="pa-card-head">
-        <h2>Search queries</h2>
+        <?php if ($edit): ?><input class="pa-in pa-head-in" type="text" name="texts[search_heading]" value="<?= e($textVal('search_heading')) ?>" aria-label="Search queries heading"><?php else: ?><h2 data-pa-text="search_heading"><?= e($ovTexts['search_heading']) ?></h2><?php endif; ?>
         <span class="pa-info" title="Search queries that led viewers to your profile">i</span>
       </div>
-      <p class="pa-empty">Each search query has low traffic at the moment. Information will be available once at least 1 query has enough traffic.</p>
+      <?php if ($edit): ?><textarea class="pa-in pa-text-in" name="texts[search_body]" rows="3" aria-label="Search queries text"><?= e($textVal('search_body')) ?></textarea><?php else: ?><p class="pa-empty" data-pa-text="search_body"><?= e($ovTexts['search_body']) ?></p><?php endif; ?>
     </section>
 
     <div class="pa-want-card">
       <div>
-        <h3>Want more traffic?</h3>
-        <p>Use Promote to grow your audience.</p>
+        <?php if ($edit): ?>
+          <input class="pa-in pa-head-in" type="text" name="texts[want_heading]" value="<?= e($textVal('want_heading')) ?>" aria-label="Want more traffic heading">
+          <input class="pa-in pa-text-in" type="text" name="texts[want_body]" value="<?= e($textVal('want_body')) ?>" aria-label="Want more traffic text" style="margin-top:6px">
+        <?php else: ?>
+          <h3 data-pa-text="want_heading"><?= e($ovTexts['want_heading']) ?></h3>
+          <p data-pa-text="want_body"><?= e($ovTexts['want_body']) ?></p>
+        <?php endif; ?>
       </div>
       <span class="pa-chev" aria-hidden="true"><svg viewBox="0 0 7 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M0.8 0.8L6.2 6 0.8 11.2"/></svg></span>
     </div>
@@ -1030,6 +1111,9 @@ $fmtDateShort = function (string $d): string {
   var currentSort = 'views';
   var currentRange = <?= json_encode($range === 'custom' ? $baseRange : $range) ?>;
   var currentMetric = 'post_views';
+  var PA_EDIT = <?= json_encode($edit) ?>;
+  var paDragMax = null; // fix102: axis scale frozen during a drag (board-editor pattern)
+  var paDragAxis = null; // frozen axis labels during drag
   var customLabel = <?= json_encode($range === 'custom' ? $ov['date_label'] : null) ?>;
   var isCustom = <?= json_encode($range === 'custom') ?>;
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -1178,6 +1262,8 @@ $fmtDateShort = function (string $d): string {
     $$('.pa-tile').forEach(function (tile, i) {
       var t = d.tiles[i];
       if (!t) return;
+      var lab = $('[data-pa-tile-label]', tile);
+      if (lab) lab.textContent = t.label;
       var val = $('.pa-tile-val', tile);
       if (val) val.textContent = tileDisplay(KEYS[i], t.raw);
       var delta = $('.pa-delta', tile);
@@ -1214,6 +1300,15 @@ $fmtDateShort = function (string $d): string {
     });
     // Traffic (fix101: rows ordered by % descending like real)
     var traffic = d.traffic.slice().sort(function (a, b) { return Number(b.pct) - Number(a.pct); });
+    var twrap = $('.pa-traffic');
+    if (twrap && !PA_EDIT) {
+      while (twrap.children.length < traffic.length) {
+        var nr = document.createElement('div'); nr.className = 'pa-traffic-row';
+        nr.innerHTML = '<span class="pa-traffic-label" data-pa-traffic-label></span><span class="pa-traffic-pct" data-pa-traffic-pct></span><div class="pa-traffic-track"><div class="pa-traffic-bar" data-pa-traffic-bar></div></div>';
+        twrap.appendChild(nr);
+      }
+      while (twrap.children.length > traffic.length) twrap.removeChild(twrap.lastChild);
+    }
     $$('.pa-traffic-row').forEach(function (row, i) {
       var r = traffic[i];
       if (!r) return;
@@ -1223,6 +1318,11 @@ $fmtDateShort = function (string $d): string {
       if (pc) pc.textContent = Number(r.pct).toFixed(1) + '%';
       var bar = $('.pa-traffic-bar', row);
       if (bar) bar.style.width = Math.max(0, Math.min(100, Number(r.pct))) + '%';
+    });
+    // fix102: section texts follow the range's saved values.
+    if (d.texts) $$('[data-pa-text]').forEach(function (el) {
+      var k = el.getAttribute('data-pa-text');
+      if (d.texts[k]) el.textContent = d.texts[k];
     });
     // Temporary pill follows the range's provenance (tab-aware).
     updateTempRow();
@@ -1322,8 +1422,29 @@ $fmtDateShort = function (string $d): string {
   // rescales per tile (Likes 12/8/4, Comments 3/2/1, Shares 13/8/4,
   // rewards 3/2/1 flat). Stored y_axis is the Post views axis only;
   // other metrics derive thirds of max x 8/7 (viewersYAxis rule).
+  function axisForMetric(metric, series) {
+    var d = DATA[currentRange];
+    if (metric === 'post_views' && d && d.y_axis) return d.y_axis;
+    var max = 0;
+    (series || []).forEach(function (v) { max = Math.max(max, Number(v) || 0); });
+    if (max <= 0) return ['3', '2', '1'];
+    var third = Math.ceil(max * 8 / 7 / 3 * 10) / 10;
+    if (third < 10) third = Math.ceil(third);
+    return [3, 2, 1].map(function (m) {
+      var v = third * m;
+      return v >= 10000 ? trimNum(v / 1000) + 'K' : String(Math.round(v * 10) / 10).replace(/\.0$/, '');
+    });
+  }
   function axisFor(series) {
     var d = DATA[currentRange];
+    if (paDragMax !== null) {
+      if (paDragAxis) return paDragAxis;
+      var third0 = paDragMax / 3;
+      return [3, 2, 1].map(function (m) {
+        var v = third0 * m;
+        return v >= 10000 ? trimNum(v / 1000) + 'K' : String(Math.round(v * 10) / 10).replace(/\.0$/, '');
+      });
+    }
     if (currentMetric === 'post_views' && d && d.y_axis) return d.y_axis;
     var max = 0;
     (series || []).forEach(function (v) { max = Math.max(max, Number(v) || 0); });
@@ -1359,6 +1480,7 @@ $fmtDateShort = function (string $d): string {
     if (dateLabel && d) dateLabel.textContent = (isRewards && !is365) ? shiftLabel(d.date_label, 1) : d.date_label;
   }
   function renderChart() {
+    if (PA_EDIT) { renderEditCharts(); return; }
     if (!svg) return;
     var d = DATA[currentRange];
     if (!d) return;
@@ -1416,8 +1538,9 @@ $fmtDateShort = function (string $d): string {
       tx.setAttribute('y', 299);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', pair[2]);
-      var xl = pair[0] === 'start' ? d.x_start : d.x_end;
-      tx.textContent = (currentMetric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
+      var labs = d.series_labels && d.series_labels[currentMetric];
+      var xl = labs && labs.length ? (pair[0] === 'start' ? labs[0] : labs[labs.length - 1]) : (pair[0] === 'start' ? d.x_start : d.x_end);
+      tx.textContent = (!labs && currentMetric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
       svg.appendChild(tx);
     });
     // area + line
@@ -1470,6 +1593,277 @@ $fmtDateShort = function (string $d): string {
   renderChart();
   if (chartBox) {
     chartBox.addEventListener('mouseleave', function () { if (tooltip) tooltip.hidden = true; });
+  }
+  /* ---- fix102: Editor Mode step-by-step named graph sections
+     (user design, like Video Analytics board editor): SIX graphs —
+     Post views, Profile views, Likes, Comments, Shares, Est.
+     rewards — each drag-editable, live redraw, value label follows,
+     frozen scale during drag, typed series secondary/synced. ---- */
+  function drawGraph(svgEl, metric, frozenAxis) {
+    if (!svgEl) return;
+    var d = DATA[currentRange]; if (!d) return;
+    var series = d.series[metric] || [];
+    var n = series.length;
+    var axis = frozenAxis || axisForMetric(metric, series);
+    var max = parseAxis(axis[0]) || 1;
+    var L = 8, R = 510, T = 21, B = 272;
+    var X = function (i) { return n <= 1 ? L : L + (R - L) * i / (n - 1); };
+    var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
+    while (svgEl.firstChild) svgEl.removeChild(svgEl.firstChild);
+    var defs = document.createElementNS(NS, 'defs');
+    var grad = document.createElementNS(NS, 'linearGradient');
+    grad.setAttribute('id', 'pa-fill-grad-' + metric);
+    grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
+    grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
+    var s1 = document.createElementNS(NS, 'stop');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.20');
+    var s2 = document.createElementNS(NS, 'stop');
+    s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
+    grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); svgEl.appendChild(defs);
+    [0, 1, 2].forEach(function (gi) {
+      var y = Y(parseAxis(axis[gi]));
+      var line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', L); line.setAttribute('x2', R);
+      line.setAttribute('y1', y); line.setAttribute('y2', y);
+      line.setAttribute('class', 'pa-gridline'); svgEl.appendChild(line);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', 552); tx.setAttribute('y', y + 8);
+      tx.setAttribute('class', 'pa-axis-label'); tx.setAttribute('text-anchor', 'end');
+      tx.textContent = axis[gi]; svgEl.appendChild(tx);
+    });
+    [['start', L, 'start'], ['end', R - 5, 'end']].forEach(function (pair) {
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', pair[1]); tx.setAttribute('y', 299);
+      tx.setAttribute('class', 'pa-axis-label pa-x-label'); tx.setAttribute('text-anchor', pair[2]);
+      var labs = d.series_labels && d.series_labels[metric];
+      var xl = labs && labs.length ? (pair[0] === 'start' ? labs[0] : labs[labs.length - 1]) : (pair[0] === 'start' ? d.x_start : d.x_end);
+      tx.textContent = (!labs && metric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
+      svgEl.appendChild(tx);
+    });
+    var pts = series.map(function (v, i) { return [X(i), Y(v)]; });
+    if (pts.length) {
+      var area = document.createElementNS(NS, 'path');
+      area.setAttribute('d', 'M' + pts[0][0] + ',' + B + ' L' + pts.map(function (q) { return q[0] + ',' + q[1]; }).join(' L') + ' L' + pts[pts.length - 1][0] + ',' + B + ' Z');
+      area.setAttribute('class', 'pa-area'); svgEl.appendChild(area);
+      var line = document.createElementNS(NS, 'polyline');
+      line.setAttribute('points', pts.map(function (q) { return q[0] + ',' + q[1]; }).join(' '));
+      line.setAttribute('class', 'pa-line'); svgEl.appendChild(line);
+      var stepH = Math.max(1, Math.ceil(n / 28));
+      pts.forEach(function (q, i) {
+        if (i % stepH !== 0 && i !== n - 1) return;
+        var hit = document.createElementNS(NS, 'circle');
+        hit.setAttribute('cx', q[0]); hit.setAttribute('cy', q[1]); hit.setAttribute('r', 26);
+        hit.setAttribute('class', 'pa-drag-hit'); hit.setAttribute('data-i', i); svgEl.appendChild(hit);
+        var dot = document.createElementNS(NS, 'circle');
+        dot.setAttribute('cx', q[0]); dot.setAttribute('cy', q[1]); dot.setAttribute('r', 8);
+        dot.setAttribute('class', 'pa-drag-dot'); dot.setAttribute('data-i', i); svgEl.appendChild(dot);
+      });
+    }
+  }
+  function renderEditCharts() {
+    KEYS.forEach(function (metric) { drawGraph($('#pa-chart-svg-' + metric), metric, null); });
+  }
+  if (PA_EDIT) {
+    var syncSeriesInput = function (metric) {
+      var ta = document.querySelector('[name="series[' + metric + ']"]');
+      if (ta) ta.value = (DATA[currentRange].series[metric] || []).map(function (v) {
+        return String(Math.round(Number(v) * 100) / 100);
+      }).join(', ');
+    };
+    KEYS.forEach(function (metric) {
+      var svgEl = $('#pa-chart-svg-' + metric);
+      var tip = $('#pa-tooltip-' + metric);
+      if (!svgEl) return;
+      var drag = null;
+      var move = function (ev) {
+        if (!drag) return;
+        var d = DATA[currentRange];
+        var series = d.series[metric] || [];
+        var rect = svgEl.getBoundingClientRect();
+        var py = (ev.clientY - rect.top) / rect.height * 320;
+        var T = 21, B = 272;
+        var yC = Math.max(T, Math.min(B, py));
+        var raw = (1 - (yC - T) / (B - T)) * drag.max;
+        var step = metric === 'rewards' ? 0.01 : 1;
+        var v = Math.round(Math.max(0, Math.round(raw / step) * step) * 100) / 100;
+        series[drag.idx] = v;
+        drawGraph(svgEl, metric, drag.axis);
+        syncSeriesInput(metric);
+        var rowEl = $$('[data-pa-rows="' + metric + '"] .pa-dp-row')[drag.idx];
+        if (rowEl) rowEl.querySelector('.pa-dp-value').value = v;
+        syncPoints(metric);
+        var dates = seriesDates(d);
+        var n = series.length;
+        var x = n <= 1 ? 8 : 8 + (510 - 8) * drag.idx / (n - 1);
+        if (tip) {
+          tip.innerHTML = '<b>' + escapeHtml(fmtShortDate(dates[drag.idx] || '')) + '</b><br>' + escapeHtml(fmtTooltip(metric, v));
+          tip.hidden = false;
+          tip.style.left = Math.max(2, Math.min(88, x / 560 * 100 - 8)) + '%';
+          tip.style.top = '2px';
+        }
+      };
+      svgEl.addEventListener('pointerdown', function (ev) {
+        var d = DATA[currentRange]; if (!d) return;
+        var series = d.series[metric] || []; var n = series.length; if (!n) return;
+        var rect = svgEl.getBoundingClientRect();
+        var px = (ev.clientX - rect.left) / rect.width * 560;
+        var best = 0, bestDx = 1e9;
+        for (var i = 0; i < n; i++) {
+          var x = n <= 1 ? 8 : 8 + (510 - 8) * i / (n - 1);
+          if (Math.abs(x - px) < bestDx) { bestDx = Math.abs(x - px); best = i; }
+        }
+        var axis = axisForMetric(metric, series);
+        drag = { idx: best, axis: axis, max: parseAxis(axis[0]) || 1 };
+        ev.preventDefault();
+        try { svgEl.setPointerCapture(ev.pointerId); } catch (e) {}
+        move(ev);
+      });
+      svgEl.addEventListener('pointermove', move);
+      var end = function () {
+        if (!drag) return;
+        drag = null;
+        drawGraph(svgEl, metric, null); // axis rescales on release
+        syncSeriesInput(metric);
+        if (tip) tip.hidden = true;
+      };
+      svgEl.addEventListener('pointerup', end);
+      svgEl.addEventListener('pointercancel', end);
+    });
+    renderEditCharts();
+    /* Data points rows (board pattern): label + value inputs,
+       up/down reorder, x delete, + Add point. Rows sync into
+       points_json[metric] (one hidden field per graph) + DATA. */
+    var syncPoints = function (metric) {
+      var rows = $$('[data-pa-rows="' + metric + '"] .pa-dp-row');
+      var pts = rows.map(function (r) {
+        return { label: r.querySelector('.pa-dp-label').value,
+                 value: parseFloat(String(r.querySelector('.pa-dp-value').value).replace(/[^0-9.\-]/g, '')) || 0 };
+      });
+      var hid = document.querySelector('[name="points_json[' + metric + ']"]');
+      if (hid) hid.value = JSON.stringify(pts);
+      DATA[currentRange].series[metric] = pts.map(function (p) { return p.value; });
+      if (!DATA[currentRange].series_labels) DATA[currentRange].series_labels = {};
+      DATA[currentRange].series_labels[metric] = pts.map(function (p) { return p.label; });
+      syncSeriesInput(metric);
+    };
+    var bindRow = function (metric, row) {
+      row.querySelector('.pa-dp-value').addEventListener('input', function () {
+        syncPoints(metric); drawGraph($('#pa-chart-svg-' + metric), metric, null);
+      });
+      row.querySelector('.pa-dp-label').addEventListener('input', function () {
+        syncPoints(metric); drawGraph($('#pa-chart-svg-' + metric), metric, null);
+      });
+      row.querySelector('.pa-dp-up').addEventListener('click', function () {
+        var prev = row.previousElementSibling;
+        if (prev) row.parentNode.insertBefore(row, prev);
+        syncPoints(metric); drawGraph($('#pa-chart-svg-' + metric), metric, null);
+      });
+      row.querySelector('.pa-dp-down').addEventListener('click', function () {
+        var next = row.nextElementSibling;
+        if (next) row.parentNode.insertBefore(next, row);
+        syncPoints(metric); drawGraph($('#pa-chart-svg-' + metric), metric, null);
+      });
+      row.querySelector('.pa-dp-del').addEventListener('click', function () {
+        if (row.parentNode.children.length <= 2) return;
+        row.remove();
+        syncPoints(metric); drawGraph($('#pa-chart-svg-' + metric), metric, null);
+      });
+    };
+    KEYS.forEach(function (metric) {
+      $$('[data-pa-rows="' + metric + '"] .pa-dp-row').forEach(function (row) { bindRow(metric, row); });
+      syncPoints(metric);
+      var addBtn = document.querySelector('[data-pa-add="' + metric + '"]');
+      if (addBtn) addBtn.addEventListener('click', function () {
+        var wrap = $('[data-pa-rows="' + metric + '"]');
+        var last = wrap.lastElementChild;
+        var row = document.createElement('div');
+        row.className = 'pa-dp-row';
+        row.innerHTML = '<input class="pa-dp-label" type="text" value="" aria-label="New point label">'
+          + '<input class="pa-dp-value" type="text" inputmode="decimal" value="'
+          + (last ? last.querySelector('.pa-dp-value').value : '0') + '" aria-label="New point value">'
+          + '<span class="pa-dp-ctl"><button type="button" class="pa-dp-up" aria-label="Move point up">↑</button>'
+          + '<button type="button" class="pa-dp-down" aria-label="Move point down">↓</button>'
+          + '<button type="button" class="pa-dp-del" aria-label="Delete point">×</button></span>';
+        wrap.appendChild(row);
+        bindRow(metric, row);
+        syncPoints(metric); drawGraph($('#pa-chart-svg-' + metric), metric, null);
+        row.querySelector('.pa-dp-label').focus();
+      });
+    });
+    /* Traffic rows: up/down/delete/add (board pattern). */
+    var bindTrafficRow = function (row) {
+      var up = row.querySelector('.pa-tr-up'), dn = row.querySelector('.pa-tr-down'), del = row.querySelector('.pa-tr-del');
+      if (up) up.addEventListener('click', function () {
+        var prev = row.previousElementSibling;
+        if (prev) row.parentNode.insertBefore(row, prev);
+      });
+      if (dn) dn.addEventListener('click', function () {
+        var next = row.nextElementSibling;
+        if (next) row.parentNode.insertBefore(next, row);
+      });
+      if (del) del.addEventListener('click', function () {
+        if (row.parentNode.querySelectorAll('.pa-traffic-row').length <= 1) return;
+        row.remove();
+      });
+    };
+    $$('.pa-traffic-row').forEach(bindTrafficRow);
+    var trAdd = $('#pa-traffic-add');
+    if (trAdd) trAdd.addEventListener('click', function () {
+      var wrap = $('.pa-traffic');
+      var idx = wrap.querySelectorAll('.pa-traffic-row').length;
+      if (idx >= 10) return;
+      var row = document.createElement('div');
+      row.className = 'pa-traffic-row';
+      row.innerHTML = '<input class="pa-in pa-traffic-label-in" type="text" name="traffic[' + idx + '][label]" value="" aria-label="Traffic source name">'
+        + '<span class="pa-traffic-pct-wrap"><input class="pa-in pa-traffic-pct-in" type="text" inputmode="decimal" name="traffic[' + idx + '][pct]" value="0" aria-label="Traffic source percent"> %</span>'
+        + '<div class="pa-traffic-track pa-traffic-track-edit"><div class="pa-traffic-bar" data-pa-traffic-bar style="width:0%"></div><span class="pa-traffic-handle" style="left:0%"></span></div>'
+        + '<span class="pa-dp-ctl pa-traffic-ctl"><button type="button" class="pa-tr-up" aria-label="Move row up">↑</button><button type="button" class="pa-tr-down" aria-label="Move row down">↓</button><button type="button" class="pa-tr-del" aria-label="Delete row">×</button></span>';
+      wrap.appendChild(row);
+      bindTrafficRow(row);
+      row.querySelector('.pa-traffic-label-in').focus();
+    });
+    /* Traffic bars: drag end left/right sets % live; rows auto-sort
+       descending on release (commit rule), save persists. */
+    var bindTrafficDrag = function (track) {
+      var row = track.closest('.pa-traffic-row');
+      var input = row ? row.querySelector('.pa-traffic-pct-in') : null;
+      var bar = track.querySelector('.pa-traffic-bar');
+      var handle = track.querySelector('.pa-traffic-handle');
+      var dragging = false;
+      var setFromEvent = function (ev) {
+        var r = track.getBoundingClientRect();
+        var pct = Math.max(0, Math.min(100, (ev.clientX - r.left) / r.width * 100));
+        pct = Math.round(pct * 10) / 10;
+        if (bar) bar.style.width = pct + '%';
+        if (handle) handle.style.left = pct + '%';
+        if (input) input.value = pct;
+      };
+      track.addEventListener('pointerdown', function (ev) {
+        dragging = true; ev.preventDefault();
+        try { track.setPointerCapture(ev.pointerId); } catch (e) {}
+        setFromEvent(ev);
+      });
+      track.addEventListener('pointermove', function (ev) { if (dragging) setFromEvent(ev); });
+      var endBar = function () {
+        if (!dragging) return; dragging = false;
+        var wrap = track.closest('.pa-traffic'); if (!wrap) return;
+        var rows = $$('.pa-traffic-row', wrap);
+        rows.sort(function (a, b) {
+          var av = parseFloat((a.querySelector('.pa-traffic-pct-in') || {}).value) || 0;
+          var bv = parseFloat((b.querySelector('.pa-traffic-pct-in') || {}).value) || 0;
+          return bv - av;
+        });
+        rows.forEach(function (r) { wrap.appendChild(r); });
+      };
+      track.addEventListener('pointerup', endBar);
+      track.addEventListener('pointercancel', endBar);
+    };
+    $$('.pa-traffic-track-edit').forEach(bindTrafficDrag);
+    var trAddBtn = $('#pa-traffic-add');
+    if (trAddBtn) trAddBtn.addEventListener('click', function () {
+      var tracks = $$('.pa-traffic-track-edit');
+      if (tracks.length) bindTrafficDrag(tracks[tracks.length - 1]);
+    });
   }
 
   /* ---- Viewers tab (Step 4, spec §5) ---- */

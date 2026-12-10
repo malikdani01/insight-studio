@@ -1733,6 +1733,49 @@ final class ProfileService {
     public const OVERVIEW_RANGES = ['7d', '28d', '60d', '365d'];
     public const OVERVIEW_KEYS = ['post_views', 'profile_views', 'likes', 'comments', 'shares', 'rewards'];
 
+    // fix102: every Overview text is editable in Editor Mode (nothing
+    // locked). Defaults are the real TikTok labels; a saved range
+    // stores its own 'texts' in the overview blob, overviewFor()
+    // fills any missing key from here so old saves keep rendering.
+    public const OVERVIEW_TEXT_DEFAULTS = [
+        'km_heading' => 'Key metrics',
+        'traffic_heading' => 'Traffic source',
+        'search_heading' => 'Search queries',
+        'search_body' => 'Each search query has low traffic at the moment. Information will be available once at least 1 query has enough traffic.',
+        'want_heading' => 'Want more traffic?',
+        'want_body' => 'Use Promote to grow your audience.',
+        'rewards_btn' => 'View rewards analytics',
+        'rewards_note' => 'Rewards data is only available for the last 60 days.',
+        'article_heading' => 'Article link metrics',
+    ];
+
+    /** Overview section texts with defaults filled (fix102). */
+    public static function overviewTexts(array $d): array {
+        $out = self::OVERVIEW_TEXT_DEFAULTS;
+        foreach (($d['texts'] ?? []) as $k => $v) {
+            if (isset($out[$k]) && trim((string)$v) !== '') $out[$k] = (string)$v;
+        }
+        return $out;
+    }
+
+    /**
+     * fix102: parse a quantity the way the user reads it on real
+     * TikTok — "11.8K", "1.2M", "$1,234.50", "58.9%", "+1.8K",
+     * "-46" all round-trip. Null when not a number.
+     */
+    public static function parseQuantity($in): ?float {
+        $s = trim((string)$in);
+        if ($s === '') return null;
+        $s = str_replace([',', '$', '%', ' '], '', $s);
+        $mult = 1.0;
+        if (preg_match('/^([+-]?[0-9]*\.?[0-9]+)([KMB])$/i', $s, $m)) {
+            $mult = ['k' => 1000.0, 'm' => 1000000.0, 'b' => 1000000000.0][strtolower($m[2])];
+            $s = $m[1];
+        }
+        if (!is_numeric($s)) return null;
+        return (float)$s * $mult;
+    }
+
     private static ?array $overviewSeedCache = null;
 
     /** The static Overview seed (src/overview_seed.php, generated). */
@@ -1815,10 +1858,12 @@ final class ProfileService {
             $d = json_decode($raw, true);
             if (is_array($d) && isset($d['tiles'], $d['traffic'], $d['series'], $d['days'])) {
                 $d['is_temp'] = !($d['_edited'] ?? false);
+                $d['texts'] = self::overviewTexts($d);
                 return self::sortOverviewTraffic(self::fillOverviewEmpties($d));
             }
         }
         $seed['is_temp'] = true;
+        $seed['texts'] = self::overviewTexts($seed);
         return self::sortOverviewTraffic(self::fillOverviewEmpties($seed));
     }
 
@@ -2212,34 +2257,52 @@ final class ProfileService {
 
     /**
      * Validate + save one range's Overview edits (Editor Mode). Input:
-     * tiles[i][raw|delta_abs|delta_pct] (6 tiles, seed order),
+     * tiles[i][label|raw|delta_abs|delta_pct] (6 tiles),
      * traffic[i][label|pct] (5 rows), series[metric] = comma-separated
-     * per-day numbers (exactly `days` values, each >= 0). Rewards raw
-     * may be empty (renders "-"). Returns errors (empty = saved).
+     * per-day numbers (exactly `days` values, each >= 0),
+     * texts[key] section headings/bodies, date_label, x_start, x_end,
+     * y_axis[3], chart_start (fix102: everything editable, nothing
+     * locked). Quantities accept K/M/B, $, %, commas (parseQuantity).
+     * Rewards raw may be empty (renders "-"/filled). Missing new
+     * fields keep their current saved values (old forms/tests).
+     * Returns errors (empty = saved).
      */
     public static function updateOverview(int $id, string $range, array $input): array {
         $range = self::overviewRange($range);
         $seed = self::overviewSeed()[$range];
+        $row = Database::pdo()->prepare('SELECT * FROM profiles WHERE id=?');
+        $row->execute([$id]);
+        $profile = $row->fetch(PDO::FETCH_ASSOC);
+        if (!$profile) return ['Profile not found.'];
+        $current = self::overviewFor($profile, $range);
         $errs = [];
         $tilesIn = $input['tiles'] ?? [];
         $tiles = [];
         foreach ($seed['tiles'] as $i => $t) {
             $rawIn = trim((string)($tilesIn[$i]['raw'] ?? ''));
             $key = self::OVERVIEW_KEYS[$i];
+            $label = trim((string)($tilesIn[$i]['label'] ?? ''));
+            if ($label === '') $label = (string)($current['tiles'][$i]['label'] ?? $t['label']);
+            $parsed = self::parseQuantity($rawIn);
             if ($rawIn === '' && $key === 'rewards') {
                 $raw = null;
-            } elseif ($rawIn === '' || !is_numeric($rawIn) || (float)$rawIn < 0) {
-                $errs[] = $t['label'] . ' must be a number ≥ 0.';
+            } elseif ($parsed === null || $parsed < 0) {
+                $errs[] = $label . ' must be a number ≥ 0 (e.g. 11800, 11.8K, $0.00).';
                 continue;
             } else {
-                $raw = $key === 'rewards' ? (float)$rawIn : (int)$rawIn;
+                $raw = $key === 'rewards' ? $parsed : (int)round($parsed);
             }
             $dAbs = trim((string)($tilesIn[$i]['delta_abs'] ?? ''));
             $dPct = trim((string)($tilesIn[$i]['delta_pct'] ?? ''));
+            foreach ([[$dAbs, 'change'], [$dPct, 'change percent']] as [$dv, $dn]) {
+                if ($dv !== '' && self::parseQuantity($dv) === null) {
+                    $errs[] = $label . ' ' . $dn . ' must be a number (e.g. +1.8K, -46, +18.3%).';
+                }
+            }
             $dir = null;
             if ($dAbs !== '') $dir = str_starts_with($dAbs, '-') ? 'down' : 'up';
             $tiles[] = [
-                'label' => $t['label'],
+                'label' => $label,
                 'display' => self::overviewTileDisplay($key, $raw),
                 'raw' => $raw,
                 'delta_abs' => $dAbs === '' ? null : $dAbs,
@@ -2247,52 +2310,117 @@ final class ProfileService {
                 'dir' => $dir,
             ];
         }
-        $trafficIn = $input['traffic'] ?? [];
+        $trafficIn = array_values(is_array($input['traffic'] ?? null) ? $input['traffic'] : []);
         $traffic = [];
-        foreach ($seed['traffic'] as $i => $row) {
-            $label = trim((string)($trafficIn[$i]['label'] ?? ''));
-            $pctIn = trim((string)($trafficIn[$i]['pct'] ?? ''));
+        // fix102: traffic rows are add/delete/reorder-able (board
+        // data-points pattern) — 1..10 rows, fully-empty rows skipped.
+        foreach ($trafficIn as $i => $trowIn) {
+            if (trim((string)($trowIn['label'] ?? '')) === '' && trim((string)($trowIn['pct'] ?? '')) === '') continue;
+            $trow = $seed['traffic'][$i] ?? ['label' => 'Source ' . ($i + 1)];
+            $label = trim((string)($trowIn['label'] ?? ''));
+            $pctIn = trim((string)($trowIn['pct'] ?? ''));
+            $pct = self::parseQuantity($pctIn);
             if ($label === '') $errs[] = 'Traffic row ' . ($i + 1) . ' needs a label.';
-            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
-                $errs[] = 'Traffic "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
+            if ($pct === null || $pct < 0 || $pct > 100) {
+                $errs[] = 'Traffic "' . ($label !== '' ? $label : $trow['label']) . '" must be a percentage 0–100.';
                 continue;
             }
-            $traffic[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
+            $traffic[] = ['label' => $label !== '' ? $label : $trow['label'], 'pct' => $pct];
         }
         $seriesIn = $input['series'] ?? [];
         $series = [];
         foreach (self::OVERVIEW_KEYS as $key) {
             $text = trim((string)($seriesIn[$key] ?? ''));
             if ($text === '') {
-                // Empty series keeps the current one (seed or saved).
-                $series[$key] = $seed['series'][$key];
+                // Empty series keeps the CURRENT one (saved or seed) —
+                // fix102: was seed-only, silently reverting saved data.
+                $series[$key] = $current['series'][$key] ?? $seed['series'][$key];
                 continue;
             }
             $parts = array_map('trim', explode(',', $text));
             $vals = [];
             $bad = false;
-            foreach ($parts as $p) {
-                if ($p === '' || !is_numeric($p) || (float)$p < 0) {
-                    $bad = true;
-                    break;
-                }
-                $vals[] = (float)$p;
+            foreach ($parts as $part) {
+                $v = self::parseQuantity($part);
+                if ($v === null || $v < 0) { $bad = true; break; }
+                $vals[] = $v;
             }
-            if ($bad || count($vals) !== (int)$seed['days']) {
-                $errs[] = 'The ' . $key . ' chart series must have exactly ' . $seed['days'] . ' numbers (one per day), each ≥ 0.';
+            if ($bad || count($vals) < 2 || count($vals) > 400) {
+                $errs[] = 'The ' . $key . ' chart series needs 2–400 numbers, each ≥ 0.';
                 continue;
             }
             $series[$key] = $vals;
         }
+        // fix102: data-points rows (board pattern) ride in
+        // points_json[metric] = [{label,value},...] — one hidden field
+        // per graph so 365-day rows stay under max_input_vars.
+        $seriesLabels = $current['series_labels'] ?? [];
+        foreach (($input['points_json'] ?? []) as $key => $json) {
+            if (!in_array($key, self::OVERVIEW_KEYS, true)) continue;
+            $rows = json_decode((string)$json, true);
+            if (!is_array($rows) || count($rows) < 2 || count($rows) > 400) {
+                $errs[] = 'The ' . $key . ' graph needs 2–400 data points.';
+                continue;
+            }
+            $vals = []; $labels = []; $bad = false;
+            foreach ($rows as $r) {
+                $v = self::parseQuantity($r['value'] ?? '');
+                if ($v === null || $v < 0) { $bad = true; break; }
+                $vals[] = $v;
+                $labels[] = mb_substr(trim((string)($r['label'] ?? '')), 0, 30);
+            }
+            if ($bad) { $errs[] = 'The ' . $key . ' graph points must be numbers ≥ 0.'; continue; }
+            $series[$key] = $vals;
+            $seriesLabels[$key] = $labels;
+        }
+        // fix102: section texts / date / axis labels — editable,
+        // missing keys keep current values.
+        $texts = self::overviewTexts($current);
+        foreach (($input['texts'] ?? []) as $k => $v) {
+            if (!isset(self::OVERVIEW_TEXT_DEFAULTS[$k])) continue;
+            $v = trim((string)$v);
+            if ($v === '') { $errs[] = 'The "' . self::OVERVIEW_TEXT_DEFAULTS[$k] . '" text cannot be empty.'; continue; }
+            $texts[$k] = mb_substr($v, 0, 300);
+        }
+        $data = $current;
+        unset($data['is_temp']);
+        foreach (['date_label', 'x_start', 'x_end'] as $f) {
+            if (isset($input[$f])) {
+                $v = trim((string)$input[$f]);
+                if ($v === '') $errs[] = 'The ' . str_replace('_', ' ', $f) . ' cannot be empty.';
+                else $data[$f] = mb_substr($v, 0, 60);
+            }
+        }
+        if (isset($input['y_axis']) && is_array($input['y_axis'])) {
+            $axis = [];
+            foreach ([0, 1, 2] as $ai) {
+                $v = trim((string)($input['y_axis'][$ai] ?? ''));
+                $pv = self::parseQuantity($v);
+                if ($v === '' || $pv === null || $pv < 0) $errs[] = 'Chart Y-axis labels must be numbers (e.g. 2.4K, 1.6K, 809).';
+                else $axis[] = $v;
+            }
+            if (count($axis) === 3) $data['y_axis'] = $axis;
+        }
+        if (isset($input['chart_start']) && trim((string)$input['chart_start']) !== '') {
+            $cs = trim((string)$input['chart_start']);
+            $parts = explode('-', $cs);
+            if (count($parts) !== 3 || !checkdate((int)$parts[1], (int)$parts[2], (int)$parts[0])) {
+                $errs[] = 'Chart start date must be a valid date.';
+            } else {
+                $data['chart_start'] = $cs;
+                $data['chart_end'] = date('Y-m-d', strtotime($cs) + ((int)$seed['days'] - 1) * 86400);
+            }
+        }
         if ($errs) return $errs;
-        if (count($tiles) !== 6 || count($traffic) !== 5) return ['Overview data is incomplete — please fill every field.'];
-        $row = Database::pdo()->prepare('SELECT id FROM profiles WHERE id=?');
-        $row->execute([$id]);
-        if (!$row->fetch()) return ['Profile not found.'];
-        $data = $seed;
+        if (count($tiles) !== 6 || count($traffic) < 1 || count($traffic) > 10) return ['Overview data is incomplete — traffic needs 1–10 rows.'];
         $data['tiles'] = $tiles;
+        // Auto-sort traffic descending % on commit (established rule).
+        usort($traffic, fn($a, $b) => $b['pct'] <=> $a['pct']);
         $data['traffic'] = $traffic;
         $data['series'] = $series;
+        if ($seriesLabels) $data['series_labels'] = $seriesLabels;
+        $data['texts'] = $texts;
+        $data['days'] = (int)$seed['days'];
         $data['_edited'] = true;
         $col = self::overviewColumn($range);
         Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
