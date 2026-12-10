@@ -886,7 +886,7 @@ $fmtDateShort = function (string $d): string {
       </div>
       <?php if (!$edit): ?>
         <div class="pa-chart" id="pa-followers-chart" aria-label="Followers per-day chart">
-          <svg id="pa-followers-chart-svg" viewBox="0 0 560 210" role="img" aria-label="Followers per-day chart"></svg>
+          <svg id="pa-followers-chart-svg" viewBox="0 0 560 300" role="img" aria-label="Followers per-day chart"></svg>
           <div class="pa-tooltip" id="pa-followers-tooltip" hidden></div>
         </div>
       <?php else: ?>
@@ -1030,9 +1030,9 @@ $fmtDateShort = function (string $d): string {
       <?php if ($edit): ?>
         <div class="pa-followers-edit-block">
           <label class="pa-series-label" for="fma-sentence">“Most active” sentence</label>
+          <input class="pa-in pa-followers-sentence-in" id="fma-sentence" type="text" name="fmost_active[sentence]" value="<?= e($fMaVal('sentence')) ?>" aria-label="Most active sentence">
           <label class="pa-series-label" for="fma-hours-date">Most active date</label>
           <input class="pa-in pa-followers-sentence-in" id="fma-hours-date" type="text" name="fmost_active[hours_date]" value="<?= e($oldF['fmost_active']['hours_date'] ?? $followers['most_active']['hours_date']) ?>" aria-label="Most active date">
-          <input class="pa-in pa-followers-sentence-in" id="fma-sentence" type="text" name="fmost_active[sentence]" value="<?= e($fMaVal('sentence')) ?>" aria-label="Most active sentence">
           <p class="pa-series-hint">The dark peak bar and its tooltip follow the numbers below automatically; the sentence above is the wording shown (real TikTok’s says Nov 30 at 1pm even though the Days peak is Nov 29).</p>
           <h3>Followers per hour (12am – 11pm)</h3>
           <div class="pa-followers-edit-grid">
@@ -1051,11 +1051,11 @@ $fmtDateShort = function (string $d): string {
         <p class="pa-followers-sentence" id="pa-followers-sentence"><?= e($followers['most_active']['sentence']) ?></p>
         <p class="pa-followers-nav"><button type="button" class="pa-followers-nav-btn" data-pa-followers-nav="-1" aria-label="Previous day">‹</button> <span id="pa-followers-nav-date"><?= e($followers['most_active']['hours_date']) ?></span> <button type="button" class="pa-followers-nav-btn" data-pa-followers-nav="1" aria-label="Next day">›</button></p>
         <div class="pa-followers-bars" id="pa-followers-hours-wrap">
-          <svg id="pa-followers-hours-svg" viewBox="0 0 560 210" role="img" aria-label="Followers by hour"></svg>
+          <svg id="pa-followers-hours-svg" viewBox="0 0 560 300" role="img" aria-label="Followers by hour"></svg>
           <div class="pa-tooltip pa-followers-bar-tooltip" id="pa-followers-hours-tooltip" hidden></div>
         </div>
         <div class="pa-followers-bars" id="pa-followers-days-wrap" hidden>
-          <svg id="pa-followers-days-svg" viewBox="0 0 560 210" role="img" aria-label="Followers by day"></svg>
+          <svg id="pa-followers-days-svg" viewBox="0 0 560 300" role="img" aria-label="Followers by day"></svg>
           <div class="pa-tooltip pa-followers-bar-tooltip" id="pa-followers-days-tooltip" hidden></div>
         </div>
       <?php endif; ?>
@@ -2711,7 +2711,7 @@ $fmtDateShort = function (string $d): string {
     var series = d.series[isNet ? 'net' : 'total'] || [];
     var axis = isNet ? (d.y_axis_net || []) : (d.y_axis_total || []);
     var n = series.length;
-    var W = 560, H = 210, L = 8, R = 492, T = 10, B = 168;
+    var W = 560, H = 300, L = 8, R = 492, T = 26, B = 270;
     var X = function (i) { return n <= 1 ? L : L + (R - L) * i / (n - 1); };
     var Y, fillBase;
     if (isNet) {
@@ -2758,7 +2758,7 @@ $fmtDateShort = function (string $d): string {
     [['start', L, 'start'], ['end', R, 'end']].forEach(function (pair) {
       var tx = document.createElementNS(NS, 'text');
       tx.setAttribute('x', pair[1]);
-      tx.setAttribute('y', 196);
+      tx.setAttribute('y', 292);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', pair[2]);
       tx.textContent = pair[0] === 'start' ? d.x_start : d.x_end;
@@ -2892,7 +2892,7 @@ $fmtDateShort = function (string $d): string {
   function renderFollowersBarChart(svg, tooltip, values, labels, yAxis, peakIdx, tipLabel) {
     if (!svg) return;
     var max = parseAxis(yAxis[0]) || 1;
-    var W = 560, H = 210, L = 8, R = 492, T = 10, B = 168;
+    var W = 560, H = 300, L = 8, R = 492, T = 31, B = 240;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var n = values.length;
     var slot = (R - L) / n;
@@ -2937,7 +2937,7 @@ $fmtDateShort = function (string $d): string {
       var tx = document.createElementNS(NS, 'text');
       var cx = L + (li + 0.5) * slot;
       tx.setAttribute('x', Math.min(R, Math.max(L, cx)));
-      tx.setAttribute('y', 196);
+      tx.setAttribute('y', 286);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', 'middle');
       tx.textContent = li < labels.length ? labels[li] : '';
@@ -2990,6 +2990,9 @@ $fmtDateShort = function (string $d): string {
       var hw = $('#pa-followers-hours-wrap'), dw = $('#pa-followers-days-wrap');
       if (hw) hw.hidden = currentFollowersMa !== 'hours';
       if (dw) dw.hidden = currentFollowersMa !== 'days';
+      var sent = $('#pa-followers-sentence'), nav = document.querySelector('.pa-followers-nav');
+      if (sent) sent.hidden = currentFollowersMa !== 'hours';
+      if (nav) nav.hidden = currentFollowersMa !== 'hours';
     });
   });
 
