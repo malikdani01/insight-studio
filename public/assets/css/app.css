@@ -3498,3 +3498,13 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .fx131-editing .pf-player-play{display:none!important}
 
 html,body{touch-action:pan-x pan-y}
+
+/* fix134 pull-to-refresh (recording 94a0e11d): spinner top-centre */
+.fx134-ptr{position:fixed;left:50%;top:64px;width:26px;height:26px;margin-left:-13px;border-radius:50%;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;z-index:9997;opacity:0;pointer-events:none;box-sizing:border-box}
+.fx134-ptr.light{border-color:rgba(0,0,0,.15);border-top-color:#161823;top:54px}
+.fx134-ptr.spin{animation:fx134-rot .7s linear infinite;opacity:1}
+@keyframes fx134-rot{to{transform:rotate(360deg)}}
+html,body{overscroll-behavior-y:none}
+/* fix134b: Chrome orange PTR circle + page fade hatao, real 94a0 exact */
+html,body,.tk-feed,.tk-feed-list,.tk-inbox,.pf-page{overscroll-behavior:none!important}
+.fx134-nofade *{animation:none!important;transition:none!important}

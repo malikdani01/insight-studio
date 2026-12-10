@@ -321,12 +321,12 @@
 // auto-distribute REMOVED (type % = fill that % only) — v121.
 // fix105: Overview chart labels all 6 graphs — v122.
 // fix123 (2026-12-11): tabs auto-scroll centred - v140 (analytics.php inline JS; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v150';
+const CACHE = 'insight-studio-v151';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=150',
-  '/assets/js/app.js?v=150',
+  '/assets/css/app.css?v=151',
+  '/assets/js/app.js?v=151',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',

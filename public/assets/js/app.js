@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v150';
+const SHELL_VERSION = 'insight-studio-v151';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3036,6 +3036,7 @@ document.addEventListener('DOMContentLoaded', () => {
 (function () {
   if (typeof document === 'undefined' || typeof location === 'undefined') return;
   var path = location.pathname, edit = /[?&]mode=edit/.test(location.search);
+  if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('fx134-ptr')) { sessionStorage.removeItem('fx134-ptr'); document.documentElement.classList.add('fx134-nofade'); return; }
   function dots(ms) {
     var d = document.createElement('div');
     d.className = 'fx124-dots'; d.innerHTML = '<i></i><i></i><i></i>';
@@ -3092,3 +3093,57 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // fix132: bottom-nav pages idle prefetch (instant Home/Friends/Inbox/Profile)
 (function(){if(typeof document==='undefined')return;function pf(){document.querySelectorAll('a[href="/home"],a[href="/friends"],a[href="/inbox"],a[href^="/profiles/"]').forEach(function(a){try{fetch(a.getAttribute('href'),{credentials:'same-origin'}).catch(function(){});}catch(e){}});}if('requestIdleCallback' in window)requestIdleCallback(pf,{timeout:2500});else if(typeof setTimeout!=='undefined')setTimeout(pf,1500);})();
+
+/* fix134 pull-to-refresh Home/Friends/Inbox/Profile (recording
+   94a0e11d): upar se neeche pull, spinner, release par load,
+   wahi data refresh. Editor/player par nahi. */
+(function () {
+  if (typeof document === 'undefined' || typeof location === 'undefined') return;
+  var path = location.pathname;
+  var feed = path === '/home' || path === '/friends';
+  var light = path === '/inbox' || /^\/profiles\/\d+$/.test(path);
+  if (!feed && !light) return;
+  if (/[?&](mode=edit|video=)/.test(location.search)) return;
+  var scroller = feed ? document.querySelector('.tk-feed-list') : null;
+  var content = feed ? scroller : document.querySelector(light && path === '/inbox' ? '.tk-inbox' : '.pf-page');
+  if (!content) return;
+  var spin = document.createElement('div');
+  spin.className = 'fx134-ptr' + (light ? ' light' : '');
+  spin.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(spin);
+  var startY = 0, startX = 0, dy = 0, pulling = false, busy = false;
+  function atTop() { return scroller ? scroller.scrollTop <= 0 : window.scrollY <= 0; }
+  function setPull(v) {
+    var t = Math.min(90, Math.max(0, v * 0.45));
+    content.style.transform = t ? 'translateY(' + t + 'px)' : '';
+    spin.style.opacity = Math.min(1, t / 56);
+    spin.style.transform = 'rotate(' + (t * 4) + 'deg)';
+  }
+  document.addEventListener('touchstart', function (e) {
+    if (busy || e.touches.length !== 1 || !atTop()) { pulling = false; return; }
+    startY = e.touches[0].clientY; startX = e.touches[0].clientX; dy = 0; pulling = true;
+    content.style.transition = 'none';
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!pulling || busy) return;
+    dy = e.touches[0].clientY - startY;
+    var dx = Math.abs(e.touches[0].clientX - startX);
+    if (dy > 8 && dy > dx && atTop()) { e.preventDefault(); setPull(dy); }
+    else if (dy < 0) { pulling = false; setPull(0); }
+  }, { passive: false });
+  function end() {
+    if (!pulling || busy) return;
+    pulling = false;
+    content.style.transition = 'transform .25s ease-out';
+    if (dy >= 64) {
+      busy = true;
+      setPull(124);
+      spin.style.transform = '';
+      spin.classList.add('spin');
+      try { sessionStorage.setItem('fx134-ptr', '1'); } catch (e) {} setTimeout(function () { location.reload(); }, 900);
+    } else setPull(0);
+    dy = 0;
+  }
+  document.addEventListener('touchend', end, { passive: true });
+  document.addEventListener('touchcancel', end, { passive: true });
+})();

@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v150')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v151')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5747,7 +5747,7 @@ $shellHashes = [
     // fix132 (2026-12-11): instant nav SWR+prefetch - v149.
     'insight-studio-v149' => ['app.js' => '26ea58959390fbef08f81f241c8297b3', 'app.css' => '5062887a3c7be132d5175e730c005560'],
     // fix133 (2026-12-11): zoom off viewport - v150.
-    'insight-studio-v150' => ['app.js' => '8d1e259f06313e57655ec7736147843e', 'app.css' => '1599fdc64d3fe4a23ff721a23c4432e8'],
+    'insight-studio-v151' => ['app.js' => 'e753add602c30a83b6ae0a794804519e', 'app.css' => 'b3b06467b78ed039aeb22067558b6fa1'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
     'insight-studio-v123' => ['app.js' => 'a7b4de59891e5154b700db801887aa81', 'app.css' => 'a85241ef104d4bc6b063b64e7b7ab160'],
     // fix105 (2026-12-10): Overview chart labels all 6 graphs - v122 + hashes.
@@ -8810,8 +8810,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v150')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=150'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v151')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=151'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8849,8 +8849,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v150')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=150'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v151')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=151'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
