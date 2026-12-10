@@ -113,7 +113,7 @@ $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
     <button type="button" class="tk-rail-item tk-heart<?= !empty($item['liked']) ? ' tk-liked' : '' ?>" aria-label="Like video"><span class="tk-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="tk-rail-count tk-likes-count"><?= e((string)($item['likes'] ?? '')) ?></span></button>
     <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-comment" aria-hidden="true"></span><span class="tk-rail-count"><?= e($commentsLabel) ?></span></span>
     <button type="button" class="tk-rail-item tk-bookmark<?= !empty($item['saved']) ? ' tk-saved' : '' ?>" aria-label="Save video"><span class="tk-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="tk-rail-count tk-saves-count"><?= e($savesLabel) ?></span></button>
-    <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-share" aria-hidden="true"></span><span class="tk-rail-count"><?= e($sharesLabel) ?></span></span>
+    <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-share" aria-hidden="true"><img src="/assets/img/rail-share-real.png" alt=""></span><span class="tk-rail-count"><?= e($sharesLabel) ?></span></span>
     <?php /* fix67: the spinning disc shows the REAL music cover
        stored as a local file (music_cover_path) when the fetch saved
        one; else the remote music_cover URL; else the empty disc. */ ?>

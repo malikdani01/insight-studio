@@ -1252,6 +1252,31 @@ check('fix90: scope — avatar 97px, top bar, tabs and grid rules UNCHANGED',
     && str_contains($cssSrc, '.pf-top{position:sticky;top:0;z-index:30;background:#fff;height:44px;padding:0 12px 0 11px;')
     && str_contains($cssSrc, '.pf-tabs{position:sticky;top:44px;z-index:20;background:#fff;display:flex;justify-content:space-evenly;align-items:stretch;height:34px;margin-top:11.5px}')
     && str_contains($cssSrc, '.pf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}'));
+// fix89 (2026-12-10): Home/Friends share icon is the cropped real
+// TikTok icon (user-approved preview verbatim; player untouched —
+// three dots there, no share). Ink 27.5x26.5, cx362.5, top732.0.
+check('fix89: cropped real share asset exists (210x198 RGBA) and old rail-share.png untouched (fix26 original SHA-256)',
+    (static function (): bool {
+        $new = __DIR__ . '/../public/assets/img/rail-share-real.png';
+        $old = __DIR__ . '/../public/assets/img/rail-share.png';
+        if (!is_file($new) || !is_file($old)) return false;
+        $info = getimagesize($new);
+        return $info !== false && $info[0] === 210 && $info[1] === 198
+            && hash_file('sha256', $new) === '8a853aa130e188d63eb9a1499101cd2a5bb530e6500c42d5c94065b7df3a206b'
+            && hash_file('sha256', $old) === '53d0548dded809aa2193373ef11146cd2c95e11a3f32c6b7c64496959a8a845d';
+    })());
+check('fix89: shared feed item renders cropped share img inside .tk-ico-share (Home+Friends; player untouched)',
+    str_contains(file_get_contents(__DIR__ . '/../views/feed/_item.php'),
+        '<span class="tk-rail-ico tk-ico-share" aria-hidden="true"><img src="/assets/img/rail-share-real.png" alt=""></span>'));
+check('fix89: share CSS is the previewed fitted box (30.6x28.85, margin -3.18px, translate -0.2/0.9, mask dropped) + img fills box',
+    str_contains($cssSrc, '.tk-ico-share{width:30.6px;height:28.85px;margin:-3.18px 0;transform:translate(-0.2px,0.9px);background:none;-webkit-mask-image:none;mask-image:none;flex:none}')
+    && str_contains($cssSrc, '.tk-ico-share img{display:block;width:100%;height:100%}')
+    && !str_contains($cssSrc, 'mask-image:url(/assets/img/rail-share.png)'));
+check('fix89: scope — heart/comment/bookmark/disc rail rules UNCHANGED',
+    str_contains($cssSrc, '.tk-ico-heart{width:28px;height:24px;')
+    && str_contains($cssSrc, '.tk-ico-comment{width:28px;height:26px;')
+    && str_contains($cssSrc, '.tk-ico-bookmark{width:21.5px;height:23.5px;')
+    && str_contains($cssSrc, '.tk-disc{width:42px;height:42px;'));
 check('p2: chart tooltip abbreviates at 1K (1.5K) and shows rewards as dollars',
     str_contains($anSrc, 'function fmtTooltip(key, v)')
     && str_contains($anSrc, "if (v >= 1000) return trimNum(v / 1000) + 'K';")
@@ -4935,7 +4960,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v109')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v110')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5423,6 +5448,10 @@ $shellHashes = [
     // (v108 already taken by fix91) + new hashes (app.css only; app.js
     // SHELL_VERSION bump).
     'insight-studio-v109' => ['app.js' => '55eaa0877fd440fe502f88ceab611669', 'app.css' => '71a45808236a42f9d4a21fe4a09b0ab4'],
+    // fix89 (2026-12-10): Home/Friends share icon is the cropped real
+    // TikTok icon (rail-share-real.png, user-approved preview) — v110
+    // + new hashes (app.css + _item.php + new asset; app.js bump).
+    'insight-studio-v110' => ['app.js' => '58463a4d29efade1a1b7b6961efb7a79', 'app.css' => 'c8478fb7277ca1fc410f27bbf88e6503'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -7647,7 +7676,7 @@ check('h10: rail icons are the user PNGs through a mask at the measured sizes (n
             && str_contains($s9Css, '.tk-ico-heart{width:28px;height:24px')
             && str_contains($s9Css, '.tk-ico-comment{width:28px;height:26px')
             && str_contains($s9Css, '.tk-ico-bookmark{width:21.5px;height:23.5px')
-            && str_contains($s9Css, '.tk-ico-share{width:29.5px;height:22.5px')
+            && str_contains($s9Css, '.tk-ico-share{width:30.6px;height:28.85px')
             && str_contains($s9Css, '.tk-heart.tk-liked .tk-rail-ico{background-color:#fe2c55')
             && str_contains($s9Css, '.tk-bookmark.tk-saved .tk-rail-ico{background-color:#ffd93b');
     })());
@@ -7884,7 +7913,7 @@ check('fix27: rail sizes (Steer 18+22+24, agent-measured on FIVE shots) — avat
     && str_contains($s9Css, '.tk-ico-comment{width:28px;height:26px')
     && str_contains($s9Css, '.tk-disc{width:42px;height:42px')
     && str_contains($s9Css, '.tk-ico-bookmark{width:21.5px;height:23.5px')
-    && str_contains($s9Css, '.tk-ico-share{width:29.5px;height:22.5px')
+    && str_contains($s9Css, '.tk-ico-share{width:30.6px;height:28.85px')
     && str_contains($s9Css, '.tk-rail-plus{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);z-index:2;width:20px;height:20px'));
 check('fix27: profile player rail matches the feed rail exactly (Steer 18+19+21+24) — avatar 35, heart 28×24, comment 28×26, bookmark 21.5×23.5, disc 35 (was 40; real player disc 105px in the new PLAYER shot = 9.72% of width = 35.0 CSS, and the player disc renders at its box size); three-dot stays 22×5 proportional (never forced square) — SUPERSEDED by fix29 (2026-12-08): user-directed enlargement, shared rail — avatar 35→44, heart 28×24→34×32, comment 28×26→35×34, bookmark 21.5×23.5→28×34, disc 35→42, rail gap 14→20 — PARTLY REVERTED by fix31 (2026-12-08): user — the player rail reverts the SAME way as the feed rail (heart/comment/bookmark back to fix27; avatar 44 + disc 42 KEPT; player gap 20→14, player rail-item font 14→12)',
     str_contains($s9Css, '.pf-player-rail-avatar{width:44px;height:44px')
@@ -8470,9 +8499,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: shell file changed — CACHE v109 (fix90 merged as v109 after fix91\'s v108: Profile plus disc/glyph centred + three-lines 17.5px, user-approved preview; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v109')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=109'));
+check('fix36: shell file changed — CACHE v110 (fix89: cropped real share icon Home/Friends, user-approved preview; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v110')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=110'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8509,9 +8538,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: shell file changed — CACHE v109 (fix90 merged as v109 after fix91\'s v108: Profile plus disc/glyph centred + three-lines 17.5px, user-approved preview; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v109')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=109'));
+check('fix37: shell file changed — CACHE v110 (fix89: cropped real share icon Home/Friends, user-approved preview; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v110')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=110'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

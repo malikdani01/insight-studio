@@ -293,11 +293,14 @@
 // fix90 (2026-12-10): Profile plus disc/glyph centred + three-lines
 // icon 21.5 -> 17.5px (user-approved preview) — merged as v109 (v108
 // already taken by fix91) + new hashes (app.css only; app.js bump).
-const CACHE = 'insight-studio-v109';
+// fix89 (2026-12-10): Home/Friends share icon is the cropped real
+// TikTok icon (rail-share-real.png, user-approved preview) — v110
+// + new hashes (app.css + _item.php + new asset; app.js bump).
+const CACHE = 'insight-studio-v110';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=109',
-  '/assets/js/app.js?v=109',
+  '/assets/css/app.css?v=110',
+  '/assets/js/app.js?v=110',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
