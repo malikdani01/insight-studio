@@ -50,16 +50,16 @@
 // Round 28 (2026-12-04): app.css changed (Viewers Age card scoped
 // matching) — v10 + new app.css hash; app.js unchanged.
 // Round 29 (2026-12-04): app.js changed (bottom sheets now stack —
-   one layer per open sheet, no body overflow lock) and app.css
-   changed (Locations card scoped matching + sheet system: 0.50
-   backdrop, 10px corners, compact head, muted Others text, city
-   rows) — v11 + new hashes for both.
+//   one layer per open sheet, no body overflow lock) and app.css
+//   changed (Locations card scoped matching + sheet system: 0.50
+//   backdrop, 10px corners, compact head, muted Others text, city
+//   rows) — v11 + new hashes for both.
 // Round 30 (2026-12-04): app.js changed (scrubber --fill: the played
-   part of the track fills black behind the thumb, both players)
-   and app.css changed (Engagement cards scoped matching: wide
-   8px cards, 12px descriptions, square Likes preview, thin Likes
-   slider, Engagement-only 158px bottom gap) and Chart.php changed
-   (dynamic pct-curve y-scale) — v12 + new hashes for both.
+//   part of the track fills black behind the thumb, both players)
+//   and app.css changed (Engagement cards scoped matching: wide
+//   8px cards, 12px descriptions, square Likes preview, thin Likes
+//   slider, Engagement-only 158px bottom gap) and Chart.php changed
+//   (dynamic pct-curve y-scale) — v12 + new hashes for both.
 // Round 31 (2026-12-05): app.js changed (SHELL_VERSION marker +
 // upload file-name feedback) and app.css changed (whole-row sheet
 // tap targets + upload file-name line) — v13 + new hashes for both.
@@ -320,11 +320,13 @@
 // fix104 (2026-12-10): board Chart labels editor section + traffic
 // auto-distribute REMOVED (type % = fill that % only) — v121.
 // fix105: Overview chart labels all 6 graphs — v122.
-const CACHE = 'insight-studio-v138';
+// fix123 (2026-12-11): tabs auto-scroll centred - v140 (analytics.php inline JS; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v145';
+const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=138',
-  '/assets/js/app.js?v=138',
+  '/assets/css/app.css?v=145',
+  '/assets/js/app.js?v=145',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
@@ -347,9 +349,51 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE && k !== VIDEO_CACHE).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
+});
+
+async function rangedVideoResponse(req, full) {
+  const range = req.headers.get('range');
+  if (!range) return full;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!m || (m[1] === '' && m[2] === '')) return full;
+  const buf = await full.arrayBuffer();
+  const size = buf.byteLength;
+  let start, end;
+  if (m[1] === '') { start = Math.max(0, size - Number(m[2])); end = size - 1; }
+  else { start = Number(m[1]); end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1); }
+  if (start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } });
+  return new Response(buf.slice(start, end + 1), { status: 206, headers: {
+    'Content-Type': full.headers.get('content-type') || 'video/mp4',
+    'Content-Range': 'bytes ' + start + '-' + end + '/' + size,
+    'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1),
+    'Cache-Control': 'public, max-age=31536000, immutable'
+  }});
+}
+async function permanentVideo(req) {
+  const cache = await caches.open(VIDEO_CACHE);
+  const hit = await cache.match(req.url);
+  if (hit) return rangedVideoResponse(req, hit);
+  const res = await fetch(req.url, { credentials: 'same-origin' }); // full file, no Range
+  if (res.ok) await cache.put(req.url, res.clone());
+  return rangedVideoResponse(req, res);
+}
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  if (data.type !== 'SYNC_PERMANENT_VIDEOS' || !Array.isArray(data.urls)) return;
+  const wanted = data.urls.filter((u) => typeof u === 'string' && u.startsWith('/storage/profile-videos/'))
+    .map((u) => new URL(u, self.location.origin).href);
+  event.waitUntil((async () => {
+    const cache = await caches.open(VIDEO_CACHE);
+    const keep = new Set(wanted);
+    for (const req of await cache.keys()) if (!keep.has(req.url)) await cache.delete(req); // purani profile delete
+    for (const url of wanted) { // sequential: phone/server par burst nahi
+      if (await cache.match(url)) continue;
+      try { const res = await fetch(url, { credentials: 'same-origin' }); if (res.ok) await cache.put(url, res); } catch (e) {}
+    }
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
@@ -358,6 +402,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  if (url.pathname.startsWith('/storage/profile-videos/')) {
+    event.respondWith(permanentVideo(req).catch(() => fetch(req)));
+    return;
+  }
   // Static assets: cache-first.
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/app-icons/') || url.pathname === '/manifest.webmanifest') {
     event.respondWith(

@@ -1212,12 +1212,28 @@ $fmtDateShort = function (string $d): string {
     underline.style.width = btn.offsetWidth + 'px';
     underline.style.left = btn.offsetLeft + 'px';
   }
+  // fix123 (recording 2026-12-11 00:08): selecting a tab auto-scrolls
+  // the tab row so the selected tab sits centred — Overview scroll 0
+  // (centre clamped), Content centred exact, Viewers centred,
+  // Followers at max scroll (real has LIVE after Followers, ours has
+  // NO Live tab, so max = Followers fully in view). Reverse taps
+  // scroll back to the same settled positions. Smooth on tap,
+  // instant on page open / resize.
+  function scrollTabIntoView(btn, smooth) {
+    if (!btn || !tabsNav) return;
+    var max = Math.max(0, tabsNav.scrollWidth - tabsNav.clientWidth);
+    var target = btn.offsetLeft - (tabsNav.clientWidth - btn.offsetWidth) / 2;
+    target = Math.max(0, Math.min(max, target));
+    if (tabsNav.scrollTo) tabsNav.scrollTo({ left: target, behavior: smooth ? 'smooth' : 'auto' });
+    else tabsNav.scrollLeft = target;
+  }
   $$('.pa-tab').forEach(function (btn) {
     btn.addEventListener('click', function () {
       $$('.pa-tab').forEach(function (b) { b.classList.remove('on'); b.setAttribute('aria-selected', 'false'); });
       btn.classList.add('on');
       btn.setAttribute('aria-selected', 'true');
       moveUnderline(btn);
+      scrollTabIntoView(btn, true);
       var key = btn.getAttribute('data-pa-tab');
       currentTab = key;
       // Step 4: the edit form saves the tab it was opened on — keep
@@ -1253,7 +1269,7 @@ $fmtDateShort = function (string $d): string {
       // (~1.4s) then fades in; Content/Viewers/Overview tabs swap
       // instantly with the same fade. Editor Mode never skeletons.
       var shown = $('[data-pa-panel="' + key + '"]');
-      if (shown && !PA_EDIT && (key === 'followers')) {
+      if (shown && !PA_EDIT && (key === 'followers' || key === 'viewers')) {
         shown.classList.remove('pa-loaded'); shown.classList.add('pa-loading');
         setTimeout(function () { shown.classList.remove('pa-loading'); shown.classList.add('pa-loaded'); }, 1400);
       } else if (shown && !PA_EDIT) {
@@ -1270,8 +1286,9 @@ $fmtDateShort = function (string $d): string {
     var ti = $('#pa-edit-tab');
     if (ti) ti.value = currentTab;
   });
-  window.addEventListener('resize', function () { moveUnderline($('.pa-tab.on')); });
+  window.addEventListener('resize', function () { moveUnderline($('.pa-tab.on')); scrollTabIntoView($('.pa-tab.on'), false); });
   moveUnderline($('.pa-tab.on'));
+  scrollTabIntoView($('.pa-tab.on'), false);
 
   /* ---- Content tab ("Your top posts", Step 3) ---- */
   // Server-side initial render (default range + Most views) matches
@@ -1347,6 +1364,7 @@ $fmtDateShort = function (string $d): string {
     isCustom = false;
     customLabel = null;
     pills.forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-pa-range') === key); });
+    $$('.pa-tile[data-pa-tile]').forEach(function (t, i) { t.classList.toggle('on', i === 0); }); currentMetric = KEYS[0];
     if (dateLabel) dateLabel.textContent = d.date_label;
     // Tiles
     $$('.pa-tile').forEach(function (tile, i) {
@@ -1504,7 +1522,7 @@ $fmtDateShort = function (string $d): string {
   /* ---- Tile selection + chart metric ---- */
   $$('.pa-tile[data-pa-tile]').forEach(function (tile) {
     function select() {
-      $$('.pa-tile').forEach(function (t) { t.classList.remove('on'); });
+      $$('.pa-tile[data-pa-tile]').forEach(function (t) { t.classList.remove('on'); });
       tile.classList.add('on');
       currentMetric = tile.getAttribute('data-pa-tile');
       syncRewardsUi();
@@ -2080,6 +2098,7 @@ $fmtDateShort = function (string $d): string {
     // Pills (both sets stay in sync — the range is page-wide).
     $$('.pa-pill[data-pa-viewers-range]').forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-pa-viewers-range') === key); });
     $$('.pa-pill[data-pa-range]').forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-pa-range') === key); });
+    $$('[data-pa-viewers-tile]').forEach(function (t, i) { t.classList.toggle('on', i === 0); }); currentViewersMetric = 'total';
     var dl = $('[data-pa-viewers-date-label]');
     if (dl) dl.textContent = d.date_label;
     // Tiles
@@ -2608,11 +2627,11 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-viewers-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
-      var fpanel = $('[data-pa-panel="followers"]');
-      if (fpanel && !fpanel.hidden && key !== currentRange) {
-        fpanel.classList.add('pa-loading');
-        $$('.pa-pill[data-pa-followers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
-        fpanel.classList.remove('pa-loaded'); setTimeout(function(){ fpanel.classList.remove('pa-loading'); renderRange(key); fpanel.classList.add('pa-loaded'); }, 1400);
+      var vpanel = $('[data-pa-panel="viewers"]');
+      if (vpanel && !vpanel.hidden && key !== currentRange) {
+        vpanel.classList.add('pa-loading');
+        $$('.pa-pill[data-pa-viewers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
+        vpanel.classList.remove('pa-loaded'); setTimeout(function(){ vpanel.classList.remove('pa-loading'); renderRange(key); vpanel.classList.add('pa-loaded'); }, 1400);
       } else renderRange(key);
     });
   });
@@ -2754,6 +2773,7 @@ $fmtDateShort = function (string $d): string {
     // Pills (both sets stay in sync — the range is page-wide).
     $$('.pa-pill[data-pa-followers-range]').forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-pa-followers-range') === key); });
     $$('.pa-pill[data-pa-range]').forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-pa-range') === key); });
+    $$('[data-pa-followers-tile]').forEach(function (t, i) { t.classList.toggle('on', i === 0); }); currentFollowersMetric = 'total';
     var dl = $('[data-pa-followers-date-label]');
     if (dl) dl.textContent = d.date_label;
     // Tiles: Total shows the static "All time" sub-label (no delta);

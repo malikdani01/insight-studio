@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v138';
+const SHELL_VERSION = 'insight-studio-v145';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -380,6 +380,22 @@ document.addEventListener('DOMContentLoaded', () => {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').then((reg) => {
       try { reg.update(); } catch (e) { /* update check failed; cached shell still works */ }
+      // fix128: Home 10 + profile top10 phone par permanent cache.
+      // Server list authoritative hai: new profile Generate ke baad
+      // purani URLs prune, nayi sequential download/cache. First
+      // video ko compete na kare is liye short delay.
+      const syncPermanentVideos = () => {
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+        fetch('/api/permanent-videos', { credentials: 'same-origin' })
+          .then((res) => res.ok && (res.headers.get('content-type') || '').includes('application/json') ? res.json() : null)
+          .then((data) => {
+            if (!data || !Array.isArray(data.urls)) return;
+            const worker = navigator.serviceWorker.controller || reg.active || reg.waiting || reg.installing;
+            if (worker) worker.postMessage({ type: 'SYNC_PERMANENT_VIDEOS', urls: data.urls });
+          }).catch(() => {});
+      };
+      setTimeout(syncPermanentVideos, 1200);
+      navigator.serviceWorker.addEventListener('controllerchange', () => setTimeout(syncPermanentVideos, 300));
     }).catch(() => { /* offline/PWA unavailable; app still works */ });
   }
 
@@ -3015,3 +3031,55 @@ document.addEventListener('DOMContentLoaded', () => {
   // Round 19: paint the Age running total on load (editor + create).
   updateAgeTotals();
 });
+
+/* fix124 page loading/opening system (recording f4b8ea29). */
+(function () {
+  if (typeof document === 'undefined' || typeof location === 'undefined') return;
+  var path = location.pathname, edit = /[?&]mode=edit/.test(location.search);
+  function dots(ms) {
+    var d = document.createElement('div');
+    d.className = 'fx124-dots'; d.innerHTML = '<i></i><i></i><i></i>';
+    document.body.appendChild(d);
+    setTimeout(function () { d.remove(); }, ms);
+  }
+  function skeleton(hero, ms) {
+    var s = document.createElement('div');
+    s.className = 'fx124-skel';
+    s.innerHTML = (hero ? '<div class="b hero"></div>' : '') +
+      '<div class="row"><div class="b"></div><div class="b"></div></div>' +
+      '<div class="b wide"></div><div class="row"><div class="b"></div><div class="b"></div></div>';
+    document.body.appendChild(s);
+    setTimeout(function () {
+      s.classList.add('out');
+      setTimeout(function () { s.remove(); }, 320);
+    }, ms);
+  }
+  // Splash once per session on Home, then Home instant (no spinner).
+  if ((path === '/home' || path === '/') && !(typeof sessionStorage !== 'undefined' && sessionStorage.getItem('fx124-splash'))) {
+    try { sessionStorage.setItem('fx124-splash', '1'); } catch (e) {}
+    var sp = document.createElement('div');
+    sp.className = 'fx124-splash';
+    sp.innerHTML = '<img src="/app-icons/splash.jpg" alt="">';
+    document.body.appendChild(sp);
+    setTimeout(function () {
+      sp.classList.add('out');
+      setTimeout(function () { sp.remove(); }, 380);
+    }, 1900); // fix128 audit: splash real ~5s cold, ours 1.9s
+  }
+  if (path === '/inbox') dots(750);
+  if (path === '/friends') { var dk = document.createElement('div'); dk.className = 'fx128-dark'; document.body.appendChild(dk); setTimeout(function () { dk.remove(); }, 680); }
+  if (/\/studio$/.test(path) && !edit) {
+    document.querySelectorAll('.pf-analytics-card,.pf-studio-dummy').forEach(function (el, i) {
+      el.classList.add('fx124-staged');
+      el.style.animationDelay = (0.35 + i * 0.3) + 's';
+      var host = el;
+      if (el.tagName === 'IMG' && el.parentNode) { var w = document.createElement('span'); w.className = 'fx128-cardwrap'; el.parentNode.insertBefore(w, el); w.appendChild(el); host = w; }
+      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      var cd = document.createElement('span'); cd.className = 'fx128-carddots'; cd.innerHTML = '<i></i><i></i><i></i>';
+      host.appendChild(cd);
+      setTimeout(function () { cd.remove(); }, 350 + i * 300);
+    });
+  }
+  if (/\/analytics$/.test(path) && !edit) skeleton(false, 1800);
+  if (/^\/boards\/\d+$/.test(path) && !edit) skeleton(true, 2200);
+})();

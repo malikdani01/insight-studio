@@ -18,17 +18,69 @@ final class Auth {
      * it and the hero painted blank white on first paint. Read-only
      * sessions never block on each other.
      */
+    // fix125 permanent login: ek dafa login, app band/reopen par login
+    // page kabhi nahi — seedha Home. Sirf khud logout (Settings) par
+    // login page. Long-lived session cookie + DB remember token
+    // (deploy par session files wipe hon to bhi token se auto-login).
+    public const REMEMBER_COOKIE = 'insight_remember';
+    public const REMEMBER_LIFETIME = 315360000; // 10 years
+
     public static function startSession(bool $readOnly = false): void {
         if (session_status() === PHP_SESSION_ACTIVE) return;
         session_name(SESSION_NAME);
+        ini_set('session.gc_maxlifetime', (string)self::REMEMBER_LIFETIME);
         session_set_cookie_params([
-            'lifetime' => 0, 'path' => '/', 'httponly' => true,
+            'lifetime' => self::REMEMBER_LIFETIME, 'path' => '/', 'httponly' => true,
             'samesite' => 'Lax', 'secure' => (defined('APP_ENV') && APP_ENV === 'production'),
         ]);
         session_start($readOnly ? ['read_and_close' => true] : []);
     }
 
+    private static function ensureRememberTable(): void {
+        Database::pdo()->exec("CREATE TABLE IF NOT EXISTS remember_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL, workspace_id INTEGER NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            last_used_at TEXT)");
+    }
+    private static function rememberCookie(string $token): void {
+        if (headers_sent()) return;
+        setcookie(self::REMEMBER_COOKIE, $token, [
+            'expires' => time() + self::REMEMBER_LIFETIME, 'path' => '/',
+            'httponly' => true, 'samesite' => 'Lax',
+            'secure' => (defined('APP_ENV') && APP_ENV === 'production')]);
+    }
+    private static function issueRememberToken(int $uid, int $wid): void {
+        try {
+            self::ensureRememberTable();
+            $token = bin2hex(random_bytes(32));
+            Database::pdo()->prepare('INSERT INTO remember_tokens (user_id, workspace_id, token_hash) VALUES (?,?,?)')
+                ->execute([$uid, $wid, hash('sha256', $token)]);
+            self::rememberCookie($token);
+        } catch (Throwable) {}
+    }
+    private static function restoreFromRemember(): bool {
+        $token = (string)($_COOKIE[self::REMEMBER_COOKIE] ?? '');
+        if ($token === '') return false;
+        try {
+            self::ensureRememberTable();
+            $st = Database::pdo()->prepare('SELECT * FROM remember_tokens WHERE token_hash=?');
+            $st->execute([hash('sha256', $token)]);
+            $row = $st->fetch();
+            if (!$row) return false;
+            $_SESSION['uid'] = (int)$row['user_id'];
+            $_SESSION['wid'] = (int)$row['workspace_id'];
+            if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
+            Database::pdo()->prepare("UPDATE remember_tokens SET last_used_at=datetime('now') WHERE id=?")
+                ->execute([(int)$row['id']]);
+            self::rememberCookie($token); // refresh expiry har visit par
+            return true;
+        } catch (Throwable) { return false; }
+    }
+
     public static function user(): ?array {
+        if (empty($_SESSION['uid'])) self::restoreFromRemember();
         if (empty($_SESSION['uid'])) return null;
         $st = Database::pdo()->prepare('SELECT * FROM users WHERE id=?');
         $st->execute([$_SESSION['uid']]);
@@ -86,12 +138,23 @@ final class Auth {
         $_SESSION['uid'] = (int)$row['user_id'];
         $_SESSION['wid'] = (int)$row['workspace_id'];
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
+        self::issueRememberToken((int)$row['user_id'], (int)$row['workspace_id']);
         $pdo->prepare("UPDATE access_keys SET last_used_at=datetime('now') WHERE id=?")
             ->execute([(int)$row['id']]);
         return null;
     }
 
     public static function logout(): void {
+        // Sirf khud logout par permanent login khatam hota hai.
+        try {
+            $token = (string)($_COOKIE[self::REMEMBER_COOKIE] ?? '');
+            if ($token !== '') {
+                self::ensureRememberTable();
+                Database::pdo()->prepare('DELETE FROM remember_tokens WHERE token_hash=?')
+                    ->execute([hash('sha256', $token)]);
+            }
+        } catch (Throwable) {}
+        if (!headers_sent()) setcookie(self::REMEMBER_COOKIE, '', ['expires' => time() - 42000, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
         $_SESSION = [];
         if (ini_get('session.use_cookies')) {
             $p = session_get_cookie_params();

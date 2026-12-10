@@ -248,7 +248,7 @@ if ($path === '/setup') {
         Auth::loginByKey($created['key']);
         View::render('auth/key_created', [
             'key' => $created['key'], 'holder_name' => $name, 'holder_email' => $email,
-            'role' => 'owner', 'continue_url' => '/dashboard', 'continue_label' => 'Continue to Dashboard',
+            'role' => 'owner', 'continue_url' => '/home', 'continue_label' => 'Continue',
         ], 'Your access key');
     }
     View::render('auth/setup', [], 'Set up');
@@ -256,12 +256,12 @@ if ($path === '/setup') {
 }
 
 if ($path === '/login') {
-    if (Auth::user()) redirect('/dashboard');
+    if (Auth::user()) redirect('/home');
     $error = null;
     if ($method === 'POST') {
         Csrf::requireValid();
         $error = Auth::loginByKey(trim($_POST['key'] ?? ''));
-        if ($error === null) redirect('/dashboard');
+        if ($error === null) redirect('/home');
     }
     View::render('auth/login', ['error' => $error], 'Studio sign in');
     exit;
@@ -278,7 +278,15 @@ $wid = Auth::workspaceId();
 if (!$wid) { http_response_code(403); echo 'Your account has no workspace. Contact the workspace owner.'; exit; }
 $ws = Database::pdo()->query('SELECT * FROM workspaces WHERE id=' . (int)$wid)->fetch();
 
-if ($path === '/' || $path === '/dashboard') {
+if ($path === '/') redirect('/home'); // fix128: app open splash -> Home, Studio Panel sirf calendar icon se
+if ($path === '/api/permanent-videos' && $method === 'GET') {
+    FeedWarmupService::maybeRequestWarmup($wid);
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode(['ok' => true] + FeedWarmupService::permanentVideoUrls($wid));
+    exit;
+}
+if ($path === '/dashboard') {
     $counts = BoardService::counts($wid);
     $recent = BoardService::list($wid, '', '', 1, 5)['rows'];
     View::render('dashboard', ['counts' => $counts, 'recent' => $recent, 'active' => 'overview', 'workspace' => $ws], 'Studio dashboard');
@@ -599,8 +607,10 @@ if ($path === '/profiles/fetch' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $input = trim($_POST['profile_url'] ?? '') !== '' ? trim((string)$_POST['profile_url']) : trim((string)($_POST['profile_username'] ?? ''));
+    $ajax = ($_POST['ajax'] ?? '') === '1';
     if ($input === '') {
         unset($_SESSION['profile_review']);
+        if ($ajax) { header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'Enter a TikTok username or profile link first.']); exit; }
         flash('err', 'Enter a TikTok username or profile link first.');
         redirect('/boards/new?tab=profile');
     }
@@ -609,11 +619,16 @@ if ($path === '/profiles/fetch' && $method === 'POST') {
         // Fail fast and HONESTLY — a job that would fail in the
         // worker anyway, but the user sees the reason now instead of
         // watching a spinner die.
+        if ($ajax) { header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => FetchJobService::errorMessage('not_configured')]); exit; }
         flash('err', FetchJobService::errorMessage('not_configured'));
         redirect('/boards/new?tab=profile');
     }
     $jobId = FetchJobService::create($wid, (int)$user['id'], $username, $input);
     $_SESSION['profile_job_id'] = $jobId;
+    if ($ajax) {
+        if (!FetchJobService::spawnWorker($jobId)) FetchJobService::runJob($jobId);
+        header('Content-Type: application/json'); echo json_encode(['ok' => true, 'job_id' => $jobId]); exit;
+    }
     if (!FetchJobService::spawnWorker($jobId)) {
         // exec() unavailable: run in this request (the old
         // synchronous behaviour). The job row still carries the
@@ -668,7 +683,9 @@ if ($path === '/profiles/generate' && $method === 'POST') {
         }
     }
     if ($review === null) $review = $_SESSION['profile_review'] ?? null;
+    $ajax = ($_POST['ajax'] ?? '') === '1';
     if (!$review) {
+        if ($ajax) { header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'Fetch complete nahi hua — pehle fetch complete hone dein.']); exit; }
         if ($job !== null && in_array($job['status'], ['queued', 'running'], true)) {
             flash('err', 'The fetch is still running — the Generate button appears when it finishes.');
         } else {
@@ -703,7 +720,17 @@ if ($path === '/profiles/generate' && $method === 'POST') {
     // from the newest videos. In the ROUTE, not in createFromReview:
     // Step 10's lazy board creation also calls createFromReview and
     // must NOT reshuffle the feed.
+    // fix125: pencil popup — Generate replaces the old profile in place.
+    $replaceId = (int)($_POST['replace_profile_id'] ?? 0);
+    if ($replaceId > 0 && $replaceId !== $id) {
+        try {
+            $rep = ProfileService::deleteReplacedProfile($wid, $replaceId, $id);
+            Audit::log($wid, (int)$user['id'], 'profile.replace', 'profile', $id,
+                'pencil popup generate replaced profile ' . $replaceId . '; deleted [' . implode(',', $rep['deleted']) . '], files ' . (int)$rep['files_deleted']);
+        } catch (Throwable $e) { error_log('fix125 replace failed: ' . $e->getMessage()); }
+    }
     FeedService::invalidateToday($wid);
+    if ($ajax) { header('Content-Type: application/json'); echo json_encode(['ok' => true, 'profile_id' => $id, 'redirect' => '/profiles/' . $id]); exit; }
     Audit::log($wid, (int)$user['id'], 'profile.create', 'profile', $id,
         'profile fetch + review; @' . ($review['username'] ?? ''));
     flash('ok', 'Profile saved from the fetched account. Anything the fetch could not provide is filled with temporary placeholder data — open Edit Mode (pencil, top left) and replace it with your real TikTok profile values (Temporary pill clears as you correct each one).');

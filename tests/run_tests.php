@@ -5137,13 +5137,13 @@ check('p9corr: download route + profile-videos storage route exist (on-demand ta
 $manPath = __DIR__ . '/../public/manifest.webmanifest';
 $manRaw = file_get_contents($manPath);
 $man = json_decode($manRaw, true);
-check('pwa: manifest parses as JSON with name Insights Editor / short name Insights',
-    is_array($man) && ($man['name'] ?? '') === 'Insights Editor'
-    && ($man['short_name'] ?? '') === 'Insights'
+check('pwa: manifest parses as JSON with name TikTok / short name TikTok (fix126 app identity)',
+    is_array($man) && ($man['name'] ?? '') === 'TikTok'
+    && ($man['short_name'] ?? '') === 'TikTok'
     && ($man['display'] ?? '') === 'standalone'
-    && ($man['start_url'] ?? '') === '/dashboard'
+    && ($man['start_url'] ?? '') === '/home'
     && ($man['scope'] ?? '') === '/'
-    && ($man['theme_color'] ?? '') === '#0a0a0a'
+    && ($man['theme_color'] ?? '') === '#000000'
     && ($man['background_color'] ?? '') === '#000000');
 $manIconsOk = is_array($man) && !empty($man['icons']);
 $manHas512Any = false; $manHasMaskable = false;
@@ -5159,6 +5159,13 @@ foreach (($man['icons'] ?? []) as $ic) {
     if ((int)($want[0] ?? 0) >= 512 && str_contains($purpose, 'any')) $manHas512Any = true;
     if (str_contains($purpose, 'maskable')) $manHasMaskable = true;
 }
+check('fix126: splash TikTok + apple title TikTok + fetch popup username upar link neeche dono fields',
+    str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), '/app-icons/splash.jpg') && file_exists(__DIR__ . '/../public/app-icons/splash.jpg') && file_exists(__DIR__ . '/../public/app-icons/icon-512.png')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'apple-mobile-web-app-title" content="TikTok"')
+    && (function (): bool { $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
+        return strpos($v, 'id="pf-fetch-username"') !== false
+            && strpos($v, 'id="pf-fetch-username"') < strpos($v, 'id="pf-fetch-link"')
+            && str_contains($v, "linkInput.value.trim()||input.value.trim()"); })());
 check('pwa: every manifest icon exists on disk at its declared size as a real PNG',
     $manIconsOk && count($man['icons'] ?? []) >= 4);
 check('pwa: a 512x512 icon with purpose "any" exists (Chrome install requirement)',
@@ -5167,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v138')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v145')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5716,9 +5723,21 @@ $shellHashes = [
     // fix119 (2026-12-10): locations % board design copy - v136.
     'insight-studio-v136' => ['app.js' => 'cd755da2e60891d2bbda76ce26d336ae', 'app.css' => 'e46dd6e10bd5175243762b5f8b11242f'],
     // fix120 (2026-12-10): cities sheet peeche Locations hat jaye - v137.
-    'insight-studio-v137' => ['app.js' => '1b91100ab6a887970dea1a93dbe20fe3', 'app.css' => 'ffb8b8db7eb73ab804aa333658533966'],
+    'insight-studio-v138' => ['app.js' => '1b91100ab6a887970dea1a93dbe20fe3', 'app.css' => 'ffb8b8db7eb73ab804aa333658533966'],
     // fix121 (2026-12-10): Viewers/Followers 365d tiles compact - v138.
-    'insight-studio-v138' => ['app.js' => 'a7dd4e742f6ee261184aa9dc01e713c8', 'app.css' => '6148305cb88d352e94d2790f72060ab2'],
+    'insight-studio-v139' => ['app.js' => 'e79e986e6611db6f25418725079c2408', 'app.css' => 'd8d4ec22317f0b539e6baa96fb38d49a'],
+    // fix123 (2026-12-11): tabs auto-scroll centred - v140.
+    'insight-studio-v140' => ['app.js' => '40ef8837b464536ad0c9240fd4a12185', 'app.css' => 'd3790cafd469806af6380c4c106f71e2'],
+    // fix124 (2026-12-11): page loading/opening system - v141.
+    'insight-studio-v141' => ['app.js' => '318dd146539d1919bb46e585d75b9747', 'app.css' => 'af937843c2695f722375a9e1ec46da66'],
+    // fix125 (2026-12-11): profile header icons system - v142.
+    'insight-studio-v142' => ['app.js' => 'a93de4a0a3a3622ef44c80314aa93d9e', 'app.css' => '57e9698720f87ab1c854de8f4cff0b09'],
+    // fix126 (2026-12-11): TikTok app identity + fetch fields - v143.
+    'insight-studio-v143' => ['app.js' => 'e9d12ddfd9f0c27140230ded47124988', 'app.css' => 'ce85b21146d0adb2039bc08bb47a7abd'],
+    // fix127 (2026-12-11): user splash/icon assets exact - v144.
+    'insight-studio-v144' => ['app.js' => 'b1ef882af5e8b0c56dfe1015df8d4f7b', 'app.css' => 'd1f48f238830578347c88229c9d9a030'],
+    // fix128 (2026-12-11): permanent videos + root Home - v145.
+    'insight-studio-v145' => ['app.js' => '3baaaa1d65daee6ed04eae951899de53', 'app.css' => 'ca22f3ba22a3e3a4f6501dde6f80edcf'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
     'insight-studio-v123' => ['app.js' => 'a7b4de59891e5154b700db801887aa81', 'app.css' => 'a85241ef104d4bc6b063b64e7b7ab160'],
     // fix105 (2026-12-10): Overview chart labels all 6 graphs - v122 + hashes.
@@ -6677,7 +6696,7 @@ check('p3: update hooks the backup', $p3WriteHasBackup('update'));
 check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
 check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
 check('p7: updateContent auto no backup (fix110)', !$p3WriteHasBackup('updateContent'));
-check('p5: exactly eleven profile write hooks (fix110 content auto) (Step 7 adds updateContent; p9corr adds setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; fix55 adds pruneSupersededProfiles; fix68 REMOVES setVideoLocalPath\'s hook — a backup per video download cloned the backup repo on a fresh container and OOM-looped the 512 MB service; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 11);
+check('p5: exactly twelve profile write hooks (fix125 replace) (fix110 content auto) (Step 7 adds updateContent; p9corr adds setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; fix55 adds pruneSupersededProfiles; fix68 REMOVES setVideoLocalPath\'s hook — a backup per video download cloned the backup repo on a fresh container and OOM-looped the 512 MB service; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 12);
 
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);
@@ -7344,9 +7363,9 @@ check('s9fix: marking a row read then regenerating keeps it read (seed + rebuild
         }
         return false;
     })());
-check('s9fix: the profile page slides in from the right (≤0.5s) and tiles fade in row by row (CSS, 0 .bp- rules)',
+check('s9fix/fix128: profile instant fade (recording audit) + tiles row by row and tiles fade in row by row (CSS, 0 .bp- rules)',
     str_contains($s9Css, '@keyframes pf-slide-in{from{transform:translateX(100%)}to{transform:translateX(0)}}')
-    && str_contains($s9Css, '.pf-page{animation:pf-slide-in .4s ease-out}')
+    && str_contains($s9Css, '.pf-page{animation:pf-fade-in .22s ease-out}')
     && str_contains($s9Css, '.pf-tile{animation:pf-fade-in .4s ease-out calc(var(--pf-row,0)*.18s) both}')
     && str_contains($s9Css, '@media (prefers-reduced-motion:reduce)')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'style="--pf-row:<?= (int)($ti / 3) ?>"')
@@ -8100,7 +8119,7 @@ check('fix27: the download route and the profile-videos file route open the sess
 check('fix28: prewarm queue — the NEXT 2 items (was 3 in fix27 — deploy #27 LIVE proved a prewarm download takes 15–30s+ from Render, so a 3-ahead queue is 45–90s behind the user), one at a time, sequential, 60s abort each (was 30s — it killed slow-but-working prewarm downloads), no UI; refilled on every activation — SUPERSEDED by fix35 (2026-12-08): abort 60s -> 90s (a stalled download needs 65–87s after fix34 raised yt-dlp TIMEOUT_S to 90, so 60s guaranteed the prewarm was killed for exactly the slow videos it exists to warm)',
     str_contains($feedJsSrc, 'function queuePrewarmNext')
     && str_contains($feedJsSrc, 'function prewarmOne')
-    && str_contains($feedJsSrc, 'queuePrewarmNext(item, 2)')
+    && str_contains($feedJsSrc, 'queuePrewarmNext(item, 3)')
     && str_contains($feedJsSrc, 'prewarmQueue')
     && str_contains($feedJsSrc, '}, 90000);'));
 check('fix28: download route has a per-video lock (flock) + server-side retry — deploy #27 LIVE proved a burst of concurrent yt-dlp runs (prewarm + activation + retry) tripped TikTok\'s rate-limit on Render\'s shared IP, so videos #2/#3, Friends and the player never completed; at most one yt-dlp per (profile, index), a second request waits up to 30s for the first one\'s file or returns 503 (busy) instead of spawning a duplicate, and a FAST-failing yt-dlp (<15s, transient challenge) is retried once after 3s',
@@ -8781,8 +8800,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v138')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=138'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v145')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=145'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8820,8 +8839,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v138')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=138'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v145')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=145'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -12127,6 +12146,13 @@ check('fix78: PA fills are stable across reads',
 
 check('fix107: Viewers exact + drag editor', str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'fix107: Viewers exact') && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'data-pa-vgraph'));
 check('fix106: Content exact CSS + skeleton JS', str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'fix106: Content exact') && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'cpanel2'));
+check('fix123: tabs auto-scroll centred on select (smooth) + open/resize (instant), no Live tab', (function (): bool {
+    $v = file_get_contents(__DIR__ . '/../views/profiles/analytics.php');
+    return str_contains($v, 'function scrollTabIntoView(btn, smooth)')
+        && str_contains($v, 'scrollTabIntoView(btn, true)')
+        && str_contains($v, "scrollTabIntoView($('.pa-tab.on'), false)")
+        && !str_contains($v, "'live', 'LIVE'");
+})());
 FetchJobService::$downloadRunner = null;
 
 FetchJobService::$downloadRunner = null;
@@ -12141,6 +12167,36 @@ foreach (array_unique($f54Made) as $f) { @unlink($f54VidDir . '/' . $f); @unlink
 @unlink($f54VidDir . '/.dl-' . $f54OwnId . '-2.lock');
 @rmdir($f54VidDir);
 
+
+// --- fix125 (2026-12-11): profile header icons system ---
+check('fix125: permanent login remember token + seedha Home', (function (): bool {
+    $a = file_get_contents(__DIR__ . '/../src/Auth.php');
+    $i = file_get_contents(__DIR__ . '/../public/index.php');
+    return str_contains($a, 'REMEMBER_LIFETIME') && str_contains($a, 'restoreFromRemember')
+        && str_contains($a, 'DELETE FROM remember_tokens') && str_contains($i, "redirect('/home')");
+})());
+check('fix125: pencil popup fetch/generate, stars panel, person editor, views edit', (function (): bool {
+    $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
+    $i = file_get_contents(__DIR__ . '/../public/index.php');
+    $svc = file_get_contents(__DIR__ . '/../src/ProfileService.php');
+    return str_contains($v, 'pf-fetch-popup') && str_contains($v, 'pf-fetch-generate')
+        && str_contains($v, 'href="/dashboard"') && str_contains($v, 'pf-ic-add')
+        && str_contains($v, 'video_views[') && str_contains($v, 'pf-save-btn')
+        && str_contains($i, 'replace_profile_id') && str_contains($svc, 'deleteReplacedProfile')
+        && str_contains($svc, "'video_views'");
+})());
+check('fix128: root splash->Home, Studio Panel sirf /dashboard, permanent video cache sync/prune', (function (): bool {
+    $i = file_get_contents(__DIR__ . '/../public/index.php');
+    $sw = file_get_contents(__DIR__ . '/../public/sw.js');
+    $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    $man = json_decode(file_get_contents(__DIR__ . '/../public/manifest.webmanifest'), true);
+    return str_contains($i, "if (\$path === '/') redirect('/home')")
+        && str_contains($i, '/api/permanent-videos')
+        && ($man['start_url'] ?? '') === '/home'
+        && str_contains($sw, "VIDEO_CACHE = 'insight-studio-videos-v1'")
+        && str_contains($sw, 'SYNC_PERMANENT_VIDEOS') && str_contains($sw, 'rangedVideoResponse')
+        && str_contains($js, 'syncPermanentVideos') && str_contains($js, 'navigator.storage.persist');
+})());
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
 

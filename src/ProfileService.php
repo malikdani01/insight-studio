@@ -1054,6 +1054,44 @@ final class ProfileService {
         return $report;
     }
 
+
+    /** fix125: pencil-popup Generate replaces the current profile —
+        old profile row + its unreferenced stored files are deleted,
+        new profile stays in its place. Files referenced by another
+        profile/board are protected. */
+    public static function deleteReplacedProfile(int $wsId, int $oldId, int $newId): array {
+        $report = ['deleted' => [], 'files_deleted' => 0];
+        if ($oldId <= 0 || $oldId === $newId) return $report;
+        $old = self::find($wsId, $oldId);
+        if ($old === null) return $report;
+        $protected = [];
+        $st = Database::pdo()->prepare('SELECT * FROM profiles WHERE workspace_id=? AND id<>?');
+        $st->execute([$wsId, $oldId]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            foreach (self::profileFiles($row) as $f) $protected[$f] = true;
+        }
+        $bst = Database::pdo()->prepare('SELECT thumbnail_path, video_path FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL');
+        $bst->execute([$wsId]);
+        foreach ($bst->fetchAll(PDO::FETCH_ASSOC) as $b) {
+            foreach (['thumbnail_path','video_path'] as $k) {
+                $f = self::deletableStoragePath((string)($b[$k] ?? ''));
+                if ($f !== '') $protected[$f] = true;
+            }
+        }
+        $files = [];
+        foreach (self::profileFiles($old) as $f) if (!isset($protected[$f])) $files[] = $f;
+        Database::pdo()->prepare('DELETE FROM profiles WHERE id=? AND workspace_id=?')->execute([$oldId, $wsId]);
+        $report['deleted'][] = $oldId;
+        $root = realpath(APP_ROOT . '/storage');
+        foreach ($files as $f) {
+            $full = realpath(APP_ROOT . '/' . $f);
+            if ($full === false || $root === false || !str_starts_with($full, $root . DIRECTORY_SEPARATOR)) continue;
+            if (@unlink($full)) $report['files_deleted']++;
+        }
+        Backup::requestBackup();
+        return $report;
+    }
+
     /**
      * fix44 (2026-12-08) — profiles whose rail avatar has no usable
      * LOCAL file (avatar_path empty, or the file gone/invalid), so the
@@ -1647,6 +1685,12 @@ final class ProfileService {
             elseif (is_numeric($badgeRaw) && (int)$badgeRaw >= 0) $badge = (int)$badgeRaw;
             else $errs[] = 'Badge must be a number ≥ 0, or "9+".';
         }
+        if (isset($input['video_views']) && is_array($input['video_views'])) {
+            foreach ($input['video_views'] as $vv) {
+                $vv = trim((string)$vv);
+                if ($vv !== '' && (!is_numeric($vv) || (float)$vv < 0)) { $errs[] = 'Video views must be a number ≥ 0.'; break; }
+            }
+        }
         if ($errs) return $errs;
         $row = Database::pdo()->prepare('SELECT * FROM profiles WHERE id=?');
         $row->execute([$id]);
@@ -1672,6 +1716,14 @@ final class ProfileService {
             $put($k, $v === '' ? null : (int)$v);
         }
         $put('badge_count', $badge);
+        if (isset($input['video_views']) && is_array($input['video_views'])) {
+            $videos = self::decodeVideos($profile);
+            foreach ($input['video_views'] as $idx => $vv) {
+                $idx = (int)$idx; $vv = trim((string)$vv);
+                if (isset($videos[$idx]) && is_array($videos[$idx]) && $vv !== '') $videos[$idx]['views'] = (int)$vv;
+            }
+            $set[] = 'videos=?'; $vals[] = json_encode($videos);
+        }
         $temp = array_values(array_diff($temp, ['badge_count']));
         $vals[] = $temp === [] ? 0 : 1;
         $set[] = 'is_temp=?';

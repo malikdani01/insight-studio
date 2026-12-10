@@ -1405,7 +1405,7 @@ details.card[open] summary::after{content:" ⌄"}
    image-load state. Respects prefers-reduced-motion. */
 @keyframes pf-slide-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
 @keyframes pf-fade-in{from{opacity:0}to{opacity:1}}
-.pf-page{animation:pf-slide-in .4s ease-out}
+.pf-page{animation:pf-fade-in .22s ease-out} /* fix128 audit: back/profile instant fade, no slide */
 .pf-hero{animation:pf-fade-in .25s ease-out both}
 .pf-tabs{animation:pf-fade-in .3s ease-out .15s both}
 .pf-bio,.pf-actions{animation:pf-fade-in .3s ease-out .35s both}
@@ -1910,6 +1910,13 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-temp-pill{background:#fef3c7;color:#92400e;border:1px solid #fde68a;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;flex:none}
 .pa-temp-note{font-size:12px;color:#8e8e93;line-height:1.4}
 .pa-tabs{position:sticky;top:56px;z-index:20;background:#f5f5f5;display:flex;overflow-x:auto;scrollbar-width:none;padding:0 0 0 15.5px;border-bottom:1px solid #e3e3e3;box-sizing:border-box}
+/* fix123 (recording 2026-12-11 00:08): real tab row scrolls 0 ->
+   40.4 (Content centred) -> 114.1 (Viewers centred, Followers same
+   settled) CSS; ours has NO Live tab (established), so without
+   trailing room max scroll was only 46 and Viewers could not centre.
+   68px invisible trailing spacer restores the real scroll range
+   (max 114) — no LIVE text, blank where real LIVE sits. */
+.pa-tabs::after{content:'';flex:none;width:68px}
 .pa-tabs::-webkit-scrollbar{display:none}
 .pa-tab{flex:none;background:none;border:0;padding:7px 9.5px 10px;font-family:inherit;font-size:15px;font-weight:400;color:#8a8a8a;cursor:pointer;white-space:nowrap}
 .pa-tab.on{color:#111;font-weight:600}
@@ -3391,3 +3398,91 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    check (Net blank, Total All-time sub rehta hai). */
 .pa-panel[data-pa-panel="viewers"] .pa-tile:has(.pa-delta-blank),
 .pa-panel[data-pa-panel="followers"] .pa-tile:has(.pa-delta-blank){min-height:0;padding-top:10px;padding-bottom:9px;gap:3px}
+
+/* fix122 (2026-12-10 23:51-23:53): SIRF Gender Male/Female/Other
+   labels + cities section names = board Video analysis copy.
+   Age/Locations country labels theek hain, NA chhede (user
+   correction). Board @393: gender .bp-legend-name
+   clamp(13px,3.5vw,14px)=13.76/600, row padding13px 2px, dot8px;
+   cities sheet .bp-sheet-panel .bar-head same size/400 lh1.2 mb6,
+   row margin16. */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-row,
+.pa-panel[data-pa-panel="followers"] .pa-followers-gender-row{font-size:clamp(13px,3.5vw,14px);font-weight:600;line-height:1.2;padding:13px 2px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-dot,
+.pa-panel[data-pa-panel="followers"] .pa-followers-gender-dot{width:8px;height:8px}
+.pa-viewers-sheets [data-pa-viewers-loc-kind="city"] .pa-viewers-loc-label,
+.pa-followers-sheets [data-pa-followers-loc-kind="city"] .pa-followers-loc-label{font-size:clamp(13px,3.5vw,14px);font-weight:400;line-height:1.2}
+.pa-viewers-sheets [data-pa-viewers-loc-kind="city"] .pa-viewers-loc-head,
+.pa-followers-sheets [data-pa-followers-loc-kind="city"] .pa-followers-loc-head{margin-bottom:6px}
+.pa-viewers-sheets [data-pa-viewers-loc-kind="city"] .pa-viewers-loc-track,
+.pa-followers-sheets [data-pa-followers-loc-kind="city"] .pa-followers-loc-track{margin-top:0}
+.pa-viewers-sheets .pa-viewers-loc-row[data-pa-viewers-loc-kind="city"],
+.pa-followers-sheets .pa-followers-loc-row[data-pa-followers-loc-kind="city"]{margin:16px 0}
+/* fix122b (23:57-23:58): donut arc ours chhota real bada —
+   crops 96364 ours arc w385 vs 96363 real w491 (ratio1.275);
+   Viewers svg 177->214x109.4 (Followers jaisa, arc ~178 CSS).
+   Gender colour dots ours bade real chhote: 8->6px. */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-donut .donut{width:214px;height:109.4px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-dot,
+.pa-panel[data-pa-panel="followers"] .pa-followers-gender-dot{width:6px;height:6px}
+/* fix122c (23:59): Viewers 365d columns height mamuli increase
+   (68->~74), baqi ranges/tabs untouched. Donut sirf Viewers
+   (Followers correct, na chheda); dots dono 6px. */
+.pa-panel[data-pa-panel="viewers"] .pa-tile:has(.pa-delta-blank){padding-top:13px;padding-bottom:12px}
+
+/* fix124 (2026-12-11, recording f4b8ea29 full watch): page
+   loading/opening system. Splash black logo centre -> Home instant;
+   bottom-icon pages fade/slide; Inbox header + cyan/red dots then
+   list; Studio header/tabs + white cards dots staged; Analytics +
+   Video analysis grey skeleton staged then fade; back slide;
+   player dark fade, video instant NO spinner (established). */
+@keyframes fx124-fade{from{opacity:0}to{opacity:1}}
+@keyframes fx124-slide{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@keyframes fx124-dot{0%,100%{transform:translateY(0);opacity:.35}50%{transform:translateY(-5px);opacity:1}}
+.tk-feed{animation:fx124-fade .15s ease-out}
+.tk-inbox{animation:fx124-fade .25s ease-out}
+.pa-page,.board-page{animation:fx124-slide .22s ease-out}
+.pf-player:not([hidden]){animation:fx124-fade .22s ease-out}
+.fx124-splash{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .35s ease}
+.fx124-splash img{width:100%;height:100%;object-fit:cover}
+.fx124-splash span{color:#fff;font:700 30px/1 "TikTok Sans",Inter,sans-serif;letter-spacing:-.5px}
+.fx124-splash.out{opacity:0;pointer-events:none}
+.fx124-dots{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);z-index:900;display:flex;gap:6px}
+.fx124-dots i{width:9px;height:9px;border-radius:50%;animation:fx124-dot .7s ease-in-out infinite}
+.fx124-dots i:nth-child(1){background:#25f4ee}
+.fx124-dots i:nth-child(2){background:#fff;box-shadow:0 0 0 1px #ddd;animation-delay:.12s}
+.fx124-dots i:nth-child(3){background:#fe2c55;animation-delay:.24s}
+.fx124-skel{position:fixed;left:0;right:0;top:104px;bottom:0;z-index:890;background:#f5f5f5;padding:14px 16px 16px;transition:opacity .3s ease}
+.fx124-skel.out{opacity:0;pointer-events:none}
+.fx124-skel .b{background:#e9e9e9;border-radius:8px;margin-bottom:14px;animation:fx124-fade .4s ease-out both}
+.fx124-skel .hero{width:92px;height:122px;margin:0 auto 22px}
+.fx124-skel .row{display:flex;gap:12px}
+.fx124-skel .row .b{flex:1;height:92px}
+.fx124-skel .wide{height:185px}
+.fx124-staged{animation:fx124-fade .45s ease-out both}
+.tk-inbox>*:not(.tk-inbox-head):not(.tk-bottom-nav){animation:fx124-fade .4s ease-out .75s both}
+/* fix128 recording re-audit: Friends dark video-area transition (header/nav visible), Studio dots inside each card */
+.fx128-dark{position:fixed;left:0;right:0;top:48px;bottom:64px;background:#12060d;z-index:800;pointer-events:none;animation:fx124-fade .65s ease-out reverse both}
+.fx128-cardwrap{position:relative;display:block}
+.fx128-cardwrap .fx124-dots{position:absolute;top:50%}
+.fx128-carddots{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:6px;z-index:5}
+.fx128-carddots i{width:9px;height:9px;border-radius:50%;animation:fx124-dot .7s ease-in-out infinite}
+.fx128-carddots i:nth-child(1){background:#25f4ee}.fx128-carddots i:nth-child(2){background:#fff;box-shadow:0 0 0 1px #ddd;animation-delay:.12s}.fx128-carddots i:nth-child(3){background:#fe2c55;animation-delay:.24s}
+
+/* fix125 profile header icons: pencil fetch popup, stars panel, person editor */
+.pf-fetch-open{background:none;border:0;padding:0;cursor:pointer}
+.pf-fetch-popup{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px}
+.pf-fetch-popup[hidden]{display:none}
+.pf-fetch-card{position:relative;background:#fff;color:#111;border-radius:16px;padding:22px 20px;width:100%;max-width:340px;font-family:Inter,system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.pf-fetch-card h2{margin:0 28px 8px 0;font-size:19px}
+.pf-fetch-card p{margin:0 0 14px;font-size:13.5px;line-height:1.45;color:#555}
+.pf-fetch-x{position:absolute;top:10px;right:12px;background:none;border:0;font-size:24px;line-height:1;cursor:pointer;color:#111}
+.pf-fetch-label{display:block;font-size:13px;font-weight:600;color:#111;margin:0 0 6px}
+#pf-fetch-username,#pf-fetch-link{width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd;border-radius:10px;font-size:15px;margin-bottom:12px}
+.pf-fetch-status{color:#0374d8!important;font-weight:600}
+.pf-fetch-btn{width:100%;background:#fe2c55;color:#fff;border:0;border-radius:10px;padding:13px;font-size:15px;font-weight:700;cursor:pointer}
+.pf-fetch-btn:disabled{opacity:.55}
+.pf-fetch-generate{background:#0374d8}
+.pf-tile{position:relative}
+.pf-tile-views-edit{position:absolute;left:4px;right:4px;bottom:26px;z-index:5;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.72);color:#fff;border-radius:6px;padding:3px 5px;font-size:11px;font-weight:700}
+.pf-tile-views-edit input{width:100%;min-width:0;border:0;border-radius:4px;padding:3px 4px;font-size:12px}

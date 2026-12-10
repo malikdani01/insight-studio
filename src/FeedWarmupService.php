@@ -251,6 +251,23 @@ final class FeedWarmupService {
         return $out;
     }
 
+    /** fix128: permanent on-phone set = weekly Home 10 + own profile
+        top 10. Only files actually on disk are returned; missing
+        targets trigger the existing server warm-up, never a fake URL. */
+    public static function permanentVideoUrls(int $wsId, ?string $day = null): array {
+        $day ??= self::today();
+        $byId = self::profilesById($wsId);
+        $urls = []; $feed = 0; $profile = 0; $missing = 0;
+        foreach (self::targets($wsId, $day) as $t) {
+            $local = self::resolveLocal($byId, (int)$t['profile_id'], (int)$t['index'], (string)$t['video_id'], (string)$t['video_url']);
+            if ($local === '') { $missing++; continue; }
+            if (!in_array($local, $urls, true)) $urls[] = $local;
+            if (($t['kind'] ?? '') === 'profile') $profile++; else $feed++;
+        }
+        return ['urls' => $urls, 'feed_ready' => $feed, 'profile_ready' => $profile,
+            'ready' => count($urls), 'total' => count(self::targets($wsId, $day)), 'missing' => $missing];
+    }
+
     /** Live readiness: [ready, total, missing] for today. */
     public static function readiness(int $wsId, ?string $day = null): array {
         $day ??= self::today();

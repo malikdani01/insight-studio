@@ -117,20 +117,17 @@ $tempCls = function (string $field) use ($tempFields): string {
   <?php if ($edit): ?><?= Csrf::field() ?><?php endif; ?>
   <div class="pf-top">
     <?php if ($edit): ?>
-      <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>" aria-label="Cancel editing" title="Cancel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></a>
+      <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?></span>
+      <span class="pf-top-right"><button class="pf-save-btn" type="submit">Save</button></span>
     <?php else: ?>
-      <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-edit" src="/assets/img/pf-edit.png" alt="" aria-hidden="true"></a>
-    <?php endif; ?>
-    <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></span>
-    <span class="pf-top-right">
-      <span class="pf-ic-btn" aria-hidden="true" title="Calendar"><img class="pf-ic-cal" src="/assets/img/pf-calendar.png" alt="" aria-hidden="true"></span>
-      <span class="pf-ic-btn" aria-hidden="true" title="Add friends"><img class="pf-ic-add" src="/assets/img/pf-add-friends.png" alt="" aria-hidden="true"></span>
-      <?php if ($edit): ?>
-        <button class="pf-save-btn" type="submit">Save</button>
-      <?php else: ?>
+      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" src="/assets/img/pf-edit.png" alt="" aria-hidden="true"></button>
+      <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></span>
+      <span class="pf-top-right">
+        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" src="/assets/img/pf-calendar.png" alt="" aria-hidden="true"></a>
+        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" src="/assets/img/pf-add-friends.png" alt="" aria-hidden="true"></a>
         <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-menu" src="/assets/img/pf-menu.png" alt="" aria-hidden="true"></a>
-      <?php endif; ?>
-    </span>
+      </span>
+    <?php endif; ?>
   </div>
 
   <?php if ($errors): ?>
@@ -176,7 +173,6 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php if ($isTemp): ?><span class="pf-temp-pill" title="Temporary — some values are placeholders. Correct them in Edit Mode from your real TikTok profile.">Temporary</span><?php endif; ?>
     </div>
   </section>
-  <?php if ($edit): ?></form><?php endif; ?>
 
   <?php /* fix40 (2026-12-08): tab icons are the EXACT artwork extracted from the user's real
               TikTok strip (~/workspace/user/files/95956_5_n579.png, 1300x136), rendered as CSS
@@ -256,11 +252,13 @@ $tempCls = function (string $field) use ($tempFields): string {
       <div class="pf-tile" style="--pf-row:<?= (int)($ti / 3) ?>" data-pf-index="<?= (int)$ti ?>" data-pf-meta="<?= e(json_encode($pfMeta)) ?>"<?php if ($playUrls !== []): ?> data-pf-play="<?= e(json_encode($playUrls)) ?>"<?php endif; ?><?php if ($pfLocal !== ''): ?> data-pf-local="<?= e($pfLocal) ?>"<?php endif; ?>>
         <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" loading="lazy"><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
         <?php if (!empty($v['pinned'])): ?><span class="pf-pinned">Pinned</span><?php endif; ?>
+        <?php if ($edit): ?><label class="pf-tile-views-edit"><span>Views</span><input type="number" min="0" name="video_views[<?= (int)$ti ?>]" value="<?= e((string)($v['views'] ?? '')) ?>" aria-label="Video <?= (int)$ti + 1 ?> views"></label><?php endif; ?>
         <span class="pf-tile-meta"><span class="pf-tile-views"><svg class="pf-tile-play" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 1.5 L14.5 8 L2 14.5 Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg> <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?></span></span>
       </div>
     <?php endforeach; ?>
   </div>
   <div class="pf-empty" hidden></div>
+  <?php if ($edit): ?></form><?php endif; ?>
 
   <?php /* Step 9 — the profile page's bottom nav is now the shared
      partial, so Home/Friends/Inbox link to the working sections and
@@ -293,6 +291,59 @@ $tempCls = function (string $field) use ($tempFields): string {
      stored data HAS a region — the fixture carries region US and the
      who-line still shows no flag). */ ?>
   <?php $pfDisplayName = $f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']; ?>
+
+  <?php if (!$edit): ?>
+  <div class="pf-fetch-popup" id="pf-fetch-popup" hidden>
+    <div class="pf-fetch-card" role="dialog" aria-modal="true" aria-label="Fetch new profile">
+      <button type="button" class="pf-fetch-x" aria-label="Close">×</button>
+      <h2>Fetch new profile</h2>
+      <p>Username ya profile link likhein. Generate par purani profile ka data khatam ho jayega aur nayi profile yahin aa jayegi.</p>
+      <label class="pf-fetch-label" for="pf-fetch-username">Username</label>
+      <input type="text" id="pf-fetch-username" placeholder="@username" autocomplete="off">
+      <label class="pf-fetch-label" for="pf-fetch-link">TikTok profile link</label>
+      <input type="text" id="pf-fetch-link" placeholder="https://www.tiktok.com/@username" autocomplete="off">
+      <p class="pf-fetch-status" id="pf-fetch-status" hidden></p>
+      <button type="button" class="pf-fetch-btn" id="pf-fetch-btn">Fetch profile</button>
+      <button type="button" class="pf-fetch-btn pf-fetch-generate" id="pf-fetch-generate" hidden>Generate profile</button>
+      <input type="hidden" id="pf-fetch-csrf" value="<?= e(Csrf::token()) ?>">
+    </div>
+  </div>
+  <script>
+  (function(){
+    var pop=document.getElementById('pf-fetch-popup'); if(!pop) return;
+    var input=document.getElementById('pf-fetch-username'), linkInput=document.getElementById('pf-fetch-link'), status=document.getElementById('pf-fetch-status');
+    var fetchBtn=document.getElementById('pf-fetch-btn'), genBtn=document.getElementById('pf-fetch-generate');
+    var csrf=document.getElementById('pf-fetch-csrf').value, jobId=0, timer=null;
+    function show(msg){status.hidden=false;status.textContent=msg;}
+    document.querySelector('.pf-fetch-open').addEventListener('click',function(){pop.hidden=false;input.focus();});
+    pop.querySelector('.pf-fetch-x').addEventListener('click',function(){pop.hidden=true;});
+    pop.addEventListener('click',function(e){if(e.target===pop)pop.hidden=true;});
+    function post(url,body){return fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},credentials:'same-origin',body:body}).then(function(r){return r.json().then(function(d){return{ok:r.ok,data:d};});});}
+    function poll(){
+      fetch('/profiles/fetch/status?job='+jobId,{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){
+        if(d.status==='complete'){clearInterval(timer);show('Fetch complete. Generate karein.');genBtn.hidden=false;fetchBtn.hidden=true;}
+        else if(d.status==='failed'){clearInterval(timer);show(d.error||'Fetch failed. Dobara try karein.');fetchBtn.disabled=false;}
+        else show(d.progress_text||'Fetching profile… loading');
+      }).catch(function(){});
+    }
+    fetchBtn.addEventListener('click',function(){
+      var v=linkInput.value.trim()||input.value.trim(); if(!v){show('Username ya link likhein.');return;}
+      fetchBtn.disabled=true; genBtn.hidden=true; show('Fetching profile… loading');
+      post('/profiles/fetch','csrf='+encodeURIComponent(csrf)+'&ajax=1&replace_profile_id=<?= (int)$p['id'] ?>&profile_username='+encodeURIComponent(v)).then(function(r){
+        if(!r.ok||!r.data.ok){show((r.data&&r.data.error)||'Fetch start nahi hua.');fetchBtn.disabled=false;return;}
+        jobId=r.data.job_id; poll(); timer=setInterval(poll,3000);
+      }).catch(function(){show('Fetch start nahi hua.');fetchBtn.disabled=false;});
+    });
+    genBtn.addEventListener('click',function(){
+      genBtn.disabled=true; show('Generating… purani profile replace ho rahi hai');
+      post('/profiles/generate','csrf='+encodeURIComponent(csrf)+'&ajax=1&job='+jobId+'&replace_profile_id=<?= (int)$p['id'] ?>').then(function(r){
+        if(r.ok&&r.data.ok&&r.data.redirect){window.location.href=r.data.redirect;return;}
+        show((r.data&&r.data.error)||'Generate nahi hua.');genBtn.disabled=false;
+      }).catch(function(){show('Generate nahi hua.');genBtn.disabled=false;});
+    });
+  })();
+  </script>
+  <?php endif; ?>
   <div class="pf-player" id="pf-player" hidden data-pf-avatar="<?= e($avatarSrc) ?>">
     <div class="pf-player-topshade" aria-hidden="true"></div>
     <button type="button" class="pf-player-back" id="pf-player-back" aria-label="Back to profile"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6.5L6.5 14L13 21.5M6.5 14H21.5"/></svg></button>

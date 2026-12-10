@@ -9,7 +9,7 @@
    on every page (foreign-language captions made it detect German).
    English hi rakhna hai, translate nahi — notranslate everywhere. */ ?>
 <meta name="google" content="notranslate">
-<title><?= e(($title ? $title . ' | ' : '') . 'Insight Studio') ?></title>
+<title><?= e(($title ? $title . ' | ' : '') . 'TikTok') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <?php /* instant (2026-12-07): the font files come from
@@ -17,7 +17,7 @@
    browser pays a full DNS+TLS round-trip before the first glyph, which
    delayed first paint on the user's phone. */ ?>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/app.css?v=138">
+<link rel="stylesheet" href="/assets/css/app.css?v=145">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="48x48" href="/app-icons/favicon.png">
@@ -30,7 +30,7 @@
 <meta name="theme-color" content="<?= !empty($themeColor) ? e((string)$themeColor) : (!empty($hideChrome) ? (($theme ?? 'light') === 'dark' ? '#000000' : '#f5f5f5') : (($theme ?? 'light') === 'dark' ? '#0a0a0a' : '#ffffff')) ?>">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Insights">
+<meta name="apple-mobile-web-app-title" content="TikTok">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="/app-icons/apple-touch-icon.png">
 </head>
@@ -73,6 +73,6 @@
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
   <?php endif; ?>
 </div>
-<script src="/assets/js/app.js?v=138"></script>
+<script src="/assets/js/app.js?v=145"></script>
 </body>
 </html>

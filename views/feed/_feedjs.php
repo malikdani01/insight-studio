@@ -346,13 +346,13 @@
   }
   function primeNeighbours(item) {
     var i = items.indexOf(item);
-    primeItem(items[i - 1]);
-    primeItem(items[i + 1]);
+    primeItem(items[i - 2]); primeItem(items[i - 1]);
+    primeItem(items[i + 1]); primeItem(items[i + 2]);
   }
   function trimSources(item) {
     var i = items.indexOf(item);
     items.forEach(function (it, j) {
-      if (Math.abs(j - i) > 1) {
+      if (Math.abs(j - i) > 2) {
         var v = videoOf(it);
         if (v && (v.getAttribute('src') || '') !== '') { v.pause(); v.removeAttribute('src'); v.load(); }
       }
@@ -614,12 +614,12 @@
     armStall(item);
     // fix27: fill the prewarm queue (next 2) on every activation so
     // the queue refills as the user advances.
-    queuePrewarmNext(item, 2);
+    queuePrewarmNext(item, 3);
     // fix54: prewarm the previous item too (back-scroll was always
     // cold), prime both neighbours' <video> elements so their first
     // frames are buffered before the swipe, and drop sources more
     // than one item away so at most 3 elements buffer at once.
-    queuePrewarmPrev(item, 1);
+    queuePrewarmPrev(item, 2);
     primeNeighbours(item);
     trimSources(item);
   }
