@@ -349,7 +349,7 @@ $fmtDateShort = function (string $d): string {
 
     <section class="pa-card pa-km-card">
       <div class="pa-card-head">
-        <?php if ($edit): ?><input class="pa-in pa-head-in" type="text" name="texts[km_heading]" value="<?= e($textVal('km_heading')) ?>" aria-label="Key metrics heading"><?php else: ?><h2 data-pa-text="km_heading"><?= e($ovTexts['km_heading']) ?></h2><?php endif; ?>
+        <h2 data-pa-text="km_heading"><?= e($ovTexts['km_heading']) ?></h2>
         <span class="pa-info" title="Key metrics for the selected date range">i</span>
       </div>
       <?php if ($edit): ?><input class="pa-in pa-date-in" type="text" name="date_label" value="<?= e($ovFieldVal('date_label')) ?>" aria-label="Date range label"><?php else: ?><p class="pa-date-label" data-pa-date-label><?= e($ov['date_label']) ?></p><?php endif; ?>
@@ -358,7 +358,7 @@ $fmtDateShort = function (string $d): string {
           <?php $key = $keys[$i]; ?>
           <div class="pa-tile<?= $i === 0 ? ' on' : '' ?>" data-pa-tile="<?= e($key) ?>"<?= $edit ? '' : ' role="button" tabindex="0" aria-label="Show ' . e($t['label']) . ' chart"' ?>>
             <?php if ($edit): ?>
-              <input class="pa-in pa-tile-label-in" type="text" name="tiles[<?= $i ?>][label]" value="<?= e($tileVal($i, 'label')) ?>" aria-label="Tile <?= $i + 1 ?> label">
+              <span class="pa-tile-label" data-pa-tile-label><?= e($t['label']) ?></span>
               <input class="pa-in pa-tile-input" id="tile-<?= $i ?>-raw" type="text" inputmode="decimal" name="tiles[<?= $i ?>][raw]" value="<?= e($tileVal($i, 'raw')) ?>" aria-label="<?= e($t['label']) ?> value" placeholder="<?= $key === 'rewards' ? '0.00 (empty = –)' : '0' ?>">
               <span class="pa-tile-delta-edit">
                 <input class="pa-in pa-delta-input" type="text" name="tiles[<?= $i ?>][delta_abs]" value="<?= e($tileVal($i, 'delta_abs')) ?>" aria-label="<?= e($t['label']) ?> change" placeholder="+0">
@@ -452,8 +452,6 @@ $fmtDateShort = function (string $d): string {
           <input class="pa-in pa-text-in" id="pa-rewards-btn-in" type="text" name="texts[rewards_btn]" value="<?= e($textVal('rewards_btn')) ?>">
           <label class="pa-series-label" for="pa-rewards-note-in">365-day note</label>
           <input class="pa-in pa-text-in" id="pa-rewards-note-in" type="text" name="texts[rewards_note]" value="<?= e($textVal('rewards_note')) ?>">
-          <label class="pa-series-label" for="pa-article-in">Article link metrics heading (loading card)</label>
-          <input class="pa-in pa-text-in" id="pa-article-in" type="text" name="texts[article_heading]" value="<?= e($textVal('article_heading')) ?>">
         </div>
       <?php endif; ?>
     </section>
@@ -475,7 +473,7 @@ $fmtDateShort = function (string $d): string {
 
     <section class="pa-card">
       <div class="pa-card-head">
-        <?php if ($edit): ?><input class="pa-in pa-head-in" type="text" name="texts[traffic_heading]" value="<?= e($textVal('traffic_heading')) ?>" aria-label="Traffic source heading"><?php else: ?><h2 data-pa-text="traffic_heading"><?= e($ovTexts['traffic_heading']) ?></h2><?php endif; ?>
+        <h2 data-pa-text="traffic_heading"><?= e($ovTexts['traffic_heading']) ?></h2>
         <span class="pa-info" title="Where your profile views came from">i</span>
       </div>
       <?php if ($edit): ?><p class="pa-drag-hint">Drag a bar left / right to set its %. Drag dots to reshape — same system as the graphs.</p><?php endif; ?>
@@ -490,30 +488,23 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-traffic-pct" data-pa-traffic-pct><?= e(number_format((float)$row['pct'], 1)) ?>%</span>
             <?php endif; ?>
             <div class="pa-traffic-track<?= $edit ? ' pa-traffic-track-edit' : '' ?>"><div class="pa-traffic-bar" data-pa-traffic-bar style="width:<?= e((string)max(0, min(100, (float)$row['pct']))) ?>%"></div><?php if ($edit): ?><span class="pa-traffic-handle" style="left:<?= e((string)max(0, min(100, (float)$row['pct']))) ?>%" aria-hidden="true"></span><?php endif; ?></div>
-            <?php if ($edit): ?><span class="pa-dp-ctl pa-traffic-ctl"><button type="button" class="pa-tr-up" aria-label="Move row up">↑</button><button type="button" class="pa-tr-down" aria-label="Move row down">↓</button><button type="button" class="pa-tr-del" aria-label="Delete row">×</button></span><?php endif; ?>
           </div>
         <?php endforeach; ?>
       </div>
-      <?php if ($edit): ?><button type="button" class="pa-add-point" id="pa-traffic-add">+ Add row</button><?php endif; ?>
     </section>
 
     <section class="pa-card">
       <div class="pa-card-head">
-        <?php if ($edit): ?><input class="pa-in pa-head-in" type="text" name="texts[search_heading]" value="<?= e($textVal('search_heading')) ?>" aria-label="Search queries heading"><?php else: ?><h2 data-pa-text="search_heading"><?= e($ovTexts['search_heading']) ?></h2><?php endif; ?>
+        <h2 data-pa-text="search_heading"><?= e($ovTexts['search_heading']) ?></h2>
         <span class="pa-info" title="Search queries that led viewers to your profile">i</span>
       </div>
-      <?php if ($edit): ?><textarea class="pa-in pa-text-in" name="texts[search_body]" rows="3" aria-label="Search queries text"><?= e($textVal('search_body')) ?></textarea><?php else: ?><p class="pa-empty" data-pa-text="search_body"><?= e($ovTexts['search_body']) ?></p><?php endif; ?>
+      <p class="pa-empty" data-pa-text="search_body"><?= e($ovTexts['search_body']) ?></p>
     </section>
 
     <div class="pa-want-card">
       <div>
-        <?php if ($edit): ?>
-          <input class="pa-in pa-head-in" type="text" name="texts[want_heading]" value="<?= e($textVal('want_heading')) ?>" aria-label="Want more traffic heading">
-          <input class="pa-in pa-text-in" type="text" name="texts[want_body]" value="<?= e($textVal('want_body')) ?>" aria-label="Want more traffic text" style="margin-top:6px">
-        <?php else: ?>
-          <h3 data-pa-text="want_heading"><?= e($ovTexts['want_heading']) ?></h3>
-          <p data-pa-text="want_body"><?= e($ovTexts['want_body']) ?></p>
-        <?php endif; ?>
+        <h3 data-pa-text="want_heading"><?= e($ovTexts['want_heading']) ?></h3>
+        <p data-pa-text="want_body"><?= e($ovTexts['want_body']) ?></p>
       </div>
       <span class="pa-chev" aria-hidden="true"><svg viewBox="0 0 7 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M0.8 0.8L6.2 6 0.8 11.2"/></svg></span>
     </div>
@@ -1795,42 +1786,14 @@ $fmtDateShort = function (string $d): string {
         row.querySelector('.pa-dp-label').focus();
       });
     });
-    /* fix103 traffic rule (user): total always 100%. Edit one
-       section to 50 -> remaining 50 auto-distributes among the
-       others; edit to 90 -> remaining 10 distributes. Proportional
-       to existing shares, one decimal, total exactly 100.0, bars
-       fill automatically. Typing AND dragging. */
-    var distributeTraffic = function (editedRow) {
-      var wrap = editedRow.closest('.pa-traffic'); if (!wrap) return;
-      var rows = $$('.pa-traffic-row', wrap);
-      var inpOf = function (r) { return r.querySelector('.pa-traffic-pct-in'); };
-      var valOf = function (r) { var i = inpOf(r); return i ? (parseFloat(String(i.value).replace('%', '')) || 0) : 0; };
-      var setRow = function (r, pct) {
-        pct = Math.round(Math.max(0, Math.min(100, pct)) * 10) / 10;
-        var i = inpOf(r); if (i && r !== editedRow) i.value = pct.toFixed(1);
-        var bar = r.querySelector('.pa-traffic-bar');
-        var handle = r.querySelector('.pa-traffic-handle');
-        if (bar) bar.style.width = pct + '%';
-        if (handle) handle.style.left = pct + '%';
-        return pct;
-      };
-      var v = Math.round(Math.max(0, Math.min(100, valOf(editedRow))) * 10) / 10;
-      if (rows.length <= 1) { setRow(editedRow, 100); var ei = inpOf(editedRow); if (ei) ei.value = '100.0'; return; }
-      setRow(editedRow, v);
-      var others = rows.filter(function (r) { return r !== editedRow; });
-      var remaining = Math.round((100 - v) * 10) / 10;
-      var sum = others.reduce(function (a, r) { return a + Math.max(0, valOf(r)); }, 0);
-      var assigned = 0, biggest = null, biggestVal = -1;
-      others.forEach(function (r) {
-        var share = sum > 0 ? remaining * Math.max(0, valOf(r)) / sum : remaining / others.length;
-        var got = setRow(r, share);
-        assigned = Math.round((assigned + got) * 10) / 10;
-        if (got > biggestVal) { biggestVal = got; biggest = r; }
-      });
-      var diff = Math.round((remaining - assigned) * 10) / 10;
-      if (diff !== 0 && biggest) setRow(biggest, valOf(biggest) + diff);
-    };
-    /* Traffic rows: up/down/delete/add (board pattern). */
+    /* fix104 traffic rule (user correction 2026-12-10): NO
+       auto-distribution, total is NOT forced to 100 — Following /
+       For You / Sound can be 0% (no traffic from there) and
+       distributing would corrupt the real shares. Simple system:
+       type a percentage -> that row's blue line fills exactly
+       that %; drag syncs that row's % only; other rows NEVER
+       change. He distributes 100 manually himself. */
+    /* Traffic rows (fix104 user rule): ONLY label + % editable — no add/delete/reorder, heading fixed. */
     var bindTrafficRow = function (row) {
       // fix103: EXACTLY the Video Analytics traffic editor system —
       // typing a % fills the bar to that % immediately (board
@@ -1846,7 +1809,7 @@ $fmtDateShort = function (string $d): string {
           if (bar) bar.style.width = pct + '%';
           if (handle) handle.style.left = pct + '%';
         };
-        pctIn.addEventListener('input', function () { distributeTraffic(row); });
+        pctIn.addEventListener('input', syncBar);
         pctIn.addEventListener('change', function () {
           syncBar();
           var wrap = row.closest('.pa-traffic'); if (!wrap) return;
@@ -1860,36 +1823,8 @@ $fmtDateShort = function (string $d): string {
         });
         syncBar(); // initial render: bar = stored % exact
       }
-      var up = row.querySelector('.pa-tr-up'), dn = row.querySelector('.pa-tr-down'), del = row.querySelector('.pa-tr-del');
-      if (up) up.addEventListener('click', function () {
-        var prev = row.previousElementSibling;
-        if (prev) row.parentNode.insertBefore(row, prev);
-      });
-      if (dn) dn.addEventListener('click', function () {
-        var next = row.nextElementSibling;
-        if (next) row.parentNode.insertBefore(next, row);
-      });
-      if (del) del.addEventListener('click', function () {
-        if (row.parentNode.querySelectorAll('.pa-traffic-row').length <= 1) return;
-        row.remove();
-      });
     };
     $$('.pa-traffic-row').forEach(bindTrafficRow);
-    var trAdd = $('#pa-traffic-add');
-    if (trAdd) trAdd.addEventListener('click', function () {
-      var wrap = $('.pa-traffic');
-      var idx = wrap.querySelectorAll('.pa-traffic-row').length;
-      if (idx >= 10) return;
-      var row = document.createElement('div');
-      row.className = 'pa-traffic-row';
-      row.innerHTML = '<input class="pa-in pa-traffic-label-in" type="text" name="traffic[' + idx + '][label]" value="" aria-label="Traffic source name">'
-        + '<span class="pa-traffic-pct-wrap"><input class="pa-in pa-traffic-pct-in" type="text" inputmode="decimal" name="traffic[' + idx + '][pct]" value="0" aria-label="Traffic source percent"> %</span>'
-        + '<div class="pa-traffic-track pa-traffic-track-edit"><div class="pa-traffic-bar" data-pa-traffic-bar style="width:0%"></div><span class="pa-traffic-handle" style="left:0%"></span></div>'
-        + '<span class="pa-dp-ctl pa-traffic-ctl"><button type="button" class="pa-tr-up" aria-label="Move row up">↑</button><button type="button" class="pa-tr-down" aria-label="Move row down">↓</button><button type="button" class="pa-tr-del" aria-label="Delete row">×</button></span>';
-      wrap.appendChild(row);
-      bindTrafficRow(row);
-      row.querySelector('.pa-traffic-label-in').focus();
-    });
     /* Traffic bars: drag end left/right sets % live; rows auto-sort
        descending on release (commit rule), save persists. */
     var bindTrafficDrag = function (track) {
@@ -1905,7 +1840,6 @@ $fmtDateShort = function (string $d): string {
         if (bar) bar.style.width = pct + '%';
         if (handle) handle.style.left = pct + '%';
         if (input) input.value = pct;
-        if (row) distributeTraffic(row);
       };
       track.addEventListener('pointerdown', function (ev) {
         dragging = true; ev.preventDefault();
@@ -1928,11 +1862,6 @@ $fmtDateShort = function (string $d): string {
       track.addEventListener('pointercancel', endBar);
     };
     $$('.pa-traffic-track-edit').forEach(bindTrafficDrag);
-    var trAddBtn = $('#pa-traffic-add');
-    if (trAddBtn) trAddBtn.addEventListener('click', function () {
-      var tracks = $$('.pa-traffic-track-edit');
-      if (tracks.length) bindTrafficDrag(tracks[tracks.length - 1]);
-    });
   }
 
   /* ---- Viewers tab (Step 4, spec §5) ---- */

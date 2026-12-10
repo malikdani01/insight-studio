@@ -772,17 +772,17 @@ check('fix101: Overview recording system — per-metric axis, rewards date shift
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'pa-loading')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'n <= 7)')
     && str_contains($cssSrc, '.pa-skel-box{background:#f5f5f5'));
-check('fix102: Overview Editor Mode edits everything — labels/texts/date/axis inputs + quantity parsing',
-    str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'name="texts[km_heading]"')
+check('fix102+fix104: Overview Editor Mode — values/date/axis inputs + quantity parsing (names uneditable since fix104)',
+    str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'data-pa-text="km_heading"')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'name="date_label"')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'name="y_axis[')
-    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), '[label]" value="<?= e($tileVal($i, \'label\')) ?>"')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'data-pa-tile-label><?= e($t[\'label\']) ?>')
     && ProfileService::parseQuantity('11.8K') === 11800.0
     && ProfileService::parseQuantity('$1,234.50') === 1234.5
     && ProfileService::parseQuantity('58.9%') === 58.9
     && ProfileService::parseQuantity('-46') === -46.0
     && ProfileService::parseQuantity('abc') === null);
-check('fix102: updateOverview saves edited label/text/date/axis + K/M quantities, empty series keeps saved',
+check('fix102+fix104: updateOverview saves values/date/axis + K/M quantities, posted names ignored, empty series keeps saved',
     (function () use ($wid, $uid): bool {
         $pdo = Database::pdo();
         $pdo->prepare("INSERT INTO profiles (workspace_id, user_id, username, display_name, videos) VALUES (?,?,?,?,?)")
@@ -803,9 +803,10 @@ check('fix102: updateOverview saves edited label/text/date/axis + K/M quantities
         if ($errs !== []) return false;
         $p = ProfileService::find($wid, $id);
         $ov = ProfileService::overviewFor($p, '7d');
-        if (($ov['tiles'][0]['label'] ?? '') !== 'Video views' || ($ov['tiles'][0]['raw'] ?? 0) !== 11800
+        if (($ov['tiles'][0]['label'] ?? '') !== $seed['tiles'][0]['label'] || ($ov['tiles'][0]['raw'] ?? 0) !== 11800
             || abs((float)($ov['tiles'][5]['raw'] ?? 0) - 12.5) > 0.001
-            || ($ov['texts']['km_heading'] ?? '') !== 'Key numbers'
+            || ($ov['texts']['km_heading'] ?? '') !== 'Key metrics'
+            || ($ov['texts']['want_heading'] ?? '') !== 'Want more traffic?'
             || ($ov['texts']['traffic_heading'] ?? '') !== 'Traffic source'
             || ($ov['date_label'] ?? '') !== 'Dec 3 - Dec 9'
             || ($ov['y_axis'][0] ?? '') !== '8K' || ($ov['chart_start'] ?? '') !== '2026-12-03'
@@ -815,7 +816,7 @@ check('fix102: updateOverview saves edited label/text/date/axis + K/M quantities
         if ($errs2 !== []) return false;
         $ov2 = ProfileService::overviewFor(ProfileService::find($wid, $id), '7d');
         return (float)($ov2['series']['post_views'][6] ?? 0) === 7000.0
-            && ($ov2['texts']['km_heading'] ?? '') === 'Key numbers';
+            && ($ov2['texts']['km_heading'] ?? '') === 'Key metrics';
     })());
 check('fix102: drag graph editor — chart points + traffic bars draggable, typed series secondary',
     str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'pa-drag-dot')
@@ -1385,10 +1386,26 @@ check('fix103: player restarts from beginning on reopen/scroll-back (deactivate 
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'if (video.currentTime > 0.05) video.currentTime = 0;'));
 check('fix103: Overview Editor graphs blue shade fill (gradient id per metric)',
     str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), "area.style.fill = 'url(#pa-fill-grad-' + metric + ')';"));
-check('fix103: traffic % typing fills bar + total always 100 auto-distribute (typing and dragging)',
-    str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'var distributeTraffic = function (editedRow)')
-    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), "pctIn.addEventListener('input', function () { distributeTraffic(row); });")
-    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'if (row) distributeTraffic(row);'));
+check('fix104: traffic NO auto-distribute - type % fills that row only, others never change (user correction; fix103 distribution removed)',
+    !str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'distributeTraffic')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), "pctIn.addEventListener('input', syncBar);")
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'fix104 traffic rule (user correction 2026-12-10): NO'));
+check('fix104: board Chart labels editor section after all graph sections (per-graph Y/X/start date + typed values, only corrections stored)',
+    str_contains(file_get_contents(__DIR__ . '/../views/boards/show.php'), 'bp-chart-labels-card')
+    && str_contains(file_get_contents(__DIR__ . '/../views/boards/show.php'), 'Typed chart values (optional)')
+    && str_contains(file_get_contents(__DIR__ . '/../src/BoardService.php'), 'CHART_LABEL_KINDS')
+    && str_contains(file_get_contents(__DIR__ . '/../src/Chart.php'), 'function areaYLabels')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), 'data-cl-y'));
+check('fix104: Overview Editor names/Search/Want NOT editable, traffic only label+% (user corrections 16:43-16:44; date/values/deltas/graphs stay editable)',
+    !str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'name="texts[km_heading]"')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'name="texts[search_heading]"')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'name="texts[want_heading]"')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'name="texts[traffic_heading]"')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'pa-tile-label-in')
+    && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'pa-traffic-add')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'name="date_label"')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'pa-traffic-label-in')
+    && str_contains(file_get_contents(__DIR__ . '/../src/ProfileService.php'), 'section/tile NAMES are not editable'));
 // fix91 (2026-12-10): Profile exact-match micro-adjustments vs real
 // 96028, closing fix87 residuals (see CSS comment). Plus disc and
 // top icons untouched here (fix90 approved preview merged after).
@@ -5133,7 +5150,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v120')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v121')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5653,6 +5670,8 @@ $shellHashes = [
     'insight-studio-v119' => ['app.js' => '96f720120ba3d1f1aab8fea5993023b1', 'app.css' => 'db0e5f199b7767f344bafc6eb8695d28'],
     // fix103 (2026-12-10): pill real 134.5x35.8 + rail icons + restart + editor fill - v120 + hashes.
     'insight-studio-v120' => ['app.js' => '37d642f29a8757a50a9235777518e37c', 'app.css' => '8f01fbd5101e8c4935e6712400a79a07'],
+    // fix104 (2026-12-10): board Chart labels + traffic no-distribute - v121 + hashes.
+    'insight-studio-v121' => ['app.js' => '8f8a564151c36bc656c29d3d909fed92', 'app.css' => '004d09ca0b77adfc2506fa5d8630200e'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -7125,8 +7144,8 @@ check('s9: CSS measurements match the spec (nav 49px, rail avatar 44px, inbox av
     && str_contains($s9Css, '.tk-create-dark-main{') && str_contains($s9Css, 'height:28px;background:#000;border-radius:6.9px')
     && str_contains($s9Css, '.pf-create{') && str_contains($s9Css, 'width:45.5px;height:28px')
     && str_contains($s9Css, '.pf-create-main{') && str_contains($s9Css, 'height:28px;background:#fff;border-radius:6.9px'));
-check('s9: the Step 9 CSS block adds 0 .bp- rules (board files untouched)',
-    $s9CssBlock !== false && !str_contains($s9CssBlock, '.bp-'));
+check('s9: the Step 9 CSS block adds 0 .bp- rules (board files untouched; fix104 board-editor CSS appended later excluded)',
+    $s9CssBlock !== false && !str_contains(explode('/* fix104: board Chart labels', $s9CssBlock)[0], '.bp-'));
 
 // --- cmpdec7 (2026-12-07) ---
 // Fixtures: a fresh workspace ($cmpWid) with FOUR vaultclips9
@@ -8711,8 +8730,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v120')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=120'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v121')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=121'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8750,8 +8769,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v120')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=120'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v121')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=121'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

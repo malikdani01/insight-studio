@@ -94,7 +94,12 @@ final class Database {
             // untouched per-field Temporary markers stay truthful
             // (fix71 field-level behaviour, unchanged). NULL = never
             // reviewed (Draft shows while any temporary remains).
-            'reviewed_at' => 'TEXT'];
+            'reviewed_at' => 'TEXT',
+            // fix104: user-corrected chart axis labels (JSON per graph:
+            // views/total_play/avg_watch/watched_full/new_followers/
+            // retention/likes -> {y:[...],x_start,x_end,start_date}).
+            // Only labels differing from computed defaults are stored.
+            'chart_labels' => "TEXT DEFAULT ''"];
         foreach ($badd as $col => $type) {
             if (!in_array($col, $bcols, true)) {
                 self::pdo()->exec("ALTER TABLE analytics_boards ADD COLUMN {$col} {$type}");

@@ -2970,3 +2970,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .pa-dp-ctl button{background:none;border:0;font-size:15px;color:#555;cursor:pointer;padding:4px 6px;line-height:1}
 .pa-dp-del,.pa-tr-del{border:1px solid #e5e5e5!important;border-radius:10px;width:34px;height:34px}
 .pa-traffic-ctl{justify-content:flex-end;margin-top:4px}
+/* fix104: board Chart labels editor section (Overview-editor pattern) */
+.bp-chart-labels-card .pa-axis-in,.bp-chart-labels-card .pa-series-input{box-sizing:border-box}
+.bp-cl-graph{border-top:1px solid #efefef;padding-bottom:6px}
+.bp-cl-graph:first-of-type{border-top:0}

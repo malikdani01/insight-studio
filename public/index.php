@@ -1579,6 +1579,10 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
         // and a placeholder reviewed + saved unchanged still counts as
         // corrected (its Draft marker clears).
         'touched' => trim((string)($_POST['touched'] ?? '')),
+        // fix104: Chart labels editor section (per-graph Y/X/start
+        // date) + typed chart values, passed through as posted.
+        'chart_labels' => is_array($_POST['chart_labels'] ?? null) ? $_POST['chart_labels'] : [],
+        'typed_values' => is_array($_POST['typed_values'] ?? null) ? $_POST['typed_values'] : [],
     ];
     // Round 37: Creation Inspiration + notes are view-only now — the
     // editor form no longer submits them. updateAnalysis() only touches

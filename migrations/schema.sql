@@ -88,6 +88,8 @@ CREATE TABLE IF NOT EXISTS analytics_boards (
   -- A successful Editor Mode save sets it; the Draft pill clears
   -- while untouched per-field Temporary markers stay truthful.
   reviewed_at TEXT,
+  -- fix104: user-corrected chart axis labels JSON (see Database.php).
+  chart_labels TEXT DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   deleted_at TEXT

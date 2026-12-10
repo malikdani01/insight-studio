@@ -2281,8 +2281,10 @@ final class ProfileService {
         foreach ($seed['tiles'] as $i => $t) {
             $rawIn = trim((string)($tilesIn[$i]['raw'] ?? ''));
             $key = self::OVERVIEW_KEYS[$i];
-            $label = trim((string)($tilesIn[$i]['label'] ?? ''));
-            if ($label === '') $label = (string)($current['tiles'][$i]['label'] ?? $t['label']);
+            // fix104 user rule: section/tile NAMES are not editable —
+            // the name stays whatever is stored/seeded, a posted
+            // label never renames a tile (values/deltas stay editable).
+            $label = (string)($current['tiles'][$i]['label'] ?? $t['label']);
             $parsed = self::parseQuantity($rawIn);
             if ($rawIn === '' && $key === 'rewards') {
                 $raw = null;
@@ -2378,6 +2380,11 @@ final class ProfileService {
         $texts = self::overviewTexts($current);
         foreach (($input['texts'] ?? []) as $k => $v) {
             if (!isset(self::OVERVIEW_TEXT_DEFAULTS[$k])) continue;
+            // fix104 user rule: section NAMES (Key metrics / Traffic
+            // source / Article link metrics) and Search queries /
+            // Want more traffic are NOT editable — fixed texts,
+            // a posted value never changes them.
+            if (in_array($k, ['km_heading', 'traffic_heading', 'search_heading', 'search_body', 'want_heading', 'want_body', 'article_heading'], true)) continue;
             $v = trim((string)$v);
             if ($v === '') { $errs[] = 'The "' . self::OVERVIEW_TEXT_DEFAULTS[$k] . '" text cannot be empty.'; continue; }
             $texts[$k] = mb_substr($v, 0, 300);

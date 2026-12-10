@@ -577,11 +577,11 @@ $emptyTab = function (string $what) use ($board): string {
   <?php if ($anyTrend || $edit): ?>
     <?php if ($edit): ?><h3 class="bp-chart-title">Views over time <?= $provBadge(['series.views']) ?></h3><?php endif; ?>
     <?php if ($edit): ?>
-      <?= Chart::area($board['series'] ?? [], 640, 336, $darkTheme, 'views') ?>
+      <?= Chart::area($board['series'] ?? [], 640, 336, $darkTheme, 'views', $board['chart_labels']['views'] ?? null) ?>
     <?php else: ?>
       <?php foreach ($trendDefs as $kind => $def): $kSeries = $kind === 'views' ? ($board['series'] ?? []) : ($board['trends'][$kind] ?? []); ?>
       <div data-km-chart="<?= e($kind) ?>"<?= $tile === $kind ? '' : ' hidden' ?>>
-        <?php if (!empty($kSeries)): ?><?= Chart::area($kSeries, 640, 336, $darkTheme, $kind) ?>
+        <?php if (!empty($kSeries)): ?><?= Chart::area($kSeries, 640, 336, $darkTheme, $kind, $board['chart_labels'][$kind] ?? null) ?>
         <?php else: ?><p><span class="na">Not available</span> — no <?= e($def['label']) ?> trend was provided for this board.</p><?php endif; ?>
       </div>
       <?php endforeach; ?>
@@ -601,7 +601,7 @@ $emptyTab = function (string $what) use ($board): string {
            redraws live from its own table (see redrawChart). */ ?>
       <?php foreach (['total_play' => 'Total play time (hours per day)', 'avg_watch' => 'Average watch time (seconds per day)', 'watched_full' => 'Watched full video (% per day)', 'new_followers' => 'New followers (per day)'] as $kind => $heading): ?>
         <h3 style="margin-top:14px"><?= e($heading) ?> <?= $provBadge(['series.' . $kind]) ?></h3>
-        <?= Chart::area($board['trends'][$kind] ?? [], 640, 336, $darkTheme, $kind) ?>
+        <?= Chart::area($board['trends'][$kind] ?? [], 640, 336, $darkTheme, $kind, $board['chart_labels'][$kind] ?? null) ?>
         <?= $dpTable('trend_' . $kind, array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['trends'][$kind] ?? []), 'Label (date)', $trendDefs[$kind]['unit'], 'label', 'value', 'text', BoardService::sectionIsTemporary($src, ['series.' . $kind])) ?>
         <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_<?= e($kind) ?>">+ Add point</button>
       <?php endforeach; ?>
@@ -635,7 +635,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php endif; ?>
   <?= $preview() ?>
   <?php if ((!empty($board['retention']) && $duration !== null) || $edit): ?>
-    <?= Chart::pctCurve($board['retention'], (float)($duration ?? 0), 'retention', 640, 166, $darkTheme) ?>
+    <?= Chart::pctCurve($board['retention'], (float)($duration ?? 0), 'retention', 640, 166, $darkTheme, $board['chart_labels']['retention'] ?? null) ?>
     <?php if (!$edit): ?>
     <div class="bp-scrub">
       <input type="range" class="bp-range" data-scrub="retention" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
@@ -911,7 +911,7 @@ $emptyTab = function (string $what) use ($board): string {
   <?php endif; ?>
   <?= $preview() ?>
   <?php if ((!empty($board['engagement']['likes']) && $duration !== null) || $edit): ?>
-    <?= Chart::pctCurve($board['engagement']['likes'], (float)($duration ?? 0), 'likes', 640, 166, $darkTheme) ?>
+    <?= Chart::pctCurve($board['engagement']['likes'], (float)($duration ?? 0), 'likes', 640, 166, $darkTheme, $board['chart_labels']['likes'] ?? null) ?>
     <?php if (!$edit): ?>
     <div class="bp-scrub">
       <input type="range" class="bp-range" data-scrub="likes" min="0" max="<?= e((string)$duration) ?>" step="0.1" value="0"
@@ -981,6 +981,51 @@ $emptyTab = function (string $what) use ($board): string {
   <div class="bp-insp-empty" data-insp-panel="followers" hidden><p>No follower view posts to show.</p></div>
 </div>
 </section>
+<?php endif; ?>
+
+<?php if ($edit): ?>
+<?php /* fix104 (user): the Overview Editor's chart-labels section,
+   here too — after ALL graph sections. Per graph: Y-axis labels
+   (top / middle / bottom), X-axis start/end and chart start date,
+   prefilled with the computed defaults; only corrections are
+   stored, untouched graphs keep rescaling on drag. Typed chart
+   values (optional) mirror the Overview editor. */ ?>
+<div class="bp-card bp-chart-labels-card">
+  <div class="bp-card-head"><h2>Chart labels</h2></div>
+  <details class="pa-series-details">
+    <summary>Typed chart values (optional)</summary>
+    <p class="pa-series-hint">Type values separated by commas to set a graph's points in one go. Leave a graph empty to keep its current values.</p>
+    <?php foreach (['views' => 'Video views', 'total_play' => 'Total play time', 'avg_watch' => 'Average watch time', 'watched_full' => 'Watched full video', 'new_followers' => 'New followers', 'retention' => 'Retention rate (%)', 'likes' => 'Likes (%)'] as $lk => $lLabel): ?>
+      <?php $lPts = BoardService::chartPoints($board, $lk); $lIsPct = $lk === 'retention' || $lk === 'likes';
+        $lVals = implode(', ', array_map(fn($pt) => $fmtN($pt[$lIsPct ? 'pct' : 'value'] ?? null), $lPts)); ?>
+      <label class="pa-series-label" for="typed-<?= e($lk) ?>"><?= e($lLabel) ?> (per point)</label>
+      <textarea class="pa-in pa-series-input" id="typed-<?= e($lk) ?>" name="typed_values[<?= e($lk) ?>]" rows="2"><?= e((string)$ev('typed_values.' . $lk, $lVals)) ?></textarea>
+    <?php endforeach; ?>
+  </details>
+  <p class="pa-series-hint">Correct the axis labels each graph shows. Labels you leave as they are keep following the graph when you drag its points.</p>
+  <?php foreach (['views' => 'Views over time', 'total_play' => 'Total play time (hours per day)', 'avg_watch' => 'Average watch time (seconds per day)', 'watched_full' => 'Watched full video (% per day)', 'new_followers' => 'New followers (per day)', 'retention' => 'Retention rate', 'likes' => 'Likes'] as $lk => $lLabel): ?>
+    <?php $lDef = BoardService::chartLabelDefaults($board, $lk); $lStored = $board['chart_labels'][$lk] ?? [];
+      $lIsPct = $lk === 'retention' || $lk === 'likes'; ?>
+    <div class="bp-cl-graph" data-cl-graph="<?= e($lk) ?>">
+      <h3 style="margin-top:16px"><?= e($lLabel) ?></h3>
+      <label class="pa-series-label">Y-axis (top / middle / bottom)</label>
+      <span class="pa-axis-edit">
+        <?php foreach ($lDef['y'] as $yi => $yDef): ?>
+          <input class="pa-in pa-axis-in" type="text" name="chart_labels[<?= e($lk) ?>][y][]" data-cl-y="<?= e($lk) ?>" value="<?= e((string)$ev('chart_labels.' . $lk . '.y.' . $yi, ($lStored['y'][$yi] ?? '') !== '' ? $lStored['y'][$yi] : $yDef)) ?>" aria-label="<?= e($lLabel) ?> Y-axis label <?= $yi + 1 ?>">
+        <?php endforeach; ?>
+      </span>
+      <?php if (!$lIsPct): ?>
+      <label class="pa-series-label">X-axis (start / end)</label>
+      <span class="pa-axis-edit">
+        <input class="pa-in pa-axis-in" type="text" name="chart_labels[<?= e($lk) ?>][x_start]" data-cl-x-start="<?= e($lk) ?>" value="<?= e((string)$ev('chart_labels.' . $lk . '.x_start', ($lStored['x_start'] ?? '') !== '' ? $lStored['x_start'] : $lDef['x_start'])) ?>" aria-label="<?= e($lLabel) ?> X-axis start label">
+        <input class="pa-in pa-axis-in" type="text" name="chart_labels[<?= e($lk) ?>][x_end]" data-cl-x-end="<?= e($lk) ?>" value="<?= e((string)$ev('chart_labels.' . $lk . '.x_end', ($lStored['x_end'] ?? '') !== '' ? $lStored['x_end'] : $lDef['x_end'])) ?>" aria-label="<?= e($lLabel) ?> X-axis end label">
+      </span>
+      <label class="pa-series-label" for="cl-start-<?= e($lk) ?>">Chart start date</label>
+      <input class="pa-in" id="cl-start-<?= e($lk) ?>" type="date" name="chart_labels[<?= e($lk) ?>][start_date]" value="<?= e((string)$ev('chart_labels.' . $lk . '.start_date', ($lStored['start_date'] ?? '') !== '' ? $lStored['start_date'] : $lDef['start_date'])) ?>">
+      <?php endif; ?>
+    </div>
+  <?php endforeach; ?>
+</div>
 <?php endif; ?>
 
 <?php if ($edit): ?>

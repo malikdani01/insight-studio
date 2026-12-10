@@ -12,7 +12,34 @@ final class Chart {
      * the axis, as real TikTok shows); every other format uses the data
      * max. The line/area use the reference royal blue in Light theme,
      * the bright blue in Dark theme. */
-    public static function area(array $points, int $w = 640, int $h = 180, bool $dark = false, string $fmt = 'views'): string {
+    /** fix104: default Y-axis labels for an area chart (top/middle/
+     * bottom [+ zero baseline for total_play/watched_full]) — the
+     * exact strings area() renders when no user-corrected label is
+     * stored. Editor Mode prefills these; only edits that differ
+     * are stored, so untouched graphs keep rescaling. */
+    public static function areaYLabels(array $points, string $fmt = 'views'): array {
+        if (count($points) < 2) return ['', '', ''];
+        $max = max(array_column($points, 'value'));
+        $max = $max > 0 ? $max : 1;
+        if ($fmt === 'views') $max = $max * 8 / 7;
+        $out = [fmt_axis_for($fmt, $max), fmt_axis_for($fmt, $max * 2 / 3), fmt_axis_for($fmt, $max / 3)];
+        if ($fmt === 'total_play' || $fmt === 'watched_full') $out[] = fmt_axis_for($fmt, 0);
+        return $out;
+    }
+
+    /** fix104: default Y-axis labels for a pct curve (top..bottom). */
+    public static function pctYLabels(array $points, float $duration): array {
+        $has = count($points) >= 1 && $duration > 0;
+        $maxPct = 0.0;
+        foreach ($points as $pt) $maxPct = max($maxPct, (float)$pt['pct']);
+        if (!$has) $lines = [100, 50];
+        elseif ($maxPct <= 30) $lines = [30, 20, 10];
+        elseif ($maxPct <= 50) $lines = [50, 25];
+        else $lines = [100, 50];
+        return array_map(fn($v) => $v . '%', $lines);
+    }
+
+    public static function area(array $points, int $w = 640, int $h = 180, bool $dark = false, string $fmt = 'views', ?array $labels = null): string {
         $accent = $dark ? '#5aa9ff' : '#0374d8';
         // Fewer than 2 points: render the empty frame (gridlines +
         // empty line/area, no dots, no labels) instead of nothing, so
@@ -96,7 +123,9 @@ final class Chart {
         foreach ([1.0, 2 / 3, 1 / 3] as $f) {
             $gy = $y($max * $f);
             $grid .= sprintf('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" class="chart-grid"/>', $pad, $gy, $plotR, $gy);
-            $grid .= sprintf('<text x="%d" y="%.1f" class="chart-axis" text-anchor="end">%s</text>', $labelX, $gy + 4, $has ? e(fmt_axis_for($fmt, $max * $f)) : '');
+            $yi = $f === 1.0 ? 0 : ($f === 2 / 3 ? 1 : 2);
+            $yTxt = ($labels['y'][$yi] ?? '') !== '' ? (string)$labels['y'][$yi] : ($has ? fmt_axis_for($fmt, $max * $f) : '');
+            $grid .= sprintf('<text x="%d" y="%.1f" class="chart-axis" text-anchor="end">%s</text>', $labelX, $gy + 4, e($yTxt));
         }
         // Round 48: total_play and watched_full carry a 0 baseline
         // label (real TikTok: 28.68/19.12/9.56/0.00 and
@@ -107,16 +136,19 @@ final class Chart {
         // x-labels are the LAST TWO .chart-axis texts, with or without
         // this 4th label — see the redrawChart note).
         if ($fmt === 'total_play' || $fmt === 'watched_full') {
-            $grid .= sprintf('<text x="%d" y="%d" class="chart-axis chart-zero" text-anchor="end">%s</text>', $labelX, $h - 20, $has ? e(fmt_axis_for($fmt, 0)) : '');
+            $zTxt = ($labels['y'][3] ?? '') !== '' ? (string)$labels['y'][3] : ($has ? fmt_axis_for($fmt, 0) : '');
+            $grid .= sprintf('<text x="%d" y="%d" class="chart-axis chart-zero" text-anchor="end">%s</text>', $labelX, $h - 20, e($zTxt));
         }
         // Round 19 (GAP 13): a SOLID bottom axis line under the chart,
         // above the x labels — real TikTok has one; the dashed gridlines
         // alone left the chart floating. Solid (no dasharray), at the
         // area baseline (h-20), present on the empty frame too.
         $grid .= sprintf('<line x1="%d" y1="%d" x2="%d" y2="%d" class="chart-axis-line"/>', $pad, $h - 20, $plotR, $h - 20);
-        $labels = $has
-            ? sprintf('<text x="%.1f" y="%d" class="chart-axis">%s</text>', $xs[0], $h - 4, e($points[0]['label']))
-                . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e(end($points)['label']))
+        $xStart = ($labels['x_start'] ?? '') !== '' ? (string)$labels['x_start'] : ($has ? (string)$points[0]['label'] : '');
+        $xEnd = ($labels['x_end'] ?? '') !== '' ? (string)$labels['x_end'] : ($has ? (string)end($points)['label'] : '');
+        $xLabels = $has
+            ? sprintf('<text x="%.1f" y="%d" class="chart-axis">%s</text>', $xs[0], $h - 4, e($xStart))
+                . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e($xEnd))
             : sprintf('<text x="%.1f" y="%d" class="chart-axis"></text>', (float)$pad, $h - 4)
                 . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end"></text>', (float)($w - $pad), $h - 4);
         // Round 26: the gradient id is per-trend (ag-views,
@@ -137,14 +169,18 @@ final class Chart {
         // are identical in real and ours, ~(22,118,194), and the
         // retention line reads exactly (3,116,216) in both).
         $gid = preg_replace('/[^a-z0-9_-]+/i', '-', (string)$fmt);
-        return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\" data-trend=\"" . e($fmt) . "\">"
+        $labAttrs = '';
+        if (!empty($labels['y'])) $labAttrs .= ' data-y-labels="' . e(json_encode(array_values((array)$labels['y']))) . '"';
+        if (($labels['x_start'] ?? '') !== '') $labAttrs .= ' data-x-start="' . e((string)$labels['x_start']) . '"';
+        if (($labels['x_end'] ?? '') !== '') $labAttrs .= ' data-x-end="' . e((string)$labels['x_end']) . '"';
+        return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\" data-trend=\"" . e($fmt) . "\"{$labAttrs}>"
             . "<defs><linearGradient id=\"ag-{$gid}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
             . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".20\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid
             . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$gid})\"/>"
             . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"{$accent}\" stroke-width=\"2\"/>"
-            . $dots . $labels . '</svg>';
+            . $dots . $xLabels . '</svg>';
     }
 
     /**
@@ -153,7 +189,7 @@ final class Chart {
      * Dots carry data-t / data-pct so Editor Mode can drag them; the scrub
      * slider in the view reads the same points from a data attribute.
      */
-    public static function pctCurve(array $points, float $duration, string $id, int $w = 640, int $h = 200, bool $dark = false): string {
+    public static function pctCurve(array $points, float $duration, string $id, int $w = 640, int $h = 200, bool $dark = false, ?array $labels = null): string {
         $accent = $dark ? '#5aa9ff' : '#0374d8';
         // No points (or no duration yet): render the empty frame
         // (gridlines + 100%/50% scale labels, empty line/area, no dots)
@@ -236,14 +272,29 @@ final class Chart {
             }
         }
         $grid = '';
-        $labels = '';
-        foreach ($lines as $v) {
+        $yOver = $labels['y'] ?? [];
+        $yLabels = '';
+        foreach ($lines as $li => $v) {
             $gy = $y((float)$v);
             $grid .= sprintf('<line x1="10" y1="%.1f" x2="%d" y2="%.1f" class="chart-grid"/>', $gy, $w - 10, $gy);
             // Axis labels sit ~4 units inside the plot's right edge, like
             // real TikTok (measured: label right edge ~4px left of the
             // last data point's x), not flush with the svg edge.
-            $labels .= sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">%d%%</text>', $w - 18, (int)round($gy) + 4, $v);
+            // fix104: user-corrected Y label by position (top..bottom;
+            // a stored bottom label stays at the bottom even when the
+            // gridline count changes with the data).
+            // Stored labels are positional with '' holes (only
+            // corrected fields kept, trailing holes trimmed), so a
+            // single corrected top label must NOT repeat at the
+            // bottom. Bottom anchoring applies only when a bottom
+            // label was actually stored (>=2 entries) and the
+            // gridline count has since changed.
+            $storedY = array_values((array)$yOver);
+            $yTxt = $v . '%';
+            if ($li === 0 && ($storedY[0] ?? '') !== '') $yTxt = (string)$storedY[0];
+            elseif ($li === count($lines) - 1 && count($storedY) >= 2 && (string)end($storedY) !== '') $yTxt = (string)end($storedY);
+            elseif (count($storedY) >= count($lines) && ($storedY[$li] ?? '') !== '') $yTxt = (string)$storedY[$li];
+            $yLabels .= sprintf('<text x="%d" y="%d" class="chart-axis" text-anchor="end">%s</text>', $w - 18, (int)round($gy) + 4, e($yTxt));
         }
         // No bottom time labels inside the SVG: the scrubber row under the
         // curve shows "00:00 (100%)" / duration, as in the reference.
@@ -268,14 +319,15 @@ final class Chart {
         $playhead = $has
             ? sprintf('<line class="chart-playhead-line" x1="%d" y1="26" x2="%d" y2="%d"/>', $pad, $pad, $h - 26)
             : '';
-        return "<svg class=\"chart chart-pct\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\">"
+        $labAttrs = !empty($yOver) ? ' data-y-labels="' . e(json_encode(array_values((array)$yOver))) . '"' : '';
+        return "<svg class=\"chart chart-pct\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\"{$labAttrs}>"
             . "<defs><linearGradient id=\"ag-{$id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
             . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".20\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$id})\"/>"
             . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"{$accent}\" stroke-width=\"2\"/>"
             . $playhead
-            . $dots . $labels . '</svg>';
+            . $dots . $yLabels . '</svg>';
     }
 
     /** Catmull-Rom spline through [$x,$y] points, densely sampled

@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v120';
+const SHELL_VERSION = 'insight-studio-v121';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -1948,6 +1948,36 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       return Math.min(30, Math.max(8, d / 2));
     };
+    // fix104: Chart labels editor inputs mirror live onto their
+    // graph (dataset overrides + visible axis texts), so correcting
+    // a label shows on the graph before Save.
+    document.querySelectorAll('[data-cl-y], [data-cl-x-start], [data-cl-x-end]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const kind = inp.dataset.clY || inp.dataset.clXStart || inp.dataset.clXEnd;
+        const svg = document.querySelector('svg[data-trend="' + kind + '"]')
+          || document.querySelector('svg[data-curve="' + kind + '"]');
+        if (!svg) return;
+        const axes = svg.querySelectorAll('.chart-axis');
+        if (inp.dataset.clY) {
+          const inputs = [...document.querySelectorAll('[data-cl-y="' + kind + '"]')];
+          // Only the edited label becomes an override; the rest
+          // keep following the graph scale on drag.
+          let over = [];
+          try { over = JSON.parse(svg.dataset.yLabels || '[]'); } catch (e) { over = []; }
+          over[inputs.indexOf(inp)] = inp.value.trim();
+          svg.dataset.yLabels = JSON.stringify(over);
+          if (axes[inputs.indexOf(inp)]) axes[inputs.indexOf(inp)].textContent = inp.value;
+          const zero = svg.querySelector('text.chart-zero');
+          if (zero && inputs[3]) zero.textContent = inputs[3].value;
+        } else if (inp.dataset.clXStart) {
+          svg.dataset.xStart = inp.value.trim();
+          if (axes[axes.length - 2]) axes[axes.length - 2].textContent = inp.value;
+        } else {
+          svg.dataset.xEnd = inp.value.trim();
+          if (axes[axes.length - 1]) axes[axes.length - 1].textContent = inp.value;
+        }
+      });
+    });
     const redrawChart = (kind) => {
       if (kind === 'views' || kind === 'series' || (typeof kind === 'string' && kind.indexOf('trend_') === 0)) {
         const tableKind = kind === 'views' ? 'series' : kind;
@@ -1998,17 +2028,23 @@ document.addEventListener('DOMContentLoaded', () => {
         // point labels. Round 19: per-kind formatting (28.68 / 0.7% /
         // 3) via fmtTrendAxis, not the views-only fmtAxis.
         const axes = svg.querySelectorAll('.chart-axis');
-        [1, 2 / 3, 1 / 3].forEach((f, i) => { if (axes[i]) axes[i].textContent = fmtTrendAxis(tableKind, max * f); });
+        // fix104: user-corrected axis labels (data-y-labels /
+        // data-x-start / data-x-end from the Chart labels editor
+        // section) survive drags/rescales — only uncorrected
+        // labels follow the new max.
+        let yOver = [];
+        try { yOver = JSON.parse(svg.dataset.yLabels || '[]'); } catch (e) { yOver = []; }
+        [1, 2 / 3, 1 / 3].forEach((f, i) => { if (axes[i]) axes[i].textContent = yOver[i] ? yOver[i] : fmtTrendAxis(tableKind, max * f); });
         // Round 48: the x labels are the LAST TWO .chart-axis texts,
         // not fixed indices 3/4 — total_play and watched_full now
         // carry a 4th grid label (the 0 baseline, class chart-zero,
         // see Chart::area) between the grid labels and the x labels.
         // The zero label itself is refreshed by class, when present.
         const nA = axes.length;
-        if (axes[nA - 2]) axes[nA - 2].textContent = sorted[0].a;
-        if (axes[nA - 1]) axes[nA - 1].textContent = sorted[sorted.length - 1].a;
+        if (axes[nA - 2]) axes[nA - 2].textContent = svg.dataset.xStart || sorted[0].a;
+        if (axes[nA - 1]) axes[nA - 1].textContent = svg.dataset.xEnd || sorted[sorted.length - 1].a;
         const zero = svg.querySelector('text.chart-zero');
-        if (zero) zero.textContent = fmtTrendAxis(tableKind, 0);
+        if (zero) zero.textContent = yOver[3] ? yOver[3] : fmtTrendAxis(tableKind, 0);
         svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
         sorted.forEach((r, i) => {
           const c = document.createElementNS(NS, 'circle');

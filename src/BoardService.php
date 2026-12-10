@@ -500,6 +500,52 @@ final class BoardService {
         foreach (self::TREND_KINDS as $k) $out[$k] = self::metricSeries($boardId, $k);
         return $out;
     }
+
+    /** fix104: every board graph that carries axis labels, in editor
+     * section order (Overview trends, Retention, Engagement Likes). */
+    public const CHART_LABEL_KINDS = ['views', 'total_play', 'avg_watch', 'watched_full', 'new_followers', 'retention', 'likes'];
+
+    /** fix104: stored user-corrected chart labels (decoded JSON). */
+    public static function chartLabels(array $board): array {
+        $raw = $board['chart_labels'] ?? '';
+        if (is_array($raw)) return $raw;
+        $d = json_decode((string)$raw, true);
+        return is_array($d) ? $d : [];
+    }
+
+    /** fix104: points for a chart-label kind from a find() board. */
+    public static function chartPoints(array $board, string $kind): array {
+        return match ($kind) {
+            'views' => $board['series'] ?? [],
+            'retention' => $board['retention'] ?? [],
+            'likes' => $board['engagement']['likes'] ?? [],
+            default => $board['trends'][$kind] ?? [],
+        };
+    }
+
+    /** fix104: computed default labels for a graph — exactly what
+     * view mode renders untouched. Editor prefills these; a save
+     * stores only fields that differ, so untouched graphs keep
+     * rescaling when points are dragged/edited. */
+    public static function chartLabelDefaults(array $board, string $kind): array {
+        $pts = self::chartPoints($board, $kind);
+        $dur = (float)($board['metrics']['video_duration_s'] ?? 0);
+        if ($kind === 'retention' || $kind === 'likes') {
+            return ['y' => Chart::pctYLabels($pts, $dur), 'x_start' => '', 'x_end' => '', 'start_date' => ''];
+        }
+        $first = $pts ? (string)$pts[0]['label'] : '';
+        $last = $pts ? (string)$pts[count($pts) - 1]['label'] : '';
+        // Chart start date: first point label ("Aug 4") in the posted
+        // year, else the posted date itself.
+        $start = '';
+        $posted = substr((string)($board['period_start'] ?? ''), 0, 10);
+        if ($first !== '' && ($ts = strtotime($first . ' ' . substr($posted !== '' ? $posted : date('Y'), 0, 4))) !== false) {
+            $start = date('Y-m-d', $ts);
+        } elseif ($posted !== '') {
+            $start = $posted;
+        }
+        return ['y' => Chart::areaYLabels($pts, $kind), 'x_start' => $first, 'x_end' => $last, 'start_date' => $start];
+    }
     /** Round 19 — Creation Inspiration ranked list (rank = stored order). */
     public static function saveInspiration(int $boardId, array $rows): void {
         $pdo = Database::pdo();
@@ -705,6 +751,7 @@ final class BoardService {
         $b['search'] = self::search($id);
         $b['children'] = self::children($id);
         $b['field_sources'] = self::fieldSources($id);
+        $b['chart_labels'] = self::chartLabels($b);
         return $b;
     }
     public static function retention(int $boardId): array {
@@ -1770,7 +1817,7 @@ final class BoardService {
             'search' => 'search', 'children' => 'locations.children', 'words' => 'top_words',
             'trend_total_play' => 'series.total_play', 'trend_avg_watch' => 'series.avg_watch',
             'trend_watched_full' => 'series.watched_full', 'trend_new_followers' => 'series.new_followers',
-            'inspiration' => 'inspiration'];
+            'inspiration' => 'inspiration', 'chart_labels' => 'chart_labels'];
         $out = [];
         foreach ($touched as $t) {
             if (isset($map[$t])) $out[] = $map[$t];
@@ -1800,6 +1847,64 @@ final class BoardService {
         // and a placeholder the user reviewed and saved — even with the
         // same value — counts as corrected (its Draft marker clears).
         $touched = self::touchedKeys($input['touched'] ?? '');
+        // fix104: Typed chart values (optional, Overview-editor
+        // pattern) + chart start date. A typed list that differs
+        // from the data-points values replaces the point VALUES
+        // (labels kept; extra points get daily labels from the
+        // start date / last label). A changed start date relabels
+        // the trend points day by day ("Aug 4", "Aug 5", ...).
+        // Both run before derivation/validation so the rest of the
+        // save sees the final points.
+        if (!empty($input['typed_values']) && is_array($input['typed_values'])) {
+            $kindInput = ['views' => 'series', 'total_play' => 'trend_total_play', 'avg_watch' => 'trend_avg_watch',
+                'watched_full' => 'trend_watched_full', 'new_followers' => 'trend_new_followers',
+                'retention' => 'retention', 'likes' => 'likes_series'];
+            foreach ($kindInput as $kind => $inKey) {
+                $raw = trim((string)($input['typed_values'][$kind] ?? ''));
+                if ($raw === '' || !isset($input[$inKey]) || !is_array($input[$inKey])) continue;
+                $vals = [];
+                foreach (preg_split('/[\s,;]+/', $raw) as $tok) {
+                    if ($tok === '') continue;
+                    $v = parse_human($tok);
+                    if ($v !== null) $vals[] = $v;
+                }
+                if (!$vals) continue;
+                $isPct = $kind === 'retention' || $kind === 'likes';
+                $cur = [];
+                foreach ($input[$inKey] as $pt) $cur[] = (float)($pt[$isPct ? 'pct' : 'value'] ?? 0);
+                if (json_encode($cur) === json_encode(array_map('floatval', $vals))) continue;
+                $rows = array_values($input[$inKey]);
+                $out = [];
+                foreach ($vals as $i => $v) {
+                    if (isset($rows[$i])) {
+                        $r = $rows[$i];
+                        $r[$isPct ? 'pct' : 'value'] = $v;
+                        $out[] = $r;
+                    } elseif ($isPct) {
+                        $lastT = $out ? (float)$out[count($out) - 1]['t'] : 0;
+                        $out[] = ['t' => $lastT + 1, 'pct' => $v];
+                    } else {
+                        $lastLab = $out ? (string)$out[count($out) - 1]['label'] : '';
+                        $ts = $lastLab !== '' ? strtotime($lastLab . ' +1 day') : false;
+                        $out[] = ['label' => $ts ? date('M j', $ts) : ('Day ' . ($i + 1)), 'value' => $v];
+                    }
+                }
+                $input[$inKey] = $out;
+            }
+        }
+        if (!empty($input['chart_labels']) && is_array($input['chart_labels'])) {
+            $kindInput = ['views' => 'series', 'total_play' => 'trend_total_play', 'avg_watch' => 'trend_avg_watch',
+                'watched_full' => 'trend_watched_full', 'new_followers' => 'trend_new_followers'];
+            foreach ($kindInput as $kind => $inKey) {
+                $sd = trim((string)($input['chart_labels'][$kind]['start_date'] ?? ''));
+                if ($sd === '' || !isset($input[$inKey]) || !is_array($input[$inKey]) || !$input[$inKey]) continue;
+                $def = self::chartLabelDefaults($board, $kind);
+                if ($sd === ($def['start_date'] ?? '') || ($ts = strtotime($sd)) === false) continue;
+                foreach (array_values($input[$inKey]) as $i => $pt) {
+                    $input[$inKey][$i]['label'] = date('M j', strtotime($sd . ' +' . $i . ' days'));
+                }
+            }
+        }
         $skipMetrics = [];
         foreach ($touched as $t) if (str_starts_with($t, 'metrics.')) $skipMetrics[] = substr($t, 8);
         // Paste path: the touched tracker only fires on keyboard input
@@ -2178,6 +2283,67 @@ final class BoardService {
                 foreach ($meta as $f => $v) { $sets[] = "{$f}=?"; $params[] = $v; }
                 $params[] = $id;
                 $pdo->prepare('UPDATE analytics_boards SET ' . implode(',', $sets) . ", updated_at=datetime('now') WHERE id=?")->execute($params);
+            }
+            // fix104: chart labels — store ONLY fields differing
+            // from the computed defaults for the submitted points,
+            // so untouched graphs keep rescaling on drag/edit and
+            // user-corrected labels are never overwritten by a
+            // rescale. Clearing a field back to the default (or
+            // blank) removes its override.
+            if (isset($input['chart_labels']) && is_array($input['chart_labels'])) {
+                $tmpBoard = $board;
+                $tmpBoard['series'] = array_values(array_filter(array_map(
+                    fn($pt) => ['label' => trim((string)($pt['label'] ?? '')), 'value' => (float)($pt['value'] ?? 0)],
+                    $input['series'] ?? $board['series'] ?? []), fn($pt) => $pt['label'] !== ''));
+                foreach (self::TREND_KINDS as $tk) {
+                    $tmpBoard['trends'][$tk] = array_values(array_filter(array_map(
+                        fn($pt) => ['label' => trim((string)($pt['label'] ?? '')), 'value' => (float)($pt['value'] ?? 0)],
+                        $input['trend_' . $tk] ?? $board['trends'][$tk] ?? []), fn($pt) => $pt['label'] !== ''));
+                }
+                $tmpBoard['retention'] = $input['retention'] ?? $board['retention'] ?? [];
+                $tmpBoard['engagement']['likes'] = $input['likes_series'] ?? $board['engagement']['likes'] ?? [];
+                if (isset($input['metrics']['video_duration_s'])) $tmpBoard['metrics']['video_duration_s'] = $input['metrics']['video_duration_s'];
+                $newLabels = [];
+                foreach (self::CHART_LABEL_KINDS as $kind) {
+                    $sub = $input['chart_labels'][$kind] ?? null;
+                    if (!is_array($sub)) continue;
+                    $def = self::chartLabelDefaults($tmpBoard, $kind);
+                    // Prefilled inputs carry the OLD defaults: a
+                    // field equal to either the old or the new
+                    // computed default was not user-corrected (a
+                    // typed-values/start-date change moves the
+                    // defaults under untouched inputs).
+                    $defOld = self::chartLabelDefaults($board, $kind);
+                    $keep = [];
+                    $ySub = array_values((array)($sub['y'] ?? []));
+                    $yKeep = [];
+                    foreach ($ySub as $yi => $yv) {
+                        $yv = mb_substr(trim((string)$yv), 0, 20);
+                        $yKeep[] = ($yv !== '' && $yv !== (string)($def['y'][$yi] ?? '') && $yv !== (string)($defOld['y'][$yi] ?? '')) ? $yv : '';
+                    }
+                    while ($yKeep && end($yKeep) === '') array_pop($yKeep);
+                    if (array_filter($yKeep, fn($t) => $t !== '')) $keep['y'] = $yKeep;
+                    foreach (['x_start', 'x_end'] as $xf) {
+                        $xv = mb_substr(trim((string)($sub[$xf] ?? '')), 0, 30);
+                        if ($xv !== '' && $xv !== (string)($def[$xf] ?? '') && $xv !== (string)($defOld[$xf] ?? '')) $keep[$xf] = $xv;
+                    }
+                    $sd = trim((string)($sub['start_date'] ?? ''));
+                    if ($sd !== '' && $sd !== (string)($def['start_date'] ?? '') && strtotime($sd) !== false) $keep['start_date'] = $sd;
+                    if ($keep) $newLabels[$kind] = $keep;
+                }
+                $oldLabels = self::chartLabels($board);
+                if (json_encode($oldLabels) !== json_encode($newLabels)) {
+                    $noteChange('chart_labels', true, !empty($oldLabels),
+                        'chart_labels: ' . count($oldLabels) . ' graphs → ' . count($newLabels) . ' graphs corrected');
+                    foreach (array_keys($newLabels + $oldLabels) as $kind) {
+                        $pk = $kind === 'views' ? 'series.views'
+                            : ($kind === 'retention' ? 'retention'
+                            : ($kind === 'likes' ? 'engagement.likes' : 'series.' . $kind));
+                        if (($oldSources[$pk] ?? '') === 'temporary') $provMap[$pk] = 'corrected';
+                    }
+                }
+                $pdo->prepare('UPDATE analytics_boards SET chart_labels=? WHERE id=?')
+                    ->execute([$newLabels ? json_encode($newLabels) : '', $id]);
             }
             // Touched-but-unchanged: the user reviewed this field in the
             // editor and saved it — a placeholder value that happens to
