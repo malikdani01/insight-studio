@@ -281,11 +281,14 @@
 // (measured real), dash gap 2.5 -> 2.1, traffic track #ededed ->
 // #e1e1e1 — merged as v105 (v104 already live from fix82) + new
 // hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v105';
+// fix87 (2026-12-10): Profile page fonts only — counts 17.5 -> 17px/600,
+// badge letter-spacing 0, plus glyph 23 -> 27px, sticky name 700 ls -1
+// — v106 + new hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v106';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=105',
-  '/assets/js/app.js?v=105',
+  '/assets/css/app.css?v=106',
+  '/assets/js/app.js?v=106',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

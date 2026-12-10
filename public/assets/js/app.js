@@ -83,7 +83,10 @@
 // (measured real), dash gap 2.5 -> 2.1, traffic track #ededed -> #e1e1e1;
 // app.js only the SHELL_VERSION bump). Merged as v105 — v104 already
 // live from fix82.
-const SHELL_VERSION = 'insight-studio-v105';
+// fix87: v106 (app.css only — Profile page fonts: counts 17/600,
+// badge ls 0, plus 27px, sticky name 700; app.js only the
+// SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v106';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
