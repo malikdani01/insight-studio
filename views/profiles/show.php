@@ -100,6 +100,14 @@ $tempCls = function (string $field) use ($tempFields): string {
 };
 ?>
 <div class="pf-page<?= $edit ? ' pf-edit' : '' ?>">
+  <?php /* fix135: avatar/header icons foran - grey avatar, black
+     thumbs aur gayab add/person icon lazy/uncached images ki wajah
+     se thay. */ ?>
+  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png">
+  <link rel="preload" as="image" href="/assets/img/pf-calendar.png">
+  <link rel="preload" as="image" href="/assets/img/pf-edit.png">
+  <link rel="preload" as="image" href="/assets/img/pf-menu.png">
+  <?php if ($avatarSrc !== ''): ?><link rel="preload" as="image" href="<?= e($avatarSrc) ?>"><?php endif; ?>
   <?php $pruneReport = $pruneReport ?? null; ?>
   <?php if (is_array($pruneReport) && ($pruneReport['deleted'] !== [] || $pruneReport['kept'] !== [])): ?>
     <?php // fix55: one-time superseded-duplicate report after Generate.
@@ -120,12 +128,12 @@ $tempCls = function (string $field) use ($tempFields): string {
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?></span>
       <span class="pf-top-right"><button class="pf-save-btn" type="submit">Save</button></span>
     <?php else: ?>
-      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" src="/assets/img/pf-edit.png" alt="" aria-hidden="true"></button>
+      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png" alt="" aria-hidden="true"></button>
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></span>
       <span class="pf-top-right">
-        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" src="/assets/img/pf-calendar.png" alt="" aria-hidden="true"></a>
-        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" src="/assets/img/pf-add-friends.png" alt="" aria-hidden="true"></a>
-        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-menu" src="/assets/img/pf-menu.png" alt="" aria-hidden="true"></a>
+        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png" alt="" aria-hidden="true"></a>
+        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png" alt="" aria-hidden="true"></a>
+        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png" alt="" aria-hidden="true"></a>
       </span>
     <?php endif; ?>
   </div>
@@ -155,7 +163,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       </div>
       <div class="pf-avatar-wrap">
         <?php if ($avatarSrc !== ''): ?>
-          <img class="pf-avatar" src="<?= e($avatarSrc) ?>" alt="<?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?>">
+          <img class="pf-avatar" fetchpriority="high" decoding="async" src="<?= e($avatarSrc) ?>" alt="<?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?>">
         <?php else: ?>
           <span class="pf-avatar pf-avatar-fallback"><?= e(mb_strtoupper(mb_substr($f['display_name'] !== '' ? $f['display_name'] : $f['username'], 0, 1))) ?></span>
         <?php endif; ?>
@@ -169,7 +177,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php if (($p['bio'] ?? '') !== ''): ?><p class="pf-bio"><?= e($p['bio']) ?></p><?php endif; ?>
     <?php endif; ?>
     <div class="pf-actions">
-      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img src="/assets/img/pf-studio-btn2.png" alt="TikTok Studio"></a>
+      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png" alt="TikTok Studio"></a>
       <?php if ($isTemp): ?><span class="pf-temp-pill" title="Temporary — some values are placeholders. Correct them in Edit Mode from your real TikTok profile.">Temporary</span><?php endif; ?>
     </div>
   </section>
@@ -252,7 +260,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php $pfLocal = FeedWarmupService::localFor((int)($p['workspace_id'] ?? 0), is_array($v) ? $v : []); ?>
       <?php $pfSlideData[] = ['meta' => $pfMeta, 'play' => $playUrls, 'local' => $pfLocal, 'cover' => $cover, 'onDemand' => !empty($v['on_demand']) && empty($v['local_path'])]; ?>
       <div class="pf-tile" style="--pf-row:<?= (int)($ti / 3) ?>" data-pf-index="<?= (int)$ti ?>" data-pf-meta="<?= e(json_encode($pfMeta)) ?>"<?php if ($playUrls !== []): ?> data-pf-play="<?= e(json_encode($playUrls)) ?>"<?php endif; ?><?php if ($pfLocal !== ''): ?> data-pf-local="<?= e($pfLocal) ?>"<?php endif; ?>>
-        <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" loading="lazy"><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
+        <?php if ($cover !== ''): ?><img src="<?= e($cover) ?>" alt="" decoding="async"<?php if ((int)$ti < 12): ?> fetchpriority="high"<?php else: ?> loading="lazy"<?php endif; ?>><?php else: ?><span class="pf-tile-empty"></span><?php endif; ?>
         <?php if (!empty($v['pinned'])): ?><span class="pf-pinned">Pinned</span><?php endif; ?>
         <?php if ($edit): ?><label class="pf-tile-views-edit"><span>Views</span><input type="number" min="0" name="video_views[<?= (int)$ti ?>]" value="<?= e((string)($v['views'] ?? '')) ?>" aria-label="Video <?= (int)$ti + 1 ?> views"></label><?php endif; ?>
         <span class="pf-tile-meta"><span class="pf-tile-views"><svg class="pf-tile-play" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 1.5 L14.5 8 L2 14.5 Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg> <?= e(ProfileService::fmtCount($v['views'] ?? null)) ?></span></span>
@@ -399,7 +407,19 @@ $tempCls = function (string $field) use ($tempFields): string {
 (function () {
   var page = document.querySelector('.pf-page');
   if (!page) return;
-  function onScroll() { page.classList.toggle('pf-scrolled', window.scrollY > 120); }
+  var heroName = page.querySelector('.pf-name');
+  var ticking = false;
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      // fix135: hero name header (44px) ke neeche jaye tabhi sticky
+      // naam fade-in - double name / overlap glitch khatam.
+      var show = heroName ? heroName.getBoundingClientRect().bottom <= 52 : window.scrollY > 120;
+      page.classList.toggle('pf-scrolled', show);
+    });
+  }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 })();

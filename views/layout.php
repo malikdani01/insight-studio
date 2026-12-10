@@ -16,8 +16,11 @@
    fonts.gstatic.com, not googleapis.com — without this preconnect the
    browser pays a full DNS+TLS round-trip before the first glyph, which
    delayed first paint on the user's phone. */ ?>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/app.css?v=151">
+<?php /* fix135: font CSS async - render-blocking stylesheet ne
+   Chrome ki white loading line lambi rakhi thi; swap se text foran. */ ?>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="/assets/css/app.css?v=152">
 <?php /* fix129: rail icons + splash preload - splash ke baad Home
    video/icons instant, load wait nahi. */ ?>
 <link rel="preload" as="image" href="/assets/img/rail-heart.png">
@@ -27,7 +30,10 @@
 <link rel="preload" as="image" href="/app-icons/splash.jpg">
 <link rel="manifest" href="/manifest.webmanifest">
 <?php /* fix132: instant nav prerender/prefetch main pages */ ?>
-<script type="speculationrules">{"prerender":[{"urls":["/home","/friends","/inbox"],"eagerness":"moderate"}],"prefetch":[{"urls":["/home","/friends","/inbox"],"eagerness":"eager"}]}</script>
+<?php /* fix135: har internal page link prerender (touch/hover par) -
+   activation instant, Chrome progress line ka mauqa nahi. SPA soft
+   nav (app.js) is ke upar primary hai. */ ?>
+<script type="speculationrules">{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/logout"}},{"not":{"selector_matches":"a[href*=mode\\=edit]"}}]},"eagerness":"moderate"}]}</script>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="48x48" href="/app-icons/favicon.png">
 <?php /* Section matching 1: on chrome-free board pages the status-bar
@@ -44,6 +50,12 @@
 <link rel="apple-touch-icon" href="/app-icons/apple-touch-icon.png">
 </head>
 <body>
+<?php /* fix135 SINGLE splash: pehle Chrome PWA splash ke BAAD app.js
+   dusri splash banata tha (double splash). Ab splash pehle paint se
+   pehle inline hai, sirf standalone app + Home + session mein ek
+   dafa, aur total waqt navigationStart se ginna hai - Chrome splash
+   aur ye ek hi continuous black splash lagte hain. */ ?>
+<script>(function(){try{var standalone=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;if(!standalone)return;if(location.pathname!=='/home'&&location.pathname!=='/')return;if(sessionStorage.getItem('fx124-splash'))return;sessionStorage.setItem('fx124-splash','1');document.write('<div class="fx124-splash" id="fx135-splash"><img src="/app-icons/splash.jpg" alt=""></div>');var wait=Math.max(350,1500-(window.performance?performance.now():0));setTimeout(function(){var sp=document.getElementById('fx135-splash');if(!sp)return;sp.classList.add('out');var dd=document.createElement('div');dd.className='fx130-dots';dd.innerHTML='<i></i><i></i>';document.body.appendChild(dd);setTimeout(function(){sp.remove();dd.remove();},650);},wait);}catch(e){}})();</script>
 <div class="app<?= !empty($hideChrome) ? ' no-chrome' : '' ?>">
   <?php if (!empty($user) && empty($hideChrome)): ?>
   <header class="topbar">
@@ -82,6 +94,6 @@
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
   <?php endif; ?>
 </div>
-<script src="/assets/js/app.js?v=151"></script>
+<script src="/assets/js/app.js?v=152"></script>
 </body>
 </html>

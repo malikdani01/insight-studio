@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v151';
+const SHELL_VERSION = 'insight-studio-v152';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3032,8 +3032,9 @@ document.addEventListener('DOMContentLoaded', () => {
   updateAgeTotals();
 });
 
-/* fix124 page loading/opening system (recording f4b8ea29). */
-(function () {
+/* fix124 page loading/opening system (recording f4b8ea29).
+   fix135: callable taake SPA soft-nav ke baad naye page par bhi chale. */
+window.__fxPageInit = function () {
   if (typeof document === 'undefined' || typeof location === 'undefined') return;
   var path = location.pathname, edit = /[?&]mode=edit/.test(location.search);
   if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('fx134-ptr')) { sessionStorage.removeItem('fx134-ptr'); document.documentElement.classList.add('fx134-nofade'); return; }
@@ -3055,24 +3056,7 @@ document.addEventListener('DOMContentLoaded', () => {
       setTimeout(function () { s.remove(); }, 320);
     }, ms);
   }
-  // Splash once per session on Home, then Home instant (no spinner).
-  if ((path === '/home' || path === '/') && !(typeof sessionStorage !== 'undefined' && sessionStorage.getItem('fx124-splash'))) {
-    try { sessionStorage.setItem('fx124-splash', '1'); } catch (e) {}
-    var sp = document.createElement('div');
-    sp.className = 'fx124-splash';
-    sp.innerHTML = '<img src="/app-icons/splash.jpg" alt="">';
-    document.body.appendChild(sp);
-    setTimeout(function () {
-      sp.classList.add('out');
-      setTimeout(function () { sp.remove(); }, 380);
-      // fix130 recording 6665: splash ke baad black par chhote
-      // red/cyan dots load, phir instant video+icons.
-      var dd = document.createElement('div');
-      dd.className = 'fx130-dots'; dd.innerHTML = '<i></i><i></i>';
-      document.body.appendChild(dd);
-      setTimeout(function () { dd.remove(); }, 700);
-    }, 1900); // fix128 audit: splash real ~5s cold, ours 1.9s
-  }
+  // fix135: splash layout.php mein inline single hai - yahan dusri nahi.
   if (path === '/inbox') dots(750);
   if (path === '/friends') { var dk = document.createElement('div'); dk.className = 'fx128-dark'; document.body.appendChild(dk); setTimeout(function () { dk.remove(); }, 680); }
   if (/\/studio$/.test(path) && !edit) {
@@ -3089,16 +3073,17 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (/\/analytics$/.test(path) && !edit) skeleton(false, 1800);
   if (/^\/boards\/\d+$/.test(path) && !edit) skeleton(true, 2200);
-})();
+};
+window.__fxPageInit();
 
-// fix132: bottom-nav pages idle prefetch (instant Home/Friends/Inbox/Profile)
-(function(){if(typeof document==='undefined')return;function pf(){document.querySelectorAll('a[href="/home"],a[href="/friends"],a[href="/inbox"],a[href^="/profiles/"]').forEach(function(a){try{fetch(a.getAttribute('href'),{credentials:'same-origin'}).catch(function(){});}catch(e){}});}if('requestIdleCallback' in window)requestIdleCallback(pf,{timeout:2500});else if(typeof setTimeout!=='undefined')setTimeout(pf,1500);})();
+// fix135: idle prefetch hata diya - images se bandwidth compete karta tha.
 
 /* fix134 pull-to-refresh Home/Friends/Inbox/Profile (recording
    94a0e11d): upar se neeche pull, spinner, release par load,
    wahi data refresh. Editor/player par nahi. */
-(function () {
+window.__fxPtrInit = function () {
   if (typeof document === 'undefined' || typeof location === 'undefined') return;
+  document.querySelectorAll('.fx134-ptr').forEach(function (el) { el.remove(); });
   var path = location.pathname;
   var feed = path === '/home' || path === '/friends';
   var light = path === '/inbox' || /^\/profiles\/\d+$/.test(path);
@@ -3120,11 +3105,13 @@ document.addEventListener('DOMContentLoaded', () => {
     spin.style.transform = 'rotate(' + (t * 4) + 'deg)';
   }
   document.addEventListener('touchstart', function (e) {
+    if (!content.isConnected) return;
     if (busy || e.touches.length !== 1 || !atTop()) { pulling = false; return; }
     startY = e.touches[0].clientY; startX = e.touches[0].clientX; dy = 0; pulling = true;
     content.style.transition = 'none';
   }, { passive: true });
   document.addEventListener('touchmove', function (e) {
+    if (!content.isConnected) return;
     if (!pulling || busy) return;
     dy = e.touches[0].clientY - startY;
     var dx = Math.abs(e.touches[0].clientX - startX);
@@ -3146,4 +3133,115 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   document.addEventListener('touchend', end, { passive: true });
   document.addEventListener('touchcancel', end, { passive: true });
+};
+window.__fxPtrInit();
+
+
+/* fix135 SPA soft navigation: full-page reload hi Chrome ki white/
+   orange loading line lata tha (installed app mein bhi). Main pages
+   ab bina reload ke swap hotay hain - line ka mauqa hi nahi, page
+   instant. Fallback: koi bhi error = normal navigation. */
+(function () {
+  if (typeof document === 'undefined' || !window.fetch || !window.DOMParser || !window.history) return;
+  var OK = /^\/(home|friends|inbox|profiles\/\d+(\/studio|\/analytics)?|boards\/\d+)$/;
+  var cache = {}, busy = false;
+  function eligible(a) {
+    if (!a || a.target === '_blank' || a.hasAttribute('download')) return null;
+    var u;
+    try { u = new URL(a.href, location.href); } catch (e) { return null; }
+    if (u.origin !== location.origin || !OK.test(u.pathname)) return null;
+    if (/[?&](mode=edit|video=)/.test(u.search)) return null;
+    return u;
+  }
+  function load(u) {
+    var key = u.pathname + u.search;
+    if (!cache[key]) {
+      cache[key] = fetch(key, { credentials: 'same-origin', headers: { 'X-SPA': '1' } })
+        .then(function (r) {
+          if (!r.ok || /\/login/.test(new URL(r.url).pathname)) throw new Error('spa');
+          return r.text();
+        });
+      cache[key].catch(function () { delete cache[key]; });
+    }
+    return cache[key];
+  }
+  function swap(html, u, push) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var next = doc.querySelector('.app'), cur = document.querySelector('.app');
+    if (!next || !cur) throw new Error('spa-shell');
+    // purane page ke videos band - awaaz peeche na chalti rahe
+    document.querySelectorAll('video').forEach(function (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
+    document.title = doc.title;
+    var tm = doc.querySelector('meta[name="theme-color"]'), cm = document.querySelector('meta[name="theme-color"]');
+    if (tm && cm) cm.setAttribute('content', tm.getAttribute('content') || '#000000');
+    document.documentElement.setAttribute('data-theme', doc.documentElement.getAttribute('data-theme') || 'light');
+    cur.replaceWith(next);
+    if (push) history.pushState({ spa: 1 }, '', u.pathname + u.search + u.hash);
+    window.scrollTo(0, 0);
+    // inline scripts dobara chalao (feed/profile/inbox/analytics);
+    // app.js external skip - woh pehle se loaded hai.
+    next.querySelectorAll('script').forEach(function (old) {
+      if (old.src) return;
+      var sc = document.createElement('script');
+      sc.textContent = '(function(){\n' + old.textContent + '\n})();';
+      old.replaceWith(sc);
+    });
+    if (window.__fxPageInit) window.__fxPageInit();
+    if (window.__fxPtrInit) window.__fxPtrInit();
+    document.dispatchEvent(new CustomEvent('fx:page', { detail: { path: u.pathname } }));
+  }
+  function go(u, push) {
+    if (busy) return;
+    busy = true;
+    load(u).then(function (html) {
+      swap(html, u, push); busy = false;
+      // fix135 instant back/data: cache se foran khula, background
+      // mein fresh copy cache kar lo taake agli dafa data naya ho.
+      var key = u.pathname + u.search;
+      fetch(key, { credentials: 'same-origin', headers: { 'X-SPA': '1' } })
+        .then(function (r) { return r.ok ? r.text() : null; })
+        .then(function (fresh) { if (fresh) cache[key] = Promise.resolve(fresh); })
+        .catch(function () {});
+    }).catch(function () { busy = false; location.href = u.pathname + u.search; });
+  }
+  // fix135 data preload: page settle hone ke baad idle mein main
+  // pages ka data cache - tap par instant, line nahi. Slow/save-data
+  // connection par nahi (images se compete na kare).
+  function idlePrefetch() {
+    try {
+      var c = navigator.connection;
+      if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
+    } catch (e) {}
+    var urls = ['/home', '/friends', '/inbox'];
+    document.querySelectorAll('a[href^="/profiles/"]').forEach(function (a) {
+      var u = eligible(a);
+      if (u && urls.indexOf(u.pathname) === -1) urls.push(u.pathname);
+    });
+    urls.slice(0, 6).forEach(function (path, i) {
+      setTimeout(function () { load(new URL(path, location.href)).catch(function () {}); }, i * 600);
+    });
+  }
+  if ('requestIdleCallback' in window) requestIdleCallback(idlePrefetch, { timeout: 6000 });
+  else setTimeout(idlePrefetch, 3500);
+  document.addEventListener('fx:page', function () {
+    if ('requestIdleCallback' in window) requestIdleCallback(idlePrefetch, { timeout: 6000 });
+  });
+  document.addEventListener('pointerdown', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    var u = eligible(a);
+    if (u) load(u).catch(function () {});
+  }, { passive: true });
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest('a[href]');
+    var u = eligible(a);
+    if (!u) return;
+    if (u.pathname === location.pathname && u.search === location.search) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    e.preventDefault();
+    go(u, true);
+  });
+  window.addEventListener('popstate', function () {
+    var u = new URL(location.href);
+    if (OK.test(u.pathname) && !/[?&](mode=edit|video=)/.test(u.search)) go(u, false);
+  });
 })();

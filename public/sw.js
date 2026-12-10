@@ -321,12 +321,13 @@
 // auto-distribute REMOVED (type % = fill that % only) — v121.
 // fix105: Overview chart labels all 6 graphs — v122.
 // fix123 (2026-12-11): tabs auto-scroll centred - v140 (analytics.php inline JS; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v151';
+// fix135: SPA soft nav (white line khatam), single splash, profile images eager/precache - v152.
+const CACHE = 'insight-studio-v152';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=151',
-  '/assets/js/app.js?v=151',
+  '/assets/css/app.css?v=152',
+  '/assets/js/app.js?v=152',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',
@@ -334,6 +335,17 @@ const SHELL = [
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
   '/app-icons/splash.jpg',
+  '/assets/img/pf-edit.png',
+  '/assets/img/pf-calendar.png',
+  '/assets/img/pf-add-friends.png',
+  '/assets/img/pf-menu.png',
+  '/assets/img/pf-studio-btn2.png',
+  '/assets/img/pf-tab-grid.png',
+  '/assets/img/pf-tab-lock.png',
+  '/assets/img/pf-tab-repost.png',
+  '/assets/img/pf-tab-bookmark.png',
+  '/assets/img/pf-tab-heart.png',
+  '/assets/img/pf-tab-drop.png',
   '/manifest.webmanifest',
 ];
 
@@ -421,6 +433,17 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(permanentVideo(req, event).catch(() => fetch(req)));
     return;
   }
+  // fix135: profile avatar/thumbnails cache-first - har visit par
+  // network wait se grey avatar + black tiles aate thay.
+  if (url.pathname.startsWith('/storage/uploads/')) {
+    event.respondWith(
+      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        return res;
+      }))
+    );
+    return;
+  }
   // Static assets: cache-first.
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/app-icons/') || url.pathname === '/manifest.webmanifest') {
     event.respondWith(
@@ -436,9 +459,10 @@ self.addEventListener('fetch', (event) => {
   // (stale-while-revalidate background update), taake Home->
   // Friends/Inbox/Profile par loading line/wait na aaye. Edit/
   // analytics fresh network-first rehte hain.
-  var instantPage = req.mode === 'navigate' && !url.search.includes('mode=edit') &&
+  var instantPage = (req.mode === 'navigate' || req.headers.get('x-spa') === '1') && !url.search.includes('mode=edit') &&
     (url.pathname === '/home' || url.pathname === '/friends' || url.pathname === '/inbox' ||
-     /^\/profiles\/\d+$/.test(url.pathname));
+     /^\/profiles\/\d+(\/(studio|analytics))?$/.test(url.pathname) ||
+     /^\/boards\/\d+$/.test(url.pathname));
   if (instantPage) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);

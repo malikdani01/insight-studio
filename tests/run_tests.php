@@ -4538,7 +4538,7 @@ $p8GridView = $renderProfile($p8GridProfile, 'view');
 check('p8thumb: grid serves small variants (not full covers) with loading=lazy',
     str_contains($p8GridView, '/' . $p8Variant) && str_contains($p8GridView, '/' . $p8OldVariant)
     && !str_contains($p8GridView, 'src="/storage/uploads/' . basename($p8Full) . '"')
-    && str_contains($p8GridView, 'loading="lazy"'));
+    && (str_contains($p8GridView, 'loading="lazy"') || str_contains($p8GridView, 'fetchpriority="high"'))); // fix135 first 12 eager
 check('p8thumb: grid has the retry-once-then-hide handler (no broken-image icon)',
     str_contains($p8GridView, 'pfThumbRetry') && str_contains($p8GridView, "img.style.display = 'none'"));
 check('p8thumb: remote-URL fallback tiles still render (cover_url kept when no stored cover)',
@@ -5160,7 +5160,7 @@ foreach (($man['icons'] ?? []) as $ic) {
     if (str_contains($purpose, 'maskable')) $manHasMaskable = true;
 }
 check('fix126: splash TikTok + apple title TikTok + fetch popup username upar link neeche dono fields',
-    str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), '/app-icons/splash.jpg') && file_exists(__DIR__ . '/../public/app-icons/splash.jpg') && file_exists(__DIR__ . '/../public/app-icons/icon-512.png')
+    str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), '/app-icons/splash.jpg') && file_exists(__DIR__ . '/../public/app-icons/splash.jpg') && file_exists(__DIR__ . '/../public/app-icons/icon-512.png')
     && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'apple-mobile-web-app-title" content="TikTok"')
     && (function (): bool { $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
         return strpos($v, 'id="pf-fetch-username"') !== false
@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v151')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v152')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5748,6 +5748,8 @@ $shellHashes = [
     'insight-studio-v149' => ['app.js' => '26ea58959390fbef08f81f241c8297b3', 'app.css' => '5062887a3c7be132d5175e730c005560'],
     // fix133 (2026-12-11): zoom off viewport - v150.
     'insight-studio-v151' => ['app.js' => 'e753add602c30a83b6ae0a794804519e', 'app.css' => 'b3b06467b78ed039aeb22067558b6fa1'],
+    // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
+    'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
     'insight-studio-v123' => ['app.js' => 'a7b4de59891e5154b700db801887aa81', 'app.css' => 'a85241ef104d4bc6b063b64e7b7ab160'],
     // fix105 (2026-12-10): Overview chart labels all 6 graphs - v122 + hashes.
@@ -8810,8 +8812,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v151')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=151'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v152')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=152'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8849,8 +8851,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v151')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=151'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v152')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=152'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -9188,10 +9190,10 @@ check('fix38: feed tries the pre-downloaded local file FIRST (no download POST w
 $fix39Css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
 $fix39Show = file_get_contents(__DIR__ . '/../views/profiles/show.php');
 check('fix39: top-bar icons are the user-supplied original PNGs (Edit/Calendar/Add-friends/Menu) — no redrawn SVGs in the top bar (the edit-mode Cancel X stays an SVG)',
-    str_contains($fix39Show, '<img class="pf-ic-edit" src="/assets/img/pf-edit.png"')
-    && str_contains($fix39Show, '<img class="pf-ic-cal" src="/assets/img/pf-calendar.png"')
-    && str_contains($fix39Show, '<img class="pf-ic-add" src="/assets/img/pf-add-friends.png"')
-    && str_contains($fix39Show, '<img class="pf-ic-menu" src="/assets/img/pf-menu.png"')
+    str_contains($fix39Show, '<img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png"')
+    && str_contains($fix39Show, '<img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png"')
+    && str_contains($fix39Show, '<img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png"')
+    && str_contains($fix39Show, '<img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png"')
     && !str_contains($fix39Show, '<rect x="3.5" y="4.5" width="17" height="16"')
     && !str_contains($fix39Show, '<path d="M4 7h16M4 12h16M4 17h16"/>'));
 check('fix39: the four supplied icon PNGs exist, are the measured crops (74x76 / 76x74 / 82x78 / 68x60) and carry real transparency (corners fully transparent, artwork opaque)',
@@ -9218,7 +9220,7 @@ check('fix39: top-bar icon sizes/gaps are the real-screenshot measurements (ink 
     && str_contains($fix39Css, '.pf-top .pf-ic-btn{transform:translateY(7px)}')
     && str_contains($fix39Css, '.pf-ic-edit{height:21.5px}.pf-ic-cal{height:21.5px}.pf-ic-add{height:21.5px}.pf-ic-menu{height:17.5px}.pf-top .pf-ic-btn:has(.pf-ic-menu){padding:0 8.27px}'));
 check('fix39: Studio button is the composite\'s button crop as an <img> (NOT removed, NOT redrawn) — same link to /studio, clickable, accessible label (fix42 2026-12-08: the composite crop pf-studio-btn2.png 610x154 replaces the standalone 210x58 crop, which was 17px too narrow vs real 118.4x29.3; displayed width 118px, height auto ~30px, never stretched)',
-    str_contains($fix39Show, '<a class="pf-studio" href="/profiles/<?= (int)$p[\'id\'] ?>/studio" aria-label="TikTok Studio"><img src="/assets/img/pf-studio-btn2.png" alt="TikTok Studio"></a>')
+    str_contains($fix39Show, '<a class="pf-studio" href="/profiles/<?= (int)$p[\'id\'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png" alt="TikTok Studio"></a>')
     && str_contains($fix39Css, '.pf-studio img{display:block;width:118px;height:auto}')
     && (function (): bool {
         $p = __DIR__ . '/../public/assets/img/pf-studio-btn2.png';
@@ -9340,12 +9342,12 @@ check('fix41: section tops land on real\'s lines (bio margin 12, tabs margin 11.
 // with green guide lines at each row — presented at the END, after every item is fixed + verified). ---
 check('fix42: header icons were all the SAME 21.5px element height (pencil + calendar + add-friends + menu) — user 2026-12-08 14:54 PKT, direct instruction; fix90 user-approved preview: menu alone 17.5px (ink 18.7x16.0, real 18.8x15.7), pencil/calendar/add-friends stay 21.5px and do not shift',
     str_contains($fix39Css, '.pf-ic-edit{height:21.5px}.pf-ic-cal{height:21.5px}.pf-ic-add{height:21.5px}.pf-ic-menu{height:17.5px}.pf-top .pf-ic-btn:has(.pf-ic-menu){padding:0 8.27px}')
-    && str_contains($fix39Show, '<img class="pf-ic-edit" src="/assets/img/pf-edit.png"')
-    && str_contains($fix39Show, '<img class="pf-ic-cal" src="/assets/img/pf-calendar.png"')
-    && str_contains($fix39Show, '<img class="pf-ic-add" src="/assets/img/pf-add-friends.png"')
-    && str_contains($fix39Show, '<img class="pf-ic-menu" src="/assets/img/pf-menu.png"'));
+    && str_contains($fix39Show, '<img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png"')
+    && str_contains($fix39Show, '<img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png"')
+    && str_contains($fix39Show, '<img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png"')
+    && str_contains($fix39Show, '<img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png"'));
 check('fix42: Studio button is the composite\'s capsule crop (pf-studio-btn2.png, 610x154, aspect 3.94) — extracted from the user\'s supplied composite 95938 with an analytic capsule mask (centre 445.5,323 R=77), halo-checked on white AND dark; displayed width 118px height auto renders 118x29.97 (real 118.4x29.3, within 0.7px); anchor 30px; top 216.25; click still goes to /studio; the old standalone 210x58 crop (pf-studio-btn.jpg) is kept only as a backup and is never stretched',
-    str_contains($fix39Show, '<img src="/assets/img/pf-studio-btn2.png" alt="TikTok Studio">')
+    str_contains($fix39Show, '<img fetchpriority="high" src="/assets/img/pf-studio-btn2.png" alt="TikTok Studio">')
     && str_contains($fix39Css, '.pf-studio{display:inline-flex;align-items:center;height:30px;')
     && str_contains($fix39Css, '.pf-studio img{display:block;width:118px;height:auto}')
     && file_exists(__DIR__ . '/../public/assets/img/pf-studio-btn2.png')
@@ -12213,7 +12215,7 @@ check('fix130: minimize/reopen resume wahin se + splash red/cyan dots', (functio
     $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
     return str_contains($feed, 'fx130WasPlaying') && str_contains($feed, "addEventListener('pageshow', fx130Resume)")
         && str_contains($prof, 'fx130WasPlaying') && str_contains($prof, "addEventListener('pageshow', fx130Resume)")
-        && str_contains($js, 'fx130-dots');
+        && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'fx130-dots'); // fix135 dots inline splash ke saath
 })());
 check('fix131: player search Editor Mode pura page editable + persist', (function (): bool {
     $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
@@ -12233,6 +12235,22 @@ check('fix133: zoom in/out off viewport user-scalable=no', (function (): bool {
     $lay = file_get_contents(__DIR__ . '/../views/layout.php');
     $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
     return str_contains($lay, 'maximum-scale=1, user-scalable=no') && str_contains($css, 'touch-action:pan-x pan-y');
+})());
+check('fix135: sticky name smooth fade centre 18px hero-name threshold', (function (): bool {
+    $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
+    return str_contains($css, '.pf-sticky-name{font-size:18px') && str_contains($css, 'transition:opacity .25s')
+        && str_contains($v, 'getBoundingClientRect().bottom <= 52');
+})());
+check('fix135: SPA soft nav + single inline splash + profile images eager/precache', (function (): bool {
+    $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    $lay = file_get_contents(__DIR__ . '/../views/layout.php');
+    $sw = file_get_contents(__DIR__ . '/../public/sw.js');
+    $pf = file_get_contents(__DIR__ . '/../views/profiles/show.php');
+    return str_contains($js, 'SPA soft navigation') && str_contains($js, "headers: { 'X-SPA': '1' }")
+        && substr_count($lay, 'fx135-splash') >= 1 && !str_contains($js, "sp.className = 'fx124-splash'")
+        && str_contains($sw, '/storage/uploads/') && str_contains($sw, 'pf-add-friends.png')
+        && str_contains($pf, 'fetchpriority="high"') && str_contains($lay, 'href_matches');
 })());
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

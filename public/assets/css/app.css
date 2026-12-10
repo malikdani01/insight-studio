@@ -3508,3 +3508,12 @@ html,body{overscroll-behavior-y:none}
 /* fix134b: Chrome orange PTR circle + page fade hatao, real 94a0 exact */
 html,body,.tk-feed,.tk-feed-list,.tk-inbox,.pf-page{overscroll-behavior:none!important}
 .fx134-nofade *{animation:none!important;transition:none!important}
+
+/* fix135 sticky name smooth (real 8fc4 vs ours 40ad): pehle 31.5px
+   bada naam scrollY>120 par achanak calendar icon se overlap karke
+   aata tha, hero name ke saath double dikhta tha. Real: chhota
+   ~18px naam centre mein fade+rise se aata hai jab hero name header
+   ke neeche chala jaye, badge chhota, icons se kabhi overlap nahi. */
+.pf-sticky-name{font-size:18px;letter-spacing:-.3px;max-width:44vw;display:inline-flex;opacity:0;transform:translate(-50%,6px);transition:opacity .25s ease,transform .25s ease;pointer-events:none}
+.pf-scrolled .pf-sticky-name,.pf-edit .pf-sticky-name{opacity:1;transform:translate(-50%,0)}
+.pf-sticky-name .pf-badge{height:16px;min-width:24px;font-size:10px;padding:0 5px}
