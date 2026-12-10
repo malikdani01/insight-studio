@@ -288,7 +288,7 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // video — round 15 (frozen picture) and round 16 (poster
         // crop) both still apply.
         $thumb = thumb_src($board['thumbnail_path'] ?? '');
-        return '<div class="bp-video"' . $aspect . '><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
+        return '<div class="bp-video"' . $aspect . '><video playsinline preload="auto" src="' . e($videoSrc) . '" data-scrub-video></video>'
             . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }

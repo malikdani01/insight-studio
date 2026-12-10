@@ -306,7 +306,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       // direction) — name · date only, even when $m['region'] is set. ?>
       <section class="pf-player-slide" data-pf-index="<?= (int)$si ?>"<?php if ($s['local'] !== ''): ?> data-pf-local="<?= e($s['local']) ?>"<?php endif; ?><?php if ($s['play'] !== []): ?> data-pf-play="<?= e(json_encode($s['play'])) ?>"<?php endif; ?><?php if (!empty($s['onDemand'])): ?> data-pf-ondemand="1"<?php endif; ?>>
         <div class="pf-player-video">
-          <video playsinline preload="metadata"<?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>
+          <video playsinline preload="auto"<?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>
           <div class="pf-player-rail">
             <span class="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php if ($avatarSrc !== ''): ?><img class="pf-player-rail-avatar-img" src="<?= e($avatarSrc) ?>" alt="" hidden><?php endif; ?></span>
             <button type="button" class="pf-player-rail-item pf-player-heart<?= !empty($m['liked']) ? ' pf-player-heart-liked' : '' ?>" aria-label="Like video"><span class="pf-player-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="pf-player-rail-likes"><?= e($m['likes']) ?></span></button>
@@ -314,7 +314,6 @@ $tempCls = function (string $field) use ($tempFields): string {
             <button type="button" class="pf-player-rail-item pf-player-bookmark<?= !empty($m['saved']) ? ' pf-player-bookmark-saved' : '' ?>" aria-label="Save video"><span class="pf-player-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="pf-player-rail-saves"><?= e($m['saves']) ?></span></button>
           </div>
           <button type="button" class="pf-player-play" aria-label="Play video" hidden><svg viewBox="0 0 32 38" aria-hidden="true"><path d="M3 2 L29 19 L3 36 Z"/></svg></button>
-          <span class="pf-player-spinner" hidden></span>
           <span class="pf-player-big-heart" hidden><svg class="pf-player-big-heart-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg><svg class="pf-player-big-heart-front" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg></span>
           <div class="pf-player-toast" hidden><span>✓ Saved</span><button type="button" class="pf-player-toast-view">View ›</button></div>
           <div class="pf-player-reactions" hidden><span>👀</span><span>🥰</span><span>❤️</span><span>😁</span><span>😂</span><span>😳</span><span>😉</span></div>
@@ -546,7 +545,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       }).catch(function () { if (cb) cb(false); });
   }
   function tryPlayerDownload(st, done) {
-    showStatus(st, 'Loading video…');
+    hideStatus(st); // fix96: no loading text — poster shows while it loads
     st.dlBusy = true;
     var idx = st.idx;
     function postDownload(attempt) {
@@ -607,10 +606,10 @@ $tempCls = function (string $field) use ($tempFields): string {
   function goDownload() {
     var st = activeSt;
     if (!st) return;
-    if (st.dlTried) { if (st.loadBtn) st.loadBtn.hidden = false; showStatus(st, 'This video needs a moment to load.'); return; }
+    if (st.dlTried) { if (st.loadBtn) st.loadBtn.hidden = false; hideStatus(st); /* fix96: no loading text; tap pill is the affordance */ return; }
     st.dlTried = true;
     if (st.loadBtn) st.loadBtn.hidden = true;
-    tryPlayerDownload(st, function (ok) { if (!ok) { if (st.loadBtn) st.loadBtn.hidden = false; showStatus(st, 'This video needs a moment to load.'); } });
+    tryPlayerDownload(st, function (ok) { if (!ok) { if (st.loadBtn) st.loadBtn.hidden = false; hideStatus(st); /* fix96: no loading text; tap pill is the affordance */ } });
   }
   function tryUrl(st) {
     var video = st.video;
@@ -672,6 +671,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     else if (st.local !== '') { video.src = st.local; }
     else if (st.urls.length > 0) { video.src = st.urls[st.urlIdx]; }
     else return;
+    video.preload = 'auto'; // fix96: buffer first frames, not just metadata
     video.load();
     st.primed = true;
   }
@@ -683,14 +683,13 @@ $tempCls = function (string $field) use ($tempFields): string {
     if (st.loopTimer) { clearTimeout(st.loopTimer); st.loopTimer = null; }
     st.looping = false;
     video.style.opacity = '';
-    // The feed's activate does the same: pause + clear the previous
-    // video's src, so no stale video keeps buffering under the new one.
+    // fix96: pause only — KEEP the src/buffer (feed fix54 pattern),
+    // so scrolling BACK plays instantly instead of reloading cold
+    // (the old clear-src here was a root cause of the loading
+    // indicator on scroll-back). activate() trims sources more
+    // than 2 slides away, bounding buffered elements.
     video.pause();
-    video.removeAttribute('src');
-    video.load();
     slide.classList.remove('pf-playing');
-    st.urlIdx = 0;
-    st.primed = false;
     if (activeSlide === slide) { activeSlide = null; activeIdx = -1; activeSt = null; }
   }
   function activate(slide) {
@@ -729,6 +728,14 @@ $tempCls = function (string $field) use ($tempFields): string {
     prewarm(st.idx - 1);
     prewarm(st.idx + 1);
     prewarm(st.idx + 2);
+    // fix96: drop sources >2 slides away (kept buffers stay instant
+    // for scroll up/down; far slides re-prime on approach).
+    slides.forEach(function (sl, j) {
+      if (Math.abs(j - st.idx) > 2 && sl._pf && sl._pf.video.getAttribute('src')) {
+        sl._pf.video.pause(); sl._pf.video.removeAttribute('src'); sl._pf.video.load();
+        sl._pf.primed = false; sl._pf.urlIdx = 0;
+      }
+    });
   }
   function open(idx) {
     if (idx < 0 || idx >= slides.length) return false;
@@ -778,7 +785,6 @@ $tempCls = function (string $field) use ($tempFields): string {
     var videoIdx = idx;
     var video = slide.querySelector('video');
     var playBtn = slide.querySelector('.pf-player-play');
-    var spinner = slide.querySelector('.pf-player-spinner');
     var status = slide.querySelector('.pf-player-status');
     var loadBtn = slide.querySelector('.pf-player-load');
     var bigHeart = slide.querySelector('.pf-player-big-heart');
@@ -844,9 +850,11 @@ $tempCls = function (string $field) use ($tempFields): string {
     video.addEventListener('ended', function () { slide.classList.remove('pf-playing'); });
     video.addEventListener('error', function () { st.urlIdx++; tryUrl(st); });
     video.addEventListener('loadedmetadata', function () { hideStatus(st); });
-    video.addEventListener('waiting', function () { if (!st.looping) spinner.hidden = false; });
-    video.addEventListener('playing', function () { spinner.hidden = true; st.looping = false; clearStall(st); });
-    video.addEventListener('canplay', function () { spinner.hidden = true; clearStall(st); });
+    // fix96 (2026-12-10): NO loading indicator anywhere (user
+    // standing rule) — buffering shows the cover poster cleanly,
+    // never a spinner circle. 'waiting' is deliberately unhandled.
+    video.addEventListener('playing', function () { st.looping = false; clearStall(st); });
+    video.addEventListener('canplay', function () { clearStall(st); });
     video.addEventListener('timeupdate', function () {
       if (!video.duration) return;
       var pct = Math.max(0, Math.min(100, video.currentTime / video.duration * 100));
@@ -861,7 +869,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     // must NOT appear during the black gap (spec 2 §2).
     video.addEventListener('ended', function () {
       if (st.looping) return;
-      st.looping = true; playBtn.hidden = true; spinner.hidden = true;
+      st.looping = true; playBtn.hidden = true;
       video.style.opacity = '0';
       st.loopTimer = setTimeout(function () {
         st.loopTimer = null;

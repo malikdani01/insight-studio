@@ -112,7 +112,7 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
   <div style="border:1px solid var(--hatch-widget-border, #ddd);border-radius:8px;padding:10px;margin-bottom:12px">
     <p class="small"><b>Video warm-up — instant playback</b><br>
     <?= (int)($wu['ready'] ?? 0) ?> / <?= (int)($wu['total'] ?? 0) ?> videos ready to play instantly (today's Home 10 + your profile's latest 10).
-    <?php if ((int)($wu['missing'] ?? 0) > 0): ?> <?= (int)($wu['missing'] ?? 0) ?> still missing — those reels show "Loading video…" until their file downloads.<?php endif; ?>
+    <?php if ((int)($wu['missing'] ?? 0) > 0): ?> <?= (int)($wu['missing'] ?? 0) ?> still missing — those reels show their thumbnail until their file downloads.<?php endif; ?>
     <?php if ($wuRun !== null): ?><br>
       <?php if (!empty($wu['running'])): ?>
         <b style="color:#92400e">Running</b> since <?= e((string)($wuRun['started_at'] ?? '')) ?> — <?= (int)($wuRun['done'] ?? 0) ?> / <?= (int)($wuRun['total'] ?? 0) ?> done (failed <?= (int)($wuRun['failed'] ?? 0) ?> · skipped <?= (int)($wuRun['skipped'] ?? 0) ?>). Reload this page to see it move.

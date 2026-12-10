@@ -1558,9 +1558,6 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-reactions{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;display:flex;gap:10px;background:#fff;border-radius:999px;padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,.4);font-size:26px;line-height:1}
 .pf-player-reactions[hidden]{display:none}
 .pf-player-reactions span{cursor:pointer}
-.pf-player-spinner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.3);border-top-color:#fff;animation:pf-spin 0.8s linear infinite}
-.pf-player-spinner[hidden]{display:none}
-@keyframes pf-spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
 /* fix95 (2026-12-10): player positions vs real 96079 status-bar
    adjusted (real incl. 37.2 status bar; CDP capture has none):
    who/caption were +2.4 low -> who margin 30.8 -> 28.4; disc cy
@@ -2360,8 +2357,6 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#000}
 .tk-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:40px;height:40px;padding:0;background:none;border:0;color:#fff;cursor:pointer}
 .tk-play svg{width:32px;height:38px;fill:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
-.tk-spinner{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:tk-spin .8s linear infinite;z-index:3}
-@keyframes tk-spin{to{transform:rotate(360deg)}}
 .tk-load{position:absolute;left:50%;top:58%;transform:translateX(-50%);z-index:3;background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer}
 .tk-status{position:absolute;left:0;right:0;top:64%;text-align:center;color:rgba(255,255,255,.85);font-size:13px;z-index:3;margin:0}
 .tk-photo-pill{position:absolute;top:14px;right:12px;z-index:3;background:rgba(0,0,0,.5);color:#fff;font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px}

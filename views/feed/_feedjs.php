@@ -111,7 +111,6 @@
   }
   function videoOf(item) { return item.querySelector('.tk-video'); }
   function playBtnOf(item) { return item.querySelector('.tk-play'); }
-  function spinnerOf(item) { return item.querySelector('.tk-spinner'); }
   function loadBtnOf(item) { return item.querySelector('.tk-load'); }
   function statusOf(item) { return item.querySelector('.tk-status'); }
   function coverOf(item) { return item.querySelector('.tk-cover-blur'); }
@@ -169,7 +168,7 @@
     //  - The pill stays ONLY as the last resort (both attempts failed)
     //    and as the manual retry affordance.
     var video = videoOf(item);
-    showStatus(item, 'Loading video…');
+    hideStatus(item); // fix96: no loading text — poster shows while it loads
     item.dataset.tkDlBusy = '1';
     function finish(ok) {
       delete item.dataset.tkDlBusy;
@@ -446,7 +445,7 @@
   function showLoadFallback(item) {
     var loadBtn = loadBtnOf(item);
     if (loadBtn) loadBtn.hidden = false;
-    showStatus(item, 'This video needs a moment to load.');
+    hideStatus(item); // fix96: no loading text; the tap pill is the affordance
   }
   // cmpdec7: the download path, shared by CDN exhaustion (tryUrls)
   // and the stall timeout — guarded so at most one auto-download runs
@@ -594,7 +593,6 @@
       var av = videoOf(active);
       av.pause();
       var ab = playBtnOf(active); if (ab) ab.hidden = true;
-      var as = spinnerOf(active); if (as) as.hidden = true;
       var al = loadBtnOf(active); if (al) al.hidden = true;
       hideStatus(active);
     }
@@ -629,7 +627,6 @@
   items.forEach(function (item) {
     var video = videoOf(item);
     var playBtn = playBtnOf(item);
-    var spinner = spinnerOf(item);
     var cover = coverOf(item);
     // instant (2026-12-07): the spinner only appears if the video is
     // STILL waiting after 500 ms — an instant local start (playing
@@ -638,10 +635,11 @@
     // Real TikTok never shows a spinner on a fast start. The timer is
     // guarded on the item still being active, so a swipe-away cannot
     // show a spinner on a dead item.
-    var spinTimer = null;
-    video.addEventListener('waiting', function () { if (looping) return; if (spinTimer) return; spinTimer = setTimeout(function () { spinTimer = null; if (!looping && active === item) spinner.hidden = false; }, 500); });
-    video.addEventListener('playing', function () { if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; } spinner.hidden = true; looping = false; clearStall(); clearLoopStall(); bgDownloadActive(item); if (cover) cover.classList.add('tk-cover-hidden'); });
-    video.addEventListener('canplay', function () { if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; } spinner.hidden = true; if (cover) cover.classList.add('tk-cover-hidden'); });
+    // fix96 (2026-12-10): NO loading indicator anywhere (user
+    // standing rule) — buffering shows the poster/cover cleanly,
+    // never a spinner circle. 'waiting' is deliberately unhandled.
+    video.addEventListener('playing', function () { looping = false; clearStall(); clearLoopStall(); bgDownloadActive(item); if (cover) cover.classList.add('tk-cover-hidden'); });
+    video.addEventListener('canplay', function () { if (cover) cover.classList.add('tk-cover-hidden'); });
     // overlay (2026-12-07): NO progress bar in real TikTok Home —
     // the timeupdate progress-fill/knob updates are deleted with it.
     video.addEventListener('play', function () { playBtn.hidden = true; item.classList.add('tk-playing'); });
@@ -653,7 +651,7 @@
     video.addEventListener('ended', function () { item.classList.remove('tk-playing'); });
     video.addEventListener('ended', function () {
       if (looping) return;
-      looping = true; playBtn.hidden = true; spinner.hidden = true;
+      looping = true; playBtn.hidden = true;
       video.style.opacity = '0';
       loopTimer = setTimeout(function () {
         loopTimer = null;

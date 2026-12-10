@@ -4718,7 +4718,7 @@ check('p9corr: player is the two-zone layout (back arrow, search icon, rail, bla
     && str_contains($p9GridView, 'pf-player-rail-likes') && str_contains($p9GridView, 'pf-player-rail-comments')
     && str_contains($p9GridView, 'pf-player-rail-saves') && str_contains($p9GridView, 'pf-player-panel')
     && str_contains($p9GridView, 'pf-player-progress-knob') && str_contains($p9GridView, 'class="pf-player-insights"')
-    && str_contains($p9GridView, 'class="pf-player-load"') && str_contains($p9GridView, 'class="pf-player-spinner"'));
+    && str_contains($p9GridView, 'class="pf-player-load"') && !str_contains($p9GridView, 'pf-player-spinner')); // fix96: no spinner anywhere
 // fix60 (2026-12-09): the player who-line is name · date ONLY — no region
 // flag, even when the video's stored region is US (this fixture's first
 // video carries region US). The flag emoji must not appear in the
@@ -4731,10 +4731,10 @@ check('p9corr: the player rail has NO share button (the recording rail is avatar
     // 2-video fixture renders 6 (3 heart/comment/bookmark each).
     substr_count($p9GridView, 'pf-player-rail-item') === 3 * count($p9GridProfile['videos'])
     && !str_contains($p9GridView, 'pf-player-rail-share'));
-check('p9corr: player JS wires feed-style scroll (IntersectionObserver + scrollIntoView, native touch) + keyboard nav + tap-to-pause + spinner-only-while-buffering + auto-download on CDN exhaustion',
+check('p9corr: player JS wires feed-style scroll (IntersectionObserver + scrollIntoView, native touch) + keyboard nav + tap-to-pause + auto-download on CDN exhaustion',
     str_contains($p9GridView, 'IntersectionObserver') && str_contains($p9GridView, 'scrollIntoView')
     && str_contains($p9GridView, "ArrowUp") && str_contains($p9GridView, "ArrowDown")
-    && str_contains($p9GridView, "'waiting'") && str_contains($p9GridView, "/videos/' + idx + '/download")
+    && !str_contains($p9GridView, "addEventListener('waiting'") && str_contains($p9GridView, "/videos/' + idx + '/download")
     && str_contains($p9GridView, 'pf-player-progress-fill'));
 // Verified check: renders only when verified=1.
 $p9VerifiedProfile = $p1Fixed;
@@ -4886,7 +4886,7 @@ $fix57Css = $p9Css;
 check('fix57: one slide per grid video — slide count matches tile count (3 = 3), each slide carries its own video + rail + panel',
     substr_count($fix57View, '<section class="pf-player-slide"') === 3
     && substr_count($fix57View, '<div class="pf-tile"') === 3
-    && substr_count($fix57View, '<video playsinline preload="metadata"') === 3
+    && substr_count($fix57View, '<video playsinline preload="auto"') === 3
     && substr_count($fix57View, 'class="pf-player-panel"') === 3
     && substr_count($fix57View, 'class="pf-player-rail"') === 3);
 check('fix57: music-row rule — the row shows ONLY when the stored music has an attributed author ("title — author"); a bare title shows NO row, but the disc stays',
@@ -5007,7 +5007,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v112')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v113')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5506,6 +5506,9 @@ $shellHashes = [
     // fix95 (2026-12-10): player positions status-bar-adjusted vs
     // real 96079 — v112 + new hashes (app.css only; app.js bump).
     'insight-studio-v112' => ['app.js' => 'aea7a113497e9b876bd02d78329c3e40', 'app.css' => 'bc5a6a82fd3366ef64105b4c3b45a828'],
+    // fix96 (2026-12-10): no loading indicator + instant playback —
+    // merged as v113 (v112 already taken by fix95) + new hashes.
+    'insight-studio-v113' => ['app.js' => '16b37e4962236d88a0124cf9d8b69a13', 'app.css' => '67b7447c6eb8b4c1e681ee832f12ea04'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -7319,8 +7322,18 @@ check('instant: feedItems refreshes avatars on the FRESH build too, not only the
     substr_count(file_get_contents(__DIR__ . '/../src/FeedService.php'), 'refreshAvatars($wsId,') === 2);
 check('instant: feed tries the LOCAL file FIRST (unshift, like the player) — a downloaded video plays immediately instead of waiting for each CDN URL to fail first',
     str_contains($feedJsSrc, 'urls.unshift(local)'));
-check('instant: the feed spinner only appears after 500 ms of waiting — an instant local start never flashes a spinner (the user\'s "first video shows loading" report, 2026-12-07 ~15:15 PKT)',
-    str_contains($feedJsSrc, 'spinTimer = setTimeout') && str_contains($feedJsSrc, '}, 500)'));
+check('fix96: NO loading indicator in feed/player — no spinner markup/CSS/JS, no loading text; buffering shows poster/cover (user standing rule 2026-12-10)',
+    !str_contains($feedJsSrc, 'tk-spinner') && !str_contains($itemSrc, 'tk-spinner')
+    && !str_contains($feedJsSrc, "showStatus(item, 'Loading video")
+    && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'pf-player-spinner')
+    && !str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-spinner{')
+    && !str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.pf-player-spinner{'));
+check('fix96: instant playback — feed+player preload=auto, player keeps src on deactivate (scroll-back instant, trim >2), prewarm preloads auto, storage route Range/206',
+    str_contains($itemSrc, 'preload="auto"')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), "video.preload = 'auto'")
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'Math.abs(j - st.idx) > 2')
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'Accept-Ranges: bytes')
+    && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'http_response_code(206)'));
 check('fix34: the sibling prefetch is REMOVED — CDP proof (proof/cdp-fix34-friends.json + cdp-debug4/5/7/9): a feed page navigated to from its prefetched copy (transferSize 0) NEVER runs its inline script (no syncFeedHeight, no IntersectionObserver, no activation, so NO video ever plays; page renders as a 15000px+ stack of all 25 items with the nav below the fold), while a fresh fetch (transferSize > 0) runs it and activates — clean A/B, reproduced 4x. A slow CORRECT full round-trip beats an instant DEAD page',
     !str_contains($feedJsSrc, 'prefetchSibling') && !str_contains($feedJsSrc, "l.rel = 'prefetch'"));
 check('instant: the FIRST feed item\'s cover loads eager with high priority (the rest stay lazy) — it is the poster at first paint, so it must never arrive after the video element paints black',
@@ -7705,7 +7718,7 @@ check('h10: download route falls back to the constructed watch URL for stored vi
     // id) instead of being read inline from $v['video_id'].
     && str_contains($idxSrc, 'ProfileService::resolveDownloadVideo'));
 check('h10: feed video is muted by default + sound turns ON after the FIRST tap anywhere (no visible sound button — real TikTok Home has none); pause on page hide; disc spins only while playing',
-    str_contains($itemSrc, '<video class="tk-video" playsinline muted preload="none"')
+    str_contains($itemSrc, '<video class="tk-video" playsinline muted preload="auto"')
     && !str_contains($itemSrc, 'class="tk-sound"') && !str_contains($itemSrc, 'tk-sound-off') && !str_contains($itemSrc, 'tk-sound-on')
     && str_contains($feedJsSrc, 'var soundOn = false;') && str_contains($feedJsSrc, 'video.muted = !soundOn')
     && str_contains($feedJsSrc, 'function unmuteOnFirstTap()') && str_contains($feedJsSrc, "document.addEventListener('pointerdown', unmuteOnFirstTap)")
@@ -7776,7 +7789,7 @@ check('h10: backfillFromFreshest copies avatar + engagement + region/music empty
             && ($v['music_cover'] ?? '') === 'https://cdn.example.com/disc.jpg';
     })());
 check('h10: player has ONE three-dot row (panel, user PNG mask 22×5.2) — no rail "···", no share slot; rail icons are the feed PNGs; video UNMUTED by default + NO sound button (fix59: the mute button has no use, sound turns on by itself)',
-    str_contains($h10PlayerView, '<video playsinline preload="metadata"')
+    str_contains($h10PlayerView, '<video playsinline preload="auto"')
     && !str_contains($h10PlayerView, '<video playsinline muted')
     && !str_contains($h10PlayerView, 'pf-player-rail-more')
     && !str_contains($h10PlayerView, '>⋯</button>')
@@ -8553,9 +8566,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: shell file changed — CACHE v112 (fix95: player positions vs real; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v112')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=112'));
+check('fix36: shell file changed — CACHE v113 (fix96 merged as v113 after fix95\'s v112: no loading indicator + instant playback; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v113')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=113'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8592,9 +8605,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: shell file changed — CACHE v112 (fix95: player positions vs real; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v112')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=112'));
+check('fix37: shell file changed — CACHE v113 (fix96 merged as v113 after fix95\'s v112: no loading indicator + instant playback; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v113')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=113'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

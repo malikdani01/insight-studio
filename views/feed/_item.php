@@ -73,9 +73,8 @@ $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
     // with high priority (the rest stay lazy) — it is the poster the
     // user sees at first paint, so it must never arrive after the
     // video element paints black. ?>
-    <video class="tk-video" playsinline muted preload="none"<?php if (!empty($item['cover'])): ?> poster="<?= e((string)$item['cover']) ?>"<?php endif; ?>></video>
+    <video class="tk-video" playsinline muted preload="auto"<?php if (!empty($item['cover'])): ?> poster="<?= e((string)$item['cover']) ?>"<?php endif; ?>></video>
     <button type="button" class="tk-play" aria-label="Play video" hidden><svg viewBox="0 0 32 38" aria-hidden="true"><path d="M3 2 L29 19 L3 36 Z"/></svg></button>
-    <span class="tk-spinner" hidden></span>
     <button type="button" class="tk-load" hidden>Tap to load video</button>
     <p class="tk-status" hidden></p>
   </div>

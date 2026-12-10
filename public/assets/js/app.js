@@ -102,7 +102,10 @@
 // the SHELL_VERSION bump). Merged as v111 — v110 taken by fix89.
 // fix95: v112 (app.css only — player row positions vs real;
 // app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v112';
+// fix96: v112 in-tree (no loading indicator anywhere + instant
+// playback; app.js only the SHELL_VERSION bump). Merged as v113 —
+// v112 already taken by fix95.
+const SHELL_VERSION = 'insight-studio-v113';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
