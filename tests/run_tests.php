@@ -1038,10 +1038,10 @@ check('fix80: Want card is 72 tall (padding-bottom 11) with a drawn SVG chevron 
 // traffic % tops within 0.4, Search 111.5, Want 71.6). Font-only round:
 // no layout restructure, no colour/behaviour change; the fix80 rules
 // below remain as the overridden base.
-check('fix83: header title "Analytics" is 17px/650 (fix81 set 17/600; user: too light on his phone; real stem 2.62, canvas 650 stem 2.5 vs 600 stem 2.13)',
-    str_contains($cssSrc, '.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:17px;font-weight:650'));
-check('fix83: Overview h2s are 17px/650 with a 24.5px line-height (fix81 set 17/600; real stems 2.62/1.75/2.62, canvas 650 stems 2.5/1.63/2.5)',
-    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card-head h2{font-size:17px;font-weight:650;line-height:24.5px}'));
+check('fix86: header title "Analytics" is 17px/700 (fix83 set 17/650; user previewed one minimum step bolder in an image and approved: perfect, matching real)',
+    str_contains($cssSrc, '.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:17px;font-weight:700'));
+check('fix86: Overview h2s are 17px/700 with a 24.5px line-height (fix83 set 17/650; user-approved preview step up)',
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card-head h2{font-size:17px;font-weight:700;line-height:24.5px}'));
 check('fix81: Overview date label is 13px/400 with a 1px top margin (real cap 9.2, w 80.0; h2->date ink distance 23.1)',
     str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-date-label{font-size:13px;line-height:14.4px;margin-top:1px}'));
 check('fix81: Overview Search body is 13px/400 at a 17px line-height (real w 294.2)',
@@ -1050,8 +1050,8 @@ check('fix81: Overview Search body is 13px/400 at a 17px line-height (real w 294
 check('fix81: traffic labels are 14px/400 and traffic % is 14px/650 (one step down; real % stem thinner, right edges held)',
     str_contains($cssSrc, '.pa-traffic-label{font-size:14px;font-weight:400;color:#111}')
     && str_contains($cssSrc, '.pa-traffic-pct{margin-left:auto;font-size:14px;font-weight:650;color:#111}'));
-check('fix83: Want h3 is 15px/700 with a 20px line-height (fix81 set 15/600; real stem 1.75; 650 stem 1.38 misses badly, 700 stem 1.63)',
-    str_contains($cssSrc, '.pa-want-card h3{font-size:15px;font-weight:700;margin:0;line-height:20px}'));
+check('fix86: Want h3 is 15px/750 with a 20px line-height (fix83 set 15/700; user-approved preview step up)',
+    str_contains($cssSrc, '.pa-want-card h3{font-size:15px;font-weight:750;margin:0;line-height:20px}'));
 check('fix81: spacing re-fit to the real ink tops — tiles margin-top 18 (row 1 at 227.3), card vertical margin 8 + pills padding-bottom 2 (gaps ~8), traffic gap 16.4 + 1px bottom margin (pitch 50.3), Want padding-bottom 13.5 (card 71.6)',
     str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:18px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 10px}')
@@ -1080,6 +1080,20 @@ check('fix83: geometry UNCHANGED by the weight step — fix81 spacing rules stil
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 10px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:16.4px;margin-bottom:1px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-want-card{margin:8px 10px;padding-bottom:13.5px}'));
+// fix86 (2026-12-10): heading boldness one minimum step up, exactly as
+// previewed and user-approved — title + Overview h2s 650 -> 700, Want h3
+// 700 -> 750, sizes unchanged. Neighbours UNCHANGED: other tabs' base h2
+// stays 18/700 (overview-scoped rule), tile labels/values/deltas, tabs,
+// pills, traffic label/%/track, gridlines, date label, Want subtitle.
+check('fix86: neighbours UNCHANGED — base h2 18/700, tiles 13/600 + 22/700, delta 13/600, traffic 14/400 + % 14/650, track #e1e1e1, gridline #cccccc dash 3.5 2.1, Want subtitle 14/400',
+    str_contains($cssSrc, '.pa-card-head h2{font-size:18px;font-weight:700;margin:0}')
+    && str_contains($cssSrc, '.pa-tile-label{font-size:13px;font-weight:600;color:#111}')
+    && str_contains($cssSrc, '.pa-tile-val{font-size:22px;font-weight:700;color:#111;line-height:1.15}')
+    && str_contains($cssSrc, '.pa-traffic-label{font-size:14px;font-weight:400;color:#111}')
+    && str_contains($cssSrc, '.pa-traffic-pct{margin-left:auto;font-size:14px;font-weight:650;color:#111}')
+    && str_contains($cssSrc, '.pa-gridline{stroke:#cccccc;stroke-width:1}')
+    && str_contains($cssSrc, '#pa-chart-svg .pa-gridline{stroke-dasharray:3.5 2.1}')
+    && str_contains($cssSrc, '.pa-want-card p{font-size:14px;color:#8e8e93;margin:4px 0 0}'));
 // fix84 (2026-12-10): Profile Analytics delta icon + parenthetical colour —
 // measured from the user's real 7d/28d/60d screenshots (scale 899/393 =
 // 2.288). Real UP: blue circle + white shafted UP-ARROW (not a triangle),
@@ -4884,7 +4898,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v106')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v107')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5359,6 +5373,11 @@ $shellHashes = [
     // name 800 -> 700 ls -1 — v106 + new hashes (app.css only; app.js
     // SHELL_VERSION bump).
     'insight-studio-v106' => ['app.js' => '86f931dc7f2d33cddc753eb0a79ffe7a', 'app.css' => 'b28d276d3e168795145f880ea2df1577'],
+    // fix86 (2026-12-10): heading boldness one minimum step up (user-
+    // approved preview) — title + Overview h2s 650 -> 700, Want h3
+    // 700 -> 750 — merged as v107 (v106 already taken by fix87) + new
+    // hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v107' => ['app.js' => 'f9fb6ca3813f759197ad4949cc393511', 'app.css' => '11f8dad904fc77ec4057e2ebbf327f6c'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8406,9 +8425,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: shell file changed — CACHE v106 (fix87: Profile page fonts — counts 17/600, badge ls 0, plus 27px, sticky name 700; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v106')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=106'));
+check('fix36: shell file changed — CACHE v107 (fix86 merged as v107 after fix87\'s v106: heading boldness 650 -> 700, Want 700 -> 750, user-approved preview; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v107')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=107'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8445,9 +8464,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: shell file changed — CACHE v106 (fix87: Profile page fonts — counts 17/600, badge ls 0, plus 27px, sticky name 700; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v106')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=106'));
+check('fix37: shell file changed — CACHE v107 (fix86 merged as v107 after fix87\'s v106: heading boldness 650 -> 700, Want 700 -> 750, user-approved preview; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v107')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=107'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

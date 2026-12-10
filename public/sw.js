@@ -284,11 +284,15 @@
 // fix87 (2026-12-10): Profile page fonts only — counts 17.5 -> 17px/600,
 // badge letter-spacing 0, plus glyph 23 -> 27px, sticky name 700 ls -1
 // — v106 + new hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v106';
+// fix86 (2026-12-10): heading boldness one minimum step up (user-
+// approved preview) — title + Overview h2s 650 -> 700, Want h3
+// 700 -> 750 — merged as v107 (v106 already taken by fix87) + new
+// hashes (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v107';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=106',
-  '/assets/js/app.js?v=106',
+  '/assets/css/app.css?v=107',
+  '/assets/js/app.js?v=107',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

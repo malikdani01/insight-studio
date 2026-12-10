@@ -86,7 +86,10 @@
 // fix87: v106 (app.css only — Profile page fonts: counts 17/600,
 // badge ls 0, plus 27px, sticky name 700; app.js only the
 // SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v106';
+// fix86: v106 in-tree (app.css only — heading boldness 650 -> 700, Want
+// 700 -> 750, user-approved preview; app.js only the SHELL_VERSION
+// bump). Merged as v107 — v106 already taken by fix87.
+const SHELL_VERSION = 'insight-studio-v107';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
