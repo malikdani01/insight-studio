@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v156')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v157')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5756,6 +5756,8 @@ $shellHashes = [
     'insight-studio-v155' => ['app.js' => '66665f91717873ee731af3f23b351ee2', 'app.css' => 'c6da298bf0626f7391cec379d2d5d110'],
     // fix139 (2026-12-11): overnight audit - profiles per-request cache, SPA pending nav - v156.
     'insight-studio-v156' => ['app.js' => '923f526e493092df6b822f063e7796dd', 'app.css' => 'c6da298bf0626f7391cec379d2d5d110'],
+    // fix140 (2026-12-11): overnight audit round2 - seed writes khatam, poolContacts ek pass - v157.
+    'insight-studio-v157' => ['app.js' => 'f94e6943acc0f60a139037049740d876', 'app.css' => 'c6da298bf0626f7391cec379d2d5d110'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8820,8 +8822,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v156')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=156'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v157')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=157'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8859,8 +8861,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v156')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=156'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v157')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=157'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -12310,6 +12312,34 @@ check('fix139: SPA busy tap queues latest navigation + refresh throttle', (funct
         && str_contains($js, 'now - refreshedAt[key] > 60000')
         && str_contains($js, '__fxPlayerPop')
         && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'fx139Pushed');
+})());
+
+// --- fix140 (2026-12-11): overnight audit round2 — Inbox TTFB
+// 2.4-2.7s (Home/Friends/Profile fix139 ke baad ~1s). Root:
+// seedPool har request 29x2 INSERT writes + poolContacts 10 alag
+// freshest queries + thumb_src bar bar disk check. ---
+check('fix140: seedPool sirf missing insert karta hai, retired resurrect nahi', (function () use ($pdo): bool {
+    $row = $pdo->query('SELECT workspace_id FROM profiles ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+    if (!$row) return false;
+    $wid = (int)$row['workspace_id'];
+    unset($GLOBALS['__is_req_token']);
+    PoolService::clearSeedCache();
+    PoolService::seedPool($wid);
+    $n1 = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool WHERE workspace_id=$wid")->fetchColumn();
+    $pdo->prepare("UPDATE feed_pool SET status='retired' WHERE workspace_id=? AND username='bbcnews'")->execute([$wid]);
+    PoolService::seedPool($wid);
+    $n2 = (int)$pdo->query("SELECT COUNT(*) FROM feed_pool WHERE workspace_id=$wid")->fetchColumn();
+    $st = $pdo->query("SELECT status FROM feed_pool WHERE workspace_id=$wid AND username='bbcnews'")->fetchColumn();
+    $pdo->prepare("UPDATE feed_pool SET status='active' WHERE workspace_id=? AND username='bbcnews'")->execute([$wid]);
+    return $n1 >= 29 && $n2 === $n1 && $st === 'retired';
+})());
+check('fix140: seedPool + thumb_src per-request memo sirf token ke andar', (function (): bool {
+    $pool = file_get_contents(__DIR__ . '/../src/PoolService.php');
+    $help = file_get_contents(__DIR__ . '/../src/Helpers.php');
+    return str_contains($pool, '$seededFor') && str_contains($pool, 'SELECT username FROM feed_pool')
+        && str_contains($pool, '$freshestByUsername')
+        && !str_contains($pool, '$p = self::freshestProfileFor($wsId, $username);\n            if ($p === null) continue;\n            $name')
+        && str_contains($help, '__is_thumb_cache');
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";

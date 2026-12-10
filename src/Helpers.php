@@ -109,10 +109,20 @@ function fmt_headline($v): string {
 function thumb_src(?string $path): string {
     if ($path === null || $path === '') return '';
     if (!preg_match('#^storage/uploads/[A-Za-z0-9._-]+\.(jpg|jpeg|png|webp|gif)$#i', $path)) return '';
+    // fix140: per-request memo (sirf web request token ke andar) —
+    // Inbox/Profile ek hi avatar path ko 3+ dafa check karte thay,
+    // har dafa is_file+filesize+getimagesize disk par. CLI/tests
+    // hamesha fresh check karte hain.
+    $token = $GLOBALS['__is_req_token'] ?? null;
+    $ck = is_string($token) && $token !== '' ? $token . '|' . $path : null;
+    if ($ck !== null && isset($GLOBALS['__is_thumb_cache'][$ck])) {
+        return $GLOBALS['__is_thumb_cache'][$ck];
+    }
     $full = APP_ROOT . '/' . $path;
-    if (!is_file($full) || filesize($full) === 0) return '';
-    if (@getimagesize($full) === false) return '';
-    return '/' . $path;
+    $out = (!is_file($full) || filesize($full) === 0 || @getimagesize($full) === false)
+        ? '' : '/' . $path;
+    if ($ck !== null) $GLOBALS['__is_thumb_cache'][$ck] = $out;
+    return $out;
 }
 /**
  * Width/height of a stored thumbnail ([w, h], or [null, null] when

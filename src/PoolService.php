@@ -97,15 +97,35 @@ final class PoolService {
         ['tiboinshape', 'verified'],
     ];
 
-    /** Seed the pool for this workspace (idempotent — INSERT OR
-        IGNORE, so a later seed never duplicates or resurrects a
-        retired account). */
+    /** fix140: per-request memo — seedPool har Inbox/Home request
+        mein 2+ dafa chalta tha aur har dafa 29 INSERT OR IGNORE
+        WRITE statements (live Inbox TTFB 2.4-2.7s, baqi pages ~1s).
+        Ab: ek web GET request mein ek dafa check, aur sirf missing
+        accounts insert (aam tor par zero writes). CLI/tests/workers
+        (request token nahi) hamesha DB check karte hain. */
+    private static array $seededFor = [];
+    public static function clearSeedCache(): void { self::$seededFor = []; }
+
+    /** Seed the pool for this workspace (idempotent — existing rows
+        kisi bhi status mein hon, dobara insert nahi hote, retired
+        account resurrect nahi hota). */
     public static function seedPool(int $wsId): void {
+        $token = $GLOBALS['__is_req_token'] ?? null;
+        $ck = is_string($token) && $token !== '' ? $token . '|' . $wsId : null;
+        if ($ck !== null && isset(self::$seededFor[$ck])) return;
         $st = Database::pdo()->prepare(
-            'INSERT OR IGNORE INTO feed_pool (workspace_id, username, source, status) VALUES (?,?,?,?)');
+            'SELECT username FROM feed_pool WHERE workspace_id=?');
+        $st->execute([$wsId]);
+        $have = [];
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $have[strtolower((string)$u)] = true;
+        $ins = null;
         foreach (self::ACCOUNTS as [$username, $source]) {
-            $st->execute([$wsId, $username, $source, 'active']);
+            if (isset($have[strtolower($username)])) continue;
+            $ins ??= Database::pdo()->prepare(
+                'INSERT OR IGNORE INTO feed_pool (workspace_id, username, source, status) VALUES (?,?,?,?)');
+            $ins->execute([$wsId, $username, $source, 'active']);
         }
+        if ($ck !== null) self::$seededFor = [$ck => true];
     }
 
     /** Active pool accounts, seed order (the user's 10 first). */
@@ -379,9 +399,15 @@ final class PoolService {
         // last row wins) — the same fallback FeedService uses when a
         // re-fetch carries no avatar.
         $avatarByUsername = [];
+        // fix140: freshest profile bhi isi ek allProfiles pass se
+        // (id ASC, last wins = freshestProfileFor ka ORDER BY id DESC
+        // LIMIT 1) — pehle har account ke liye alag SELECT + videos
+        // JSON decode hota tha (Inbox par 10 extra queries).
+        $freshestByUsername = [];
         foreach (FeedService::allProfiles($wsId) as $p) {
             $un = strtolower(trim((string)($p['username'] ?? '')));
             if ($un === '') continue;
+            $freshestByUsername[$un] = $p;
             $a = thumb_src((string)($p['avatar_path'] ?? ''));
             if ($a === '' && ($p['avatar_url'] ?? '') !== '') $a = (string)$p['avatar_url'];
             if ($a !== '') $avatarByUsername[$un] = $a;
@@ -391,7 +417,7 @@ final class PoolService {
             if (count($out) >= $limit) break;
             $username = (string)($acc['username'] ?? '');
             if ($username === '') continue;
-            $p = self::freshestProfileFor($wsId, $username);
+            $p = $freshestByUsername[strtolower(trim($username))] ?? null;
             if ($p === null) continue;
             $name = (string)($p['display_name'] !== '' ? $p['display_name'] : '@' . $p['username']);
             $avatar = thumb_src((string)($p['avatar_path'] ?? ''));
