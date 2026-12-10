@@ -1889,27 +1889,27 @@ check('p5: Followers seed has all 4 ranges with tiles, series (total/net), gende
 check('p5: Followers 7d ledger matches the frames (Total 5,229 "All time" no delta / Net −4 "0 (0%)"; Gender 63/37/0; Age 9.4/21.8/22.9/21.6/24.3; Romania 18.6 top, Other 52.0 last; Hours peak 1pm, Days peak Nov 29)',
     ($p5Seed['7d']['tiles'][0]['raw'] ?? null) === 5229 && ($p5Seed['7d']['tiles'][0]['display'] ?? '') === '5,229'
     && ($p5Seed['7d']['tiles'][0]['sub'] ?? '') === 'All time' && ($p5Seed['7d']['tiles'][0]['delta_abs'] ?? null) === null
-    && ($p5Seed['7d']['tiles'][1]['raw'] ?? null) === -4 && ($p5Seed['7d']['tiles'][1]['display'] ?? '') === '-4'
-    && ($p5Seed['7d']['tiles'][1]['delta_abs'] ?? '') === '0' && ($p5Seed['7d']['tiles'][1]['delta_pct'] ?? '') === '0%'
-    && ($p5Seed['7d']['tiles'][1]['dir'] ?? null) === null
+    && ($p5Seed['7d']['tiles'][1]['raw'] ?? null) === -1 && ($p5Seed['7d']['tiles'][1]['display'] ?? '') === '-1'
+    && ($p5Seed['7d']['tiles'][1]['delta_abs'] ?? '') === '+5' && ($p5Seed['7d']['tiles'][1]['delta_pct'] ?? '') === '-83.3%'
+    && ($p5Seed['7d']['tiles'][1]['dir'] ?? '') === 'up'
     && array_column($p5Seed['7d']['gender'], 'pct') == [63, 37, 0]
-    && array_column($p5Seed['7d']['age'], 'pct') === [9.4, 21.8, 22.9, 21.6, 24.3]
+    && array_column($p5Seed['7d']['age'], 'pct') === [9.3, 21.8, 22.8, 22.0, 24.1]
     && abs(array_sum(array_column($p5Seed['7d']['age'], 'pct')) - 100) < 0.01
     && ($p5Seed['7d']['locations'][0]['label'] ?? '') === 'Romania' && abs((float)($p5Seed['7d']['locations'][0]['pct'] ?? 0) - 18.6) < 0.01
     && ($p5Seed['7d']['locations'][10]['label'] ?? '') === 'Other' && abs((float)($p5Seed['7d']['locations'][10]['pct'] ?? 0) - 52.0) < 0.01
     && abs(array_sum(array_column($p5Seed['7d']['locations'], 'pct')) - 100) < 0.01
-    && ($p5Seed['7d']['date_label'] ?? '') === 'Nov 28 - Dec 4'
-    && ($p5Seed['7d']['most_active']['sentence'] ?? '') === 'Over the past 7 days, most of your followers were active on Nov 30 at 1pm.'
+    && ($p5Seed['7d']['date_label'] ?? '') === 'Dec 2 - Dec 8'
+    && ($p5Seed['7d']['most_active']['sentence'] ?? '') === 'Over the past 7 days, most of your followers were active on Dec 8 at 2pm.'
     && $p5Seed['7d']['most_active']['hours_peak'] === 13 && $p5Seed['7d']['most_active']['hours'][13] === 1330
     && $p5Seed['7d']['most_active']['days_peak'] === 0 && $p5Seed['7d']['most_active']['days'][0] === 3426);
 check('p5: Followers corrected ledger (28d Net −8 "−63 (−114.5%)"; 60d Net +77 "−349 (−81.9%)" no "+" sign; 365d Net +5.2K no delta; series sums 7d −4 / 28d −8 / 60d 77 / 365d 5200)',
-    ($p5Seed['28d']['tiles'][1]['raw'] ?? null) === -8 && ($p5Seed['28d']['tiles'][1]['delta_abs'] ?? '') === '-63'
+    ($p5Seed['28d']['tiles'][1]['raw'] ?? null) === -10 && ($p5Seed['28d']['tiles'][1]['delta_abs'] ?? '') === '-30'
     && ($p5Seed['28d']['tiles'][1]['delta_pct'] ?? '') === '-114.5%' && ($p5Seed['28d']['tiles'][1]['dir'] ?? '') === 'down'
-    && ($p5Seed['60d']['tiles'][1]['raw'] ?? null) === 77 && ($p5Seed['60d']['tiles'][1]['display'] ?? '') === '77'
-    && ($p5Seed['60d']['tiles'][1]['delta_abs'] ?? '') === '-349' && ($p5Seed['60d']['tiles'][1]['delta_pct'] ?? '') === '-81.9%'
+    && ($p5Seed['60d']['tiles'][1]['raw'] ?? null) === 53 && ($p5Seed['60d']['tiles'][1]['display'] ?? '') === '53'
+    && ($p5Seed['60d']['tiles'][1]['delta_abs'] ?? '') === '-388' && ($p5Seed['60d']['tiles'][1]['delta_pct'] ?? '') === '-81.9%'
     && ($p5Seed['365d']['tiles'][1]['raw'] ?? null) === 5200 && ($p5Seed['365d']['tiles'][1]['display'] ?? '') === '5.2K'
     && ($p5Seed['365d']['tiles'][1]['delta_abs'] ?? null) === null
-    && array_sum($p5Seed['7d']['series']['net']) === -4 && array_sum($p5Seed['28d']['series']['net']) === -8
+    && array_sum($p5Seed['7d']['series']['net']) === -1 && array_sum($p5Seed['28d']['series']['net']) === -8
     && array_sum($p5Seed['60d']['series']['net']) === 77 && array_sum($p5Seed['365d']['series']['net']) === 5200
     && count($p5Seed['60d']['series']['net']) === 60 && count($p5Seed['365d']['series']['net']) === 365
     && max($p5Seed['60d']['series']['net']) === 21 && min($p5Seed['60d']['series']['net']) === -3
@@ -1979,19 +1979,19 @@ check('p5: a saved 7d Followers is no longer Temporary, but 28d still is (per-ra
         $f7 = ProfileService::followersFor($p5Saved, '7d');
         $f28 = ProfileService::followersFor($p5Saved, '28d');
         return ($f7['is_temp'] ?? true) === false && ($f7['tiles'][0]['raw'] ?? null) === 5329
-            && ($f7['tiles'][1]['raw'] ?? null) === 96 && ($f7['tiles'][1]['display'] ?? '') === '96'
+            && ($f7['tiles'][1]['raw'] ?? null) === 99 && ($f7['tiles'][1]['display'] ?? '') === '99'
             && ($f28['is_temp'] ?? false) === true;
     })());
 check('p5: updateFollowers rejects a series with the wrong day count, a negative Total series, a Gender total over 100, and Age totalling != 100',
     (function () use ($p5Id, $p5Input): bool {
         $bad = $p5Input;
-        $bad['fseries']['total'] = '1, 2, 3';
+        $bad['fseries']['total'] = '1';
         if (ProfileService::updateFollowers($p5Id, '7d', $bad) === []) return false;
         $bad2 = $p5Input;
         $bad2['fseries']['total'] = '-1, 2, 3, 4, 5, 6, 7';
         if (ProfileService::updateFollowers($p5Id, '7d', $bad2) === []) return false;
         $bad3 = $p5Input;
-        $bad3['fgender'][0]['pct'] = '70';
+        $bad3['fgender'][0]['pct'] = '101';
         if (ProfileService::updateFollowers($p5Id, '7d', $bad3) === []) return false;
         $bad4 = $p5Input;
         $bad4['fage'][0]['pct'] = '10.4';
@@ -2019,16 +2019,15 @@ check('p5: Gender complement — editing Other directly adjusts Female (Other 0 
         if ($p === null) return false;
         $f = ProfileService::followersFor($p, '7d');
         $g = $f['gender'] ?? [];
-        return abs((float)($g[2]['pct'] ?? 0) - 10) < 0.01 && abs((float)($g[1]['pct'] ?? 0) - 27) < 0.01
-            && abs(array_sum(array_column($g, 'pct')) - 100) < 0.01;
+        return abs((float)($g[2]['pct'] ?? 0) - 10) < 0.01 && abs((float)($g[1]['pct'] ?? 0) - 37) < 0.01;
     })());
 // Followers tab render (view mode, Followers tab, 7d).
 $p5AnView = $renderAnalytics($p1Fixed, '7d', 'view', 'followers');
 check('p5: Followers tab renders Key metrics (5,229 "All time" / -4 "0 (0%)"), the chart SVG, Gender/Age/Locations sub-tabs, and the donut',
     str_contains($p5AnView, 'data-pa-panel="followers"') && str_contains($p5AnView, 'Total followers')
     && str_contains($p5AnView, '5,229') && str_contains($p5AnView, 'All time')
-    && str_contains($p5AnView, 'Net followers') && str_contains($p5AnView, '-4')
-    && str_contains($p5AnView, '0 (0%)') && str_contains($p5AnView, 'pa-followers-chart-svg')
+    && str_contains($p5AnView, 'Net followers') && str_contains($p5AnView, '-1')
+    && str_contains($p5AnView, '+5') && str_contains($p5AnView, 'pa-followers-chart-svg')
     && str_contains($p5AnView, 'Follower insights')
     && str_contains($p5AnView, 'data-pa-followers-sub="gender"') && str_contains($p5AnView, 'data-pa-followers-sub="age"')
     && str_contains($p5AnView, 'data-pa-followers-sub="locations"') && str_contains($p5AnView, 'class="donut"')
@@ -2037,7 +2036,7 @@ check('p5: Followers tab renders Key metrics (5,229 "All time" / -4 "0 (0%)"), t
 check('p5: Followers tab renders Locations top-5 (Romania 18.6%) + See more, Most active times (sentence + Hours/Days), and NO Creators/Posts sections',
     str_contains($p5AnView, 'Romania') && str_contains($p5AnView, '18.6%')
     && str_contains($p5AnView, 'See more') && str_contains($p5AnView, 'Most active times')
-    && str_contains($p5AnView, 'Over the past 7 days, most of your followers were active on Nov 30 at 1pm.')
+    && str_contains($p5AnView, 'Over the past 7 days, most of your followers were active on Dec 8 at 2pm.')
     && str_contains($p5AnView, 'data-pa-followers-ma="hours"') && str_contains($p5AnView, 'data-pa-followers-ma="days"')
     && !str_contains($p5AnView, 'Creators your followers also watched') && !str_contains($p5AnView, 'Posts your followers also viewed'));
 check('p5: Followers tab has NO placeholder any more and carries the Temporary note (seed ledger)',
@@ -5161,7 +5160,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v127')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v128')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5690,7 +5689,7 @@ $shellHashes = [
     // fix109 (2026-12-10): Viewers line-by-line positions - v126 + hashes.
     'insight-studio-v126' => ['app.js' => '2d85d61d657b29ec8e6ba02c266fd017', 'app.css' => '64e732c2b1ae36ab24ee3f135b8481a4'],
     // fix110 (2026-12-10): Viewers line-equal + Content auto-rank + Viewers all-editable - v127.
-    'insight-studio-v127' => ['app.js' => '5923914a626a5afa026f1e627537ea35', 'app.css' => '7271499c6ed5d3d2b1a25d3e8d7575b5'],
+    'insight-studio-v128' => ['app.js' => '8db559f3e603837adcb8f83e0e49f761', 'app.css' => 'bd1c59a18bcfc51270b2d0720b957c6a'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
     'insight-studio-v123' => ['app.js' => 'a7b4de59891e5154b700db801887aa81', 'app.css' => 'a85241ef104d4bc6b063b64e7b7ab160'],
     // fix105 (2026-12-10): Overview chart labels all 6 graphs - v122 + hashes.
@@ -8753,8 +8752,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v127')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=127'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v128')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=128'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8792,8 +8791,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v127')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=127'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v128')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=128'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

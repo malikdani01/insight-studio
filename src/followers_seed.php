@@ -13,11 +13,11 @@
 return [
     '7d' => [
         'days' => 7,
-        'date_label' => 'Nov 28 - Dec 4',
-        'chart_start' => '2026-11-28',
-        'chart_end' => '2026-12-04',
-        'x_start' => 'Nov 28',
-        'x_end' => 'Dec 4',
+        'date_label' => 'Dec 2 - Dec 8',
+        'chart_start' => '2026-12-02',
+        'chart_end' => '2026-12-08',
+        'x_start' => 'Dec 2',
+        'x_end' => 'Dec 8',
         'y_axis_total' => [
             '6K',
             '4K',
@@ -41,12 +41,12 @@ return [
             ],
             [
                 'label' => 'Net followers',
-                'display' => '-4',
-                'raw' => -4,
+                'display' => '-1',
+                'raw' => -1,
                 'sub' => null,
-                'delta_abs' => '0',
-                'delta_pct' => '0%',
-                'dir' => null,
+                'delta_abs' => '+5',
+                'delta_pct' => '-83.3%',
+                'dir' => 'up',
             ],
         ],
         'series' => [
@@ -54,7 +54,7 @@ return [
                     5233, 5233, 5232, 5231, 5230, 5229, 5229,
             ],
             'net' => [
-                    0, 0, -1, -1, -1, -1, 0,
+                    -1, 1, -1, 0, 1, -1, 0,
             ],
         ],
         'gender' => [
@@ -74,7 +74,7 @@ return [
         'age' => [
             [
                 'label' => '18 - 24',
-                'pct' => 9.4,
+                'pct' => 9.3,
             ],
             [
                 'label' => '25 - 34',
@@ -82,15 +82,15 @@ return [
             ],
             [
                 'label' => '35 - 44',
-                'pct' => 22.9,
+                'pct' => 22.8,
             ],
             [
                 'label' => '45 - 54',
-                'pct' => 21.6,
+                'pct' => 22.0,
             ],
             [
                 'label' => '55+',
-                'pct' => 24.3,
+                'pct' => 24.1,
             ],
         ],
         'locations' => [
@@ -192,8 +192,8 @@ return [
             ],
         ],
         'most_active' => [
-            'sentence' => 'Over the past 7 days, most of your followers were active on Nov 30 at 1pm.',
-            'hours_date' => 'Nov 30',
+            'sentence' => 'Over the past 7 days, most of your followers were active on Dec 8 at 2pm.',
+            'hours_date' => 'Dec 8',
             'hours_y_axis' => [
                 '1.5K',
                 '1.1K',
@@ -256,11 +256,11 @@ return [
     ],
     '28d' => [
         'days' => 28,
-        'date_label' => 'Nov 7 - Dec 4',
+        'date_label' => 'Nov 11 - Dec 8',
         'chart_start' => '2026-11-07',
-        'chart_end' => '2026-12-04',
+        'chart_end' => '2026-12-08',
         'x_start' => 'Nov 7',
-        'x_end' => 'Dec 4',
+        'x_end' => 'Dec 8',
         'y_axis_total' => [
             '6K',
             '4K',
@@ -284,10 +284,10 @@ return [
             ],
             [
                 'label' => 'Net followers',
-                'display' => '-8',
-                'raw' => -8,
+                'display' => '-10',
+                'raw' => -10,
                 'sub' => null,
-                'delta_abs' => '-63',
+                'delta_abs' => '-30',
                 'delta_pct' => '-114.5%',
                 'dir' => 'down',
             ],
@@ -321,7 +321,7 @@ return [
         'age' => [
             [
                 'label' => '18 - 24',
-                'pct' => 9.4,
+                'pct' => 9.3,
             ],
             [
                 'label' => '25 - 34',
@@ -329,15 +329,15 @@ return [
             ],
             [
                 'label' => '35 - 44',
-                'pct' => 22.9,
+                'pct' => 22.8,
             ],
             [
                 'label' => '45 - 54',
-                'pct' => 21.6,
+                'pct' => 22.0,
             ],
             [
                 'label' => '55+',
-                'pct' => 24.3,
+                'pct' => 24.1,
             ],
         ],
         'locations' => [
@@ -439,8 +439,8 @@ return [
             ],
         ],
         'most_active' => [
-            'sentence' => 'Over the past 7 days, most of your followers were active on Nov 30 at 1pm.',
-            'hours_date' => 'Nov 30',
+            'sentence' => 'Over the past 7 days, most of your followers were active on Dec 8 at 2pm.',
+            'hours_date' => 'Dec 8',
             'hours_y_axis' => [
                 '1.5K',
                 '1.1K',
@@ -503,11 +503,11 @@ return [
     ],
     '60d' => [
         'days' => 60,
-        'date_label' => 'Oct 6 - Dec 4',
+        'date_label' => 'Oct 10 - Dec 8',
         'chart_start' => '2026-10-06',
-        'chart_end' => '2026-12-04',
+        'chart_end' => '2026-12-08',
         'x_start' => 'Oct 6',
-        'x_end' => 'Dec 4',
+        'x_end' => 'Dec 8',
         'y_axis_total' => [
             '6K',
             '4K',
@@ -531,10 +531,10 @@ return [
             ],
             [
                 'label' => 'Net followers',
-                'display' => '77',
-                'raw' => 77,
+                'display' => '53',
+                'raw' => 53,
                 'sub' => null,
-                'delta_abs' => '-349',
+                'delta_abs' => '-388',
                 'delta_pct' => '-81.9%',
                 'dir' => 'down',
             ],
@@ -572,7 +572,7 @@ return [
         'age' => [
             [
                 'label' => '18 - 24',
-                'pct' => 9.4,
+                'pct' => 9.3,
             ],
             [
                 'label' => '25 - 34',
@@ -580,15 +580,15 @@ return [
             ],
             [
                 'label' => '35 - 44',
-                'pct' => 22.9,
+                'pct' => 22.8,
             ],
             [
                 'label' => '45 - 54',
-                'pct' => 21.6,
+                'pct' => 22.0,
             ],
             [
                 'label' => '55+',
-                'pct' => 24.3,
+                'pct' => 24.1,
             ],
         ],
         'locations' => [
@@ -690,8 +690,8 @@ return [
             ],
         ],
         'most_active' => [
-            'sentence' => 'Over the past 7 days, most of your followers were active on Nov 30 at 1pm.',
-            'hours_date' => 'Nov 30',
+            'sentence' => 'Over the past 7 days, most of your followers were active on Dec 8 at 2pm.',
+            'hours_date' => 'Dec 8',
             'hours_y_axis' => [
                 '1.5K',
                 '1.1K',
@@ -754,9 +754,9 @@ return [
     ],
     '365d' => [
         'days' => 365,
-        'date_label' => 'Dec 5, 2025 - Dec 4, 2026',
+        'date_label' => 'Dec 9, 2025 - Dec 8, 2026',
         'chart_start' => '2025-12-05',
-        'chart_end' => '2026-12-04',
+        'chart_end' => '2026-12-08',
         'x_start' => 'Dec 5, 2025',
         'x_end' => 'Dec 4, 2026',
         'y_axis_total' => [
@@ -875,7 +875,7 @@ return [
         'age' => [
             [
                 'label' => '18 - 24',
-                'pct' => 9.4,
+                'pct' => 9.3,
             ],
             [
                 'label' => '25 - 34',
@@ -883,15 +883,15 @@ return [
             ],
             [
                 'label' => '35 - 44',
-                'pct' => 22.9,
+                'pct' => 22.8,
             ],
             [
                 'label' => '45 - 54',
-                'pct' => 21.6,
+                'pct' => 22.0,
             ],
             [
                 'label' => '55+',
-                'pct' => 24.3,
+                'pct' => 24.1,
             ],
         ],
         'locations' => [
@@ -993,8 +993,8 @@ return [
             ],
         ],
         'most_active' => [
-            'sentence' => 'Over the past 7 days, most of your followers were active on Nov 30 at 1pm.',
-            'hours_date' => 'Nov 30',
+            'sentence' => 'Over the past 7 days, most of your followers were active on Dec 8 at 2pm.',
+            'hours_date' => 'Dec 8',
             'hours_y_axis' => [
                 '1.5K',
                 '1.1K',

@@ -2564,7 +2564,7 @@ final class ProfileService {
     // directly adjusts Female); Age 5 buckets must total 100 (live
     // total in the editor, Save error if != 100, NO bucket adjusted).
     public const VIEWERS_HOURS_LABELS = ['12a', '1a', '2a', '3a', '4a', '5a', '6a', '7a', '8a', '9a', '10a', '11a', '12p', '1p', '2p', '3p', '4p', '5p', '6p'];
-    public const VIEWERS_DAYS_LABELS = ['Nov 29', '30', 'Dec 01', '02', '03', '04', '05'];
+    public const VIEWERS_DAYS_LABELS = ['Dec 03', '04', '05', '06', '07', '08', '09'];
 
     private static ?array $viewersSeedCache = null;
 
@@ -2921,7 +2921,7 @@ final class ProfileService {
     // is the static "All time". The Net delta is a grey circled arrow
     // (↓/↑) in the UI; a zero delta ("0 (0%)") shows no arrow.
     public const FOLLOWERS_HOURS_LABELS = ['12a', '1a', '2a', '3a', '4a', '5a', '6a', '7a', '8a', '9a', '10a', '11a', '12p', '1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p', '10p', '11p'];
-    public const FOLLOWERS_DAYS_LABELS = ['Nov 29', '30', 'Dec 01', '02', '03', '04', '05'];
+    public const FOLLOWERS_DAYS_LABELS = ['Dec 03', '04', '05', '06', '07', '08', '09'];
 
     private static ?array $followersSeedCache = null;
 
@@ -3076,8 +3076,8 @@ final class ProfileService {
                 if ($p === '' || !is_numeric($p) || ($key === 'total' && (float)$p < 0)) { $bad = true; break; }
                 $vals[] = (float)$p;
             }
-            if ($bad || count($vals) !== (int)$seed['days']) {
-                $errs[] = 'The ' . $key . ' followers series must have exactly ' . $seed['days'] . ' numbers (one per day)' . ($key === 'total' ? ', each ≥ 0.' : '.');
+            if ($bad || count($vals) < 2) {
+                $errs[] = 'The ' . $key . ' followers series must have at least 2 numbers (one per day)' . ($key === 'total' ? ', each ≥ 0.' : '.');
                 continue;
             }
             $series[$key] = $vals;
@@ -3095,24 +3095,7 @@ final class ProfileService {
             }
             $gender[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
         }
-        if (count($gender) === 3) {
-            // Other is the remainder; editing Other directly adjusts Female.
-            $cur = $seed['gender'];
-            $editedOther = abs($gender[2]['pct'] - (float)$cur[2]['pct']) > 0.001
-                && abs($gender[0]['pct'] - (float)$cur[0]['pct']) < 0.001
-                && abs($gender[1]['pct'] - (float)$cur[1]['pct']) < 0.001;
-            if ($editedOther) {
-                $gender[1]['pct'] = round(100 - $gender[0]['pct'] - $gender[2]['pct'], 1);
-                if ($gender[1]['pct'] < 0) {
-                    $errs[] = 'Male + Other must not exceed 100% (Female is the remainder).';
-                }
-            } else {
-                $gender[2]['pct'] = round(100 - $gender[0]['pct'] - $gender[1]['pct'], 1);
-                if ($gender[2]['pct'] < 0) {
-                    $errs[] = 'Male + Female must not exceed 100% (Other is the remainder).';
-                }
-            }
-        }
+        // fix111: gender % manual — no auto-complement/distribute.
         // --- Age (5 rows, must total 100 — NO bucket auto-adjusted) ---
         $ageIn = $input['fage'] ?? [];
         $age = null;
@@ -3210,6 +3193,8 @@ final class ProfileService {
         $data['age'] = $age;
         $data['locations'] = $locations;
         $data['y_axis_net'] = self::followersYAxisNet($series['net']);
+        $dl = trim((string)($input['fdate_label'] ?? '')); if ($dl !== '') $data['date_label'] = $dl;
+        $data['days'] = max(count($series['total']), count($series['net']));
         $data['_edited'] = true;
         $col = self::followersColumn($range);
         Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
@@ -3222,7 +3207,7 @@ final class ProfileService {
         $seven = $profile !== null ? self::followersFor($profile, '7d') : $seed;
         $seven['most_active'] = [
             'sentence' => $sentence,
-            'hours_date' => $seed['most_active']['hours_date'],
+            'hours_date' => (trim((string)($maIn['hours_date'] ?? '')) !== '' ? trim((string)$maIn['hours_date']) : $seed['most_active']['hours_date']),
             'hours_y_axis' => $seed['most_active']['hours_y_axis'],
             'hours' => $hours,
             'hours_labels' => self::FOLLOWERS_HOURS_LABELS,

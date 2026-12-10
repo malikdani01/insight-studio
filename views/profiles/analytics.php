@@ -225,7 +225,7 @@ $vMaVal = function (string $field, ?int $i = null) use ($viewers, $oldV) {
 // range switches).
 $viewersLocRow = function (array $loc, bool $inSheet = false): string {
     $label = $loc['label'];
-    $pct = trim_num((float)$loc['pct']);
+    $pct = number_format((float)$loc['pct'], 1);
     $chev = '<span class="pa-viewers-chev">›</span>';
     $head = '<span class="pa-viewers-loc-label">' . e($label) . '</span>'
         . '<span class="pa-viewers-loc-pct">' . e($pct) . '% ' . $chev . '</span>';
@@ -284,7 +284,7 @@ $fMaVal = function (string $field, ?int $i = null) use ($followers, $oldF) {
 // range switches).
 $followersLocRow = function (array $loc, bool $inSheet = false): string {
     $label = $loc['label'];
-    $pct = trim_num((float)$loc['pct']);
+    $pct = number_format((float)$loc['pct'], 1);
     $chev = '<span class="pa-followers-chev">›</span>';
     $head = '<span class="pa-followers-loc-label">' . e($label) . '</span>'
         . '<span class="pa-followers-loc-pct">' . e($pct) . '% ' . $chev . '</span>';
@@ -858,7 +858,7 @@ $fmtDateShort = function (string $d): string {
         <h2>Key metrics</h2>
         <span class="pa-info" title="Key metrics for the selected date range">i</span>
       </div>
-      <p class="pa-date-label" data-pa-followers-date-label><?= e($followers['date_label']) ?></p>
+      <?php if ($edit): ?><input class="pa-in pa-date-in" type="text" name="fdate_label" value="<?= e($oldF['fdate_label'] ?? $followers['date_label']) ?>" aria-label="Followers date label"><?php else: ?><p class="pa-date-label" data-pa-followers-date-label><?= e($followers['date_label']) ?></p><?php endif; ?>
       <div class="pa-tiles">
         <?php foreach ($followers['tiles'] as $i => $t): ?>
           <?php $vkey = $i === 0 ? 'total' : 'net'; ?>
@@ -890,13 +890,37 @@ $fmtDateShort = function (string $d): string {
           <div class="pa-tooltip" id="pa-followers-tooltip" hidden></div>
         </div>
       <?php else: ?>
+        <div class="pa-graph-sections">
+          <p class="pa-drag-hint">Drag the graph points up / down to change each graph — no typing needed.</p>
+          <?php foreach ([['total', 'Total followers'], ['net', 'Net followers']] as [$skey, $slabel]): ?>
+            <section class="pa-graph-section" data-pa-fgraph="<?= e($skey) ?>">
+              <h3 class="pa-graph-name"><?= e($slabel) ?></h3>
+              <span class="pa-source-pill"><?= ($followers['is_temp'] ?? true) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
+              <div class="pa-chart pa-chart-edit"><svg id="pa-fchart-svg-<?= e($skey) ?>" viewBox="0 0 560 320" role="img" aria-label="<?= e($slabel) ?> graph"></svg></div>
+              <div class="pa-dp-head"><h4>Data points</h4><button type="button" class="pa-add-point" data-pa-fadd="<?= e($skey) ?>">+ Add point</button></div>
+              <p class="pa-drag-hint">Drag dots to reshape. Edit label (date) and value per point.</p>
+              <div class="pa-dp-cols"><span>LABEL (DATE)</span><span>VALUE</span><span></span></div>
+              <div class="pa-dp-rows" data-pa-frows="<?= e($skey) ?>">
+                <?php foreach (($followers['series'][$skey] ?? []) as $pi => $pv): ?>
+                  <div class="pa-dp-row">
+                    <input class="pa-dp-label" type="text" value="<?= e($fmtDateShort(date('Y-m-d', strtotime($followers['chart_start'] . ' +' . $pi . ' days')))) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> label">
+                    <input class="pa-dp-value" type="text" inputmode="decimal" value="<?= e(rtrim(rtrim(number_format((float)$pv, 4, '.', ''), '0'), '.')) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> value">
+                    <span class="pa-dp-ctl"><button type="button" class="pa-dp-up" aria-label="Move point up">↑</button><button type="button" class="pa-dp-down" aria-label="Move point down">↓</button><button type="button" class="pa-dp-del" aria-label="Delete point">×</button></span>
+                  </div>
+                <?php endforeach; ?>
+              </div>
+            </section>
+          <?php endforeach; ?>
+        </div>
         <div class="pa-series-edit">
-          <h3>Chart data — one value per day (<?= (int)$followers['days'] ?> values, comma-separated)</h3>
-          <p class="pa-series-hint">Dates run <?= e($fmtDateShort($followers['chart_start'])) ?> → <?= e($fmtDateShort($followers['chart_end'])) ?>. Leave a series empty to keep its current values. Net followers may be negative.</p>
+          <details class="pa-series-details"><summary>Typed chart values (optional)</summary>
+          <h3>Chart data — one value per day (comma-separated)</h3>
+          <p class="pa-series-hint">Leave a series empty to keep its current values. Net followers may be negative.</p>
           <?php foreach ([['total', 'Total followers'], ['net', 'Net followers']] as [$skey, $slabel]): ?>
             <label class="pa-series-label" for="fseries-<?= e($skey) ?>"><?= e($slabel) ?> (per day)</label>
             <textarea class="pa-in pa-series-input" id="fseries-<?= e($skey) ?>" name="fseries[<?= e($skey) ?>]" rows="2"><?= e($fSeriesVal($skey)) ?></textarea>
           <?php endforeach; ?>
+          </details>
         </div>
       <?php endif; ?>
     </section>
@@ -1006,6 +1030,8 @@ $fmtDateShort = function (string $d): string {
       <?php if ($edit): ?>
         <div class="pa-followers-edit-block">
           <label class="pa-series-label" for="fma-sentence">“Most active” sentence</label>
+          <label class="pa-series-label" for="fma-hours-date">Most active date</label>
+          <input class="pa-in pa-followers-sentence-in" id="fma-hours-date" type="text" name="fmost_active[hours_date]" value="<?= e($oldF['fmost_active']['hours_date'] ?? $followers['most_active']['hours_date']) ?>" aria-label="Most active date">
           <input class="pa-in pa-followers-sentence-in" id="fma-sentence" type="text" name="fmost_active[sentence]" value="<?= e($fMaVal('sentence')) ?>" aria-label="Most active sentence">
           <p class="pa-series-hint">The dark peak bar and its tooltip follow the numbers below automatically; the sentence above is the wording shown (real TikTok’s says Nov 30 at 1pm even though the Days peak is Nov 29).</p>
           <h3>Followers per hour (12am – 11pm)</h3>
@@ -1023,7 +1049,7 @@ $fmtDateShort = function (string $d): string {
         </div>
       <?php else: ?>
         <p class="pa-followers-sentence" id="pa-followers-sentence"><?= e($followers['most_active']['sentence']) ?></p>
-        <p class="pa-followers-nav"><span aria-hidden="true">‹</span> <span id="pa-followers-nav-date"><?= e($followers['most_active']['hours_date']) ?></span> <span aria-hidden="true">›</span></p>
+        <p class="pa-followers-nav"><button type="button" class="pa-followers-nav-btn" data-pa-followers-nav="-1" aria-label="Previous day">‹</button> <span id="pa-followers-nav-date"><?= e($followers['most_active']['hours_date']) ?></span> <button type="button" class="pa-followers-nav-btn" data-pa-followers-nav="1" aria-label="Next day">›</button></p>
         <div class="pa-followers-bars" id="pa-followers-hours-wrap">
           <svg id="pa-followers-hours-svg" viewBox="0 0 560 210" role="img" aria-label="Followers by hour"></svg>
           <div class="pa-tooltip pa-followers-bar-tooltip" id="pa-followers-hours-tooltip" hidden></div>
@@ -2488,10 +2514,11 @@ $fmtDateShort = function (string $d): string {
     p.addEventListener('click', function () {
       var key = p.getAttribute('data-pa-viewers-range');
       if (key === 'custom') { openSheet(); return; }
-      var vpanel = $('[data-pa-panel="viewers"]');
-      if (vpanel && !vpanel.hidden && key !== currentRange) {
-        vpanel.classList.add('pa-loading');
-        setTimeout(function(){ vpanel.classList.remove('pa-loading'); renderRange(key); }, 650);
+      var fpanel = $('[data-pa-panel="followers"]');
+      if (fpanel && !fpanel.hidden && key !== currentRange) {
+        fpanel.classList.add('pa-loading');
+        $$('.pa-pill[data-pa-followers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
+        setTimeout(function(){ fpanel.classList.remove('pa-loading'); renderRange(key); }, 650);
       } else renderRange(key);
     });
   });
@@ -2534,6 +2561,52 @@ $fmtDateShort = function (string $d): string {
     }
     [...rowsWrap.querySelectorAll('.pa-dp-row')].forEach(bind);
     var add=document.querySelector('[data-pa-vadd="'+metric+'"]');
+    if(add)add.addEventListener('click',function(){
+      var last=rowsWrap.lastElementChild,row=document.createElement('div');row.className='pa-dp-row';
+      row.innerHTML='<input class="pa-dp-label" type="text" value="" aria-label="New point label"><input class="pa-dp-value" type="text" inputmode="decimal" value="'+(last?last.querySelector('.pa-dp-value').value:'0')+'" aria-label="New point value"><span class="pa-dp-ctl"><button type="button" class="pa-dp-up">↑</button><button type="button" class="pa-dp-down">↓</button><button type="button" class="pa-dp-del">×</button></span>';
+      rowsWrap.appendChild(row);bind(row);sync();draw();
+    });
+    sync();draw();
+  });
+  /* fix111: Followers Editor drag graphs (Total/Net, Net negative) */
+  ['total','net'].forEach(function(metric){
+    var svg=document.getElementById('pa-fchart-svg-'+metric); if(!svg) return;
+    var rowsWrap=document.querySelector('[data-pa-frows="'+metric+'"]');
+    var seriesIn=document.getElementById('fseries-'+metric);
+    function vals(){return [...rowsWrap.querySelectorAll('.pa-dp-value')].map(i=>parseFloat(i.value)||0)}
+    function sync(){if(seriesIn)seriesIn.value=vals().join(', ')}
+    function draw(){
+      var v=vals(),mx=Math.max(...v,1),mn=Math.min(...v,0),pad=(mx-mn)*0.15||1;mx+=pad;mn-=pad;
+      var W=560,H=320,pl=10,pr=60,pt=16,pb=34;
+      var X=i=>pl+i*(W-pl-pr)/Math.max(v.length-1,1), Y=x=>pt+(1-(x-mn)/(mx-mn))*(H-pt-pb);
+      var pts=v.map((x,i)=>X(i)+','+Y(x)).join(' ');
+      var axis=[mx,(mx+mn)/2,mn].map(a=>Math.round(a).toLocaleString());
+      var zeroY=Y(Math.max(mn,Math.min(mx,0)));
+      svg.innerHTML='<defs><linearGradient id="pa-ffill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.20"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
+       +[0,1,2].map(i=>{var y=pt+i*(H-pt-pb)/2;return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#cccccc" stroke-dasharray="3.5 2.1"/><text x="'+(W-pr+6)+'" y="'+(y+4)+'" font-size="11" fill="#8a8a8a">'+axis[i]+'</text>'}).join('')
+       +'<polygon points="'+pl+','+zeroY+' '+pts+' '+(W-pr)+','+zeroY+'" fill="url(#pa-ffill-'+metric+')"/>'
+       +'<polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="2.5"/>'
+       +v.map((x,i)=>'<circle class="pa-fdrag" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="14" fill="transparent" style="touch-action:none;cursor:grab"/><circle cx="'+X(i)+'" cy="'+Y(x)+'" r="5" fill="#fff" stroke="#0374d8" stroke-width="2.5" pointer-events="none"/>').join('');
+      svg.querySelectorAll('.pa-fdrag').forEach(function(dot){
+        dot.addEventListener('pointerdown',function(ev){
+          ev.preventDefault(); dot.setPointerCapture(ev.pointerId);
+          var move=function(e){var r=svg.getBoundingClientRect();var yy=(e.clientY-r.top)/r.height*H;
+            var val=mn+(1-(yy-pt)/(H-pt-pb))*(mx-mn); if(metric==='total')val=Math.max(0,val);
+            var inp=rowsWrap.querySelectorAll('.pa-dp-value')[+dot.dataset.i];
+            if(inp)inp.value=Math.round(val); sync(); draw();};
+          var up=function(){dot.removeEventListener('pointermove',move);dot.removeEventListener('pointerup',up)};
+          dot.addEventListener('pointermove',move); dot.addEventListener('pointerup',up);
+        });
+      });
+    }
+    function bind(row){
+      row.querySelector('.pa-dp-value').addEventListener('input',function(){sync();draw()});
+      row.querySelector('.pa-dp-up').addEventListener('click',function(){var p=row.previousElementSibling;if(p)row.parentNode.insertBefore(row,p);sync();draw()});
+      row.querySelector('.pa-dp-down').addEventListener('click',function(){var n=row.nextElementSibling;if(n)row.parentNode.insertBefore(n,row);sync();draw()});
+      row.querySelector('.pa-dp-del').addEventListener('click',function(){if(row.parentNode.children.length<=2)return;row.remove();sync();draw()});
+    }
+    [...rowsWrap.querySelectorAll('.pa-dp-row')].forEach(bind);
+    var add=document.querySelector('[data-pa-fadd="'+metric+'"]');
     if(add)add.addEventListener('click',function(){
       var last=rowsWrap.lastElementChild,row=document.createElement('div');row.className='pa-dp-row';
       row.innerHTML='<input class="pa-dp-label" type="text" value="" aria-label="New point label"><input class="pa-dp-value" type="text" inputmode="decimal" value="'+(last?last.querySelector('.pa-dp-value').value:'0')+'" aria-label="New point value"><span class="pa-dp-ctl"><button type="button" class="pa-dp-up">↑</button><button type="button" class="pa-dp-down">↓</button><button type="button" class="pa-dp-del">×</button></span>';
@@ -2758,7 +2831,7 @@ $fmtDateShort = function (string $d): string {
     var html = '';
     rows.forEach(function (r) {
       var pct = Math.max(0, Math.min(100, Number(r.pct)));
-      html += '<div class="bar-row"><div class="bar-head"><span>' + escapeHtml(r.label) + '</span> <b>' + trimNum(Number(r.pct)) + '%</b></div>'
+      html += '<div class="bar-row"><div class="bar-head"><span>' + escapeHtml(r.label) + '</span> <b>' + Number(r.pct).toFixed(1) + '%</b></div>'
         + '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></div>';
     });
     return html;
@@ -2768,7 +2841,7 @@ $fmtDateShort = function (string $d): string {
     var chev = withChev ? ' <span class="pa-followers-chev">›</span>' : '';
     return '<div class="pa-followers-loc-row" data-pa-followers-loc="' + escapeHtml(loc.label) + '" data-pa-followers-loc-kind="' + (kind === 'city' ? 'city' : 'country') + '" role="button" tabindex="0" aria-label="Cities in ' + escapeHtml(loc.label) + '">'
       + '<div class="pa-followers-loc-head"><span class="pa-followers-loc-label">' + escapeHtml(loc.label) + '</span>'
-      + '<span class="pa-followers-loc-pct">' + trimNum(Number(loc.pct)) + '%' + chev + '</span></div>'
+      + '<span class="pa-followers-loc-pct">' + Number(loc.pct).toFixed(1) + '%' + chev + '</span></div>'
       + '<div class="pa-followers-loc-track"><div class="pa-followers-loc-bar" style="width:' + pct + '%"></div></div></div>';
   }
   function renderFollowersInsights() {
@@ -3039,10 +3112,11 @@ $fmtDateShort = function (string $d): string {
     p.addEventListener('click', function () {
       var key = p.getAttribute('data-pa-followers-range');
       if (key === 'custom') { openSheet(); return; }
-      var vpanel = $('[data-pa-panel="viewers"]');
-      if (vpanel && !vpanel.hidden && key !== currentRange) {
-        vpanel.classList.add('pa-loading');
-        setTimeout(function(){ vpanel.classList.remove('pa-loading'); renderRange(key); }, 650);
+      var fpanel = $('[data-pa-panel="followers"]');
+      if (fpanel && !fpanel.hidden && key !== currentRange) {
+        fpanel.classList.add('pa-loading');
+        $$('.pa-pill[data-pa-followers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
+        setTimeout(function(){ fpanel.classList.remove('pa-loading'); renderRange(key); }, 650);
       } else renderRange(key);
     });
   });
@@ -3060,6 +3134,16 @@ $fmtDateShort = function (string $d): string {
   }
   // Initial render (server already rendered the current range; the
   // JS charts need one pass).
+  var followersNavOffset=0;
+  $$('[data-pa-followers-nav]').forEach(function(btn){btn.addEventListener('click',function(){
+    followersNavOffset=Math.max(-6,Math.min(0,followersNavOffset+(parseInt(btn.getAttribute('data-pa-followers-nav'),10)||0)));
+    var d=FOLLOWERS[currentRange]; var base=d&&d.chart_end?new Date(d.chart_end+'T00:00:00'):null;
+    var navDate=$('#pa-followers-nav-date'); var sentence=$('#pa-followers-sentence');
+    if(base&&!isNaN(base)){var sel=new Date(base.getTime()+followersNavOffset*86400000);
+      var mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][sel.getMonth()];
+      if(navDate)navDate.textContent=mon+' '+sel.getDate();
+      if(sentence)sentence.textContent=followersNavOffset===0?d.most_active.sentence:('Over the past 7 days, most of your followers were active on '+mon+' '+sel.getDate()+' at 2pm.');}
+  });});
   renderFollowersChart();
   renderFollowersInsights();
   renderFollowersActive();
