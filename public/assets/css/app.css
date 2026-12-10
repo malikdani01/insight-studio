@@ -1883,7 +1883,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    Want card h3 16px/700, chevron 22px Inter/600; Custom sheet white,
    title 18px/700, Update pink #fe2c55 (disabled #fdb4c8). */
 .pa-page{font-family:"TikTok Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f5f5f5;color:#111;margin:0 -20px;padding-bottom:24px;min-height:100vh}
-.pa-head{position:relative;height:56px;padding:0 16px;display:flex;align-items:center}
+.pa-head{position:sticky;top:0;z-index:21;background:#f5f5f5;height:56px;padding:0 16px;display:flex;align-items:center}
 .pa-head .pf-ic-btn svg{width:28px;height:28px}
 /* fix80: back arrow — real TikTok arrow is a left-arrow WITH shaft
    (ink x 17.9-37.6, y 17.9-34.5 CSS, shaft 2.2 thick), not a
@@ -1894,22 +1894,22 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 /* fix86 (2026-12-10): heading boldness one minimum step up, user-approved
    from the fix86preview image ("perfect hai, real se matching"): title +
    Overview h2s 650 -> 700, Want h3 700 -> 750. Sizes unchanged. */
-.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:17px;font-weight:700;margin:0;white-space:nowrap}
+.pa-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:17px;font-weight:700;letter-spacing:-.2px;margin:0;white-space:nowrap}
 .pa-title-link{text-decoration:none;color:inherit}
 .pa-title-link .pa-title{cursor:pointer}
 .pa-head .pf-save-btn{margin-left:auto}
 .pa-temp-row{display:flex;align-items:center;gap:8px;padding:8px 16px 0}
 .pa-temp-pill{background:#fef3c7;color:#92400e;border:1px solid #fde68a;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;flex:none}
 .pa-temp-note{font-size:12px;color:#8e8e93;line-height:1.4}
-.pa-tabs{position:sticky;top:0;z-index:20;background:#f5f5f5;display:flex;overflow-x:auto;scrollbar-width:none;padding:0 8px}
+.pa-tabs{position:sticky;top:56px;z-index:20;background:#f5f5f5;display:flex;overflow-x:auto;scrollbar-width:none;padding:0 0 0 15.5px;border-bottom:1px solid #e3e3e3;box-sizing:border-box}
 .pa-tabs::-webkit-scrollbar{display:none}
-.pa-tab{flex:none;background:none;border:0;padding:7px 12px 11px;font-family:inherit;font-size:15px;font-weight:400;color:#8e8e93;cursor:pointer;white-space:nowrap}
+.pa-tab{flex:none;background:none;border:0;padding:7px 9.5px 10px;font-family:inherit;font-size:15px;font-weight:400;color:#8a8a8a;cursor:pointer;white-space:nowrap}
 .pa-tab.on{color:#111;font-weight:600}
-.pa-tab-underline{position:absolute;bottom:2px;height:2px;background:#111;transition:left .3s ease,width .3s ease}
+.pa-tab-underline{position:absolute;bottom:1px;margin-left:-3px;height:2px;background:#111;transition:left .3s ease,width .3s ease}
 .pa-panel{padding:0 0 8px}
 .pa-pills{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:12px 16px 0}
 .pa-pills::-webkit-scrollbar{display:none}
-.pa-pill{flex:none;height:33px;padding:0 16px;border:0;border-radius:999px;background:#ededed;color:#737373;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+.pa-pill{flex:none;height:32.5px;padding:0 16px;border:0;border-radius:999px;background:#e9e9e9;color:#757575;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
 .pa-pill.on{background:#000;color:#fff;font-weight:600}
 .pa-card{background:#fff;border-radius:12px;margin:10px;padding:20px 16px 16px}
 .pa-card-head{display:flex;justify-content:space-between;align-items:center}
@@ -1918,7 +1918,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-date-label{font-size:12px;color:#8e8e93;margin:6px 0 0}
 .pa-tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:14px}
 .pa-tile{border:1px solid #eee;border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;cursor:pointer;background:#fff}
-.pa-tile.on{border:1.5px solid #5b9bd5;background:#f0f7fe}
+.pa-tile.on{border:1.5px solid #a3c6e4;background:#f5fafe}
 .pa-tile-label{font-size:13px;font-weight:600;color:#111}
 .pa-tile-val{font-size:22px;font-weight:700;color:#111;line-height:1.15}
 .pa-delta{font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
@@ -1948,8 +1948,8 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
      Search card 113 -> 111 (real ~111.0), Traffic card likewise. */
 .pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:11px}
 .pa-panel[data-pa-panel="overview"] .pa-chart{margin-top:19px}
-.pa-panel[data-pa-panel="overview"] .pa-pill{padding:0 12px}
-.pa-panel[data-pa-panel="overview"] .pa-pills{gap:10px}
+.pa-panel[data-pa-panel="overview"] .pa-pill{padding:0 11.5px}
+.pa-panel[data-pa-panel="overview"] .pa-pills{gap:8px;padding-top:11.5px}
 .pa-panel[data-pa-panel="overview"] .pa-card-head{justify-content:flex-start;gap:6px}
 .pa-panel[data-pa-panel="overview"] .pa-info{width:13px;height:13px;font-size:9px}
 .pa-panel[data-pa-panel="overview"] .pa-traffic{gap:15.3px}
@@ -1992,10 +1992,10 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-panel[data-pa-panel="overview"] .pa-date-label{font-size:13px;line-height:14.4px;margin-top:1px}
 .pa-panel[data-pa-panel="overview"] .pa-empty{font-size:13px}
 .pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:18px}
-.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 10px}
-.pa-panel[data-pa-panel="overview"] .pa-pills{padding-bottom:2px}
+.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 9px;padding-left:15px}
+.pa-panel[data-pa-panel="overview"] .pa-pills{padding-bottom:3px}
 .pa-panel[data-pa-panel="overview"] .pa-traffic{gap:16.4px;margin-bottom:1px}
-.pa-panel[data-pa-panel="overview"] .pa-want-card{margin:8px 10px;padding-bottom:13.5px}
+.pa-panel[data-pa-panel="overview"] .pa-want-card{margin:8px 9px;padding-left:15px;padding-bottom:13.5px}
 /* fix80: Overview chart axis labels — real y/x label ink is ~7.0-7.4
    CSS tall (font ~10 CSS); ours was 11px SVG units = 4.5 CSS ink.
    17px SVG units render at ~9.8 CSS (cap ~7.0). Scoped to the
@@ -2051,6 +2051,32 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    ">"). Drawn as an SVG to the measured ink box instead. */
 .pa-chev{color:#111;line-height:1;flex:none}
 .pa-chev svg{width:7px;height:12px;display:block}
+/* fix100: Overview full re-audit vs real 96168/96171 (scale 2.288,
+   status-bar adjusted). Header+tabs sticky like real (head was
+   scrolling away), tab divider, tab/pill geometry to real ink
+   (underline 111-198, Custom text 368.1), card 9-384 with content
+   24-368, tiles gap 8 + content x37.2, label ls, zero-delta grey
+   no icon (real Likes "0" / rewards "+$0.00"), traffic % one
+   decimal, grey #8a8a8a, tile-on #f5fafe. Overview-scoped where
+   the class is shared; header/tabs/pills are the same on every
+   Analytics tab in real TikTok. */
+.pa-panel[data-pa-panel="overview"] .pa-card-head{gap:5.5px}
+.pa-panel[data-pa-panel="overview"] .pa-card-head h2{letter-spacing:-.1px}
+.pa-panel[data-pa-panel="overview"] .pa-info{color:#8a8a8a;border-color:#8a8a8a}
+.pa-panel[data-pa-panel="overview"] .pa-date-label{color:#8a8a8a;letter-spacing:-.15px}
+.pa-panel[data-pa-panel="overview"] .pa-tiles{gap:6.05px 8px;margin-top:18.2px}
+.pa-panel[data-pa-panel="overview"] .pa-tile{border-color:#ebebeb;padding:13px 12px 11px}
+.pa-panel[data-pa-panel="overview"] .pa-tile-label{letter-spacing:-.35px}
+.pa-panel[data-pa-panel="overview"] .pa-tile[data-pa-tile="rewards"] .pa-tile-val::first-letter{font-size:15px}
+.pa-delta.zero{color:#a6a6a6}
+.pa-panel[data-pa-panel="overview"] .pa-traffic-label{letter-spacing:-.1px}
+.pa-panel[data-pa-panel="overview"] .pa-traffic-pct{letter-spacing:-.5px}
+.pa-panel[data-pa-panel="overview"] .pa-traffic-track{margin-top:7px}
+.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:15.4px;margin-bottom:0}
+.pa-panel[data-pa-panel="overview"] .pa-empty{color:#8a8a8a;letter-spacing:-.05px}
+.pa-want-card h3{letter-spacing:-.2px}
+.pa-want-card p{color:#8a8a8a;letter-spacing:-.1px}
+#pa-chart-svg .pa-axis-label{fill:#8a8a8a}
 .pa-note{font-size:12px;color:#8e8e93;line-height:1.5;margin:12px 16px 0}
 .pa-coming{font-size:14px;color:#8e8e93;text-align:center;padding:48px 24px;line-height:1.6}
 /* Step 3 — Content tab ("Your top posts", spec §4, frames f_0121–f_0202).
@@ -2883,3 +2909,25 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-search-title{font-size:14px;font-weight:500;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tk-search-empty{margin:48px 0 0;text-align:center;font-size:16px;font-weight:600}
 .tk-search-empty-sub{margin:8px 0 0;text-align:center;font-size:14px;color:rgba(255,255,255,.6)}
+
+.pa-tab:nth-child(1){margin-right:2.5px}
+.pa-tab:nth-child(5){margin-left:2.5px}
+.pa-panel[data-pa-panel="overview"] .pa-chart svg{height:194.84px}
+
+.pa-panel[data-pa-panel="overview"] .pa-tile{min-height:94.7px;box-sizing:border-box}
+.pa-panel[data-pa-panel="overview"] .pa-chart{margin-top:11.06px}
+
+/* fix101: Overview recording system — rewards note, range-switch
+   skeleton (grey boxes + Article link metrics card), View all. */
+.pa-rewards-note{display:flex;gap:8px;align-items:flex-start;margin:16px 0 0;color:#8a8a8a;font-size:14px;line-height:1.45}
+.pa-rewards-note .pa-info{flex:none;margin-top:1px}
+.pa-view-all{margin-left:auto;color:#8a8a8a;font-size:14px;font-weight:500}
+.pa-skel-box{background:#f5f5f5;border-radius:8px;min-height:94.7px}
+.pa-panel[data-pa-panel="overview"].pa-loading .pa-date-label{visibility:hidden}
+.pa-panel[data-pa-panel="overview"].pa-loading .pa-tile{background:#f5f5f5;border-color:transparent}
+.pa-panel[data-pa-panel="overview"].pa-loading .pa-tile>*{visibility:hidden}
+.pa-panel[data-pa-panel="overview"].pa-loading .pa-chart{background:#f5f5f5;border-radius:8px;min-height:196px}
+.pa-panel[data-pa-panel="overview"].pa-loading .pa-chart svg{visibility:hidden}
+.pa-panel[data-pa-panel="overview"].pa-loading .pa-rewards-btn,.pa-panel[data-pa-panel="overview"].pa-loading .pa-rewards-note{display:none}
+/* fix101: View rewards button measured 96225: x24-368 h39.3 bg #f3f3f3 */
+.pa-panel[data-pa-panel="overview"] .pa-rewards-btn{background:#f3f3f3;height:39.3px;padding:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box}

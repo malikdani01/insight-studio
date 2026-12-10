@@ -42,6 +42,15 @@ $keys = ProfileService::OVERVIEW_KEYS;
 // Viewers tile renders (server + the JS deltaHtml mirror below); the
 // DOWN arrow is the same SVG rotated 180deg by CSS.
 $paDeltaArrow = '<svg class="pa-tri-svg" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.8L8.8 5.8H6.9V9.2H5.1V5.8H3.2Z" fill="#fff"/></svg>';
+// fix100: zero change renders GREY with NO icon in real TikTok
+// (Likes "0", Est. rewards "+$0.00" in 96168) — never blue/up.
+$paDeltaZero = function ($t): bool {
+    $abs = preg_replace('/[^0-9.\-]/', '', (string)($t['delta_abs'] ?? ''));
+    if ($abs === '' || $abs === '-' || (float)$abs != 0.0) return false;
+    if (($t['delta_pct'] ?? null) === null) return true;
+    $pct = preg_replace('/[^0-9.\-]/', '', (string)$t['delta_pct']);
+    return $pct === '' || (float)$pct == 0.0;
+};
 $allRanges = [];
 foreach (ProfileService::OVERVIEW_RANGES as $r) {
     $allRanges[$r] = ProfileService::overviewFor($p, $r);
@@ -345,7 +354,7 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-tile-label"><?= e($t['label']) ?></span>
               <span class="pa-tile-val" data-pa-tile-val><?= e(ProfileService::overviewTileDisplay($key, $t['raw'])) ?></span>
               <?php if ($t['delta_abs'] !== null): ?>
-                <span class="pa-delta <?= ($t['dir'] ?? 'up') === 'down' ? 'down' : 'up' ?>" data-pa-tile-delta><span class="pa-tri"><?= $paDeltaArrow ?></span> <span class="pa-delta-abs"><?= e($t['delta_abs']) ?></span><?php if ($t['delta_pct'] !== null): ?> <span class="pa-delta-pct">(<?= e($t['delta_pct']) ?>)</span><?php endif; ?></span>
+                <?php $dz = $paDeltaZero($t); ?><span class="pa-delta <?= $dz ? 'zero' : (($t['dir'] ?? 'up') === 'down' ? 'down' : 'up') ?>" data-pa-tile-delta><?php if (!$dz): ?><span class="pa-tri"><?= $paDeltaArrow ?></span> <?php endif; ?><span class="pa-delta-abs"><?= e($t['delta_abs']) ?></span><?php if ($t['delta_pct'] !== null): ?> <span class="pa-delta-pct">(<?= e($t['delta_pct']) ?>)</span><?php endif; ?></span>
               <?php else: ?>
                 <!-- fix79: 365d tiles carry no delta — real TikTok still
                      shows a BLANK delta line, so the tile keeps its third
@@ -361,6 +370,7 @@ $fmtDateShort = function (string $d): string {
           <svg id="pa-chart-svg" viewBox="0 0 560 320" role="img" aria-label="Per-day chart"></svg>
           <div class="pa-tooltip" id="pa-tooltip" hidden></div>
         </div>
+        <p class="pa-rewards-note" id="pa-rewards-note" hidden><span class="pa-info" aria-hidden="true">i</span><span>Rewards data is only available for the last 60 days.</span></p>
         <div class="pa-rewards-btn" id="pa-rewards-btn" hidden>View rewards analytics</div>
       <?php else: ?>
         <div class="pa-series-edit">
@@ -375,6 +385,21 @@ $fmtDateShort = function (string $d): string {
       <?php endif; ?>
     </section>
 
+    <?php if (!$edit): ?>
+    <!-- fix101: real TikTok shows an "Article link metrics" card
+         (heading + View all + skeleton tiles) ONLY while a range
+         switch loads; loaded Overview goes Key metrics -> Traffic
+         directly in every range (recording 2026-12-10). -->
+    <section class="pa-card pa-article-card" id="pa-article-card" hidden>
+      <div class="pa-card-head">
+        <h2>Article link metrics</h2>
+        <span class="pa-info" title="Article link metrics for the selected date range">i</span>
+        <span class="pa-view-all">View all &rsaquo;</span>
+      </div>
+      <div class="pa-tiles pa-skel-tiles"><div class="pa-skel-box"></div><div class="pa-skel-box"></div></div>
+    </section>
+    <?php endif; ?>
+
     <section class="pa-card">
       <div class="pa-card-head">
         <h2>Traffic source</h2>
@@ -388,7 +413,7 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-traffic-pct-wrap"><input class="pa-in pa-traffic-pct-in" type="text" inputmode="decimal" name="traffic[<?= $i ?>][pct]" value="<?= e($trafficVal($i, 'pct')) ?>" aria-label="Traffic source <?= $i + 1 ?> percent"> %</span>
             <?php else: ?>
               <span class="pa-traffic-label" data-pa-traffic-label><?= e($row['label']) ?></span>
-              <span class="pa-traffic-pct" data-pa-traffic-pct><?= e(trim_num((float)$row['pct'])) ?>%</span>
+              <span class="pa-traffic-pct" data-pa-traffic-pct><?= e(number_format((float)$row['pct'], 1)) ?>%</span>
             <?php endif; ?>
             <div class="pa-traffic-track"><div class="pa-traffic-bar" data-pa-traffic-bar style="width:<?= e((string)max(0, min(100, (float)$row['pct']))) ?>%"></div></div>
           </div>
@@ -502,7 +527,7 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-tile-label"><?= e($t['label']) ?></span>
               <span class="pa-tile-val" data-pa-viewers-tile-val><?= e($t['display']) ?></span>
               <?php if ($t['delta_abs'] !== null): ?>
-                <span class="pa-delta <?= ($t['dir'] ?? 'up') === 'down' ? 'down' : 'up' ?>" data-pa-viewers-tile-delta><span class="pa-tri"><?= $paDeltaArrow ?></span> <span class="pa-delta-abs"><?= e($t['delta_abs']) ?></span><?php if ($t['delta_pct'] !== null): ?> <span class="pa-delta-pct">(<?= e($t['delta_pct']) ?>)</span><?php endif; ?></span>
+                <?php $dz = $paDeltaZero($t); ?><span class="pa-delta <?= $dz ? 'zero' : (($t['dir'] ?? 'up') === 'down' ? 'down' : 'up') ?>" data-pa-viewers-tile-delta><?php if (!$dz): ?><span class="pa-tri"><?= $paDeltaArrow ?></span> <?php endif; ?><span class="pa-delta-abs"><?= e($t['delta_abs']) ?></span><?php if ($t['delta_pct'] !== null): ?> <span class="pa-delta-pct">(<?= e($t['delta_pct']) ?>)</span><?php endif; ?></span>
               <?php else: ?>
                 <!-- fix79: blank delta line (same as Overview) so the
                      tile keeps its height in a range with no deltas. -->
@@ -1175,31 +1200,33 @@ $fmtDateShort = function (string $d): string {
       } else {
         var html = deltaHtml(t);
         if (delta) {
-          delta.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
+          delta.className = 'pa-delta ' + (isZeroDelta(t) ? 'zero' : (t.dir === 'down' ? 'down' : 'up'));
           delta.removeAttribute('aria-hidden');
           delta.innerHTML = html;
         } else {
           var span = document.createElement('span');
-          span.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
+          span.className = 'pa-delta ' + (isZeroDelta(t) ? 'zero' : (t.dir === 'down' ? 'down' : 'up'));
           span.setAttribute('data-pa-tile-delta', '');
           span.innerHTML = html;
           tile.appendChild(span);
         }
       }
     });
-    // Traffic
+    // Traffic (fix101: rows ordered by % descending like real)
+    var traffic = d.traffic.slice().sort(function (a, b) { return Number(b.pct) - Number(a.pct); });
     $$('.pa-traffic-row').forEach(function (row, i) {
-      var r = d.traffic[i];
+      var r = traffic[i];
       if (!r) return;
       var lb = $('.pa-traffic-label', row);
       if (lb) lb.textContent = r.label;
       var pc = $('.pa-traffic-pct', row);
-      if (pc) pc.textContent = trimNum(Number(r.pct)) + '%';
+      if (pc) pc.textContent = Number(r.pct).toFixed(1) + '%';
       var bar = $('.pa-traffic-bar', row);
       if (bar) bar.style.width = Math.max(0, Math.min(100, Number(r.pct))) + '%';
     });
     // Temporary pill follows the range's provenance (tab-aware).
     updateTempRow();
+    syncRewardsUi();
     renderChart();
     renderContent();
     renderViewersRange(key);
@@ -1215,30 +1242,63 @@ $fmtDateShort = function (string $d): string {
   // The parenthetical is a separate grey span; the absolute keeps its
   // direction colour (blue up / grey down).
   var PA_DELTA_ARROW = '<svg class="pa-tri-svg" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.8L8.8 5.8H6.9V9.2H5.1V5.8H3.2Z" fill="#fff"/></svg>';
+  function isZeroDelta(t) {
+    var abs = String(t.delta_abs == null ? '' : t.delta_abs).replace(/[^0-9.\-]/g, '');
+    if (abs === '' || abs === '-' || parseFloat(abs) !== 0) return false;
+    if (t.delta_pct === null || t.delta_pct === undefined) return true;
+    var pct = String(t.delta_pct).replace(/[^0-9.\-]/g, '');
+    return pct === '' || parseFloat(pct) === 0;
+  }
   function deltaHtml(t) {
-    var html = '<span class="pa-tri">' + PA_DELTA_ARROW + '</span> <span class="pa-delta-abs">' + escapeHtml(t.delta_abs) + '</span>';
+    var html = (isZeroDelta(t) ? '' : '<span class="pa-tri">' + PA_DELTA_ARROW + '</span> ')
+      + '<span class="pa-delta-abs">' + escapeHtml(t.delta_abs) + '</span>';
     if (t.delta_pct !== null && t.delta_pct !== undefined) html += ' <span class="pa-delta-pct">(' + escapeHtml(t.delta_pct) + ')</span>';
     return html;
   }
   function escapeHtml(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
+  // fix101 (recording): range switch shows skeleton grey boxes
+  // (6 tiles + chart box + Article link metrics card) briefly,
+  // then values. Selected pill scrolls into view (365/Custom).
+  var paSkelTimer = null;
+  function scrollPillIntoView(p) {
+    var row = p.parentElement;
+    if (!row) return;
+    if (p.offsetLeft >= row.scrollLeft && p.offsetLeft + p.offsetWidth <= row.scrollLeft + row.clientWidth) return;
+    var target = p.offsetLeft - 16;
+    if (target < 0) target = 0;
+    if (row.scrollTo) row.scrollTo({ left: target, behavior: 'smooth' }); else row.scrollLeft = target;
+  }
   pills.forEach(function (p) {
     p.addEventListener('click', function () {
       var key = p.getAttribute('data-pa-range');
       if (key === 'custom') { openSheet(); return; }
-      renderRange(key);
+      scrollPillIntoView(p);
+      if (key === '365d') { var prow = p.parentElement; if (prow && prow.scrollTo) prow.scrollTo({ left: prow.scrollWidth, behavior: 'smooth' }); }
+      var panel = $('[data-pa-panel="overview"]');
+      if (key === currentRange || !panel || panel.hidden) { renderRange(key); return; }
+      panel.classList.add('pa-loading');
+      var article = $('#pa-article-card');
+      if (article) article.hidden = false;
+      pills.forEach(function (q) { q.classList.toggle('on', q === p); });
+      clearTimeout(paSkelTimer);
+      paSkelTimer = setTimeout(function () {
+        panel.classList.remove('pa-loading');
+        if (article) article.hidden = true;
+        renderRange(key);
+      }, 650);
     });
   });
 
+  var chartBox = $('#pa-chart');
   /* ---- Tile selection + chart metric ---- */
   $$('.pa-tile[data-pa-tile]').forEach(function (tile) {
     function select() {
       $$('.pa-tile').forEach(function (t) { t.classList.remove('on'); });
       tile.classList.add('on');
       currentMetric = tile.getAttribute('data-pa-tile');
-      var btn = $('#pa-rewards-btn');
-      if (btn) btn.hidden = currentMetric !== 'rewards';
+      syncRewardsUi();
       renderChart();
     }
     tile.addEventListener('click', select);
@@ -1248,7 +1308,6 @@ $fmtDateShort = function (string $d): string {
   /* ---- Chart (SVG polyline + area, dots, tooltip) ---- */
   var svg = $('#pa-chart-svg');
   var tooltip = $('#pa-tooltip');
-  var chartBox = $('#pa-chart');
   var NS = 'http://www.w3.org/2000/svg';
   function seriesDates(d) {
     var out = [];
@@ -1259,13 +1318,54 @@ $fmtDateShort = function (string $d): string {
     }
     return out;
   }
+  // fix101 (recording 2026-12-10): per-metric Y axis — real TikTok
+  // rescales per tile (Likes 12/8/4, Comments 3/2/1, Shares 13/8/4,
+  // rewards 3/2/1 flat). Stored y_axis is the Post views axis only;
+  // other metrics derive thirds of max x 8/7 (viewersYAxis rule).
+  function axisFor(series) {
+    var d = DATA[currentRange];
+    if (currentMetric === 'post_views' && d && d.y_axis) return d.y_axis;
+    var max = 0;
+    (series || []).forEach(function (v) { max = Math.max(max, Number(v) || 0); });
+    if (max <= 0) return ['3', '2', '1'];
+    var third = Math.ceil(max * 8 / 7 / 3 * 10) / 10;
+    if (third < 10) third = Math.ceil(third);
+    return [3, 2, 1].map(function (m) {
+      var v = third * m;
+      return v >= 10000 ? trimNum(v / 1000) + 'K' : String(Math.round(v * 10) / 10).replace(/\.0$/, '');
+    });
+  }
+  // fix101: Est. rewards selected shifts the date label + chart X
+  // labels one day later (Nov 11 - Dec 8 -> Nov 12 - Dec 9); on
+  // 365d the chart is replaced by the 60-days note + button.
+  function shiftLabel(label, days) {
+    return String(label).replace(/([A-Z][a-z]{2}) (\d{1,2})(, (\d{4}))?/g, function (m, mon, day, _c, yr) {
+      var dt = new Date((yr || new Date().getFullYear()) + ' ' + mon + ' ' + day);
+      if (isNaN(dt)) return m;
+      dt.setDate(dt.getDate() + days);
+      var out = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      return yr ? out + ', ' + dt.getFullYear() : out;
+    });
+  }
+  function syncRewardsUi() {
+    var d = DATA[currentRange];
+    var isRewards = currentMetric === 'rewards';
+    var is365 = currentRange === '365d';
+    var btn = $('#pa-rewards-btn');
+    if (btn) btn.hidden = !isRewards;
+    var note = $('#pa-rewards-note');
+    if (note) note.hidden = !(isRewards && is365);
+    if (chartBox) chartBox.hidden = isRewards && is365;
+    if (dateLabel && d) dateLabel.textContent = (isRewards && !is365) ? shiftLabel(d.date_label, 1) : d.date_label;
+  }
   function renderChart() {
     if (!svg) return;
     var d = DATA[currentRange];
     if (!d) return;
     var series = d.series[currentMetric] || [];
     var n = series.length;
-    var max = parseAxis(d.y_axis[0]) || 1;
+    var axis = axisFor(series);
+    var max = parseAxis(axis[0]) || 1;
     var W = 560, H = 320, L = 8, R = 510, T = 21, B = 272;
     // fix80: plot geometry re-measured from the real chart — the top
     // gridline sits at CSS 547.1 and the bottom at 649.2 (ours were
@@ -1288,7 +1388,7 @@ $fmtDateShort = function (string $d): string {
     s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
     grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); svg.appendChild(defs);
     // gridlines + Y labels (right)
-    var yVals = [parseAxis(d.y_axis[0]), parseAxis(d.y_axis[1]), parseAxis(d.y_axis[2])];
+    var yVals = [parseAxis(axis[0]), parseAxis(axis[1]), parseAxis(axis[2])];
     yVals.forEach(function (yv, gi) {
       var y = Y(yv);
       var line = document.createElementNS(NS, 'line');
@@ -1303,7 +1403,7 @@ $fmtDateShort = function (string $d): string {
       // (real "2.4K" spans CSS 543.8-550.4 around gridline 547.1).
       tx.setAttribute('class', 'pa-axis-label');
       tx.setAttribute('text-anchor', 'end');
-      tx.textContent = d.y_axis[gi];
+      tx.textContent = axis[gi];
       svg.appendChild(tx);
     });
     // X labels
@@ -1316,7 +1416,8 @@ $fmtDateShort = function (string $d): string {
       tx.setAttribute('y', 299);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', pair[2]);
-      tx.textContent = pair[0] === 'start' ? d.x_start : d.x_end;
+      var xl = pair[0] === 'start' ? d.x_start : d.x_end;
+      tx.textContent = (currentMetric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
       svg.appendChild(tx);
     });
     // area + line
@@ -1332,7 +1433,7 @@ $fmtDateShort = function (string $d): string {
       line.setAttribute('class', 'pa-line');
       svg.appendChild(line);
       // dots (only when sparse enough to see)
-      if (n <= 28) {
+      if (n <= 7) { // fix101: dots on 7d only; 28d+ line has no dots (recording)
         pts.forEach(function (p, i) {
           var c = document.createElementNS(NS, 'circle');
           c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]);
@@ -1454,12 +1555,12 @@ $fmtDateShort = function (string $d): string {
           tile.appendChild(blank);
         }
       } else if (delta) {
-        delta.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
+        delta.className = 'pa-delta ' + (isZeroDelta(t) ? 'zero' : (t.dir === 'down' ? 'down' : 'up'));
         delta.removeAttribute('aria-hidden');
         delta.innerHTML = viewersTileHtml(t);
       } else {
         var span = document.createElement('span');
-        span.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
+        span.className = 'pa-delta ' + (isZeroDelta(t) ? 'zero' : (t.dir === 'down' ? 'down' : 'up'));
         span.setAttribute('data-pa-viewers-tile-delta', '');
         span.innerHTML = viewersTileHtml(t);
         tile.appendChild(span);

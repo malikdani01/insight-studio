@@ -111,7 +111,10 @@
 // app.js only the SHELL_VERSION bump).
 // fix99: v116 (app.css only — Studio residuals closed;
 // app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v116';
+// fix100: v117 (app.css only — Overview full exact same-to-same;
+// app.js only the SHELL_VERSION bump).
+// fix101: v118 (app.css — Overview recording system; app.js bump).
+const SHELL_VERSION = 'insight-studio-v118';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

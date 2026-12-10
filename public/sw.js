@@ -313,11 +313,15 @@
 // new hashes (app.css only; app.js SHELL_VERSION bump).
 // fix99 (2026-12-10): Studio residuals closed (labels/49/seams/LIVE
 // + re-audit) — v116 + new hashes (app.css only; app.js bump).
-const CACHE = 'insight-studio-v116';
+// fix100 (2026-12-10): Profile Analytics Overview full exact
+// same-to-same — v117 + new hashes (app.css only; app.js bump).
+// fix101 (2026-12-10): Overview recording system (per-metric axis,
+// rewards shift/note, skeleton) — v118 + new hashes.
+const CACHE = 'insight-studio-v118';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=116',
-  '/assets/js/app.js?v=116',
+  '/assets/css/app.css?v=118',
+  '/assets/js/app.js?v=118',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',

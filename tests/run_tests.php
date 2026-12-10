@@ -748,6 +748,30 @@ check('fix99: dummy seam tops exact real 250.5/858.6/1398/1913.5 via fractional 
     && str_contains($cssSrc, '.pf-studio-page>img.pf-studio-dummy:nth-of-type(3){height:131.185vw}')
     && str_contains($cssSrc, '.pf-studio-tab{flex:.98;')
     && str_contains($cssSrc, '.pf-studio-tab.on{flex:1.02;'));
+check('fix100: Overview header+tabs sticky like real, tab divider, underline on real line 111-198',
+    str_contains($cssSrc, '.pa-head{position:sticky;top:0;z-index:21')
+    && str_contains($cssSrc, '.pa-tabs{position:sticky;top:56px')
+    && str_contains($cssSrc, 'border-bottom:1px solid #e3e3e3')
+    && str_contains($cssSrc, '.pa-tab:nth-child(1){margin-right:2.5px}'));
+check('fix100: Overview card/tiles/pills geometry exact (card 9-384 content 24-368, tile 168x94.7 pitch 100.75, Custom text 368)',
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 9px;padding-left:15px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{gap:6.05px 8px;margin-top:18.2px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tile{min-height:94.7px')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pills{gap:8px;padding-top:11.5px}'));
+check('fix100: zero delta grey no icon + traffic % one decimal (real Likes 0 / +$0.00, 97.9/1.6/0.0%)',
+    str_contains($cssSrc, '.pa-delta.zero{color:#a6a6a6}')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), '$paDeltaZero')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'function isZeroDelta(t)')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'number_format((float)$row[\'pct\'], 1)')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'Number(r.pct).toFixed(1)'));
+check('fix101: Overview recording system — per-metric axis, rewards date shift + 365 note, skeleton + Article card, dots 7d only',
+    str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'function axisFor(series)')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'function syncRewardsUi()')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'Rewards data is only available for the last 60 days.')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'Article link metrics')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'pa-loading')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), 'if (n <= 7)')
+    && str_contains($cssSrc, '.pa-skel-box{background:#f5f5f5'));
 check('cmpdec7: updateStudio saves the real Dec 7 values (11K / -4 / 46, +44% / 0% / -33%) and clears the six studio temp flags',
     (function () use ($wid, $uid): bool {
         $pdo = Database::pdo();
@@ -885,7 +909,8 @@ check('p2: Overview renders date pills, 6 Key-metrics tiles, chart, Traffic, Sea
     && str_contains($p2AnView, '98.6%') && str_contains($p2AnView, 'Search queries')
     && str_contains($p2AnView, 'Each search query has low traffic at the moment')
     && str_contains($p2AnView, 'Want more traffic?')
-    && !str_contains($p2AnView, 'Article link metrics'));
+    // fix101: Article link metrics exists ONLY as hidden skeleton card
+    && str_contains($p2AnView, 'pa-article-card" id="pa-article-card" hidden'));
 // fix79 (2026-12-09): Profile Analytics Overview rebuilt in HTML/CSS
 // to match real TikTok — tile order + selected tile, date pills,
 // traffic rows, taller chart; layout identical across ranges (only
@@ -912,7 +937,7 @@ check('fix79: Overview traffic renders 5 rows with bars (Search 98.6% first at 7
 check('fix79: Overview chart uses the taller 560x320 viewBox (real chart ~195 CSS tall, not 128)',
     str_contains($p2AnView, '<svg id="pa-chart-svg" viewBox="0 0 560 320"'));
 check('fix79: Overview CSS matches real measurements (header 56, tiles tighter, traffic 14px, delta nowrap)',
-    str_contains($cssSrc, '.pa-head{position:relative;height:56px')
+    str_contains($cssSrc, '.pa-head{position:sticky;top:0;z-index:21;background:#f5f5f5;height:56px') // fix100: header sticky like real
     && str_contains($cssSrc, '.pa-traffic-label{font-size:14px')
     && str_contains($cssSrc, '.pa-traffic-track{flex:1 1 100%;height:10px')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tile-label{line-height:16px}')
@@ -1016,11 +1041,11 @@ check('fix80: Overview back arrow is a left-arrow WITH shaft (not a chevron) at 
     && str_contains($anSrc, 'M2.6 10.5H17.6M9.5 4.3L2.6 10.5 9.5 16.6')
     && str_contains($cssSrc, '.pa-head .pf-ic-btn.pa-back-btn{justify-content:flex-start;padding:0}'));
 check('fix80: tab underline sits 2px up (real top 90.1 CSS) and tab text 3px up (real top 66.9), bar height unchanged',
-    str_contains($cssSrc, '.pa-tab-underline{position:absolute;bottom:2px;height:2px')
-    && str_contains($cssSrc, '.pa-tab{flex:none;background:none;border:0;padding:7px 12px 11px'));
+    str_contains($cssSrc, '.pa-tab-underline{position:absolute;bottom:1px;margin-left:-3px;height:2px') // fix100 underline 111-199
+    && str_contains($cssSrc, '.pa-tab{flex:none;background:none;border:0;padding:7px 9.5px 10px')); // fix100 tab geometry
 check('fix80: Overview pills are 12px-padded with a 10px gap so Custom peeks ("Cu" visible at the right edge)',
-    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pill{padding:0 12px}')
-    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pills{gap:10px}'));
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pill{padding:0 11.5px}') // fix100 pill geometry
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pills{gap:8px;padding-top:11.5px}')); // fix100
 check('fix80: Overview tile row 1 sits at 227.3 CSS (tiles margin-top 11) with the chart held at 534.3 (chart margin-top 19)',
     str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:11px}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-chart{margin-top:19px}'));
@@ -1076,11 +1101,11 @@ check('fix81: traffic labels are 14px/400 and traffic % is 14px/650 (one step do
 check('fix86: Want h3 is 15px/750 with a 20px line-height (fix83 set 15/700; user-approved preview step up)',
     str_contains($cssSrc, '.pa-want-card h3{font-size:15px;font-weight:750;margin:0;line-height:20px}'));
 check('fix81: spacing re-fit to the real ink tops — tiles margin-top 18 (row 1 at 227.3), card vertical margin 8 + pills padding-bottom 2 (gaps ~8), traffic gap 16.4 + 1px bottom margin (pitch 50.3), Want padding-bottom 13.5 (card 71.6)',
-    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:18px}')
-    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 10px}')
-    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pills{padding-bottom:2px}')
-    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:16.4px;margin-bottom:1px}')
-    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-want-card{margin:8px 10px;padding-bottom:13.5px}'));
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{gap:6.05px 8px;margin-top:18.2px}') // fix100
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 9px;padding-left:15px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-pills{padding-bottom:3px}') // fix100
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:15.4px;margin-bottom:0}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-want-card{margin:8px 9px;padding-left:15px;padding-bottom:13.5px}'));
 check('fix81: tile labels/values/deltas UNCHANGED (13/600, 22/700, 13/600 — heights match real; only the font-build ink width differs)',
     str_contains($cssSrc, '.pa-tile-label{font-size:13px;font-weight:600;color:#111}')
     && str_contains($cssSrc, '.pa-tile-val{font-size:22px;font-weight:700;color:#111;line-height:1.15}')
@@ -1099,10 +1124,10 @@ check('fix81: other tabs UNCHANGED — base h2 stays 18/700 and base date label 
 check('fix83: no non-loaded font-weight in app.css — no 675 (it snaps exactly to 700 under the single-weight @font-face setup; only 400/500/600/650/700/750/800 exist)',
     !str_contains($cssSrc, 'font-weight:675') && !str_contains($cssSrc, 'font-weight: 675'));
 check('fix83: geometry UNCHANGED by the weight step — fix81 spacing rules still present (tiles margin-top 18, card margin 8, traffic gap 16.4, Want padding-bottom 13.5)',
-    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{margin-top:18px}')
-    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 10px}')
-    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:16.4px;margin-bottom:1px}')
-    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-want-card{margin:8px 10px;padding-bottom:13.5px}'));
+    str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-tiles{gap:6.05px 8px;margin-top:18.2px}') // fix100
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-card{margin:8px 9px;padding-left:15px}')
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-traffic{gap:15.4px;margin-bottom:0}') // fix100
+    && str_contains($cssSrc, '.pa-panel[data-pa-panel="overview"] .pa-want-card{margin:8px 9px;padding-left:15px;padding-bottom:13.5px}'));
 // fix86 (2026-12-10): heading boldness one minimum step up, exactly as
 // previewed and user-approved — title + Overview h2s 650 -> 700, Want h3
 // 700 -> 750, sizes unchanged. Neighbours UNCHANGED: other tabs' base h2
@@ -5032,7 +5057,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v116')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v118')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5543,6 +5568,11 @@ $shellHashes = [
     // fix99 (2026-12-10): Studio residuals closed — v116 + new
     // hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v116' => ['app.js' => '8257e10b6b78b5538d30a50eb55eb836', 'app.css' => '77248f2a9238f4f45737ad3cfa2da593'],
+    // fix100 (2026-12-10): Profile Analytics Overview full exact
+    // same-to-same — v117 + new hashes (app.css; app.js bump).
+    'insight-studio-v117' => ['app.js' => '18d8a93247b41920e62181e9e29c9cca', 'app.css' => 'c9bebf3de7eae063126a17ce6ac54f39'],
+    // fix101 (2026-12-10): Overview recording system — v118 + hashes.
+    'insight-studio-v118' => ['app.js' => '00d4abaa43ec5deeb7d641835974f71e', 'app.css' => 'eec543e6da528b7da2c5c72e7ce96c95'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8600,9 +8630,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: shell file changed — CACHE v116 (fix99: Studio residuals closed; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v116')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=116'));
+check('fix36: shell file changed — CACHE v118 (fix101: Overview recording system; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v118')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=118'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8639,9 +8669,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: shell file changed — CACHE v116 (fix99: Studio residuals closed; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v116')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=116'));
+check('fix37: shell file changed — CACHE v118 (fix101: Overview recording system; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v118')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=118'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
