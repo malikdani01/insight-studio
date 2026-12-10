@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v155')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v156')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5754,6 +5754,8 @@ $shellHashes = [
     'insight-studio-v154' => ['app.js' => 'b616e288f8a83581f1e861c020380443', 'app.css' => '4fa342fd083175039d4d43c8066791f9'],
     // fix138 (2026-12-11): board load sirf pehli dafa, tabs instant - v155.
     'insight-studio-v155' => ['app.js' => '66665f91717873ee731af3f23b351ee2', 'app.css' => 'c6da298bf0626f7391cec379d2d5d110'],
+    // fix139 (2026-12-11): overnight audit - profiles per-request cache, SPA pending nav - v156.
+    'insight-studio-v156' => ['app.js' => '923f526e493092df6b822f063e7796dd', 'app.css' => 'c6da298bf0626f7391cec379d2d5d110'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8378,7 +8380,7 @@ check('fix33: broken avatar/cover URLs never show a broken-image icon — the si
     && str_contains($s9Css, '.tk-search-thumb img{position:absolute;inset:0;'));
 check('fix33: video search results deep-link into the player — /profiles/{id}?video={index} auto-opens that video (show.php reads ?video=N and calls open(N); out-of-range just shows the grid)',
     str_contains($h10PlayerView, "var vq = /[?&]video=(\\d+)/.exec(window.location.search || '')")
-    && str_contains($h10PlayerView, 'if (vq) open(parseInt(vq[1], 10));'));
+    && str_contains($h10PlayerView, 'if (vq) open(parseInt(vq[1], 10), true);'));
 check('fix33: search page styles exist in app.css (black page, pill input, profile/video rows, empty state) and the search links render without underlines',
     str_contains($s9Css, '.tk-search-head{')
     && str_contains($s9Css, '.tk-search-form{')
@@ -8818,8 +8820,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v155')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=155'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v156')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=156'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8857,8 +8859,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v155')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=155'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v156')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=156'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -12277,6 +12279,39 @@ check('fix138: board load sirf pehli dafa per video + tabs instant + skeleton fu
         && str_contains($js, "document.body.style.overflow = '';")
         && str_contains($js, 'board tab link in-page swap');
 })());
+
+// --- fix139 (2026-12-11): overnight audit — profiles per-request
+// cache (live TTFB Home 4.5s) + SPA pending nav (busy tap drop) ---
+check('fix139: allProfiles caches within one web GET request only', (function () use ($pdo): bool {
+    $row = $pdo->query('SELECT workspace_id FROM profiles ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+    if (!$row) return false;
+    $wid = (int)$row['workspace_id'];
+    $GLOBALS['__is_req_token'] = 'fix139test';
+    $_SERVER['REQUEST_METHOD'] = 'GET';
+    FeedService::clearAllProfilesCache();
+    $a = FeedService::allProfiles($wid);
+    $pdo->prepare("UPDATE profiles SET bio='fix139-cache-probe' WHERE id=(SELECT MIN(id) FROM profiles WHERE workspace_id=?)")->execute([$wid]);
+    $b = FeedService::allProfiles($wid);
+    $cachedSame = ($a === $b);
+    FeedService::clearAllProfilesCache();
+    $c = FeedService::allProfiles($wid);
+    $freshAfterClear = (($c[0]['bio'] ?? '') === 'fix139-cache-probe');
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $pdo->prepare("UPDATE profiles SET bio='fix139-post-fresh' WHERE id=(SELECT MIN(id) FROM profiles WHERE workspace_id=?)")->execute([$wid]);
+    $d = FeedService::allProfiles($wid);
+    $postFresh = (($d[0]['bio'] ?? '') === 'fix139-post-fresh');
+    unset($GLOBALS['__is_req_token'], $_SERVER['REQUEST_METHOD']);
+    FeedService::clearAllProfilesCache();
+    return $cachedSame && $freshAfterClear && $postFresh;
+})());
+check('fix139: SPA busy tap queues latest navigation + refresh throttle', (function (): bool {
+    $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    return str_contains($js, 'pending = { u: u, push: push, isBack: isBack }')
+        && str_contains($js, 'now - refreshedAt[key] > 60000')
+        && str_contains($js, '__fxPlayerPop')
+        && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'fx139Pushed');
+})());
+
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
 

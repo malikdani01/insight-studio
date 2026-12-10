@@ -35,8 +35,23 @@ final class FeedService {
     public const HOME_SET_COUNT = 10;
     /** fix67: the Home set is replaced with a new set every this many days. */
     public const HOME_SET_DAYS = 7;
+    /** fix139: per-request cache — Home/Friends/Profile/Inbox har
+        request mein allProfiles 6+ dafa call karte thay (feedItems
+        refreshAvatars/Counts/LocalPaths/Dims + ownProfile + warmup),
+        har dafa saare profiles SELECT + videos JSON decode. Live
+        TTFB Home 4.5s/Friends 5s isi wajah se tha. Cache sirf web
+        GET request ke andar (index.php request token set karta hai);
+        CLI/tests/workers/POST hamesha fresh parhte hain, taake
+        likhne ke baad purana data kabhi na mile. */
+    private static array $allCache = [];
+    public static function clearAllProfilesCache(): void { self::$allCache = []; }
     /** All profiles in this workspace, videos decoded, oldest first. */
     public static function allProfiles(int $wsId): array {
+        $token = $GLOBALS['__is_req_token'] ?? null;
+        $cacheable = is_string($token) && $token !== ''
+            && (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET');
+        $ck = $token . '|' . $wsId;
+        if ($cacheable && isset(self::$allCache[$ck])) return self::$allCache[$ck];
         $st = Database::pdo()->prepare(
             'SELECT * FROM profiles WHERE workspace_id=? ORDER BY id ASC');
         $st->execute([$wsId]);
@@ -45,6 +60,7 @@ final class FeedService {
             $r['videos'] = ProfileService::decodeVideos($r);
         }
         unset($r);
+        if ($cacheable) self::$allCache = [$ck => $rows];
         return $rows;
     }
 

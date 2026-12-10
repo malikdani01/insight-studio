@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v155';
+const SHELL_VERSION = 'insight-studio-v156';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3218,7 +3218,7 @@ window.__fxPtrInit();
   // Sirf editor (mode=edit, app.js DOMContentLoaded init), logout/login/
   // setup/docs/assets/storage/api full navigation rahenge.
   var OK = /^\/(home|friends|inbox(\/\d+)?|search|dashboard|settings|team|boards(\/new|\/\d+)?|profiles\/\d+(\/studio|\/analytics)?|admin(\/[a-z-]+)?)$/;
-  var cache = {}, busy = false;
+  var cache = {}, busy = false, pending = null, refreshedAt = {};
   function eligible(a) {
     if (!a || a.target === '_blank' || a.hasAttribute('download')) return null;
     var u;
@@ -3271,18 +3271,28 @@ window.__fxPtrInit();
     document.dispatchEvent(new CustomEvent('fx:page', { detail: { path: u.pathname } }));
   }
   function go(u, push, isBack) {
-    if (busy) return;
+    // fix139: busy mein tap DROP ho jata tha (Profile tap gum, agli
+    // tap par purana page khulta tha). Ab latest tap queue hoti hai
+    // aur current navigation khatam hote hi chalti hai.
+    if (busy) { pending = { u: u, push: push, isBack: isBack }; return; }
     busy = true;
     load(u).then(function (html) {
       swap(html, u, push, isBack); busy = false;
       // fix135 instant back/data: cache se foran khula, background
       // mein fresh copy cache kar lo taake agli dafa data naya ho.
+      // fix139: refresh throttle 60s — har nav par SWR + ye fetch
+      // mil kar server ko 4-5s wale pages se hammer karte thay.
       var key = u.pathname + u.search;
-      fetch(key, { credentials: 'same-origin', headers: { 'X-SPA': '1' } })
-        .then(function (r) { return r.ok ? r.text() : null; })
-        .then(function (fresh) { if (fresh) cache[key] = Promise.resolve(fresh); })
-        .catch(function () {});
-    }).catch(function () { busy = false; location.href = u.pathname + u.search; });
+      var now = Date.now();
+      if (!refreshedAt[key] || now - refreshedAt[key] > 60000) {
+        refreshedAt[key] = now;
+        fetch(key, { credentials: 'same-origin', headers: { 'X-SPA': '1' } })
+          .then(function (r) { return r.ok ? r.text() : null; })
+          .then(function (fresh) { if (fresh) cache[key] = Promise.resolve(fresh); })
+          .catch(function () {});
+      }
+      if (pending) { var p = pending; pending = null; go(p.u, p.push, p.isBack); }
+    }).catch(function () { busy = false; pending = null; location.href = u.pathname + u.search; });
   }
   // fix135 data preload: page settle hone ke baad idle mein main
   // pages ka data cache - tap par instant, line nahi. Slow/save-data
@@ -3322,6 +3332,10 @@ window.__fxPtrInit();
     go(u, true, isBack);
   });
   window.addEventListener('popstate', function () {
+    // fix139: player band karne wala back in-page hai — profile
+    // dobara load/swap na ho, scroll wahin rahe.
+    if (window.__fxPlayerPop && Date.now() - window.__fxPlayerPop < 500) return;
+    if (document.querySelector('.pf-player:not([hidden])')) return;
     var u = new URL(location.href);
     // fix138: board ke andar tab back/forward in-page hai, SPA swap nahi.
     if (/^\/boards\/\d+$/.test(u.pathname) && document.querySelector('.bp-tabs a[data-tab]')) return;

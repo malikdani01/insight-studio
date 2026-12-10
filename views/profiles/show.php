@@ -820,9 +820,16 @@ $tempCls = function (string $field) use ($tempFields): string {
       }
     });
   }
-  function open(idx) {
+  var fx139Pushed = false;
+  function open(idx, noPush) {
     if (idx < 0 || idx >= slides.length) return false;
     if (themeMeta) themeMeta.setAttribute('content', '#000000');
+    // fix139: player khulne par history entry — phone ka system
+    // back/gesture player band karke profile par wapas laye (pehle
+    // back seedha pichle page par le jata tha, profile scroll gum).
+    if (player.hidden && !noPush) {
+      try { history.pushState({ fxPlayer: 1 }, '', window.location.href); fx139Pushed = true; } catch (e) {}
+    }
     player.hidden = false;
     document.body.style.overflow = 'hidden';
     // The slides are exactly one list-height tall; jump instantly (no
@@ -833,6 +840,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     return true;
   }
   function close() {
+    fx139Pushed = false;
     if (activeSlide) deactivate(activeSlide);
     activeSlide = null; activeIdx = -1; activeSt = null;
     player.hidden = true;
@@ -1188,10 +1196,19 @@ $tempCls = function (string $field) use ($tempFields): string {
       }
     }
   });
-  backBtn.addEventListener('click', close);
+  // fix139: in-page back bhi history se — entry consume ho jaye,
+  // warna agla system back khaali entry par rukta. popstate close
+  // karta hai; deep-link (bina push) seedha close.
+  function fx139Back() { if (fx139Pushed) { fx139Pushed = false; history.back(); } else close(); }
+  window.addEventListener('popstate', function () {
+    if (!player.isConnected || player.hidden) return;
+    window.__fxPlayerPop = Date.now();
+    close();
+  });
+  backBtn.addEventListener('click', fx139Back);
   document.addEventListener('keydown', function (ev) {
     if (player.hidden) return;
-    if (ev.key === 'Escape') { close(); }
+    if (ev.key === 'Escape') { fx139Back(); }
     // The feed's keyboard nav, ported: scroll the list by exactly one
     // slide; the observer activates the slide that lands >=60% visible.
     else if (ev.key === 'ArrowUp') {
@@ -1233,7 +1250,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   // IIFE runs, so the deep-link never fires there.)
   try {
     var vq = /[?&]video=(\d+)/.exec(window.location.search || '');
-    if (vq) open(parseInt(vq[1], 10));
+    if (vq) open(parseInt(vq[1], 10), true);
   } catch (e) {}
 })();
 

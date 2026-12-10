@@ -5,6 +5,9 @@
 // Settings). Admin Panel and Phase 2 video analysis are NOT wired here;
 // see PROGRESS.md for the pending list.
 declare(strict_types=1);
+// fix139: per-request token — FeedService::allProfiles isi token ke
+// andar cache karta hai (ek GET request = ek dafa profiles load).
+$GLOBALS['__is_req_token'] = bin2hex(random_bytes(6));
 
 require __DIR__ . '/../config.php';
 require __DIR__ . '/../src/Database.php';
