@@ -1489,7 +1489,7 @@ details.card[open] summary::after{content:" ⌄"}
    margin 4→10, bottom 16→10 so the "9" ink lands on real's line
    (the video bottom sits +4.1 low in the 9:16 fixture, so the rail
    anchor is 10, not real's ~9.85 offset). */
-.pf-player-rail{position:absolute;right:8px;bottom:10px;z-index:3;width:44px;display:flex;flex-direction:column;align-items:center;gap:14.7px}
+.pf-player-rail{position:absolute;right:8px;bottom:10px;z-index:3;width:44px;display:flex;flex-direction:column;align-items:center;gap:13.6px}
 .pf-player-rail-avatar{width:41.6px;height:41.6px;border-radius:50%;background:#8a8a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;margin-bottom:12.4px}
 .pf-player-rail-avatar svg{width:31.2px;height:31.2px;display:block}
 .pf-player-rail-avatar img{width:100%;height:100%;object-fit:cover;display:block}
@@ -1561,6 +1561,18 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-spinner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.3);border-top-color:#fff;animation:pf-spin 0.8s linear infinite}
 .pf-player-spinner[hidden]{display:none}
 @keyframes pf-spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+/* fix95 (2026-12-10): player positions vs real 96079 status-bar
+   adjusted (real incl. 37.2 status bar; CDP capture has none):
+   who/caption were +2.4 low -> who margin 30.8 -> 28.4; disc cy
+   was -1.6 high -> top -12 -> -8; scrubber was -4.25 high ->
+   progress margin-top 6.65 (real track y845 abs = 807.8 rel);
+   bottom margin 6.1 -> 1.85 keeps stats row in place; insights
+   pill 127x44 confirmed real (grey y844.1-888.3 abs) but sat
+   +4.7 low vs stats -> translateY(-4.7px). Back arrow/dots were
+   already on real lines (sheet artifact, status bar). Panel top
+   was +3.9 low (video 9/16) -> panel margin-top:-3.9 with who
+   margin +3.9 and dots top +3.9, rows unchanged net. Rail pitch
+   was 3.3 too tall (avatar cy -2.4 high) -> rail gap 14.7->13.6. */
 /* fix94 (2026-12-10): player exact same-to-same vs real 96079 —
    rail avatar 44 -> 41.6 (rail width pinned 44, centre 363 kept),
    heart 28x25, comment 28x26.2, bookmark 21x23.2, disc 44 ->
@@ -1568,18 +1580,18 @@ details.card[open] summary::after{content:" ⌄"}
    right (real text x12.7, pill right 385), dots 22.7x5.7,
    stats play ink 11.4x12.7, cropped real stats share 15.3x14,
    insights pill 127x44 with 18.8x14.4 chart icon. */
-.pf-player-panel{position:relative;flex:1;min-height:165px;background:#000;color:#fff;padding:8px 8px 10px 12.5px}
+.pf-player-panel{position:relative;flex:1;min-height:165px;margin-top:-3.9px;background:#000;color:#fff;padding:8px 8px 10px 12.5px}
 /* fix59: the panel "···" — measured real centre (362.5, 759.4 abs)
    = (362.5, 721.8 rel), span 21.5 wide; fix57's top:23/right:12 put
    ours 7.5 right and 2.4 low (below the guide line while real sits
    above it). top:20.6/right:19.5 lands the dots on real's line. */
-.pf-player-panel-more{position:absolute;top:20.25px;right:18.8px;width:22.7px;height:5.7px;background-color:#fff;-webkit-mask-image:url(/assets/img/rail-threedot.png);mask-image:url(/assets/img/rail-threedot.png);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;border:0;padding:0;cursor:pointer}
+.pf-player-panel-more{position:absolute;top:24.15px;right:18.8px;width:22.7px;height:5.7px;background-color:#fff;-webkit-mask-image:url(/assets/img/rail-threedot.png);mask-image:url(/assets/img/rail-threedot.png);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;border:0;padding:0;cursor:pointer}
 /* fix93 (2026-12-10): player font audit vs real 96079 (scale 2.288) —
    who name ink real 84.8 wide vs ours 78 at 15/700; 16/700 lands 84.
    Dim date ink real 33.2 (15/400 = 34) so dim stays 15px, colour
    #b0b0b0 -> #8c8c8c (real core 125, JPEG-scaled ~140). Line-height
    pinned 19.5px so panel geometry does not move. */
-.pf-player-who{margin:30.8px 0 0;font-size:16px;line-height:19.5px}
+.pf-player-who{margin:32.3px 0 0;font-size:16px;line-height:19.5px}
 .pf-player-who b{font-weight:700}
 .pf-player-who-dim{color:#8c8c8c;font-size:15px;font-weight:400}
 /* fix57: the caption's margin lives on the WRAPPER now — the disc
@@ -1616,7 +1628,7 @@ details.card[open] summary::after{content:" ⌄"}
    (ours was 42 at centre x 356). right:-12px + top:-15px (centre
    3.7 CSS above the caption's first line) lands it on real's line.
    The music-row disc keeps the base 42px rules above. */
-.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-12px;margin-top:0}
+.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-8px;margin-top:0}
 .pf-player-disc-img{background-color:#222}
 /* h10: the disc rotates ONLY while its video plays (real TikTok) —
    show.php toggles .pf-playing on #pf-player on play/pause. (The
@@ -1629,12 +1641,12 @@ details.card[open] summary::after{content:" ⌄"}
 /* The music row shows a STATIC round cover (spec 2 §11): recording 2
    has no spinning disc — the cover's orientation is identical across
    frames. Spec 1's spin is version-dependent, not required. */
-.pf-player-progress{position:relative;height:2px;background:rgba(255,255,255,.25);border-radius:2px;margin-top:0}
+.pf-player-progress{position:relative;height:2px;background:rgba(255,255,255,.25);border-radius:2px;margin-top:6.65px}
 .pf-player-progress-fill{height:100%;width:0;background:#fff;border-radius:2px}
 /* fix57: real scrubber is a thin line (~1.3 CSS) with a tiny dot
    (~3 CSS) — the old 4px track + 10px knob was far too heavy. */
 .pf-player-progress-knob{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:4px;height:4px;border-radius:50%;background:#fff}
-.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6.1px}
+.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:1.85px}
 /* fix57: real stats glyphs AND numbers are GREY (top-decile RGB
    197-199), not white — the whole row is #c6c6c6 (measured 198). */
 /* fix93: stats colour #c6c6c6 -> #cecece (real core 187, scaled
@@ -1661,7 +1673,7 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-stat b{font-weight:600;letter-spacing:-0.3px}
 /* fix93: 'More insights' ink real 89.2 wide (13/600 = 86,
    14/500 = 89) -> 14/500; pill bg #2f2f2f -> #333 (real core 51). */
-.pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:127px;height:44px;box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500;text-decoration:none;padding:0;border-radius:999px}
+.pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:127px;height:44px;transform:translateY(-4.7px);box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500;text-decoration:none;padding:0;border-radius:999px}
 .pf-player-insights[hidden]{display:none}
 .pf-player-insights svg{width:18.8px;height:14.4px;display:block;flex:none}
 .pf-player-status{color:#fff;font-size:13px;text-align:center;margin:10px 0 0}

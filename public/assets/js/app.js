@@ -100,7 +100,9 @@
 // fix93+fix94: v110 in-tree/v111 merged (Profile Video Player fonts
 // + exact same-to-same icons/layout/crop stats share; app.js only
 // the SHELL_VERSION bump). Merged as v111 — v110 taken by fix89.
-const SHELL_VERSION = 'insight-studio-v111';
+// fix95: v112 (app.css only — player row positions vs real;
+// app.js only the SHELL_VERSION bump).
+const SHELL_VERSION = 'insight-studio-v112';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

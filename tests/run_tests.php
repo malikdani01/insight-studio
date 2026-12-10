@@ -1220,7 +1220,7 @@ check('fix87: name/username/labels/bio/tile-counts/nav UNCHANGED (measured match
 // (scale 2.288) + icons list (icon sizes preview-only, NOT applied —
 // user decides from fix93-list.png). Font fixes only, player-scoped.
 check('fix93: who 16px/700 name (real ink 84.8, was 78 at 15/700), dim stays 15px colour #8c8c8c (real date ink 33.2, core ~140 scaled), lh pinned 19.5',
-    str_contains($cssSrc, '.pf-player-who{margin:30.8px 0 0;font-size:16px;line-height:19.5px}')
+    str_contains($cssSrc, '.pf-player-who{margin:32.3px 0 0;font-size:16px;line-height:19.5px}')
     && str_contains($cssSrc, '.pf-player-who-dim{color:#8c8c8c;font-size:15px;font-weight:400}'));
 check('fix93: caption 14.5/400 lh 19 (real cap 10.49, pitch 18.94; was 15/21.4), more grey 500 #d2d2d2 + three-dots text',
     str_contains($cssSrc, '.pf-player-caption{margin:0;font-size:14.5px;line-height:19px;')
@@ -1234,7 +1234,7 @@ check('fix93: kept with evidence — rail counts 12/600 (real digit ink h8.0), m
     str_contains($cssSrc, '.pf-player-rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:12px;font-weight:600')
     && str_contains($cssSrc, '.pf-player-music{position:relative;margin:2px 0 0;display:flex;align-items:center;gap:6px;font-size:14px;')
     && str_contains($cssSrc, '.pf-player-rail-avatar{width:41.6px;height:41.6px;')
-    && str_contains($cssSrc, '.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-12px;margin-top:0}'));
+    && str_contains($cssSrc, '.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-8px;margin-top:0}'));
 // fix94 (2026-12-10): player exact same-to-same — every fix93 list
 // difference corrected (user: 1% difference bhi na ho).
 check('fix94: rail avatar 41.6 (real ~41.6, was 44) centre kept, heart 28x25, comment 28x26.2, bookmark 21x23.2 (real sizes); feed rail icons untouched',
@@ -1245,16 +1245,22 @@ check('fix94: rail avatar 41.6 (real ~41.6, was 44) centre kept, heart 28x25, co
     && str_contains($cssSrc, '.pf-player-rail-ico.tk-ico-bookmark{width:21px;height:23.2px')
     && str_contains($cssSrc, '.tk-ico-heart{width:28px;height:24px'));
 check('fix94: disc 40.2x39.3 at real right edge (was 44), panel inset 12.5/8 (real text x12.7, pill right 385), dots 22.7x5.7 (real)',
-    str_contains($cssSrc, '.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-12px;margin-top:0}')
-    && str_contains($cssSrc, '.pf-player-panel{position:relative;flex:1;min-height:165px;background:#000;color:#fff;padding:8px 8px 10px 12.5px}')
-    && str_contains($cssSrc, '.pf-player-panel-more{position:absolute;top:20.25px;right:18.8px;width:22.7px;height:5.7px'));
+    str_contains($cssSrc, '.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-8px;margin-top:0}')
+    && str_contains($cssSrc, '.pf-player-panel{position:relative;flex:1;min-height:165px;margin-top:-3.9px;background:#000;color:#fff;padding:8px 8px 10px 12.5px}')
+    && str_contains($cssSrc, '.pf-player-panel-more{position:absolute;top:24.15px;right:18.8px;width:22.7px;height:5.7px'));
 check('fix94: stats play ink 11.4x12.7 (box 14.25x15.9), cropped real stats share 15.3x14 asset fitted, stats inset real x15.3',
     str_contains($cssSrc, '.pf-player-stat-play{display:block;width:14.25px;height:15.9px;flex:none}')
     && str_contains($cssSrc, '.pf-player-stat-ico{display:block;width:15.3px;height:14px;flex:none}')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), '<img class="pf-player-stat-ico" src="/assets/img/stats-share-real.png"')
     && is_file(__DIR__ . '/../public/assets/img/stats-share-real.png'));
+check('fix95: player rows on real lines status-bar-adjusted — who margin 32.3 (panel -3.9), scrubber margin 6.65, bottom 1.85, pill translateY(-4.7px) (127x44 real), disc top -8',
+    str_contains($cssSrc, '.pf-player-who{margin:32.3px 0 0;')
+    && str_contains($cssSrc, 'border-radius:2px;margin-top:6.65px}')
+    && str_contains($cssSrc, 'gap:12px;margin-top:1.85px}')
+    && str_contains($cssSrc, 'width:127px;height:44px;transform:translateY(-4.7px);')
+    && str_contains($cssSrc, '.pf-player-caption-wrap .pf-player-disc{right:0;width:40.2px;height:39.3px;top:-8px;margin-top:0}'));
 check('fix94: insights pill 127x44 (real, was 142x38), chart icon ink 18.8x14.4 (was 18x18 box)',
-    str_contains($cssSrc, 'width:127px;height:44px;box-sizing:border-box;background:#333')
+    str_contains($cssSrc, 'width:127px;height:44px;transform:translateY(-4.7px);box-sizing:border-box;background:#333')
     && str_contains($cssSrc, '.pf-player-insights svg{width:18.8px;height:14.4px;display:block;flex:none}')
     && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'viewBox="0 0 18.8 14.4"'));
 // fix91 (2026-12-10): Profile exact-match micro-adjustments vs real
@@ -4773,7 +4779,7 @@ check('p9corr: measured CSS — tabs 34px, mask icons (fix40), active underline 
     && str_contains($p9Css, '.pf-nav-badge{position:absolute;top:-8px;right:-14px;background:#fe2c55;color:#fff;font-size:11px'));
 check('p9corr: player CSS — two-zone (video 9:16 + black panel), rail avatar 44px (fix29: user-directed enlargement, Steer 1+3 — avatar 42–46, + badge stays 20), disc 42px spinning ONLY while playing (h10; fix29: disc a little bigger per Steer 4, low end of the 42–46 analysis range), progress knob is a white dot',
     str_contains($p9Css, '.pf-player-video{position:relative;width:100%;aspect-ratio:9/16')
-    && str_contains($p9Css, '.pf-player-panel{position:relative;flex:1;min-height:165px;background:#000;color:#fff')
+    && str_contains($p9Css, '.pf-player-panel{position:relative;flex:1;min-height:165px;margin-top:-3.9px;background:#000;color:#fff')
     && str_contains($p9Css, '.pf-player-rail-avatar{width:41.6px;height:41.6px;border-radius:50%;background:#8a8a8a')
     // fix57: the disc spins only while ITS OWN slide plays — the
     // .pf-playing class is per-slide now (was #pf-player).
@@ -4923,7 +4929,7 @@ check('fix59: measured layout residuals — back arrow is the real "←" (compac
     && str_contains($fix57Css, '.pf-player-back{position:absolute;left:17px;top:12px;z-index:3;width:28px;height:28px')
     && str_contains($fix57Css, '.pf-player-back svg{width:28.8px;height:28.8px;margin:-0.4px;display:block}') /* fix94: ink 17.5 real */
     && str_contains($fix57Css, 'margin-bottom:12.4px}') /* fix94: avatar 41.6, pitch kept */
-    && str_contains($fix57Css, '.pf-player-panel-more{position:absolute;top:20.25px;right:18.8px;width:22.7px;height:5.7px') /* fix94: real dots */
+    && str_contains($fix57Css, '.pf-player-panel-more{position:absolute;top:24.15px;right:18.8px;width:22.7px;height:5.7px') /* fix94: real dots */
     && str_contains($fix57Css, '.pf-player-stats{display:flex;gap:5.5px;margin-left:2.8px;font-size:14px;color:#cecece}') /* fix93: #c6c6c6 -> #cecece */
     && str_contains($fix57Css, '.pf-player-progress{position:relative;height:2px;')
     && str_contains($fix57Css, 'width:4px;height:4px;border-radius:50%;background:#fff}')
@@ -4933,7 +4939,7 @@ check('fix59: measured layout residuals — back arrow is the real "←" (compac
     // L1 802.2, L2 823.6, scrubber 845.0, stats 863.8) — scrubber
     // margin 0 + bottom margin 6.1 land the scrubber, the insights
     // pill top and the stats on real's lines.
-    && str_contains($fix57Css, '.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6.1px}'));
+    && str_contains($fix57Css, '.pf-player-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:1.85px}'));
 check('fix60+fix61: player header has NO search pill — just the Home feed magnifier icon (28x28 svg, top 12/right 17, href /search); no flag rendering anywhere in the player',
     str_contains($fix57View, 'id="pf-player-search"')
     && str_contains($fix57View, 'href="/search"')
@@ -5001,7 +5007,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v111')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v112')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5497,6 +5503,9 @@ $shellHashes = [
     // same-to-same icons/layout/crop stats share — merged as v111
     // (v110 already taken by fix89) + new hashes.
     'insight-studio-v111' => ['app.js' => '8bedd3c289fe4950bb466b597389a1ce', 'app.css' => 'c0a3866a5fbb192d511bce85851846c6'],
+    // fix95 (2026-12-10): player positions status-bar-adjusted vs
+    // real 96079 — v112 + new hashes (app.css only; app.js bump).
+    'insight-studio-v112' => ['app.js' => 'aea7a113497e9b876bd02d78329c3e40', 'app.css' => 'bc5a6a82fd3366ef64105b4c3b45a828'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -7781,7 +7790,7 @@ check('h10: player has ONE three-dot row (panel, user PNG mask 22×5.2) — no r
     && str_contains($h10PlayerView, 'video.muted = false')
     && str_contains($h10PlayerView, 'class="pf-player-stat-ico"')
     && str_contains($h10PlayerView, "slide.classList.add('pf-playing')")
-    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:20.25px;right:18.8px;width:22.7px;height:5.7px')
+    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:24.15px;right:18.8px;width:22.7px;height:5.7px')
     && str_contains($s9Css, 'rail-threedot.png')
     && str_contains($s9Css, '.pf-player-rail-avatar{width:41.6px;height:41.6px')
     // fix57: the disc spins only while ITS OWN slide plays — the
@@ -7969,7 +7978,7 @@ check('fix27: profile player rail matches the feed rail exactly (Steer 18+19+21+
     // fix59: the "···" sits at top 20.6/right 19.5 (measured real dots
     // centre (362.5, 759.4 abs); fix57's 23/12 put ours 7.5 right and
     // 2.4 low — below the guide line while real sits above it).
-    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:20.25px;right:18.8px;width:22.7px;height:5.7px'));
+    && str_contains($s9Css, '.pf-player-panel-more{position:absolute;top:24.15px;right:18.8px;width:22.7px;height:5.7px'));
 check('fix27: Home top nav only (Steer 17+19+21+23) — tab gaps wider (8px ≤400px; was 9.5 — Steer 23: 9.5px put For You at 322.4 vs search at 318, a 4.4px headless overlap at 360; 8px leaves a 1.6px gap), text + search up 3.5px (padding-top 10.5, search top 8.5), underline fixed (bottom -3.5px), search left 2px (right 14) + bigger (28px); font 14.5px, underline 23×2, letter-spacing -1px and NO header background unchanged; the shared base .tk-top-search top/right are NOT touched (Friends/Inbox) — SUPERSEDED by fix29 (2026-12-08): user-directed (Steer 1+3+4+5) — underline 23×2→38×3, selected tab 14.5→15.5px (slightly bigger when selected), For You word-spacing +1.5px (a little bit, thoda sa), tab gap 8→6px ≤400px (so the wider selected For You still clears the search at 360), search lens r 6.5→6.7 + handle end 21→20.4 (lens a little bigger, handle a little shorter, exact-matched to real; the corrected SVG is shared Home+Friends+Inbox+Player). NOTE: Friends search is a flex item (position:static), so its position comes from the header padding (14px top, 17px right; measured x315 y14) — NOT Home\'s absolute top 8.5/right 14; the icon shape/size (28px, r=6.7, handle 20.4) IS identical on both pages — fix31 (2026-12-08, Steer 1+5): handle 20.4→20.0 (a little shorter still) + search 2px further left — Home right 14→16 (tightest gap 360 Following = 0.5px, still > 0) and Friends right padding 17→19 (x315→x313); Inbox search right 12→14 (same 2px left — it is ABSOLUTE, so it moves via right, not padding; the header padding stays 16); the corrected SVG is identical on Home+Friends+Inbox+Player (handle 20.0) — fix51 (2026-12-08): padding-top 10.5→15px (row down ~4.5 CSS), gap 6→8px ≤400px, underline 38x3→24x2, search 11/16→16/14, tab font +1px ≥385px (real ink ~7% larger)',
     str_contains($s9Css, '.tk-feed-top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start;padding:15px 12px 0 17px')
     && str_contains($s9Css, '.tk-top-tabs{gap:8px}')
@@ -8544,9 +8553,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: shell file changed — CACHE v111 (fix94: player exact same-to-same incl. fix93 fonts; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v111')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=111'));
+check('fix36: shell file changed — CACHE v112 (fix95: player positions vs real; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v112')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=112'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8583,9 +8592,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: shell file changed — CACHE v111 (fix94: player exact same-to-same incl. fix93 fonts; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v111')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=111'));
+check('fix37: shell file changed — CACHE v112 (fix95: player positions vs real; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v112')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=112'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

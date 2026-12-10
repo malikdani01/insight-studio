@@ -301,11 +301,14 @@
 // fix94 (2026-12-10): player exact same-to-same (icons/layout/crop
 // stats share; app.css + show.php + new asset) — merged as v111
 // (v110 already taken by fix89) + new hashes (app.js bump).
-const CACHE = 'insight-studio-v111';
+// fix95 (2026-12-10): player positions status-bar-adjusted vs real
+// 96079 (who/caption/scrubber/pill/disc rows) — v112 + new hashes
+// (app.css only; app.js SHELL_VERSION bump).
+const CACHE = 'insight-studio-v112';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=111',
-  '/assets/js/app.js?v=111',
+  '/assets/css/app.css?v=112',
+  '/assets/js/app.js?v=112',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
