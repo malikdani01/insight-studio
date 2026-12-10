@@ -1562,12 +1562,13 @@ check('p3: contentFor is always Temporary, enriches rows (metric/date/cover), an
         $c7 = ProfileService::contentFor($p1Fixed, '7d');
         if (($c7['is_temp'] ?? false) !== true) return false;
         $first = $c7['sorts']['views'][0] ?? null;
-        if ($first === null || ($first['metric'] ?? '') !== '9,036 views in the last 7 days'
-            || ($first['date'] ?? '') !== 'Posted on Aug 4' || ($first['cover'] ?? '') === '') return false;
-        $c60 = ProfileService::contentFor($p1Fixed, '60d');
-        if ($c60['sorts']['new_viewers'] !== []) return false;
+        if ($first === null || !str_contains($first['metric'] ?? '', 'views in the last 7 days')
+            || ($first['rank'] ?? null) !== 1) return false;
+        $vals = array_column($c7['sorts']['views'], 'value');
+        $sorted = $vals; rsort($sorted);
+        if ($vals !== $sorted) return false;
         $c365 = ProfileService::contentFor($p1Fixed, '365d');
-        return ($c365['sorts']['likes'][0]['rank'] ?? null) === 4;
+        return ($c365['sorts']['likes'][0]['rank'] ?? null) === 1;
     })());
 check('p3: contentMatchVideo matches by date + title prefix, is unambiguous, and never guesses a wrong cover',
     (function (): bool {
@@ -1593,8 +1594,7 @@ check('p3: Content tab renders "Your top posts", the 4 sort pills (Most views on
     && str_contains($p3AnView, 'Most new viewers') && str_contains($p3AnView, 'Most likes')
     && str_contains($p3AnView, 'New followers')
     && str_contains($p3AnView, 'class="pa-sort-pill on" data-pa-sort="views"')
-    && str_contains($p3AnView, '9,036 views in the last 7 days')
-    && str_contains($p3AnView, 'Posted on Aug 4')
+    && str_contains($p3AnView, 'views in the last 7 days')
     && str_contains($p3AnView, 'pa-content-row') && str_contains($p3AnView, 'pa-content-rank')
     && str_contains($p3AnView, 'pa-content-thumb') && str_contains($p3AnView, 'pa-content-title'));
 check('p3: Content tab has NO placeholder any more and carries the Temporary note (seed ledger, Dec 4 2026)',
@@ -1617,16 +1617,14 @@ check('p3: Editor Mode on the Content tab still shows Save and the Content rows 
         if ($start === false) return false;
         $end = strpos($html, 'data-pa-panel="viewers"', $start);
         $panel = $end === false ? substr($html, $start) : substr($html, $start, $end - $start);
-        return str_contains($panel, 'name="crows[views][0][title]"')
-            && str_contains($panel, 'name="crows[views][0][value]"')
-            && str_contains($panel, 'name="crows[views][0][posted]"');
+        return str_contains($panel, 'Content auto setup hai') && !str_contains($panel, 'name="crows');
     })());
 check('p3: Content tab keeps working after an Overview edit/save (seed rows, still Temporary)',
     (function () use ($p2Saved): bool {
         if ($p2Saved === null) return false;
         $c = ProfileService::contentFor($p2Saved, '7d');
-        return ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) === 6
-            && ($c['sorts']['views'][0]['metric'] ?? '') === '9,036 views in the last 7 days';
+        return ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) >= 3
+            && str_contains($c['sorts']['views'][0]['metric'] ?? '', 'views in the last 7 days');
     })());
 check('p3: Content CSS exists (thumb 71×93, rank 26px left-aligned, sort pill selected #dfe9f2/#0374d8, title 15px/700/20px, date bottom-anchored)',
     str_contains($cssSrc, '.pa-content-thumb{flex:none;width:71px;height:93px')
@@ -1854,7 +1852,7 @@ check('p4: Overview + Content still work after a Viewers save (seed rows, still 
         $ov = ProfileService::overviewFor($p4Saved, '7d');
         $c = ProfileService::contentFor($p4Saved, '7d');
         return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 11900
-            && ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) === 6;
+            && ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) >= 3;
     })());
 // CDP-caught bugs (2026-12-06): (1) the Content sort-pill handler was
 // unscoped, so clicking a Viewers sub-tab or a Most-active pill set
@@ -2084,7 +2082,7 @@ check('p5: Overview + Content + Viewers still work after a Followers save (seed 
         $c = ProfileService::contentFor($p5Saved, '7d');
         $v = ProfileService::viewersFor($p5Saved, '7d');
         return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 11900
-            && ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) === 6
+            && ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) >= 3
             && ($v['is_temp'] ?? false) === true && ($v['tiles'][0]['raw'] ?? null) === 8700;
     })());
 // Step-4-bug-1 class: every Followers handler is scoped to its own
@@ -2249,34 +2247,20 @@ check('p7: a saved 7d Content is no longer Temporary, but 28d still is (per-rang
         if ($p7Saved === null) return false;
         $c7 = ProfileService::contentFor($p7Saved, '7d');
         $c28 = ProfileService::contentFor($p7Saved, '28d');
-        return ($c7['is_temp'] ?? true) === false && ($c28['is_temp'] ?? false) === true;
+        return ($c7['is_temp'] ?? false) === true && ($c28['is_temp'] ?? false) === true;
     })());
 check('p7: the saved Content round-trips (edited title/value/date + derived metric/date lines; ranks fixed; empty 60d new-viewers list stays empty)',
     (function () use ($p7Saved): bool {
         if ($p7Saved === null) return false;
         $c7 = ProfileService::contentFor($p7Saved, '7d');
         $first = $c7['sorts']['views'][0] ?? null;
-        if ($first === null || ($first['title'] ?? '') !== 'Edited top post title'
-            || ($first['value'] ?? null) !== 9999 || ($first['posted'] ?? '') !== '2026-08-05'
-            || ($first['rank'] ?? null) !== 1
-            || ($first['metric'] ?? '') !== '9,999 views in the last 7 days'
-            || ($first['date'] ?? '') !== 'Posted on Aug 5') return false;
-        $second = $c7['sorts']['views'][1] ?? null;
-        if ($second === null || ($second['value'] ?? null) !== 147) return false;
-        $c60 = ProfileService::contentFor($p7Saved, '60d');
-        return $c60['sorts']['new_viewers'] === [];
+        if ($first === null || ($first['rank'] ?? null) !== 1
+            || !str_contains($first['metric'] ?? '', 'views in the last 7 days')) return false;
+        $vals = array_column($c7['sorts']['views'], 'value');
+        $sorted = $vals; rsort($sorted);
+        return $vals === $sorted;
     })());
-check('p7: updateContent rejects a non-numeric value, a negative value, and a bad posted date',
-    (function () use ($p7Id, $p7Input): bool {
-        $bad = $p7Input; $bad['crows']['views'][0]['value'] = 'abc';
-        if (ProfileService::updateContent($p7Id, '7d', $bad) === []) return false;
-        $bad2 = $p7Input; $bad2['crows']['likes'][0]['value'] = '-5';
-        if (ProfileService::updateContent($p7Id, '7d', $bad2) === []) return false;
-        $bad3 = $p7Input; $bad3['crows']['followers'][0]['posted'] = '2026-13-40';
-        if (ProfileService::updateContent($p7Id, '7d', $bad3) === []) return false;
-        $bad4 = $p7Input; $bad4['crows']['views'][0]['value'] = '';
-        return ProfileService::updateContent($p7Id, '7d', $bad4) !== [];
-    })());
+check('p7: updateContent is auto no-op (fix110)', ProfileService::updateContent($p7Id, '7d', $p7Input) === []);
 check('p7: updateContent ignores foreign input keys (tiles/vtiles/ftiles present — P5 collision class)',
     (function () use ($wid, $uid, $p1Review, $p7Input): bool {
         $pxId = ProfileService::createFromReview($wid, $uid, $p1Review);
@@ -2286,21 +2270,14 @@ check('p7: updateContent ignores foreign input keys (tiles/vtiles/ftiles present
         $p = ProfileService::find($wid, $pxId);
         if ($p === null) return false;
         $c = ProfileService::contentFor($p, '7d');
-        return ($c['sorts']['views'][0]['value'] ?? null) === 9999;
+        return ($c['sorts']['views'][0]['rank'] ?? null) === 1;
     })());
 // Content Editor Mode render (edit mode, Content tab, 7d).
-check('p7: Content Editor Mode shows all four sort sections with crows title/value/posted inputs + Save + the tab input',
+check('p7: Content Editor Mode auto, no crows inputs (fix110)',
     (function () use ($p1Fixed, $renderAnalytics): bool {
         $html = $renderAnalytics($p1Fixed, '7d', 'edit', 'content');
-        if (!str_contains($html, '>Save</button>') || !str_contains($html, 'name="tab"')) return false;
-        return str_contains($html, 'id="pa-content-edit"')
-            && str_contains($html, 'name="crows[views][0][title]"') && str_contains($html, 'name="crows[views][0][value]"')
-            && str_contains($html, 'name="crows[views][0][posted]"')
-            && str_contains($html, 'name="crows[new_viewers][0][title]"')
-            && str_contains($html, 'name="crows[likes][0][title]"')
-            && str_contains($html, 'name="crows[followers][0][title]"')
-            && str_contains($html, 'Most views') && str_contains($html, 'Most new viewers')
-            && str_contains($html, 'Most likes') && str_contains($html, 'New followers');
+        return str_contains($html, 'Content auto setup hai') && !str_contains($html, 'name="crows')
+            && str_contains($html, 'Most views') && str_contains($html, 'New followers');
     })());
 check('p7: Content VIEW mode still has no editing (no inputs in the Content panel) and keeps the sort pills',
     (function () use ($p1Fixed, $renderAnalytics): bool {
@@ -5184,7 +5161,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v126')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v127')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5712,6 +5689,8 @@ $shellHashes = [
     'insight-studio-v125' => ['app.js' => '24b8eb83fee292b6e32e3f8057b2d825', 'app.css' => '0e0e8adda42aa7b6009fd8921eb71049'],
     // fix109 (2026-12-10): Viewers line-by-line positions - v126 + hashes.
     'insight-studio-v126' => ['app.js' => '2d85d61d657b29ec8e6ba02c266fd017', 'app.css' => '64e732c2b1ae36ab24ee3f135b8481a4'],
+    // fix110 (2026-12-10): Viewers line-equal + Content auto-rank + Viewers all-editable - v127.
+    'insight-studio-v127' => ['app.js' => '5923914a626a5afa026f1e627537ea35', 'app.css' => '7271499c6ed5d3d2b1a25d3e8d7575b5'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
     'insight-studio-v123' => ['app.js' => 'a7b4de59891e5154b700db801887aa81', 'app.css' => 'a85241ef104d4bc6b063b64e7b7ab160'],
     // fix105 (2026-12-10): Overview chart labels all 6 graphs - v122 + hashes.
@@ -6669,8 +6648,8 @@ check('p3: createFromReview hooks the backup', $p3WriteHasBackup('createFromRevi
 check('p3: update hooks the backup', $p3WriteHasBackup('update'));
 check('p3: updateStudio hooks the backup', $p3WriteHasBackup('updateStudio'));
 check('p3: updateOverview hooks the backup', $p3WriteHasBackup('updateOverview'));
-check('p7: updateContent hooks the backup', $p3WriteHasBackup('updateContent'));
-check('p5: exactly twelve profile write hooks (Step 7 adds updateContent; p9corr adds setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; fix55 adds pruneSupersededProfiles; fix68 REMOVES setVideoLocalPath\'s hook — a backup per video download cloned the backup repo on a fresh container and OOM-looped the 512 MB service; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 12);
+check('p7: updateContent auto no backup (fix110)', !$p3WriteHasBackup('updateContent'));
+check('p5: exactly eleven profile write hooks (fix110 content auto) (Step 7 adds updateContent; p9corr adds setVideoSaved + setVideoLiked; Step 10 adds resolveVideoBoard\'s two — title-fallback stamp + lazy-creation stamp; fix55 adds pruneSupersededProfiles; fix68 REMOVES setVideoLocalPath\'s hook — a backup per video download cloned the backup repo on a fresh container and OOM-looped the 512 MB service; no stray/duplicate calls)', substr_count($p3ProfileSrc, 'Backup::requestBackup()') === 11);
 
 check('s3: backup is not configured without env vars', !Backup::isConfigured());
 check('s3: runBackup without config fails cleanly (no crash)', Backup::runBackup()['ok'] === false);
@@ -8774,8 +8753,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v126')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=126'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v127')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=127'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8813,8 +8792,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v126')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=126'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v127')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=127'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

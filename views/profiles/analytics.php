@@ -538,28 +538,8 @@ $fmtDateShort = function (string $d): string {
         <span class="pa-info" title="Your top posts for the selected date range">i</span>
       </div>
       <?php if ($edit): ?>
-        <div id="pa-content-edit">
-          <p class="pa-series-hint">Correct each post's title, value and posted date — ranks stay as recorded. Save applies to this date range only.</p>
-          <?php foreach ($contentSorts as [$skey, $slabel]): ?>
-            <div class="pa-content-edit-block">
-              <h3><?= e($slabel) ?></h3>
-              <?php $cRows = $content['sorts'][$skey] ?? []; ?>
-              <?php if (!$cRows): ?>
-                <p class="pa-empty">No top posts recorded for this range yet.</p>
-              <?php else: ?>
-                <?php foreach ($cRows as $i => $row): ?>
-                  <div class="pa-content-edit-row">
-                    <span class="pa-content-edit-rank"><?= (int)$row['rank'] ?></span>
-                    <input class="pa-in pa-content-edit-title" type="text" name="crows[<?= e($skey) ?>][<?= $i ?>][title]" value="<?= e($cRowVal($skey, $i, 'title')) ?>" aria-label="<?= e($slabel) ?> rank <?= (int)$row['rank'] ?> title" placeholder="Title">
-                    <input class="pa-in pa-content-edit-value" type="text" inputmode="numeric" name="crows[<?= e($skey) ?>][<?= $i ?>][value]" value="<?= e($cRowVal($skey, $i, 'value')) ?>" aria-label="<?= e($slabel) ?> rank <?= (int)$row['rank'] ?> value" placeholder="0">
-                    <input class="pa-in pa-content-edit-date" type="date" name="crows[<?= e($skey) ?>][<?= $i ?>][posted]" value="<?= e($cRowVal($skey, $i, 'posted')) ?>" aria-label="<?= e($slabel) ?> rank <?= (int)$row['rank'] ?> posted date">
-                  </div>
-                <?php endforeach; ?>
-              <?php endif; ?>
-            </div>
-          <?php endforeach; ?>
-        </div>
-      <?php else: ?>
+        <p class="pa-series-hint">Content auto setup hai — fetched videos ke real views/likes se rank khud banta hai (Most views / Most likes top par, range ke hisaab se). Edit karne ki zaroorat nahi.</p>
+      <?php endif; ?>
         <div class="pa-sort-pills" role="group" aria-label="Sort top posts">
           <?php foreach ($contentSorts as [$skey, $slabel]): ?>
             <button type="button" class="pa-sort-pill<?= $skey === 'views' ? ' on' : '' ?>" data-pa-sort="<?= e($skey) ?>"><?= e($slabel) ?></button>
@@ -570,8 +550,7 @@ $fmtDateShort = function (string $d): string {
             <?php foreach ($contentRows as $row): ?><?= $contentRow($row) ?><?php endforeach; ?>
           <?php else: ?>
             <p class="pa-empty">No top posts recorded for this range yet.</p>
-          <?php endif; ?>
-        </div>
+            </div>
       <?php endif; ?>
     </section>
     <p class="pa-note" id="pa-content-note"<?= (($content['is_temp'] ?? true) && !($reviewed['content'] ?? false)) ? '' : ' style="display:none"' ?>>Temporary — these top posts are placeholders from the recording's values ledger (Dec 4, 2026). Per-range values are TikTok Studio data the profile fetch does not return, so rows the recording didn't show are left out rather than guessed.</p>
@@ -600,7 +579,7 @@ $fmtDateShort = function (string $d): string {
         <h2>Key metrics</h2>
         <span class="pa-info" title="Key metrics for the selected date range">i</span>
       </div>
-      <p class="pa-date-label" data-pa-viewers-date-label><?= e($viewers['date_label']) ?></p>
+      <?php if ($edit): ?><input class="pa-in pa-date-input" type="text" name="date_label" value="<?= e($viewers['date_label']) ?>" aria-label="Viewers date range label"><?php else: ?><p class="pa-date-label" data-pa-viewers-date-label><?= e($viewers['date_label']) ?></p><?php endif; ?>
       <div class="pa-tiles">
         <?php foreach ($viewers['tiles'] as $i => $t): ?>
           <?php $vkey = $i === 0 ? 'total' : 'new'; ?>
@@ -775,6 +754,8 @@ $fmtDateShort = function (string $d): string {
           <label class="pa-series-label" for="vma-sentence">“Most active” sentence</label>
           <input class="pa-in pa-viewers-sentence-in" id="vma-sentence" type="text" name="most_active[sentence]" value="<?= e($vMaVal('sentence')) ?>" aria-label="Most active sentence">
           <p class="pa-series-hint">The dark peak bar and its tooltip follow the numbers below automatically; the sentence above is the wording shown (real TikTok's says Friday even though the Days peak is Thursday Dec 3).</p>
+          <label class="pa-series-label" for="vma-date">Most active date label</label>
+          <input class="pa-in pa-viewers-sentence-in" id="vma-date" type="text" name="most_active[hours_date]" value="<?= e($viewers['most_active']['hours_date']) ?>" aria-label="Most active date label">
           <h3>Viewers per hour (12am – 6pm)</h3>
           <div class="pa-viewers-edit-grid">
             <?php foreach (ProfileService::VIEWERS_HOURS_LABELS as $i => $hl): ?>
@@ -812,8 +793,13 @@ $fmtDateShort = function (string $d): string {
         <?php foreach ($viewers['creators'] as $ci => $cr): ?>
           <div class="pa-viewers-creator">
             <span class="pa-viewers-creator-avatar"><img src="/<?= e($pool[$ci % count($pool)]) ?>" alt="" loading="lazy"></span>
-            <span class="pa-viewers-creator-name"><?= e($cr['name']) ?></span>
-            <span class="pa-viewers-creator-followers"><?= e($cr['followers']) ?> followers</span>
+            <?php if ($edit): ?>
+              <input class="pa-in" type="text" name="creators[<?= $ci ?>][name]" value="<?= e($cr['name']) ?>" aria-label="Creator <?= $ci + 1 ?> name">
+              <input class="pa-in" type="text" name="creators[<?= $ci ?>][followers]" value="<?= e($cr['followers']) ?>" aria-label="Creator <?= $ci + 1 ?> followers">
+            <?php else: ?>
+              <span class="pa-viewers-creator-name"><?= e($cr['name']) ?></span>
+              <span class="pa-viewers-creator-followers"><?= e($cr['followers']) ?> followers</span>
+            <?php endif; ?>
           </div>
         <?php endforeach; ?>
       </div>
@@ -830,9 +816,15 @@ $fmtDateShort = function (string $d): string {
             <span class="pa-viewers-post-rank"><?= $pi + 1 ?></span>
             <span class="pa-viewers-post-thumb"><img src="/<?= e($pool[($pi + 2) % count($pool)]) ?>" alt="" loading="lazy"></span>
             <span class="pa-viewers-post-text">
-              <?php if ($post['title'] !== ''): ?><span class="pa-viewers-post-title"><?= e($post['title']) ?></span><?php endif; ?>
-              <span class="pa-viewers-post-views"><?= e($post['views']) ?> views</span>
-              <?php if ($post['creator'] !== ''): ?><span class="pa-viewers-post-creator"><span class="pa-viewers-post-creator-avatar"><img src="/<?= e($pool[($pi + 4) % count($pool)]) ?>" alt="" loading="lazy"></span><?= e($post['creator']) ?></span><?php endif; ?>
+              <?php if ($edit): ?>
+                <input class="pa-in" type="text" name="posts[<?= $pi ?>][title]" value="<?= e($post['title']) ?>" aria-label="Post <?= $pi + 1 ?> caption">
+                <input class="pa-in" type="text" name="posts[<?= $pi ?>][views]" value="<?= e($post['views']) ?>" aria-label="Post <?= $pi + 1 ?> views">
+                <input class="pa-in" type="text" name="posts[<?= $pi ?>][creator]" value="<?= e($post['creator']) ?>" aria-label="Post <?= $pi + 1 ?> creator">
+              <?php else: ?>
+                <?php if ($post['title'] !== ''): ?><span class="pa-viewers-post-title"><?= e($post['title']) ?></span><?php endif; ?>
+                <span class="pa-viewers-post-views"><?= e($post['views']) ?> views</span>
+              <?php endif; ?>
+              <?php if (!$edit && $post['creator'] !== ''): ?><span class="pa-viewers-post-creator"><span class="pa-viewers-post-creator-avatar"><img src="/<?= e($pool[($pi + 4) % count($pool)]) ?>" alt="" loading="lazy"></span><?= e($post['creator']) ?></span><?php endif; ?>
             </span>
           </div>
         <?php endforeach; ?>

@@ -2141,6 +2141,50 @@ final class ProfileService {
      */
     public static function contentFor(array $profile, string $range): array {
         $range = self::overviewRange($range);
+        // fix110 (user 2026-12-10): Content edit ki zaroorat nahi —
+        // fetched videos ka data auto setup. Most views/likes jis
+        // video par zyada, wahi top rank 1,2...; range hisaab se
+        // value + recency weight auto manage. Thumbnails/captions/
+        // dates real fetched; per-range value derived (Temporary).
+        $fetched = array_values(array_filter(self::decodeVideos($profile),
+            fn($v) => is_array($v) && ((int)($v['views'] ?? 0) > 0 || (int)($v['likes'] ?? 0) > 0)));
+        if (count($fetched) >= 3) {
+            $days = self::CONTENT_RANGE_DAYS[$range] ?? 7;
+            $factor = [7 => 0.10, 28 => 0.30, 60 => 0.55, 365 => 1.0][$days] ?? 0.10;
+            $out = ['is_temp' => true, 'auto' => true, 'sorts' => []];
+            foreach (self::CONTENT_SORTS as $sort) {
+                $scored = [];
+                foreach ($fetched as $v) {
+                    $views = (int)($v['views'] ?? 0); $likes = (int)($v['likes'] ?? 0);
+                    $base = match ($sort) {
+                        'views' => $views,
+                        'new_viewers' => (int)round($views * 0.86),
+                        'likes' => $likes,
+                        'followers' => (int)round($likes * 0.12),
+                    };
+                    $posted = substr((string)($v['posted_at'] ?? $v['posted'] ?? $v['date'] ?? ''), 0, 10);
+                    $age = $posted !== '' && strtotime($posted) !== false
+                        ? max(1, (int)floor((strtotime(date('Y-m-d')) - strtotime($posted)) / 86400)) : 365;
+                    $weight = $age <= $days ? 1.0 : max(0.15, $days / $age);
+                    $value = (int)round($base * $factor * $weight);
+                    $cover = self::contentCoverSrc($v);
+                    if ($cover === '' && !empty($v['cover'])) $cover = (string)$v['cover'];
+                    $scored[] = ['value' => $value, 'views' => $views,
+                        'title' => (string)($v['title'] ?? $v['caption'] ?? ''),
+                        'posted' => $posted, 'cover' => $cover];
+                }
+                usort($scored, fn($a, $b) => [$b['value'], $b['views']] <=> [$a['value'], $a['views']]);
+                $rows = [];
+                foreach (array_slice($scored, 0, 10) as $i => $r) {
+                    $rows[] = ['rank' => $i + 1, 'title' => $r['title'], 'posted' => $r['posted'],
+                        'value' => $r['value'], 'cover' => $r['cover'], 'cover_temp' => $r['cover'] === '',
+                        'metric' => self::contentMetricLine($sort, $r['value'], $range),
+                        'date' => self::contentDateLabel($r['posted'])];
+                }
+                $out['sorts'][$sort] = $rows;
+            }
+            return $out;
+        }
         $seed = self::contentSeed()[$range] ?? [];
         // A saved range stores the edited lists (seed shape + _edited).
         $isTemp = true;
@@ -2208,58 +2252,7 @@ final class ProfileService {
      * clears Temporary for that range only, like the other tabs.
      */
     public static function updateContent(int $id, string $range, array $input): array {
-        $range = self::overviewRange($range);
-        $seed = self::contentSeed()[$range] ?? [];
-        $errs = [];
-        $rowsIn = $input['crows'] ?? [];
-        $data = [];
-        foreach (self::CONTENT_SORTS as $sort) {
-            $seedRows = $seed[$sort] ?? [];
-            $sortRows = [];
-            foreach ($seedRows as $i => $seedRow) {
-                $title = trim((string)($rowsIn[$sort][$i]['title'] ?? ''));
-                $valIn = trim((string)($rowsIn[$sort][$i]['value'] ?? ''));
-                $posted = trim((string)($rowsIn[$sort][$i]['posted'] ?? ''));
-                if ($valIn === '' || !ctype_digit($valIn)) {
-                    $errs[] = '“' . self::CONTENT_SORT_LABELS[$sort] . '” rank ' . ($seedRow['r'] ?? ($i + 1)) . ' needs a whole number ≥ 0 for its value.';
-                    continue;
-                }
-                if ($posted !== '') {
-                    $parts = explode('-', $posted);
-                    if (count($parts) !== 3 || !checkdate((int)$parts[1], (int)$parts[2], (int)$parts[0])) {
-                        $errs[] = '“' . self::CONTENT_SORT_LABELS[$sort] . '” rank ' . ($seedRow['r'] ?? ($i + 1)) . ' needs a valid posted date (YYYY-MM-DD) or an empty date.';
-                        continue;
-                    }
-                }
-                $sortRows[] = [
-                    'r' => (int)($seedRow['r'] ?? ($i + 1)),
-                    't' => $title,
-                    'd' => $posted,
-                    'v' => (int)$valIn,
-                ];
-            }
-            $data[$sort] = $sortRows;
-        }
-        if ($errs) return $errs;
-        foreach (self::CONTENT_SORTS as $sort) {
-            if (count($data[$sort]) !== count($seed[$sort] ?? [])) {
-                return ['Content data is incomplete — please fill every row.'];
-            }
-        }
-        $row = Database::pdo()->prepare('SELECT id FROM profiles WHERE id=?');
-        $row->execute([$id]);
-        if (!$row->fetch()) return ['Profile not found.'];
-        $data['_edited'] = true;
-        $col = self::contentColumn($range);
-        Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
-            ->execute([json_encode($data), $id]);
-        // fix78: a successful Content save marks the Content tab
-        // reviewed; its Temporary pill clears for every range.
-        // Stamped BEFORE the backup below, so the snapshot includes it.
-        self::markTabReviewed($id, 'content');
-        // Step 7: the Content top posts changed — back it up (P3 rule:
-        // every profile write triggers a backup).
-        Backup::requestBackup();
+        // fix110: Content auto-ranked from fetched videos — no editing.
         return [];
     }
 
@@ -2841,6 +2834,8 @@ final class ProfileService {
             $data['y_axis_new'] = self::viewersYAxis($series['new']);
         }
         $data['_edited'] = true;
+        $dl = trim((string)($input['date_label'] ?? ''));
+        if ($dl !== '') $data['date_label'] = $dl;
         $col = self::viewersColumn($range);
         Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
             ->execute([json_encode($data), $id]);
@@ -2853,7 +2848,7 @@ final class ProfileService {
         $seven = $profile !== null ? self::viewersFor($profile, '7d') : $seed;
         $seven['most_active'] = [
             'sentence' => $sentence,
-            'hours_date' => $seed['most_active']['hours_date'],
+            'hours_date' => trim((string)($maIn['hours_date'] ?? '')) !== '' ? trim((string)$maIn['hours_date']) : $seed['most_active']['hours_date'],
             'hours_y_axis' => $seed['most_active']['hours_y_axis'],
             'hours' => $hours,
             'hours_labels' => self::VIEWERS_HOURS_LABELS,
@@ -2863,6 +2858,26 @@ final class ProfileService {
             'days_labels' => self::VIEWERS_DAYS_LABELS,
             'days_peak' => array_search(max($days), $days, true),
         ];
+        // fix110: creators + posts editable (shared sections).
+        $crIn = $input['creators'] ?? [];
+        if (is_array($crIn) && $crIn !== []) {
+            $creators = [];
+            foreach (($seven['creators'] ?? []) as $i => $cr) {
+                $creators[] = ['name' => trim((string)($crIn[$i]['name'] ?? $cr['name'] ?? '')),
+                    'followers' => trim((string)($crIn[$i]['followers'] ?? $cr['followers'] ?? ''))];
+            }
+            $seven['creators'] = $creators;
+        }
+        $poIn = $input['posts'] ?? [];
+        if (is_array($poIn) && $poIn !== []) {
+            $posts = [];
+            foreach (($seven['posts'] ?? []) as $i => $po) {
+                $posts[] = ['title' => trim((string)($poIn[$i]['title'] ?? $po['title'] ?? '')),
+                    'views' => trim((string)($poIn[$i]['views'] ?? $po['views'] ?? '')),
+                    'creator' => trim((string)($poIn[$i]['creator'] ?? $po['creator'] ?? ''))];
+            }
+            $seven['posts'] = $posts;
+        }
         $seven['_shared_edited'] = true;
         // Keep the 7d range's own _edited flag as it was (a shared-only
         // edit must not clear the 7d Temporary pill).

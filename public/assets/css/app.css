@@ -3086,3 +3086,29 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .pa-panel[data-pa-panel="viewers"] .bar-row{margin:16px 0}
 .pa-panel[data-pa-panel="viewers"] .bar-row{margin:14.3px 0}
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-insights-card .bar-row:first-child{margin-top:26px}
+
+/* fix110: Viewers still not line-equal (user 2026-12-10 20:02).
+   Audit: fix109 sheet regions 2-5 used guessed crop offsets (real
+   crop top != ours scroll offset) so lines could not match even
+   where system was right; genuine deltas measured heading-relative
+   from real ink (96254-96264) vs CDP TikTok Sans:
+   donut real 177x85.7 (ours 186x100.1), gender row +11 low,
+   active chips -3.3, nav -27.9, bars svg -42 top/+18 h,
+   loc pitch 52->50.3, see-more -5.4, creators avatar 68->60,
+   name/followers spacing, posts row +3.7. Scoped viewers only. */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-donut .donut{width:177px;height:85.7px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows{margin-top:34px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-active-card .pa-sort-pills{margin-top:13px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-sentence{margin-top:12px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-nav{margin-top:12px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-bars{margin-top:0}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-bars svg{height:170px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-loc-row{margin:14.3px 0}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-loc-row:first-child{margin-top:26.4px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-see-more{margin-top:19px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-creators{margin-top:23px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-creator{gap:12px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-creator-avatar{width:60px;height:60px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-creator-name{line-height:17px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-creator-followers{margin-top:-8px;line-height:15px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-posts{margin-top:19px}
