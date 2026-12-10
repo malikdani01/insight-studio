@@ -91,7 +91,10 @@
 // bump). Merged as v107 — v106 already taken by fix87.
 // fix91: v108 (app.css only — Profile exact-match micro-adjustments;
 // app.js only the SHELL_VERSION bump).
-const SHELL_VERSION = 'insight-studio-v108';
+// fix90: v108 in-tree (app.css only — Profile plus disc/glyph centred +
+// three-lines icon 21.5 -> 17.5px, user-approved preview; app.js only
+// the SHELL_VERSION bump). Merged as v109 — v108 already taken by fix91.
+const SHELL_VERSION = 'insight-studio-v109';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

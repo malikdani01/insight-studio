@@ -13,7 +13,7 @@
    browser pays a full DNS+TLS round-trip before the first glyph, which
    delayed first paint on the user's phone. */ ?>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/app.css?v=108">
+<link rel="stylesheet" href="/assets/css/app.css?v=109">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="48x48" href="/app-icons/favicon.png">
@@ -69,6 +69,6 @@
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
   <?php endif; ?>
 </div>
-<script src="/assets/js/app.js?v=108"></script>
+<script src="/assets/js/app.js?v=109"></script>
 </body>
 </html>

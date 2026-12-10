@@ -290,11 +290,14 @@
 // hashes (app.css only; app.js SHELL_VERSION bump).
 // fix91 (2026-12-10): Profile exact-match micro-adjustments vs real
 // 96028 — v108 + new hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v108';
+// fix90 (2026-12-10): Profile plus disc/glyph centred + three-lines
+// icon 21.5 -> 17.5px (user-approved preview) — merged as v109 (v108
+// already taken by fix91) + new hashes (app.css only; app.js bump).
+const CACHE = 'insight-studio-v109';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=108',
-  '/assets/js/app.js?v=108',
+  '/assets/css/app.css?v=109',
+  '/assets/js/app.js?v=109',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
