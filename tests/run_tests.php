@@ -684,7 +684,7 @@ check('fix73: Studio "Start creating" is a static block at the end, not sticky (
     str_contains($cssSrc, '.pf-studio-create{position:static;')
     && !str_contains($cssSrc, '.pf-studio-create{position:sticky;'));
 check('fix74: Analytics labels have NO underline (real TikTok has none — pixel scan found 0 dark pixels below the labels; fix73 wrongly underlined them)',
-    str_contains($cssSrc, '.pf-col-label{display:block;font-size:12.8px;font-weight:500;letter-spacing:-0.12px;line-height:1.3;text-decoration:none}')
+    str_contains($cssSrc, '.pf-col-label{display:block;font-size:12.8px;font-weight:500;letter-spacing:-0.12px;line-height:1.3;text-decoration:none;transform:translateY(2.1px)}')
     && !str_contains($cssSrc, 'text-decoration:underline'));
 check('fix74: Studio header icons are filled shapes matching real (back = filled chevron, gear = filled 9-tooth ring with large hole, fill-rule evenodd; no stroked thin chevron or 8-tooth gear with small hole)',
     str_contains(file_get_contents(__DIR__ . '/../views/profiles/studio.php'), '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.57 12 L15.02 4.15')
@@ -692,12 +692,12 @@ check('fix74: Studio header icons are filled shapes matching real (back = filled
     && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/studio.php'), '<path d="M15 5l-7 7 7 7"/>')
     && !str_contains(file_get_contents(__DIR__ . '/../views/profiles/studio.php'), '<circle cx="12" cy="12" r="3.2"/>'));
 check('fix75: Analytics values are 22px/700 (real ink 15.74 CSS, stem 3.06; ours was 20px/800 = 14.50 / 3.50 — too small and too bold)',
-    str_contains($cssSrc, '.pf-col-val{display:block;font-size:22px;font-weight:700;margin-top:2px}')
+    str_contains($cssSrc, '.pf-col-val{display:block;font-size:22px;font-weight:700;margin-top:2px;transform-origin:left center}')
     && !str_contains($cssSrc, '.pf-col-val{display:block;font-size:20px;font-weight:800'));
 check('fix75: Analytics values edit input matches the display size/weight (22px/700)',
     str_contains($cssSrc, '.pf-col-input{width:90%;font-size:22px;font-weight:700}'));
-check('fix75: Analytics deltas margin holds the deltas row on its real line (fix98: 13px/600 margin-top 7.5px word-spacing 2.5px, ink y217 vs real 217.7)',
-    str_contains($cssSrc, '.pf-col-delta{display:block;font-size:13px;font-weight:600;margin-top:7.5px;word-spacing:2.5px}'));
+check('fix75: Analytics deltas margin holds the deltas row on its real line (fix99: 13px/600 margin-top 7.5px word-spacing 2.6px padding-left 2.5px translateY 1.1px, ink y218.0 vs real 218.1)',
+    str_contains($cssSrc, '.pf-col-delta{display:block;font-size:13px;font-weight:600;margin-top:7.5px;word-spacing:2.6px;padding-left:2.5px;transform:translateY(1.1px)}'));
 check('fix75: Analytics chevron is dark #111 (real chevron ink median #0e0e0e; ours was light #8e8e93)',
     str_contains($cssSrc, '.pf-card-chevron{display:flex;align-items:center;color:#111}')
     && !str_contains($cssSrc, '.pf-card-chevron{display:flex;align-items:center;color:#8e8e93}'));
@@ -722,22 +722,32 @@ check('fix77: Studio lower sections are three more dummy crops in order (Inspira
             && is_file(__DIR__ . '/../public/assets/img/studio-tools-activities.jpg')
             && is_file(__DIR__ . '/../public/assets/img/studio-academy.jpg');
     })());
-check('fix77: "Start creating" sits at the true page end — static, margin-top 32.6px (fix98: real button top 2213.5, x12.2), not sticky',
-    str_contains($cssSrc, '.pf-studio-create{position:static;margin:32.6px 12.2px 0;padding:0}')
+check('fix77: "Start creating" sits at the true page end — static, margin-top 32.05px (fix99: real button top 2213.5, x12.2), not sticky',
+    str_contains($cssSrc, '.pf-studio-create{position:static;margin:32.05px 12.2px 0;padding:0}')
     && !str_contains($cssSrc, '.pf-studio-create{position:static;margin:20px 16px 0;padding:0}'));
 check('fix98: Studio tabs sticky under header like real (shots 2-4) + tab font 14.5/LIVE grey #a8a8a8 (real ink Posts 38.0, LIVE 29.7)',
     str_contains($cssSrc, '.pf-studio-tabs{position:sticky;top:52px;z-index:29;display:flex;background:#f5f5f5;padding:0 16px}')
     && str_contains($cssSrc, 'font-size:14.5px;font-weight:500;color:#a8a8a8'));
 check('fix98: Studio Analytics card exact stack (card 105-250.5 real; heading 17/700, labels 12.8/500, deltas 13/600 word-spacing, chevron 17.5 #111)',
-    str_contains($cssSrc, '.pf-analytics-card{display:block;background:#fff;border-radius:12px;margin:13px 12px 0;padding:17px 16px 20.1px')
-    && str_contains($cssSrc, '.pf-card-head h2{font-size:17px;font-weight:700;letter-spacing:-0.2px')
+    str_contains($cssSrc, '.pf-analytics-card{display:block;background:#fff;border-radius:12px;margin:12.5px 12px 0;padding:17px 16px 20.1px')
+    && str_contains($cssSrc, '.pf-card-head h2{font-size:17px;font-weight:700;letter-spacing:-0.29px')
     && str_contains($cssSrc, '.pf-col-label{display:block;font-size:12.8px;font-weight:500;letter-spacing:-0.12px')
-    && str_contains($cssSrc, '.pf-col-delta{display:block;font-size:13px;font-weight:600;margin-top:7.5px;word-spacing:2.5px}')
+    && str_contains($cssSrc, '.pf-col-delta{display:block;font-size:13px;font-weight:600;margin-top:7.5px;word-spacing:2.6px;padding-left:2.5px;transform:translateY(1.1px)}')
     && str_contains($cssSrc, '.pf-card-chevron svg{width:17.5px;height:17.5px'));
 check('fix98: "Start creating" exact real size 368.6x44.2 at x12.2 (was 361x52), text 15/700, icon 20x15',
-    str_contains($cssSrc, '.pf-studio-create{position:static;margin:32.6px 12.2px 0;padding:0}')
+    str_contains($cssSrc, '.pf-studio-create{position:static;margin:32.05px 12.2px 0;padding:0}')
     && str_contains($cssSrc, 'height:44.2px;border:0;border-radius:999px;background:#fe2c55;color:#fff;font-size:15px;font-weight:700')
     && str_contains($cssSrc, '.pf-studio-create-btn svg{width:20px;height:15px'));
+check('fix99: Studio residuals closed — label ink on real line (translateY 2.1, per-label letter-spacing), value ink widths real via per-column scaleX (11K 1.033 / -1 1.03 / 49 0.892), LIVE ink 29.7 via letter-spacing 0.57',
+    str_contains($cssSrc, '.pf-card-cols .pf-col:nth-child(2) .pf-col-label{letter-spacing:-0.30px}')
+    && str_contains($cssSrc, '.pf-card-cols .pf-col:nth-child(1) .pf-col-val{transform:translate(0.9px,0.4px) scaleX(1.033)}')
+    && str_contains($cssSrc, '.pf-card-cols .pf-col:nth-child(3) .pf-col-val{transform:translate(-0.9px,0.4px) scaleX(0.892)}')
+    && str_contains($cssSrc, '.pf-studio-tab:not(.on){letter-spacing:0.57px;padding-left:0.57px}'));
+check('fix99: dummy seam tops exact real 250.5/858.6/1398/1913.5 via fractional vw heights + tab flex 1.02/.98 underline on real line',
+    str_contains($cssSrc, '.pf-studio-page>img.pf-studio-dummy:nth-of-type(1){height:154.745vw}')
+    && str_contains($cssSrc, '.pf-studio-page>img.pf-studio-dummy:nth-of-type(3){height:131.185vw}')
+    && str_contains($cssSrc, '.pf-studio-tab{flex:.98;')
+    && str_contains($cssSrc, '.pf-studio-tab.on{flex:1.02;'));
 check('cmpdec7: updateStudio saves the real Dec 7 values (11K / -4 / 46, +44% / 0% / -33%) and clears the six studio temp flags',
     (function () use ($wid, $uid): bool {
         $pdo = Database::pdo();
@@ -5022,7 +5032,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v115')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v116')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5530,6 +5540,9 @@ $shellHashes = [
     // fix98 (2026-12-10): TikTok Studio exact same-to-same — v115 +
     // new hashes (app.css only; app.js SHELL_VERSION bump).
     'insight-studio-v115' => ['app.js' => '36fe24d2e3ce8e57d90be7c6f6f82a63', 'app.css' => '80efa69e1fc20cd6d89483c50477c26a'],
+    // fix99 (2026-12-10): Studio residuals closed — v116 + new
+    // hashes (app.css only; app.js SHELL_VERSION bump).
+    'insight-studio-v116' => ['app.js' => '8257e10b6b78b5538d30a50eb55eb836', 'app.css' => '77248f2a9238f4f45737ad3cfa2da593'],
     // fix59 (2026-12-09): player exact-match — back arrow redrawn,
     // search pill rounded-rect, stats share = traced SVG, rail
     // rhythm (gap 15, avatar margin 10, bottom 10), "···" 20.6/19.5,
@@ -8587,9 +8600,9 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../public/index.php'), 'pool_refresh')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
-check('fix36: shell file changed — CACHE v115 (fix98: TikTok Studio exact same-to-same; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v115')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=115'));
+check('fix36: shell file changed — CACHE v116 (fix99: Studio residuals closed; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v116')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=116'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8626,9 +8639,9 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'PoolService::POOL_SIZE')
             && str_contains($v, 'up to');
     })());
-check('fix37: shell file changed — CACHE v115 (fix98: TikTok Studio exact same-to-same; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v115')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=115'));
+check('fix37: shell file changed — CACHE v116 (fix99: Studio residuals closed; app.js SHELL_VERSION bump)',
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v116')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=116'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

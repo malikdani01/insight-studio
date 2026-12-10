@@ -311,11 +311,13 @@
 // v114 + new hashes (app.css only; app.js SHELL_VERSION bump).
 // fix98 (2026-12-10): TikTok Studio exact same-to-same — v115 +
 // new hashes (app.css only; app.js SHELL_VERSION bump).
-const CACHE = 'insight-studio-v115';
+// fix99 (2026-12-10): Studio residuals closed (labels/49/seams/LIVE
+// + re-audit) — v116 + new hashes (app.css only; app.js bump).
+const CACHE = 'insight-studio-v116';
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=115',
-  '/assets/js/app.js?v=115',
+  '/assets/css/app.css?v=116',
+  '/assets/js/app.js?v=116',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/manifest.webmanifest',
