@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v162')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v163')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5766,6 +5766,8 @@ $shellHashes = [
     'insight-studio-v161' => ['app.js' => 'c752fdb01417ef3775577e59c65cabe8', 'app.css' => 'e46d567a6f3ff6bddd131168c2336eed'],
     // fix146 (2026-12-11): three-lines drawer crop dummy slide - v162.
     'insight-studio-v162' => ['app.js' => 'c3b311c23d5f969a88bd14902e3e2552', 'app.css' => '31e9b35eab281d7df5e318192c64b08c'],
+    // fix147 (2026-12-11): content i 13 sab jagah, chips pill, date gap kam - v163.
+    'insight-studio-v163' => ['app.js' => '4ca9a66351c10c7f1e4322b9d20b152b', 'app.css' => '236c62b0d81b57152cc69bbc5cc54c8e'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8870,8 +8872,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v162')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=162'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v163')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=163'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8909,8 +8911,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v162')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=162'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v163')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=163'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -12388,6 +12390,13 @@ check('fix140: seedPool + thumb_src per-request memo sirf token ke andar', (func
         && str_contains($pool, '$freshestByUsername')
         && !str_contains($pool, '$p = self::freshestProfileFor($wsId, $username);\n            if ($p === null) continue;\n            $name')
         && str_contains($help, '__is_thumb_cache');
+})());
+
+check('fix147: i icon 13 sab jagah, content chips pill, date gap kam', (function (): bool {
+    $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    return str_contains($css, '.pa-info{width:13px;height:13px;font-size:9px')
+        && str_contains($css, '[data-pa-panel="content"] .pa-sort-pill{border-radius:999px')
+        && str_contains($css, '[data-pa-panel="content"] .pa-content-date{margin-top:2px');
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";

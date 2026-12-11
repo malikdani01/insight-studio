@@ -3611,3 +3611,13 @@ img,video{max-width:100%}
 .pf-sendto-analytics{position:absolute;left:2%;top:73%;width:14%;height:17%;display:block}
 .pf-sendto-x{position:absolute;right:2%;top:1%;width:12%;height:12%;border:0;padding:0;background:transparent;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.pf-sendto{transition:none}}
+
+/* fix147 Content (user 12:18 left ours right real): i icon real
+   13px (96249 circle 30 shot px /2.288), chips circular pill corner,
+   caption/metric -> posted date gap kam (date bottom-anchor khatam).
+   Sab jagah pa-info ek size 13, gap 6. */
+.pa-info{width:13px;height:13px;font-size:9px;color:#8a8a8a;border-color:#8a8a8a}
+.pa-panel[data-pa-panel="content"] .pa-content-head{gap:6px}
+.pa-panel[data-pa-panel="content"] .pa-sort-pill{border-radius:999px;appearance:none;-webkit-appearance:none}
+.pa-panel[data-pa-panel="content"] .pa-content-metric{margin-top:4px}
+.pa-panel[data-pa-panel="content"] .pa-content-date{margin-top:2px;min-height:0}
