@@ -115,7 +115,7 @@
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
 // fix150: Home tabs narrow overlap fix - v166 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v166';
+const SHELL_VERSION = 'insight-studio-v167';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3133,7 +3133,41 @@ window.__fxPtrInit = function () {
       setPull(124);
       spin.style.transform = '';
       spin.classList.add('spin');
-      try { sessionStorage.setItem('fx134-ptr', '1'); } catch (e) {} setTimeout(function () { location.reload(); }, 900);
+      try { sessionStorage.setItem('fx134-ptr', '1'); } catch (e) {}
+      /* fix151: Profile pull-refresh = real latest re-fetch. Sirf
+         reload se purana data hi aata tha; ab wahi username dobara
+         fetch (nayi video top, quantities, avatar, captions,
+         thumbnails sab latest), complete par generate +
+         replace_profile_id se purani profile replace, phir nayi
+         profile khul jati hai. Fetch fail ho to purani profile
+         reload - data kabhi fake update nahi dikhta. */
+      var pfPage = /^\/profiles\/\d+$/.test(path) ? document.querySelector('.pf-page[data-pf-username]') : null;
+      var pfUser = pfPage ? (pfPage.getAttribute('data-pf-username') || '') : '';
+      var pfCsrfEl = document.getElementById('pf-fetch-csrf');
+      if (pfPage && pfUser && pfCsrfEl && window.fetch) {
+        var pfCsrf = pfCsrfEl.value, pfId = pfPage.getAttribute('data-pf-id') || '';
+        var pfPost = function (url, body) {
+          return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin', body: body })
+            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
+        };
+        var pfFail = function () { location.reload(); };
+        pfPost('/profiles/fetch', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&replace_profile_id=' + encodeURIComponent(pfId) + '&profile_username=' + encodeURIComponent(pfUser)).then(function (r) {
+          if (!r.ok || !r.data.ok || !r.data.job_id) { pfFail(); return; }
+          var jobId = r.data.job_id;
+          var poll = setInterval(function () {
+            fetch('/profiles/fetch/status?job=' + jobId, { credentials: 'same-origin' }).then(function (x) { return x.json(); }).then(function (d) {
+              if (d.status === 'complete') {
+                clearInterval(poll);
+                pfPost('/profiles/generate', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&job=' + jobId + '&replace_profile_id=' + encodeURIComponent(pfId)).then(function (g) {
+                  if (g.ok && g.data.ok && g.data.redirect) location.href = g.data.redirect; else pfFail();
+                }).catch(pfFail);
+              } else if (d.status === 'failed' || d.ok === false) { clearInterval(poll); pfFail(); }
+            }).catch(function () {});
+          }, 3000);
+        }).catch(pfFail);
+      } else {
+        setTimeout(function () { location.reload(); }, 900);
+      }
     } else setPull(0);
     dy = 0;
   }
@@ -3456,4 +3490,77 @@ window.__fxPtrInit();
     if (e.target.closest && (e.target.closest('.pf-sendto-scrim') || e.target.closest('.pf-sendto-x'))) setOpen(false);
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+})();
+
+/* fix151 TikTok Video Link tab/fetch SPA ke baad bhi kaam kare:
+   Form/Video Link toggle, fetch loading state, review Generate
+   enable aur Review-in-form pehle sirf DOMContentLoaded par usi
+   waqt ke DOM par bandhay thay. SPA soft-nav .app swap kar deta
+   hai aur app.js dobara nahi chalta, is liye Studio Panel se
+   Analytics -> New Board aane par "TikTok Video Link" click par
+   kuch nahi hota tha (pane-link hidden hi rehta tha) aur fetch
+   option dead lagta tha. Ab delegated document handlers hain jo
+   har event par current DOM fresh dhoondhte hain - full load,
+   SPA, back, sab par kaam karega. Full load par purana handler
+   bhi chalta hai; dono same state set karte hain (idempotent). */
+(function () {
+  if (typeof document === 'undefined') return;
+  function showMode(mode) {
+    document.querySelectorAll('[data-mode]').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.mode === mode);
+    });
+    var pf = document.getElementById('pane-form');
+    var pl = document.getElementById('pane-link');
+    var pp = document.getElementById('pane-profile');
+    if (pf) pf.hidden = mode !== 'form';
+    if (pl) pl.hidden = mode !== 'link';
+    if (pp) pp.hidden = true;
+    var pt = document.querySelector('[data-profile-tab]');
+    if (pt) pt.classList.remove('on');
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-mode]');
+    if (btn) { showMode(btn.dataset.mode); return; }
+    if (e.target.closest && e.target.closest('#review-in-form')) {
+      var review = document.getElementById('fetch-review');
+      if (!review) return;
+      var d = review.dataset;
+      var setVal = function (name, val) {
+        var el = document.querySelector('#pane-form [name="' + name + '"]');
+        if (el && val !== undefined && val !== null && val !== '') el.value = val;
+      };
+      setVal('title', d.title);
+      setVal('video_url', d.videoUrl);
+      setVal('description', d.description);
+      setVal('views', d.views);
+      setVal('likes', d.likes);
+      setVal('comments', d.comments);
+      setVal('shares', d.shares);
+      setVal('saves', d.saves);
+      setVal('video_duration_s', d.duration);
+      if (d.postedAt) setVal('uploaded_at', d.postedAt.replace(' ', 'T').slice(0, 16));
+      setVal('country_preset', 'Tier 1 mostly');
+      setVal('country_limit', '10');
+      showMode('form');
+      var pf = document.getElementById('pane-form');
+      if (pf) pf.scrollIntoView();
+    }
+  });
+  document.addEventListener('input', function (e) {
+    if (!e.target || e.target.id !== 'review-avg-watch') return;
+    var v = parseFloat(e.target.value);
+    var ok = e.target.value.trim() !== '' && !isNaN(v) && v > 0;
+    var gen = document.getElementById('review-generate');
+    var note = document.getElementById('review-generate-note');
+    if (gen) gen.disabled = !ok;
+    if (note) note.hidden = ok;
+  });
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || !form.getAttribute || form.getAttribute('action') !== '/boards/fetch') return;
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) { btn.disabled = true; btn.textContent = 'Fetching video…'; }
+    var st = document.getElementById('fetch-status');
+    if (st) st.hidden = false;
+  });
 })();

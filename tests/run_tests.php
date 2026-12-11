@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v166')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v167')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5774,6 +5774,8 @@ $shellHashes = [
     'insight-studio-v165' => ['app.js' => '6529095ffcbcd0a24582c898c30c1d4a', 'app.css' => '446a628422912bf269ad815d7d4adf6a'],
     // fix150 (2026-12-11): Home tabs Samsung A32 narrow overlap - v166.
     'insight-studio-v166' => ['app.js' => '319dbaddd30d2ddf8a7e31baf36d192e', 'app.css' => '2757e302c953960d2fa05e9ffd281f0b'],
+    // fix151 (2026-12-11): TikTok Video Link tab/fetch delegated SPA-proof - v167.
+    'insight-studio-v167' => ['app.js' => '0e552c183f06fb29a11e4960db06ab03', 'app.css' => 'ce572607e5820f4efad84f126ab19fb0'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8878,8 +8880,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v166')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=166'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v167')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=167'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8917,16 +8919,30 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v166')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=166'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v167')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=167'));
 
+check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
+    (function (): bool {
+        $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+        return str_contains($js, 'fix151 TikTok Video Link tab/fetch SPA')
+            && str_contains($js, "closest('[data-mode]')")
+            && str_contains($js, "getElementById('pane-link')")
+            && str_contains($js, "form.getAttribute('action') !== '/boards/fetch'")
+            && str_contains($js, "e.target.id !== 'review-avg-watch'")
+            && str_contains($js, "closest('#review-in-form')")
+            && !str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'splash.jpg\" alt=')
+            && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '@media (min-width:401px) and (max-width:430px)')
+            && str_contains($js, 'fix151: Profile pull-refresh = real latest re-fetch')
+            && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'data-pf-username');
+    })());
 check('fix150: Home tabs narrow <=384 overlap fix + splash har screen fit 100dvw/100dvh cover',
     str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '@media (max-width:384px)')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-top-tabs{gap:6.5px}')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'letter-spacing:-1.15px')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.fx150-splash{position:fixed;inset:0;width:100dvw;height:100dvh')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'object-fit:cover;object-position:center')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'fx150-splash'));
+    && !str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "sp.className='fx150-splash'"));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

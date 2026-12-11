@@ -2522,6 +2522,18 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
   .tk-top-tabs{gap:6.5px}
   .tk-feed-top .tk-top-tabs a{letter-spacing:-1.15px}
 }
+/* fix151 (2026-12-11): Samsung A32 asal CSS width 412 hai (1080px
+   screenshot, STEM left ~50px = base padding 17) - fix150 ka
+   <=384 rule wahan laga hi nahi, For You search se chipka raha.
+   Sirf 401-430: padding-left 17->14, gap 10->8.5, letter-spacing
+   -0.6 (font size same), search 28. Redmi 393 aur 360 unchanged. */
+@media (min-width:401px) and (max-width:430px){
+  .tk-feed-top{padding-left:14px}
+  .tk-top-tabs{gap:8.5px}
+  .tk-feed-top .tk-top-tabs a{padding-left:1px;padding-right:1px;letter-spacing:-0.6px}
+  .tk-feed-top .tk-top-search{width:28px;height:28px}
+  .tk-feed-top .tk-top-search svg{width:28px;height:28px}
+}
 /* s9corr2 correction (2026-12-07): the plan said 16px, but the real
    tab text measures 10.7–11.5 CSS cap height (PIL on the real Home
    shot) while 16px TikTok Sans is 12.0 — real is ~14px. At 14px the

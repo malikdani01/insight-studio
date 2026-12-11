@@ -326,13 +326,14 @@
 // fix147: content i/chips/date gap - v163.
 // fix149: Home Tap-to-load pill khatam, instant local-first - v165.
 // fix150: Home tabs Samsung A32 narrow overlap fix - v166.
-const CACHE = 'insight-studio-v166';
+// fix151: TikTok Video Link tab/fetch delegated SPA-proof - v167.
+const CACHE = 'insight-studio-v167';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=166',
-  '/assets/js/app.js?v=166',
+  '/assets/css/app.css?v=167',
+  '/assets/js/app.js?v=167',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',

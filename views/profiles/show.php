@@ -99,7 +99,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     return in_array($field, $tempFields, true) ? ' pf-temp' : '';
 };
 ?>
-<div class="pf-page<?= $edit ? ' pf-edit' : '' ?>">
+<div class="pf-page<?= $edit ? ' pf-edit' : '' ?>" data-pf-username="<?= e($f['username']) ?>" data-pf-id="<?= (int)$p['id'] ?>">
   <?php /* fix135: avatar/header icons foran - grey avatar, black
      thumbs aur gayab add/person icon lazy/uncached images ki wajah
      se thay. */ ?>
