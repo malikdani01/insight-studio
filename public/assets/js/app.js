@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v158';
+const SHELL_VERSION = 'insight-studio-v159';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -2983,6 +2983,7 @@ window.__fxPageInit = function (isBack) {
   if (typeof document === 'undefined' || typeof location === 'undefined') return;
   var path = location.pathname, edit = /[?&]mode=edit/.test(location.search);
   if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('fx134-ptr')) { sessionStorage.removeItem('fx134-ptr'); document.documentElement.classList.add('fx134-nofade'); return; }
+  function once(key) { try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, '1'); } catch (e) {} return true; }
   function dots(ms) {
     var d = document.createElement('div');
     d.className = 'fx124-dots'; d.innerHTML = '<i></i><i></i><i></i>';
@@ -3010,9 +3011,17 @@ window.__fxPageInit = function (isBack) {
     }, ms);
   }
   // fix135: splash layout.php mein inline single hai - yahan dusri nahi.
-  if (path === '/inbox') dots(750);
-  if (path === '/friends') { var dk = document.createElement('div'); dk.className = 'fx128-dark'; document.body.appendChild(dk); setTimeout(function () { dk.remove(); }, 680); }
-  if (/\/studio$/.test(path) && !edit) {
+  // fix143 real recording 66882: profile staged load - header/name/
+  // counts/tabs foran, bio+Studio phir grid rows, avatar aakhir mein
+  // fade. Sirf forward entry; back par __fxPageInit pehle hi return.
+  if (/^\/profiles\/\d+$/.test(path) && !edit && !/[?&]video=/.test(location.search)) {
+    var pp = document.querySelector('.pf-page'), seenP = false;
+    seenP = !once('fx143-profile');
+    if (pp && !seenP) { pp.classList.add('fx143-staged'); setTimeout(function () { pp.classList.remove('fx143-staged'); }, 1400); }
+  }
+  if (path === '/inbox' && once('fx143-inbox')) dots(750);
+  if (path === '/friends' && once('fx143-friends')) { var dk = document.createElement('div'); dk.className = 'fx128-dark'; document.body.appendChild(dk); setTimeout(function () { dk.remove(); }, 680); }
+  if (/\/studio$/.test(path) && !edit && once('fx143-studio')) {
     document.querySelectorAll('.pf-analytics-card,.pf-studio-dummy').forEach(function (el, i) {
       el.classList.add('fx124-staged');
       el.style.animationDelay = (0.35 + i * 0.3) + 's';
@@ -3024,7 +3033,7 @@ window.__fxPageInit = function (isBack) {
       setTimeout(function () { cd.remove(); }, 350 + i * 300);
     });
   }
-  if (/\/analytics$/.test(path) && !edit) skeleton(false, 1800);
+  if (/\/analytics$/.test(path) && !edit && once('fx143-analytics')) skeleton(false, 1800);
   // fix138: Video analysis load sirf PEHLI dafa per video (board id).
   // Tabs Overview/Viewers/Engagement par kabhi load nahi; dusri video
   // (dusra board) khule to uski ek dafa load. Session mein yaad rakho.

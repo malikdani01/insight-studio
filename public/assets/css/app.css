@@ -3536,3 +3536,12 @@ html,body,.tk-feed,.tk-feed-list,.tk-inbox,.pf-page{overscroll-behavior:none!imp
 .pf-plus{right:0}
 .pf-tile{background:#222}
 .pf-tile img{position:absolute;inset:0;object-position:center}
+
+/* fix143 real profile staged load (recording 66882): header/name/
+   counts/tabs instant; bio+Studio .18s, grid rows stagger, avatar
+   .35s fade. Forward only (class JS se), back par kabhi nahi. */
+.fx143-staged .pf-bio,.fx143-staged .pf-actions{animation:fx143-fade .25s ease .18s both}
+.fx143-staged .pf-tile{animation:fx143-fade .3s ease both;animation-delay:calc(.2s + var(--pf-row,0)*.07s)}
+.fx143-staged .pf-avatar{animation:fx143-fade .3s ease .35s both}
+@media (prefers-reduced-motion:reduce){.fx143-staged .pf-bio,.fx143-staged .pf-actions,.fx143-staged .pf-tile,.fx143-staged .pf-avatar{animation:none}}
+@keyframes fx143-fade{from{opacity:0}to{opacity:1}}
