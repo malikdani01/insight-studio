@@ -124,7 +124,8 @@
 // fix159: Gender section original revert - v175 (app.css only; bump).
 // fix160: progress bar height 11 - v176 (app.css only; bump).
 // fix161: Followers skeleton real - v177.
-const SHELL_VERSION = 'insight-studio-v177';
+// fix162: Viewers skeleton real, Content instant - v178.
+const SHELL_VERSION = 'insight-studio-v178';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3005,7 +3006,7 @@ window.__fxAnalyticsSkel = function (ms, kind) {
   document.querySelectorAll('.fx145-skel').forEach(function (el) { el.remove(); });
   var s = document.createElement('div');
   s.className = 'fx145-skel'; s.setAttribute('aria-hidden', 'true');
-  if (kind === 'followers') {
+  if (kind === 'followers' || kind === 'viewers') { // fix162 Viewers bhi real skeleton
     // fix161: Followers skeleton real jaisa (fix118 recording):
     // heading rehta hai, date gayab, 2 tiles + chart + big grey.
     s.className = 'fx145-skel fx161-followers-skel';
@@ -3100,7 +3101,7 @@ window.__fxPageInit = function (isBack) {
       }, 2200);
     }
   }
-  if (/\/analytics$/.test(path) && !edit) window.__fxAnalyticsSkel(1600, /[?&]tab=followers/.test(location.search) ? 'followers' : null); // fix145 har open, fix161 Followers real skeleton
+  if (/\/analytics$/.test(path) && !edit && !/[?&]tab=content/.test(location.search)) window.__fxAnalyticsSkel(1600, /[?&]tab=(followers|viewers)/.test(location.search) ? (location.search.match(/[?&]tab=(followers|viewers)/)||[])[1] : null); // fix162 Content instant, Viewers/Followers real skeleton
   // fix138: Video analysis load sirf PEHLI dafa per video (board id).
   // Tabs Overview/Viewers/Engagement par kabhi load nahi; dusri video
   // (dusra board) khule to uski ek dafa load. Session mein yaad rakho.

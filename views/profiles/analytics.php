@@ -1262,7 +1262,7 @@ $fmtDateShort = function (string $d): string {
         history.replaceState(null, '', cur.pathname + cur.search);
       } catch (e) {}
       $$('.pa-panel').forEach(function (p) { p.hidden = p.getAttribute('data-pa-panel') !== key; });
-      if (!PA_EDIT && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, key === 'followers' ? 'followers' : null); // fix145 har tab, fix161 Followers real skeleton
+      if (!PA_EDIT && key !== 'content' && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, (key === 'followers' || key === 'viewers') ? key : null); // fix145 har tab, fix161/162 Followers/Viewers real, Content instant
       if (key === 'content') renderContent();
       if (key === 'viewers') renderViewersRange(currentRange);
       if (key === 'followers') renderFollowersRange(currentRange);
@@ -1332,9 +1332,7 @@ $fmtDateShort = function (string $d): string {
       contentSortPills.forEach(function (b) { b.classList.remove('on'); });
       btn.classList.add('on');
       currentSort = btn.getAttribute('data-pa-sort');
-      var cpanel = $('[data-pa-panel="content"]');
-      if (cpanel) { cpanel.classList.add('pa-loading'); setTimeout(function(){ cpanel.classList.remove('pa-loading'); renderContent(); }, 650); }
-      else renderContent();
+      renderContent(); // fix162 Content loading khatam instant
     });
   });
 
@@ -1487,16 +1485,14 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
-      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1600); // fix145 har range
       var panel = $('[data-pa-panel="overview"]');
       var cpanel2 = $('[data-pa-panel="content"]');
-      if (key !== currentRange && cpanel2 && !cpanel2.hidden) {
-        cpanel2.classList.add('pa-loading');
+      if (cpanel2 && !cpanel2.hidden) { // fix162 Content instant, loading nahi
         pills.forEach(function (q) { q.classList.toggle('on', q === p); });
-        clearTimeout(paSkelTimer);
-        paSkelTimer = setTimeout(function () { cpanel2.classList.remove('pa-loading'); renderRange(key); }, 650);
+        renderRange(key);
         return;
       }
+      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1600); // fix145 har range
       if (key === currentRange || !panel || panel.hidden) { renderRange(key); return; }
       panel.classList.add('pa-loading'); panel.classList.remove('pa-loaded','pa-stage2');
       var article = $('#pa-article-card');
@@ -2629,7 +2625,7 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-viewers-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
-      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400); // fix145 har range
+      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, 'viewers'); // fix162 Viewers real skeleton
       var vpanel = $('[data-pa-panel="viewers"]');
       if (vpanel && !vpanel.hidden && key !== currentRange) {
         vpanel.classList.add('pa-loading');
