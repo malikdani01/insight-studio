@@ -20,7 +20,7 @@
    Chrome ki white loading line lambi rakhi thi; swap se text foran. */ ?>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/assets/css/app.css?v=167">
+<link rel="stylesheet" href="/assets/css/app.css?v=168">
 <?php /* fix129: rail icons + splash preload - splash ke baad Home
    video/icons instant, load wait nahi. */ ?>
 <link rel="preload" as="image" href="/assets/img/rail-heart.png">
@@ -33,7 +33,7 @@
 <?php /* fix135: har internal page link prerender (touch/hover par) -
    activation instant, Chrome progress line ka mauqa nahi. SPA soft
    nav (app.js) is ke upar primary hai. */ ?>
-<script type="speculationrules">{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/logout"}},{"not":{"selector_matches":"a[href*=mode\\=edit]"}}]},"eagerness":"moderate"}]}</script>
+<!-- fix152: prerender rules hata diya - SPA soft-nav primary hai, prerender activation full navigation/loading line ka risk tha. -->
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="48x48" href="/app-icons/favicon.png">
 <?php /* Section matching 1: on chrome-free board pages the status-bar
@@ -95,6 +95,6 @@
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
   <?php endif; ?>
 </div>
-<script src="/assets/js/app.js?v=167"></script>
+<script src="/assets/js/app.js?v=168"></script>
 </body>
 </html>

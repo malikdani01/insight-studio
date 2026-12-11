@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v167')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v168')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5776,6 +5776,8 @@ $shellHashes = [
     'insight-studio-v166' => ['app.js' => '319dbaddd30d2ddf8a7e31baf36d192e', 'app.css' => '2757e302c953960d2fa05e9ffd281f0b'],
     // fix151 (2026-12-11): TikTok Video Link tab/fetch delegated SPA-proof - v167.
     'insight-studio-v167' => ['app.js' => '0e552c183f06fb29a11e4960db06ab03', 'app.css' => 'ce572607e5820f4efad84f126ab19fb0'],
+    // fix152 (2026-12-11): SPA retry/full-nav fallback khatam loading line - v168.
+    'insight-studio-v168' => ['app.js' => '37ee8e031f03a6b7f64ecf8585941061', 'app.css' => 'ce572607e5820f4efad84f126ab19fb0'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8880,8 +8882,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v167')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=167'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v168')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=168'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8919,8 +8921,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v167')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=167'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v168')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=168'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12314,11 +12316,11 @@ check('fix131: player search Editor Mode pura page editable + persist', (functio
     return str_contains($v, 'fx131Enter') && str_contains($v, 'pf-player-save') && str_contains($v, '/player-edit')
         && str_contains($i, 'player-edit') && str_contains($svc, 'updatePlayerVideo');
 })());
-check('fix132: instant nav SWR + prerender/prefetch, koi apni progress bar nahi', (function (): bool {
+check('fix132: instant nav SWR, koi apni progress bar nahi (fix152 prerender hata)', (function (): bool {
     $sw = file_get_contents(__DIR__ . '/../public/sw.js');
     $lay = file_get_contents(__DIR__ . '/../views/layout.php');
     $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
-    return str_contains($sw, 'instantPage') && str_contains($lay, 'speculationrules')
+    return str_contains($sw, 'instantPage') && !str_contains($lay, 'speculationrules')
         && !str_contains($css, 'nprogress') && !str_contains($css, 'loading-bar');
 })());
 check('fix133: zoom in/out off viewport user-scalable=no', (function (): bool {
@@ -12340,7 +12342,15 @@ check('fix135: SPA soft nav + single inline splash + profile images eager/precac
     return str_contains($js, 'SPA soft navigation') && str_contains($js, "headers: { 'X-SPA': '1' }")
         && !str_contains($lay, 'fx135-splash') && str_contains($lay, 'fx130-dots') && !str_contains($js, "sp.className = 'fx124-splash'")
         && str_contains($sw, '/storage/uploads/') && str_contains($sw, 'pf-add-friends.png')
-        && str_contains($pf, 'fetchpriority="high"') && str_contains($lay, 'href_matches');
+        && str_contains($pf, 'fetchpriority="high"') && !str_contains($lay, 'speculationrules'); // fix152 prerender hata
+})());
+check('fix152: SPA retry, full-nav fallback khatam, loading line hamesha hide', (function (): bool {
+    $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    $lay = file_get_contents(__DIR__ . '/../views/layout.php');
+    return str_contains($js, 'spa-login') && str_contains($js, '__fxRetry')
+        && !str_contains($js, 'location.href = u.pathname + u.search')
+        && str_contains($js, 'try { window.__fxPageInit(); } catch (e) {}')
+        && !str_contains($lay, 'speculationrules');
 })());
 check('fix137: instant video HTML src/autoplay + top10 prime + blob range + stall 3s', (function (): bool {
     $item = file_get_contents(__DIR__ . '/../views/feed/_item.php');

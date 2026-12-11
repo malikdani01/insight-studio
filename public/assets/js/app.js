@@ -115,7 +115,7 @@
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
 // fix150: Home tabs narrow overlap fix - v166 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v167';
+const SHELL_VERSION = 'insight-studio-v168';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3080,7 +3080,7 @@ window.__fxPageInit = function (isBack) {
     if (!seen) skeleton(true, 1600);
   }
 };
-window.__fxPageInit();
+try { window.__fxPageInit(); } catch (e) {}
 
 // fix135: idle prefetch hata diya - images se bandwidth compete karta tha.
 
@@ -3174,7 +3174,7 @@ window.__fxPtrInit = function () {
   document.addEventListener('touchend', end, { passive: true });
   document.addEventListener('touchcancel', end, { passive: true });
 };
-window.__fxPtrInit();
+try { window.__fxPtrInit(); } catch (e) {}
 
 
 
@@ -3322,12 +3322,14 @@ window.__fxPtrInit();
     if (/^\/boards\/\d+$/.test(u.pathname) && /[?&]tab=/.test(u.search) && u.pathname === location.pathname) return null;
     return u;
   }
-  function load(u) {
+  function load(u, force) {
     var key = u.pathname + u.search;
+    if (force) delete cache[key];
     if (!cache[key]) {
       cache[key] = fetch(key, { credentials: 'same-origin', headers: { 'X-SPA': '1' } })
         .then(function (r) {
-          if (!r.ok || /\/login/.test(new URL(r.url).pathname)) throw new Error('spa');
+          if (/\/login/.test(new URL(r.url).pathname)) throw new Error('spa-login');
+          if (!r.ok) throw new Error('spa');
           return r.text();
         });
       cache[key].catch(function () { delete cache[key]; });
@@ -3355,12 +3357,16 @@ window.__fxPtrInit();
     // app.js external skip - woh pehle se loaded hai.
     next.querySelectorAll('script').forEach(function (old) {
       if (old.src) return;
-      var sc = document.createElement('script');
-      sc.textContent = '(function(){\n' + old.textContent + '\n})();';
-      old.replaceWith(sc);
+      try {
+        var sc = document.createElement('script');
+        sc.textContent = '(function(){\n' + old.textContent + '\n})();';
+        old.replaceWith(sc);
+      } catch (e) {}
     });
-    if (window.__fxPageInit) window.__fxPageInit(isBack);
-    if (window.__fxPtrInit) window.__fxPtrInit();
+    // fix152: page-init error SPA ko full navigation (loading line)
+    // par kabhi na giraye - swap ho chuka hai, wahi page dikhega.
+    try { if (window.__fxPageInit) window.__fxPageInit(isBack); } catch (e) {}
+    try { if (window.__fxPtrInit) window.__fxPtrInit(); } catch (e) {}
     document.dispatchEvent(new CustomEvent('fx:page', { detail: { path: u.pathname } }));
   }
   function go(u, push, isBack) {
@@ -3369,7 +3375,7 @@ window.__fxPtrInit();
     // aur current navigation khatam hote hi chalti hai.
     if (busy) { pending = { u: u, push: push, isBack: isBack }; return; }
     busy = true;
-    load(u).then(function (html) {
+    load(u, !!u.__fxRetry).then(function (html) {
       swap(html, u, push, isBack); busy = false;
       // fix135 instant back/data: cache se foran khula, background
       // mein fresh copy cache kar lo taake agli dafa data naya ho.
@@ -3385,7 +3391,21 @@ window.__fxPtrInit();
           .catch(function () {});
       }
       if (pending) { var p = pending; pending = null; go(p.u, p.push, p.isBack); }
-    }).catch(function () { busy = false; pending = null; location.href = u.pathname + u.search; });
+    }).catch(function (err) {
+      // fix152: reload ke baad pehli SPA fetch fail/swap error par
+      // purana code location.href full navigation kar deta tha -
+      // Chrome ki loading line har page change par wapas. Ab ek
+      // fresh retry, phir bhi fail to wahi page par raho (line
+      // kabhi nahi); sirf login expiry par full navigation lazmi hai.
+      if (err && err.message === 'spa-login') { busy = false; pending = null; location.href = '/login'; return; }
+      if (!u.__fxRetry) {
+        u.__fxRetry = 1; busy = false;
+        setTimeout(function () { go(u, push, isBack); }, 350);
+        return;
+      }
+      busy = false;
+      if (pending) { var p2 = pending; pending = null; go(p2.u, p2.push, p2.isBack); }
+    });
   }
   // fix135 data preload: page settle hone ke baad idle mein main
   // pages ka data cache - tap par instant, line nahi. Slow/save-data
