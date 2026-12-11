@@ -3568,3 +3568,46 @@ html,body,.tk-feed,.tk-feed-list,.tk-inbox,.pf-page{overscroll-behavior:none!imp
 .fx145-row+.fx145-row{margin-top:10px}
 .fx145-row .b{flex:1;height:91px}
 .fx145-wide{height:178px;margin-top:20px}
+
+/* fix146 (2026-12-11 user 11:51): three-lines drawer dummy crop
+   exact (96507: drawer x135/899=59 CSS, width 764px=334 CSS=85%),
+   right se slide in, left dim profile click par right slide out. */
+.pf-drawer-wrap{position:fixed;inset:0;z-index:950;visibility:hidden;pointer-events:none;transition:visibility 0s linear .34s}
+.pf-drawer-wrap.open{visibility:visible;pointer-events:auto;transition-delay:0s}
+.pf-drawer-scrim{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:rgba(0,0,0,.45);opacity:0;transition:opacity .3s ease;cursor:pointer}
+.pf-drawer-wrap.open .pf-drawer-scrim{opacity:1}
+.pf-drawer{position:absolute;top:0;right:0;width:85%;max-width:420px;height:100dvh;background:#fff;overflow:hidden;transform:translateX(105%);transition:transform .32s cubic-bezier(.32,.72,0,1);box-shadow:-8px 0 24px rgba(0,0,0,.18)}
+.pf-drawer-wrap.open .pf-drawer{transform:translateX(0)}
+.pf-drawer img{display:block;width:100%;height:auto}
+html.pf-drawer-open{overflow:hidden}
+@media (prefers-reduced-motion:reduce){.pf-drawer,.pf-drawer-scrim{transition:none}}
+
+/* fix146 responsive (user 11:54): har mobile height/width auto fit.
+   Player: video height viewport se bandhi - chhoti height par video
+   shrink, caption panel + More insights + bottom hamesha pura dikhe,
+   cut nahi. 393x895 par exact wahi (699 video + 196 panel). */
+body,.pf-studio-page,.pa-page{min-height:100dvh}
+.pf-bottomnav,.tk-bottomnav{height:calc(49px + env(safe-area-inset-bottom,0px))}
+.pf-player{height:100dvh}
+.pf-player-video{aspect-ratio:auto;height:min(177.78vw,calc(100dvh - 196px - env(safe-area-inset-bottom,0px)));min-height:0}
+.pf-player-panel{flex:1;min-height:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+img,video{max-width:100%}
+@media (max-width:380px){
+  .pf-player-insights{width:124px}
+  .pf-player-stats{font-size:13px}
+}
+@media (max-height:700px){
+  .pf-player-who{margin-top:14px}
+  .pf-player-panel{min-height:0}
+}
+
+/* fix146 player Send to sheet crop dummy (96521 sheet y1230/2048) */
+.pf-sendto-wrap{position:absolute;inset:0;z-index:20;visibility:hidden;pointer-events:none;transition:visibility 0s linear .34s}
+.pf-sendto-wrap.open{visibility:visible;pointer-events:auto;transition-delay:0s}
+.pf-sendto-scrim{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:transparent;cursor:pointer}
+.pf-sendto{position:absolute;left:50%;bottom:0;width:100%;max-width:560px;transform:translate(-50%,105%);transition:transform .32s cubic-bezier(.32,.72,0,1)}
+.pf-sendto-wrap.open .pf-sendto{transform:translate(-50%,0)}
+.pf-sendto img{display:block;width:100%;height:auto}
+.pf-sendto-analytics{position:absolute;left:2%;top:73%;width:14%;height:17%;display:block}
+.pf-sendto-x{position:absolute;right:2%;top:1%;width:12%;height:12%;border:0;padding:0;background:transparent;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.pf-sendto{transition:none}}

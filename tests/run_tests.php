@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v161')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v162')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5764,6 +5764,8 @@ $shellHashes = [
     'insight-studio-v160' => ['app.js' => '624a34fd42d83271c765fd1c1fa49136', 'app.css' => '9deb5b0f6260e60595d47eeb1ff0f0d2'],
     // fix145 (2026-12-11): analytics skeleton real copy har open/tab/range - v161.
     'insight-studio-v161' => ['app.js' => 'c752fdb01417ef3775577e59c65cabe8', 'app.css' => 'e46d567a6f3ff6bddd131168c2336eed'],
+    // fix146 (2026-12-11): three-lines drawer crop dummy slide - v162.
+    'insight-studio-v162' => ['app.js' => 'c3b311c23d5f969a88bd14902e3e2552', 'app.css' => '31e9b35eab281d7df5e318192c64b08c'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -5951,6 +5953,15 @@ check('fix145: analytics skeleton real copy har open/tab/range, ek-dafa rule nah
     && substr_count(file_get_contents(__DIR__ . '/../views/profiles/analytics.php'), '__fxAnalyticsSkel') >= 4
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.fx145-card{background:#fff')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.fx145-card .b{background:#f8f8f8'));
+check('fix146: three-lines drawer crop dummy right slide-in, dim click slide-out',
+    str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'pf-menu-open')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'pf-menu-drawer-real.jpg')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.pf-drawer{position:absolute;top:0;right:0;width:85%')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "closest('.pf-drawer-scrim')")
+    && is_file(__DIR__ . '/../public/assets/img/pf-menu-drawer-real.jpg')
+    && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'pf-player-sendto-real.jpg')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "closest('.pf-player-panel-more')")
+    && is_file(__DIR__ . '/../public/assets/img/pf-player-sendto-real.jpg'));
 check('fix144: naam boldness 750 minimum, studio button height 33 width 118 position same',
     str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.pf-name{font-weight:750}')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.pf-studio img{width:118px;height:33px'));
@@ -8859,8 +8870,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v161')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=161'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v162')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=162'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8898,8 +8909,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v161')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=161'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v162')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=162'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

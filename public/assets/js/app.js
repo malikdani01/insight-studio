@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v161';
+const SHELL_VERSION = 'insight-studio-v162';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3386,4 +3386,55 @@ window.__fxPtrInit();
     if (/^\/boards\/\d+$/.test(u.pathname) && document.querySelector('.bp-tabs a[data-tab]')) return;
     if (OK.test(u.pathname) && !/[?&]mode=edit/.test(u.search)) go(u, false, true);
   });
+})();
+
+/* fix146 three-lines drawer: delegated (SPA swap ke baad bhi),
+   right se slide in, left dim profile click / Esc par right slide out. */
+(function () {
+  if (typeof document === 'undefined') return;
+  function setOpen(open) {
+    var wrap = document.querySelector('.pf-drawer-wrap');
+    if (!wrap) { document.documentElement.classList.remove('pf-drawer-open'); return; }
+    wrap.classList.toggle('open', open);
+    wrap.setAttribute('aria-hidden', open ? 'false' : 'true');
+    document.documentElement.classList.toggle('pf-drawer-open', open);
+    var btn = document.querySelector('.pf-menu-open');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    var scrim = wrap.querySelector('.pf-drawer-scrim');
+    if (scrim) scrim.tabIndex = open ? 0 : -1;
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('.pf-menu-open')) { setOpen(true); return; }
+    if (e.target.closest && e.target.closest('.pf-drawer-scrim')) setOpen(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') setOpen(false);
+  });
+  window.addEventListener('popstate', function () { setOpen(false); });
+  document.addEventListener('fx:page', function () { setOpen(false); });
+})();
+
+/* fix146 player three-dots Send to sheet: slide up, video/scrim/X
+   click slide down, Analytics icon current slide ki video analytics. */
+(function () {
+  if (typeof document === 'undefined') return;
+  function setOpen(open, slide) {
+    var wrap = document.querySelector('.pf-sendto-wrap');
+    if (!wrap) return;
+    if (open && slide) {
+      var ins = slide.querySelector('.pf-player-insights');
+      var a = wrap.querySelector('.pf-sendto-analytics');
+      if (a) a.href = ins && !ins.hidden ? ins.href : '#';
+    }
+    wrap.classList.toggle('open', open);
+    wrap.setAttribute('aria-hidden', open ? 'false' : 'true');
+    var scrim = wrap.querySelector('.pf-sendto-scrim');
+    if (scrim) scrim.tabIndex = open ? 0 : -1;
+  }
+  document.addEventListener('click', function (e) {
+    var more = e.target.closest && e.target.closest('.pf-player-panel-more');
+    if (more) { setOpen(true, more.closest('.pf-player-slide')); return; }
+    if (e.target.closest && (e.target.closest('.pf-sendto-scrim') || e.target.closest('.pf-sendto-x'))) setOpen(false);
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
 })();

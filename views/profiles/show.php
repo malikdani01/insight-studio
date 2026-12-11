@@ -134,10 +134,16 @@ $tempCls = function (string $field) use ($tempFields): string {
       <span class="pf-top-right">
         <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png" alt="" aria-hidden="true"></a>
         <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png" alt="" aria-hidden="true"></a>
-        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png" alt="" aria-hidden="true"></a>
+        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png" alt="" aria-hidden="true"></button>
       </span>
     <?php endif; ?>
   </div>
+  <?php if (!$edit): /* fix146: three-lines drawer - user crop dummy exact, right se slide in, left dim profile click par right slide out */ ?>
+  <div class="pf-drawer-wrap" aria-hidden="true">
+    <button type="button" class="pf-drawer-scrim" aria-label="Close menu" tabindex="-1"></button>
+    <aside class="pf-drawer" role="dialog" aria-modal="true" aria-label="Menu"><img src="/assets/img/pf-menu-drawer-real.jpg" alt="" aria-hidden="true" decoding="async"></aside>
+  </div>
+  <?php endif; ?>
 
   <?php if ($errors): ?>
     <div class="flash err" style="margin:8px 16px 0"><b>Could not save — please fix these:</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
@@ -400,6 +406,15 @@ $tempCls = function (string $field) use ($tempFields): string {
         </div>
       </section>
     <?php endforeach; ?>
+    </div>
+    <?php /* fix146: player three-dots Send to sheet crop dummy, slide up; video click slide down; Analytics icon -> video analytics */ ?>
+    <div class="pf-sendto-wrap" aria-hidden="true">
+      <button type="button" class="pf-sendto-scrim" aria-label="Close" tabindex="-1"></button>
+      <div class="pf-sendto" role="dialog" aria-modal="true" aria-label="Send to">
+        <img src="/assets/img/pf-player-sendto-real.jpg" alt="" aria-hidden="true" decoding="async">
+        <a class="pf-sendto-analytics" href="#" aria-label="Analytics"></a>
+        <button type="button" class="pf-sendto-x" aria-label="Close"></button>
+      </div>
     </div>
     <input type="hidden" id="pf-player-csrf" value="<?= e(Csrf::token()) ?>">
   </div>
