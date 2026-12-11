@@ -3545,3 +3545,9 @@ html,body,.tk-feed,.tk-feed-list,.tk-inbox,.pf-page{overscroll-behavior:none!imp
 .fx143-staged .pf-avatar{animation:fx143-fade .3s ease .35s both}
 @media (prefers-reduced-motion:reduce){.fx143-staged .pf-bio,.fx143-staged .pf-actions,.fx143-staged .pf-tile,.fx143-staged .pf-avatar{animation:none}}
 @keyframes fx143-fade{from{opacity:0}to{opacity:1}}
+/* fix144 user 10:02: Vault Clips naam boldness minimum zyada
+   700->750 (size same); TikTok Studio button height mamuli zyada
+   30->33, width 118 theek, position same. */
+.pf-name{font-weight:750}
+.pf-studio{height:33px}
+.pf-studio img{width:118px;height:33px;object-fit:fill}
