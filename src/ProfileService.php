@@ -75,6 +75,15 @@ final class ProfileService {
      * 1,400,000 → "1.4M" (the profile counts row in the recording).
      * Null/'' renders "—" (never 0 — 0 would be an invented value).
      */
+    /** Analytics quantities: 8700 -> 8.7K (user 23:20), 1000 se upar
+     *  hamesha K/M format; profile counts fmtCount full rehte hain. */
+    public static function fmtQty($v): string {
+        if ($v === null || $v === '') return '—';
+        $v = (float)$v;
+        if ($v >= 1000000) return trim_num($v / 1000000) . 'M';
+        if ($v >= 1000) return trim_num($v / 1000) . 'K';
+        return number_format((int)$v);
+    }
     public static function fmtCount($v): string {
         if ($v === null || $v === '') return '—';
         $v = (float)$v;
@@ -2035,7 +2044,7 @@ final class ProfileService {
     public static function overviewTileDisplay(string $key, $raw): string {
         if ($raw === null || $raw === '') return '—';
         if ($key === 'rewards') return '$' . number_format((float)$raw, 2);
-        return self::fmtCount($raw);
+        return self::fmtQty($raw);
     }
 
 
@@ -2783,7 +2792,7 @@ final class ProfileService {
             if ($dAbs !== '') $dir = str_starts_with($dAbs, '-') ? 'down' : 'up';
             $tiles[] = [
                 'label' => $t['label'],
-                'display' => self::fmtCount((int)$rawIn),
+                'display' => self::fmtQty((int)$rawIn),
                 'raw' => (int)$rawIn,
                 'delta_abs' => $dAbs === '' ? null : $dAbs,
                 'delta_pct' => $dPct === '' ? null : $dPct,
@@ -3144,7 +3153,7 @@ final class ProfileService {
             }
             $tiles[] = [
                 'label' => $t['label'],
-                'display' => $isNet ? self::followersNetDisplay((int)$rawIn) : self::fmtCount((int)$rawIn),
+                'display' => $isNet ? self::followersNetDisplay((int)$rawIn) : self::fmtQty((int)$rawIn),
                 'raw' => (int)$rawIn,
                 'sub' => $t['sub'] ?? null,
                 'delta_abs' => $dAbs === '' ? null : $dAbs,

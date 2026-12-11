@@ -3675,3 +3675,51 @@ img,video{max-width:100%}
    x387-416 y487-517 (30px/2.288=13.1 CSS) crop pa-info-real.png,
    sab jagah 13x13 background, text i hide, gap same. */
 .pa-info{width:13px;height:13px;border:0;background:url('/assets/img/pa-info-real.png') center/contain no-repeat;color:transparent;font-size:0}
+
+/* fix154 TikTok Studio loading real exact (recording 95ca):
+   slide-in right se, header foran, blank #f2f2f2 + centre red/cyan
+   dots (720px video mein dots bbox ~30px = ~16 CSS, y centre ke
+   mamuli neeche), Posts/LIVE tabs ~650ms par, white cards dots
+   ~1750ms, content ~2200ms fade. */
+@keyframes fx154-slide{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@keyframes fx154-swap-a{0%,100%{transform:translateX(-9px) scale(1)}50%{transform:translateX(9px) scale(.82)}}
+@keyframes fx154-swap-b{0%,100%{transform:translateX(9px) scale(.82)}50%{transform:translateX(-9px) scale(1)}}
+.pf-studio-page.fx154-studio-load{animation:fx154-slide .3s ease-out both;background:#f2f2f2}
+.pf-studio-page.fx154-studio-load .pf-studio-head{background:#f2f2f2}
+.pf-studio-page.fx154-studio-load .pf-studio-tabs{opacity:0;background:#f2f2f2;transition:opacity .25s ease}
+.pf-studio-page.fx154-studio-load.fx154-tabs .pf-studio-tabs{opacity:1}
+.pf-studio-page.fx154-studio-load .pf-analytics-card,.pf-studio-page.fx154-studio-load .pf-studio-dummy,.pf-studio-page.fx154-studio-load .pf-studio-create,.pf-studio-page.fx154-studio-load .pf-studio-note{visibility:hidden}
+.pf-studio-page.fx154-studio-load.fx154-done .pf-analytics-card,.pf-studio-page.fx154-studio-load.fx154-done .pf-studio-dummy,.pf-studio-page.fx154-studio-load.fx154-done .pf-studio-create,.pf-studio-page.fx154-studio-load.fx154-done .pf-studio-note{visibility:visible;animation:fx124-fade .3s ease-out both}
+.fx154-studio-ov{position:fixed;left:0;right:0;top:52px;bottom:0;z-index:60;background:#f2f2f2;transition:top .25s ease,opacity .3s ease}
+.fx154-tabs .fx154-studio-ov{top:92px}
+.fx154-done .fx154-studio-ov{opacity:0;pointer-events:none}
+.fx154-dots{position:absolute;left:50%;top:52%;width:0;height:0}
+.fx154-dots i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%}
+.fx154-dots i:nth-child(1){background:#fe2c55;animation:fx154-swap-a .55s ease-in-out infinite}
+.fx154-dots i:nth-child(2){background:#25f4ee;animation:fx154-swap-b .55s ease-in-out infinite}
+.fx154-cards{display:none;padding:8px 8px 0}
+.fx154-cards-on .fx154-cards{display:block;animation:fx124-fade .25s ease-out both}
+.fx154-cards-on .fx154-studio-ov>.fx154-dots{display:none}
+.fx154-cards>div{position:relative;background:#fff;border-radius:10px;height:150px;margin-bottom:8px}
+.fx154-cards>div:nth-child(2){height:110px}
+.fx154-cards>div:nth-child(3){height:340px}
+.fx154-dots.sm{top:50%}
+
+/* fix154b (user 23:14/23:16): Viewers Gender donut bara + upar,
+   Male/Female rows upar line match; Key metrics tiles height
+   mamuli choti, delta line upar, width same. */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-donut{margin-top:14px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-donut .donut{width:232px;height:118.6px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows{margin-top:16px}
+.pa-panel[data-pa-panel="overview"] .pa-tile{min-height:90.7px}
+.pa-panel[data-pa-panel="viewers"] .pa-tile,.pa-panel[data-pa-panel="followers"] .pa-tile{min-height:85px}
+.pa-panel .pa-tile .pa-delta{margin-top:2px}
+
+/* fix154c (user 23:20): Gender labels size bara (Viewers+Followers) */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-row,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-row{font-size:17px}
+/* fix154d (user 23:22): Gender labels/pct size same, colour dark real,
+   donut + Male/Female position upar set */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-row,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-row{font-size:17px;font-weight:600;color:#161823}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-pct,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-pct{font-size:17px;font-weight:600;color:#161823}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-donut{margin-top:10px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows{margin-top:12px}

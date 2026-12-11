@@ -116,7 +116,8 @@
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
 // fix150: Home tabs narrow overlap fix - v166 (app.css only; bump).
 // fix153: PTR scope - Profile sync ek dafa/app-open, Home/Friends shuffle, baqi nahi - v169.
-const SHELL_VERSION = 'insight-studio-v169';
+// fix154: TikTok Studio loading real exact (95ca) - v170.
+const SHELL_VERSION = 'insight-studio-v170';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3058,17 +3059,30 @@ window.__fxPageInit = function (isBack) {
   }
   if (path === '/inbox' && once('fx143-inbox')) dots(750);
   if (path === '/friends' && once('fx143-friends')) { var dk = document.createElement('div'); dk.className = 'fx128-dark'; document.body.appendChild(dk); setTimeout(function () { dk.remove(); }, 680); }
-  if (/\/studio$/.test(path) && !edit && once('fx143-studio')) {
-    document.querySelectorAll('.pf-analytics-card,.pf-studio-dummy').forEach(function (el, i) {
-      el.classList.add('fx124-staged');
-      el.style.animationDelay = (0.35 + i * 0.3) + 's';
-      var host = el;
-      if (el.tagName === 'IMG' && el.parentNode) { var w = document.createElement('span'); w.className = 'fx128-cardwrap'; el.parentNode.insertBefore(w, el); w.appendChild(el); host = w; }
-      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
-      var cd = document.createElement('span'); cd.className = 'fx128-carddots'; cd.innerHTML = '<i></i><i></i><i></i>';
-      host.appendChild(cd);
-      setTimeout(function () { cd.remove(); }, 350 + i * 300);
-    });
+  // fix154 (recording 95ca frame-by-frame): TikTok Studio loading
+  // real exact - page right se slide-in, header (back/TikTok Studio/
+  // gear) foran, blank #f2f2f2 body par centre red/cyan dots swap,
+  // phir Posts/LIVE tabs, dots chalte rahen, phir white section
+  // cards dots ke saath, phir content. Sirf pehli dafa per session
+  // (load-once rule), back/Editor par kabhi nahi.
+  if (/\/studio$/.test(path) && !edit && once('fx154-studio')) {
+    var sp = document.querySelector('.pf-studio-page');
+    if (sp) {
+      sp.classList.add('fx154-studio-load');
+      var ov = document.createElement('div');
+      ov.className = 'fx154-studio-ov'; ov.setAttribute('aria-hidden', 'true');
+      ov.innerHTML = '<span class="fx154-dots"><i></i><i></i></span>' +
+        '<div class="fx154-cards"><div><span class="fx154-dots sm"><i></i><i></i></span></div>' +
+        '<div><span class="fx154-dots sm"><i></i><i></i></span></div>' +
+        '<div><span class="fx154-dots sm"><i></i><i></i></span></div></div>';
+      sp.appendChild(ov);
+      setTimeout(function () { sp.classList.add('fx154-tabs'); }, 650);
+      setTimeout(function () { sp.classList.add('fx154-cards-on'); }, 1750);
+      setTimeout(function () {
+        sp.classList.add('fx154-done');
+        setTimeout(function () { ov.remove(); sp.classList.remove('fx154-studio-load', 'fx154-tabs', 'fx154-cards-on', 'fx154-done'); }, 300);
+      }, 2200);
+    }
   }
   if (/\/analytics$/.test(path) && !edit) window.__fxAnalyticsSkel(1600); // fix145 har open
   // fix138: Video analysis load sirf PEHLI dafa per video (board id).

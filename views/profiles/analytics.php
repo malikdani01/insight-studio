@@ -1173,7 +1173,7 @@ $fmtDateShort = function (string $d): string {
     if (v === null || v === undefined || v === '') return '—';
     v = Number(v);
     if (v >= 1000000) return trimNum(v / 1000000) + 'M';
-    if (v >= 10000) return trimNum(v / 1000) + 'K';
+    if (v >= 1000) return trimNum(v / 1000) + 'K';
     return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   }
   function trimNum(n) {
