@@ -129,7 +129,8 @@
 // fix164: Gender donut 15.5px upar green lines - v180 (app.css only; bump).
 // fix165: Locations green lines alignment rows See more - v181 (app.css only; bump).
 // fix166: range change loading pills clean + Age rows align - v182.
-const SHELL_VERSION = 'insight-studio-v182';
+// fix168: Locations sheet modal top neeche divider rows - v183 (app.css only; bump).
+const SHELL_VERSION = 'insight-studio-v183';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

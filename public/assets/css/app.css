@@ -3872,3 +3872,19 @@ img,video{max-width:100%}
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-insights-card .bar-row:first-child{margin-top:23.3px}
 .pa-panel[data-pa-panel="followers"] .bar-row{margin:13.8px 0}
 .pa-panel[data-pa-panel="followers"] .pa-followers-insights-card .bar-row:first-child{margin-top:22.4px}
+
+/* fix168 (user 01:10, annotated 96670): Locations sheet modal top
+   neeche + divider + rows align. Measured image px (panel 674 =
+   393 CSS, scale 1.715): modal top ours 404 vs real 455 (+51 =
+   29.7 CSS neeche), title centre rel top real 41.5 (24.2 CSS) vs
+   ours 54.5 (31.8), divider real rel top 84 (49 CSS), first label
+   centre rel top real 135 (78.7 CSS), row pitch ours ~90 vs real
+   ~87 image px (52.5 vs 50.7 CSS). Fix: max-height 85vh-30px,
+   card padding-top 12->2, head h47 + full-width divider #eee
+   (title centre ~25.5, divider 49), first row mt 8->16, sheet row
+   margin 16.4->14.6 (pitch ~50.3). Viewers+Followers sheets dono,
+   data/background untouched. */
+.pa-viewers-sheet-card,.pa-followers-sheet-card{max-height:calc(85vh - 30px);padding-top:2px}
+.pa-viewers-sheet-head,.pa-followers-sheet-head{height:47px;margin:0 -16px;padding:0 16px;border-bottom:1px solid #eeeeee}
+.pa-viewers-sheet-body .pa-viewers-loc-row:first-child,.pa-followers-sheet-body .pa-followers-loc-row:first-child{margin-top:16px}
+.pa-viewers-sheets .pa-viewers-loc-row,.pa-followers-sheets .pa-followers-loc-row{margin:14.6px 0}
