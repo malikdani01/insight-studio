@@ -344,13 +344,14 @@
 // fix168: Locations sheet modal top neeche divider rows - v183.
 // fix169: Cities sheet top neeche divider rows align - v184.
 // fix170: info icon har jagah same size dummy - v185.
-const CACHE = 'insight-studio-v185';
+// fix171: Locations X position size gap color + sheet top white khatam - v186.
+const CACHE = 'insight-studio-v186';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=185',
-  '/assets/js/app.js?v=185',
+  '/assets/css/app.css?v=186',
+  '/assets/js/app.js?v=186',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',

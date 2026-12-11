@@ -3911,3 +3911,18 @@ img,video{max-width:100%}
    lagti theen — ek final unified rule sab ko exact same dummy
    crop, same 13x13 size, same alignment par lock karta hai. */
 .pa-info,.bp-info{width:13px;height:13px;min-width:13px;max-width:13px;min-height:13px;max-height:13px;border:0;background:url('/assets/img/pa-info-real.png') center/contain no-repeat;color:transparent;font-size:0;line-height:1;flex:none;transform:none;vertical-align:middle}
+
+/* fix171 (user 01:25 Locations X + 01:27 sheet top white):
+   X/back real measure 96670/96673 (scale 1.715): real X ink
+   26x25 image px (15.2x14.6 CSS), right gap 32 image px
+   (18.7 CSS), centre rel sheet top 40 image px (23.3 CSS);
+   real back ink 17x29 image px, left gap 39 image px
+   (22.7 CSS). Ours X/back sheet edge se chipke thay (right/left
+   0 + padding 4). Fix: X right 12px font 20 color #111, back
+   left 14px. Sheet top white khatam: sheets/layer background
+   transparent (upar dimmed background dikhe), card overflow
+   hidden taake rounded top corners par white na aaye. */
+.pa-viewers-sheet-x,.pa-followers-sheet-x{right:12px;font-size:20px;line-height:1;color:#111}
+.pa-viewers-sheet-back,.pa-followers-sheet-back{left:14px;color:#111}
+.pa-viewers-sheets,.pa-followers-sheets,.pa-viewers-sheet-layer,.pa-followers-sheet-layer{background:transparent}
+.pa-viewers-sheet-card,.pa-followers-sheet-card{overflow:hidden}

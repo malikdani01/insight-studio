@@ -1346,6 +1346,10 @@ check('fix169: Cities sheet rows pitch align Viewers+Followers (city margin 14.6
     && str_contains($cssSrc, '.pa-followers-sheets .pa-followers-loc-row[data-pa-followers-loc-kind="city"]{margin:14.6px 0}'));
 check('fix170: info icon har jagah same size dummy crop 13x13 unified',
     str_contains($cssSrc, '.pa-info,.bp-info{width:13px;height:13px;min-width:13px;max-width:13px;min-height:13px;max-height:13px;border:0;background:url(\'/assets/img/pa-info-real.png\') center/contain no-repeat;color:transparent;font-size:0;line-height:1;flex:none;transform:none;vertical-align:middle}'));
+check('fix171: Locations X position size gap color real + sheet top white khatam background dikhe',
+    str_contains($cssSrc, '.pa-viewers-sheet-x,.pa-followers-sheet-x{right:12px;font-size:20px;line-height:1;color:#111}')
+    && str_contains($cssSrc, '.pa-viewers-sheets,.pa-followers-sheets,.pa-viewers-sheet-layer,.pa-followers-sheet-layer{background:transparent}')
+    && str_contains($cssSrc, '.pa-viewers-sheet-card,.pa-followers-sheet-card{overflow:hidden}'));
 check('fix167: Age rows pitch50.3 card height kam Viewers+Followers',
     str_contains($cssSrc, '.pa-panel[data-pa-panel="viewers"] .bar-row{margin:11.3px 0}')
     && str_contains($cssSrc, '.pa-panel[data-pa-panel="viewers"] .pa-viewers-insights-card .bar-row:first-child{margin-top:23.3px}')
@@ -5232,7 +5236,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v185')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v186')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5870,6 +5874,8 @@ $shellHashes = [
     'insight-studio-v184' => ['app.js' => 'ec4232e8ead0f2e162cb2e239a782201', 'app.css' => '189ba4e552e6a934ebe488379dbabdc3'],
     // fix170 (2026-12-12): info icon har jagah same size dummy - v185.
     'insight-studio-v185' => ['app.js' => '372328655800e638047a61cd1db372cc', 'app.css' => '06f066023d2cf777eea15d9ebfced46c'],
+    // fix171 (2026-12-12): Locations X real + sheet top white khatam - v186.
+    'insight-studio-v186' => ['app.js' => 'f0aa49774cc5c5c38fc437fef4294a7b', 'app.css' => '994a3a06f24ca6b973b96d991659d22c'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8974,8 +8980,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v185')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=185'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v186')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=186'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9013,8 +9019,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v185')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=185'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v186')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=186'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
