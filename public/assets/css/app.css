@@ -3945,3 +3945,22 @@ img,video{max-width:100%}
    17 CSS neeche, top/title/rows/Other real ke opposite.
    Viewers+Followers shared card dono. */
 .pa-viewers-sheet-card,.pa-followers-sheet-card{padding-bottom:calc(1px + env(safe-area-inset-bottom,0px))}
+
+/* fix174 (user 2026-12-12 01:57, screenshot 96682 real Studio
+   loading): dots chhote thay - real measure 899 shot scale 2.288:
+   cyan dot 22 shot px = 9.6 CSS, red scaled 19 = 8.3, centres gap
+   24.5 shot = 10.7 CSS (dots taqreeban touch), colours cyan
+   #25f4ee / red #fe2c55 exact wahi. Ours 8px + swap +-9 (gap
+   zyada). Ab dot 10px, swap +-5.5 scale .85, animation wahi.
+   Cards: real margin ~11.4 CSS, heights 151/111/386, gap 8 -
+   ours padding 8, heights 150/110/340. Ab padding 11, teesra
+   card 386. Loading total max 1s (app.js timings). */
+@keyframes fx174-swap-a{0%,100%{transform:translateX(-5.5px) scale(1)}50%{transform:translateX(5.5px) scale(.85)}}
+@keyframes fx174-swap-b{0%,100%{transform:translateX(5.5px) scale(.85)}50%{transform:translateX(-5.5px) scale(1)}}
+.fx154-dots i{left:-5px;top:-5px;width:10px;height:10px}
+.fx154-dots i:nth-child(1){background:#25f4ee;animation:fx174-swap-a .55s ease-in-out infinite}
+.fx154-dots i:nth-child(2){background:#fe2c55;animation:fx174-swap-b .55s ease-in-out infinite}
+.fx154-cards{padding:8px 11px 0}
+.fx154-cards>div{height:151px}
+.fx154-cards>div:nth-child(2){height:111px}
+.fx154-cards>div:nth-child(3){height:386px}

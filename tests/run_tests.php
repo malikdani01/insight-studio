@@ -5240,7 +5240,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v188')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v189')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5884,6 +5884,8 @@ $shellHashes = [
     'insight-studio-v187' => ['app.js' => '9210e5694c341ebe13170d451aeb0311', 'app.css' => 'd808a004d588b7081ed7afaa931bedee'],
     // fix173 (2026-12-12): Locations sheet bottom gap cut section neeche - v188.
     'insight-studio-v188' => ['app.js' => '5f8ecc35f4da3d8b7089ebfe60c3f6d1', 'app.css' => '2491b85d2806013bcefaf312be384b45'],
+    // fix174 (2026-12-12): Studio loading dots size color cards 1s - v189.
+    'insight-studio-v189' => ['app.js' => '8db24cfdd85ef2f1f72b4329b30608a6', 'app.css' => '7e4c4916a8696855fbe57e76db422852'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8988,8 +8990,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v188')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=188'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v189')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=189'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9027,8 +9029,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v188')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=188'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v189')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=189'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12571,6 +12573,20 @@ check('fix149: Home pill kabhi nahi instant + player full-screen fit icons same 
         && str_contains($css, '.pf-player-panel{flex:none;min-height:0')
         && str_contains($css, '.pf-player-rail-item,.pf-player-rail-ico,.pf-player-rail-avatar,.pf-player-disc,.pf-player-insights{flex:none}')
         && str_contains($css, '.pf-player-insights{width:134.5px;height:35.8px}');
+})());
+
+check('fix174: Studio loading dots 10px cyan/red swap +-5.5, cards margin 11 heights 151/111/386, total 1s', (function (): bool {
+    $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    return str_contains($css, '.fx154-dots i{left:-5px;top:-5px;width:10px;height:10px}')
+        && str_contains($css, 'fx174-swap-a') && str_contains($css, 'translateX(-5.5px) scale(1)')
+        && str_contains($css, '.fx154-dots i:nth-child(1){background:#25f4ee')
+        && str_contains($css, '.fx154-dots i:nth-child(2){background:#fe2c55')
+        && str_contains($css, '.fx154-cards{padding:8px 11px 0}')
+        && str_contains($css, '.fx154-cards>div:nth-child(3){height:386px}')
+        && str_contains($js, "add('fx154-tabs'); }, 300)")
+        && str_contains($js, "add('fx154-cards-on'); }, 600)")
+        && str_contains($js, '}, 1000); // fix174');
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";

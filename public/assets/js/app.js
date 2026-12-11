@@ -134,8 +134,8 @@
 // fix170: info icon har jagah same size dummy - v185 (app.css only; bump).
 // fix171: Locations X + sheet top white khatam - v186 (app.css only; bump).
 // fix172: sheet bottom gap real barabar - v187 (app.css only; bump).
-// fix173: Locations sheet bottom gap cut section neeche - v188 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v188';
+// fix174: Studio loading dots size color cards 1s - v189.
+const SHELL_VERSION = 'insight-studio-v189';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3114,12 +3114,12 @@ window.__fxPageInit = function (isBack) {
         '<div><span class="fx154-dots sm"><i></i><i></i></span></div>' +
         '<div><span class="fx154-dots sm"><i></i><i></i></span></div></div>';
       sp.appendChild(ov);
-      setTimeout(function () { sp.classList.add('fx154-tabs'); }, 650);
-      setTimeout(function () { sp.classList.add('fx154-cards-on'); }, 1750);
+      setTimeout(function () { sp.classList.add('fx154-tabs'); }, 300); // fix174 total loading max 1s
+      setTimeout(function () { sp.classList.add('fx154-cards-on'); }, 600); // fix174 cards dots screen
       setTimeout(function () {
         sp.classList.add('fx154-done');
         setTimeout(function () { ov.remove(); sp.classList.remove('fx154-studio-load', 'fx154-tabs', 'fx154-cards-on', 'fx154-done'); }, 300);
-      }, 2200);
+      }, 1000); // fix174 1s baad page open
     }
   }
   if (/\/analytics$/.test(path) && !edit && !/[?&]tab=content/.test(location.search)) window.__fxAnalyticsSkel(1600, /[?&]tab=(followers|viewers)/.test(location.search) ? (location.search.match(/[?&]tab=(followers|viewers)/)||[])[1] : null); // fix162 Content instant, Viewers/Followers real skeleton
