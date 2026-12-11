@@ -1485,34 +1485,9 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
-      var panel = $('[data-pa-panel="overview"]');
-      var cpanel2 = $('[data-pa-panel="content"]');
-      if (cpanel2 && !cpanel2.hidden) { // fix162 Content instant, loading nahi
-        pills.forEach(function (q) { q.classList.toggle('on', q === p); });
-        renderRange(key);
-        return;
-      }
-      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1600); // fix145 har range
-      if (key === currentRange || !panel || panel.hidden) { renderRange(key); return; }
-      panel.classList.add('pa-loading'); panel.classList.remove('pa-loaded','pa-stage2');
-      var article = $('#pa-article-card');
-      if (article) article.hidden = false;
+      // fix163: range pills par loading nahi (Overview/Viewers/Followers/Content sab instant)
       pills.forEach(function (q) { q.classList.toggle('on', q === p); });
-      clearTimeout(paSkelTimer);
-      // fix118 staged (recording): ~halfway Article card gives way
-      // to Traffic source with the NEW data while tiles/chart are
-      // still skeleton; then tiles/chart fade in (~1.6s total).
-      setTimeout(function () {
-        if (!panel.classList.contains('pa-loading')) return;
-        if (article) article.hidden = true;
-        panel.classList.add('pa-stage2');
-        renderRange(key);
-      }, 800);
-      paSkelTimer = setTimeout(function () {
-        panel.classList.remove('pa-loading','pa-stage2');
-        if (article) article.hidden = true;
-        panel.classList.add('pa-loaded');
-      }, 1600);
+      renderRange(key);
     });
   });
 
@@ -2625,13 +2600,8 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-viewers-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
-      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, 'viewers'); // fix162 Viewers real skeleton
-      var vpanel = $('[data-pa-panel="viewers"]');
-      if (vpanel && !vpanel.hidden && key !== currentRange) {
-        vpanel.classList.add('pa-loading');
-        $$('.pa-pill[data-pa-viewers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
-        vpanel.classList.remove('pa-loaded'); setTimeout(function(){ vpanel.classList.remove('pa-loading'); renderRange(key); vpanel.classList.add('pa-loaded'); }, 1400);
-      } else renderRange(key);
+      $$('.pa-pill[data-pa-viewers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
+      renderRange(key); // fix163 range loading nahi instant
     });
   });
 
@@ -3260,13 +3230,8 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-followers-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
-      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, 'followers'); // fix145 har range, fix161 Followers real skeleton
-      var fpanel = $('[data-pa-panel="followers"]');
-      if (fpanel && !fpanel.hidden && key !== currentRange) {
-        fpanel.classList.add('pa-loading');
-        $$('.pa-pill[data-pa-followers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
-        fpanel.classList.remove('pa-loaded'); setTimeout(function(){ fpanel.classList.remove('pa-loading'); renderRange(key); fpanel.classList.add('pa-loaded'); }, 1400);
-      } else renderRange(key);
+      $$('.pa-pill[data-pa-followers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
+      renderRange(key); // fix163 range loading nahi instant
     });
   });
   // Age running total (Editor Mode): buckets must total 100%.

@@ -125,7 +125,8 @@
 // fix160: progress bar height 11 - v176 (app.css only; bump).
 // fix161: Followers skeleton real - v177.
 // fix162: Viewers skeleton real, Content instant - v178.
-const SHELL_VERSION = 'insight-studio-v178';
+// fix163: range pills instant - v179 (app.css same; bump).
+const SHELL_VERSION = 'insight-studio-v179';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
