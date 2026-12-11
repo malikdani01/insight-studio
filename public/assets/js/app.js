@@ -115,7 +115,8 @@
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
 // fix150: Home tabs narrow overlap fix - v166 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v168';
+// fix153: PTR scope - Profile sync ek dafa/app-open, Home/Friends shuffle, baqi nahi - v169.
+const SHELL_VERSION = 'insight-studio-v169';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3084,92 +3085,126 @@ try { window.__fxPageInit(); } catch (e) {}
 
 // fix135: idle prefetch hata diya - images se bandwidth compete karta tha.
 
-/* fix134 pull-to-refresh Home/Friends/Inbox/Profile (recording
-   94a0e11d): upar se neeche pull, spinner, release par load,
-   wahi data refresh. Editor/player par nahi. */
+/* fix153 pull-to-refresh scope (user 2026-12-11):
+   - Profile page: real latest sync, sirf EK dafa per app open.
+     Dobara pull par spinner/transform/reload bilkul nahi; app band
+     karke dobara kholne (nayi session) par phir ek dafa.
+   - Home/Friends: pull par sirf videos shuffle (neeche wali upar),
+     page reload/sensing nahi.
+   - Player, Profile Analytics, Video Analytics, TikTok Studio,
+     Inbox aur baqi har page: pull-refresh bilkul nahi - spinner
+     icon bhi nahi, reload bhi nahi.
+   Ek hi delegated handler hai jo har touch par CURRENT path/DOM
+   dekhta hai; SPA swap ke purane listeners stale page par refresh
+   nahi chala sakte (player/analytics par refresh ki asal wajah). */
 window.__fxPtrInit = function () {
   if (typeof document === 'undefined' || typeof location === 'undefined') return;
   document.querySelectorAll('.fx134-ptr').forEach(function (el) { el.remove(); });
-  var path = location.pathname;
-  var feed = path === '/home' || path === '/friends';
-  var light = path === '/inbox' || /^\/profiles\/\d+$/.test(path);
-  if (!feed && !light) return;
-  if (/[?&](mode=edit|video=)/.test(location.search)) return;
-  var scroller = feed ? document.querySelector('.tk-feed-list') : null;
-  var content = feed ? scroller : document.querySelector(light && path === '/inbox' ? '.tk-inbox' : '.pf-page');
-  if (!content) return;
-  var spin = document.createElement('div');
-  spin.className = 'fx134-ptr' + (light ? ' light' : '');
-  spin.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(spin);
-  var startY = 0, startX = 0, dy = 0, pulling = false, busy = false;
-  function atTop() { return scroller ? scroller.scrollTop <= 0 : window.scrollY <= 0; }
+  if (window.__fx153PtrBound) return;
+  window.__fx153PtrBound = true;
+  var startY = 0, startX = 0, dy = 0, pulling = false, busy = false, ctx = null, spin = null;
+  function profileSynced() {
+    try { return !!sessionStorage.getItem('fx153-profile-sync'); } catch (e) { return false; }
+  }
+  function context() {
+    var path = location.pathname;
+    if (/[?&]mode=edit/.test(location.search)) return null;
+    if (document.querySelector('.pf-player:not([hidden])')) return null;
+    if (path === '/home' || path === '/friends') {
+      var list = document.querySelector('.tk-feed-list');
+      return list ? { kind: 'feed', content: list, scroller: list, light: false } : null;
+    }
+    if (/^\/profiles\/\d+$/.test(path) && !/[?&]video=/.test(location.search) && !profileSynced()) {
+      var page = document.querySelector('.pf-page');
+      return page ? { kind: 'profile', content: page, scroller: null, light: true } : null;
+    }
+    return null;
+  }
+  function atTop() { return ctx && ctx.scroller ? ctx.scroller.scrollTop <= 0 : window.scrollY <= 0; }
   function setPull(v) {
+    if (!ctx || !spin) return;
     var t = Math.min(90, Math.max(0, v * 0.45));
-    content.style.transform = t ? 'translateY(' + t + 'px)' : '';
+    ctx.content.style.transform = t ? 'translateY(' + t + 'px)' : '';
     spin.style.opacity = Math.min(1, t / 56);
     spin.style.transform = 'rotate(' + (t * 4) + 'deg)';
   }
+  function clearSpin() { if (spin) { spin.remove(); spin = null; } }
   document.addEventListener('touchstart', function (e) {
-    if (!content.isConnected) return;
-    if (busy || e.touches.length !== 1 || !atTop()) { pulling = false; return; }
-    startY = e.touches[0].clientY; startX = e.touches[0].clientX; dy = 0; pulling = true;
-    content.style.transition = 'none';
+    pulling = false; dy = 0; ctx = null;
+    if (busy || e.touches.length !== 1) return;
+    ctx = context();
+    if (!ctx || !atTop()) { ctx = null; return; }
+    startY = e.touches[0].clientY; startX = e.touches[0].clientX; pulling = true;
+    ctx.content.style.transition = 'none';
+    spin = document.createElement('div');
+    spin.className = 'fx134-ptr' + (ctx.light ? ' light' : '');
+    spin.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(spin);
   }, { passive: true });
   document.addEventListener('touchmove', function (e) {
-    if (!content.isConnected) return;
-    if (!pulling || busy) return;
+    if (!pulling || busy || !ctx || !ctx.content.isConnected) return;
     dy = e.touches[0].clientY - startY;
     var dx = Math.abs(e.touches[0].clientX - startX);
     if (dy > 8 && dy > dx && atTop()) { e.preventDefault(); setPull(dy); }
-    else if (dy < 0) { pulling = false; setPull(0); }
+    else if (dy < 0) { pulling = false; setPull(0); clearSpin(); ctx = null; }
   }, { passive: false });
   function end() {
-    if (!pulling || busy) return;
+    if (!pulling || busy || !ctx) return;
     pulling = false;
-    content.style.transition = 'transform .25s ease-out';
-    if (dy >= 64) {
-      busy = true;
-      setPull(124);
-      spin.style.transform = '';
-      spin.classList.add('spin');
-      try { sessionStorage.setItem('fx134-ptr', '1'); } catch (e) {}
-      /* fix151: Profile pull-refresh = real latest re-fetch. Sirf
-         reload se purana data hi aata tha; ab wahi username dobara
-         fetch (nayi video top, quantities, avatar, captions,
-         thumbnails sab latest), complete par generate +
-         replace_profile_id se purani profile replace, phir nayi
-         profile khul jati hai. Fetch fail ho to purani profile
-         reload - data kabhi fake update nahi dikhta. */
-      var pfPage = /^\/profiles\/\d+$/.test(path) ? document.querySelector('.pf-page[data-pf-username]') : null;
-      var pfUser = pfPage ? (pfPage.getAttribute('data-pf-username') || '') : '';
-      var pfCsrfEl = document.getElementById('pf-fetch-csrf');
-      if (pfPage && pfUser && pfCsrfEl && window.fetch) {
-        var pfCsrf = pfCsrfEl.value, pfId = pfPage.getAttribute('data-pf-id') || '';
-        var pfPost = function (url, body) {
-          return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin', body: body })
-            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
-        };
-        var pfFail = function () { location.reload(); };
-        pfPost('/profiles/fetch', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&replace_profile_id=' + encodeURIComponent(pfId) + '&profile_username=' + encodeURIComponent(pfUser)).then(function (r) {
-          if (!r.ok || !r.data.ok || !r.data.job_id) { pfFail(); return; }
-          var jobId = r.data.job_id;
-          var poll = setInterval(function () {
-            fetch('/profiles/fetch/status?job=' + jobId, { credentials: 'same-origin' }).then(function (x) { return x.json(); }).then(function (d) {
-              if (d.status === 'complete') {
-                clearInterval(poll);
-                pfPost('/profiles/generate', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&job=' + jobId + '&replace_profile_id=' + encodeURIComponent(pfId)).then(function (g) {
-                  if (g.ok && g.data.ok && g.data.redirect) location.href = g.data.redirect; else pfFail();
-                }).catch(pfFail);
-              } else if (d.status === 'failed' || d.ok === false) { clearInterval(poll); pfFail(); }
-            }).catch(function () {});
-          }, 3000);
-        }).catch(pfFail);
-      } else {
-        setTimeout(function () { location.reload(); }, 900);
-      }
-    } else setPull(0);
+    var c = ctx; ctx = null;
+    c.content.style.transition = 'transform .25s ease-out';
+    if (dy < 64) { if (spin) { var t = Math.min(90, Math.max(0, dy * 0.45)); c.content.style.transform = ''; spin.style.opacity = 0; } clearSpin(); dy = 0; return; }
     dy = 0;
+    busy = true;
+    c.content.style.transform = 'translateY(56px)';
+    if (spin) { spin.style.transform = ''; spin.style.opacity = 1; spin.classList.add('spin'); }
+    if (c.kind === 'feed') {
+      /* fix153: Home/Friends pull = sirf shuffle, reload nahi. */
+      setTimeout(function () {
+        try { if (window.__fxFeedShuffle) window.__fxFeedShuffle(); } catch (e) {}
+        c.content.style.transform = '';
+        clearSpin(); busy = false;
+      }, 650);
+      return;
+    }
+    /* fix153: Profile sync is app-open mein ek hi dafa - trigger
+       hote hi mark, taake fetch/reload ke baad dobara pull par
+       spinner/reload na aaye. App dobara khulne par nayi session. */
+    try { sessionStorage.setItem('fx153-profile-sync', '1'); sessionStorage.setItem('fx134-ptr', '1'); } catch (e) {}
+    /* fix151: Profile pull-refresh = real latest re-fetch. Sirf
+       reload se purana data hi aata tha; ab wahi username dobara
+       fetch (nayi video top, quantities, avatar, captions,
+       thumbnails sab latest), complete par generate +
+       replace_profile_id se purani profile replace, phir nayi
+       profile khul jati hai. Fetch fail ho to purani profile
+       reload - data kabhi fake update nahi dikhta. */
+    var pfPage = document.querySelector('.pf-page[data-pf-username]');
+    var pfUser = pfPage ? (pfPage.getAttribute('data-pf-username') || '') : '';
+    var pfCsrfEl = document.getElementById('pf-fetch-csrf');
+    if (pfPage && pfUser && pfCsrfEl && window.fetch) {
+      var pfCsrf = pfCsrfEl.value, pfId = pfPage.getAttribute('data-pf-id') || '';
+      var pfPost = function (url, body) {
+        return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin', body: body })
+          .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
+      };
+      var pfFail = function () { location.reload(); };
+      pfPost('/profiles/fetch', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&replace_profile_id=' + encodeURIComponent(pfId) + '&profile_username=' + encodeURIComponent(pfUser)).then(function (r) {
+        if (!r.ok || !r.data.ok || !r.data.job_id) { pfFail(); return; }
+        var jobId = r.data.job_id;
+        var poll = setInterval(function () {
+          fetch('/profiles/fetch/status?job=' + jobId, { credentials: 'same-origin' }).then(function (x) { return x.json(); }).then(function (d) {
+            if (d.status === 'complete') {
+              clearInterval(poll);
+              pfPost('/profiles/generate', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&job=' + jobId + '&replace_profile_id=' + encodeURIComponent(pfId)).then(function (g) {
+                if (g.ok && g.data.ok && g.data.redirect) location.href = g.data.redirect; else pfFail();
+              }).catch(pfFail);
+            } else if (d.status === 'failed' || d.ok === false) { clearInterval(poll); pfFail(); }
+          }).catch(function () {});
+        }, 3000);
+      }).catch(pfFail);
+    } else {
+      setTimeout(function () { location.reload(); }, 900);
+    }
   }
   document.addEventListener('touchend', end, { passive: true });
   document.addEventListener('touchcancel', end, { passive: true });

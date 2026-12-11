@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v168')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v169')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5778,6 +5778,8 @@ $shellHashes = [
     'insight-studio-v167' => ['app.js' => '0e552c183f06fb29a11e4960db06ab03', 'app.css' => 'ce572607e5820f4efad84f126ab19fb0'],
     // fix152 (2026-12-11): SPA retry/full-nav fallback khatam loading line - v168.
     'insight-studio-v168' => ['app.js' => '37ee8e031f03a6b7f64ecf8585941061', 'app.css' => 'ce572607e5820f4efad84f126ab19fb0'],
+    // fix153 (2026-12-11): PTR scope Profile ek-dafa sync/Home-Friends shuffle/baqi nahi - v169.
+    'insight-studio-v169' => ['app.js' => 'ac348d09bfa1b6704708792d36788b40', 'app.css' => 'ce572607e5820f4efad84f126ab19fb0'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8882,8 +8884,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v168')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=168'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v169')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=169'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8921,8 +8923,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v168')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=168'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v169')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=169'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12343,6 +12345,20 @@ check('fix135: SPA soft nav + single inline splash + profile images eager/precac
         && !str_contains($lay, 'fx135-splash') && str_contains($lay, 'fx130-dots') && !str_contains($js, "sp.className = 'fx124-splash'")
         && str_contains($sw, '/storage/uploads/') && str_contains($sw, 'pf-add-friends.png')
         && str_contains($pf, 'fetchpriority="high"') && !str_contains($lay, 'speculationrules'); // fix152 prerender hata
+})());
+check('fix153: PTR sirf Profile sync ek dafa per app open, Home/Friends shuffle, baqi/player/analytics/studio/inbox nahi', (function (): bool {
+    $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    $feed = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
+    return str_contains($js, 'fix153 pull-to-refresh scope')
+        && str_contains($js, "__fx153PtrBound")
+        && str_contains($js, "sessionStorage.getItem('fx153-profile-sync')")
+        && str_contains($js, "sessionStorage.setItem('fx153-profile-sync', '1')")
+        && str_contains($js, "document.querySelector('.pf-player:not([hidden])')")
+        && str_contains($js, "path === '/home' || path === '/friends'")
+        && !str_contains($js, "path === '/inbox' || /^\\/profiles")
+        && str_contains($js, 'window.__fxFeedShuffle')
+        && str_contains($feed, 'window.__fxFeedShuffle = function')
+        && str_contains($feed, "sessionStorage.setItem('fx142-feed-order'");
 })());
 check('fix152: SPA retry, full-nav fallback khatam, loading line hamesha hide', (function (): bool {
     $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');

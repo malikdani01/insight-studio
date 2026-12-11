@@ -998,6 +998,33 @@
   // (splash ke neeche hi muted play/buffer shuru ho jata hai).
   activate(items[0]);
 
+  /* fix153: Home/Friends pull-to-refresh = sirf shuffle (neeche
+     wali videos upar, upar wali beech/neeche), page reload nahi.
+     Wahi 10 videos, order lazmi badle, local-ready pehli taake
+     instant play; naya order session mein taake Friends wahi
+     order dikhaye jo Home ne banaya. */
+  window.__fxFeedShuffle = function () {
+    if (!list.isConnected || items.length < 2) return false;
+    var els = Array.prototype.slice.call(list.querySelectorAll('.tk-item'));
+    if (els.length < 2) return false;
+    var before = els.map(function (el) { return el.dataset.tkProfile + ':' + el.dataset.tkIndex; }).join(',');
+    for (var tries = 0; tries < 12; tries++) {
+      for (var i = els.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = els[i]; els[i] = els[j]; els[j] = t; }
+      if (els.map(function (el) { return el.dataset.tkProfile + ':' + el.dataset.tkIndex; }).join(',') !== before) break;
+    }
+    var readyAt = -1;
+    for (var r = 0; r < els.length; r++) { if ((els[r].getAttribute('data-tk-local') || '') !== '') { readyAt = r; break; } }
+    if (readyAt > 0) els = els.slice(readyAt).concat(els.slice(0, readyAt));
+    els.forEach(function (el) { list.appendChild(el); });
+    items = els;
+    try { sessionStorage.setItem('fx142-feed-order', JSON.stringify(els.map(function (el) { return el.dataset.tkProfile + ':' + el.dataset.tkIndex; }))); } catch (e) {}
+    list.scrollTop = 0;
+    if (active && active !== els[0]) { var av = videoOf(active); if (av) av.pause(); active = null; }
+    primeItem(els[0]); primeItem(els[1]);
+    activate(els[0]);
+    return true;
+  };
+
   // h10: pause the active video when the page hides (tab switch /
   // lock screen); the observer resumes it on return.
   // fix130: minimize/reopen — video wahin se auto-play, black
