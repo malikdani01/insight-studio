@@ -3815,3 +3815,15 @@ img,video{max-width:100%}
 .pa-panel[data-pa-panel="followers"] .bar-track,
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-loc-track,
 .pa-panel[data-pa-panel="followers"] .pa-followers-loc-track{height:11px;border-radius:2px}
+
+/* fix161 (user 00:11): Followers loading skeleton real jaisa —
+   open/tab/range teeno par. Heading Key metrics rehta hai, date
+   gayab, 2 tile boxes + chart box + neeche big grey card
+   (fix118 real recording layout), baqi tabs fx145 waisa hi. */
+.fx161-card{padding:20px 16px 18px}
+.fx161-head{font-size:17px;font-weight:700;line-height:22px;color:#161823}
+.fx161-tiles{margin-top:14px}
+.fx161-tiles .b{height:85px}
+.fx161-chart{height:196px;margin-top:16px}
+.fx161-big{margin-top:8px;padding:16px}
+.fx161-big .b{height:220px}

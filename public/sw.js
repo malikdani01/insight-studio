@@ -334,13 +334,14 @@
 // fix158: Gender/Age/Locations chips shape/size/gap real exact - v174.
 // fix159: Gender section original revert donut/labels - v175.
 // fix160: progress bar height minimum 11 shape same - v176.
-const CACHE = 'insight-studio-v176';
+// fix161: Followers skeleton real open/tab/range - v177.
+const CACHE = 'insight-studio-v177';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=176',
-  '/assets/js/app.js?v=176',
+  '/assets/css/app.css?v=177',
+  '/assets/js/app.js?v=177',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',

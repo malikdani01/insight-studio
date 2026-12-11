@@ -123,7 +123,8 @@
 // fix158: Gender/Age/Locations chips real exact - v174 (app.css only; bump).
 // fix159: Gender section original revert - v175 (app.css only; bump).
 // fix160: progress bar height 11 - v176 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v176';
+// fix161: Followers skeleton real - v177.
+const SHELL_VERSION = 'insight-studio-v177';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -2999,12 +3000,21 @@ document.addEventListener('DOMContentLoaded', () => {
 /* fix145: Profile Analytics loading screen real copy - har open,
    har tab, har range par hamesha (user 10:09: is page par ek-dafa
    wala rule NAHI, bar-bar loading screen aayegi). */
-window.__fxAnalyticsSkel = function (ms) {
+window.__fxAnalyticsSkel = function (ms, kind) {
   if (typeof document === 'undefined') return;
   document.querySelectorAll('.fx145-skel').forEach(function (el) { el.remove(); });
   var s = document.createElement('div');
   s.className = 'fx145-skel'; s.setAttribute('aria-hidden', 'true');
-  s.innerHTML = '<div class="fx145-strip"></div><div class="fx145-card">' +
+  if (kind === 'followers') {
+    // fix161: Followers skeleton real jaisa (fix118 recording):
+    // heading rehta hai, date gayab, 2 tiles + chart + big grey.
+    s.className = 'fx145-skel fx161-followers-skel';
+    s.innerHTML = '<div class="fx145-strip"></div><div class="fx145-card fx161-card">' +
+      '<div class="fx161-head">Key metrics</div>' +
+      '<div class="fx145-row fx161-tiles"><div class="b"></div><div class="b"></div></div>' +
+      '<div class="b fx161-chart"></div></div>' +
+      '<div class="fx145-card fx161-big"><div class="b"></div></div>';
+  } else s.innerHTML = '<div class="fx145-strip"></div><div class="fx145-card">' +
     '<div class="b fx145-small"></div>' +
     '<div class="fx145-row"><div class="b"></div><div class="b"></div></div>' +
     '<div class="fx145-row"><div class="b"></div><div class="b"></div></div>' +
@@ -3090,7 +3100,7 @@ window.__fxPageInit = function (isBack) {
       }, 2200);
     }
   }
-  if (/\/analytics$/.test(path) && !edit) window.__fxAnalyticsSkel(1600); // fix145 har open
+  if (/\/analytics$/.test(path) && !edit) window.__fxAnalyticsSkel(1600, /[?&]tab=followers/.test(location.search) ? 'followers' : null); // fix145 har open, fix161 Followers real skeleton
   // fix138: Video analysis load sirf PEHLI dafa per video (board id).
   // Tabs Overview/Viewers/Engagement par kabhi load nahi; dusri video
   // (dusra board) khule to uski ek dafa load. Session mein yaad rakho.

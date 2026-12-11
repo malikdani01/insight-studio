@@ -1262,7 +1262,7 @@ $fmtDateShort = function (string $d): string {
         history.replaceState(null, '', cur.pathname + cur.search);
       } catch (e) {}
       $$('.pa-panel').forEach(function (p) { p.hidden = p.getAttribute('data-pa-panel') !== key; });
-      if (!PA_EDIT && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400); // fix145 har tab
+      if (!PA_EDIT && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, key === 'followers' ? 'followers' : null); // fix145 har tab, fix161 Followers real skeleton
       if (key === 'content') renderContent();
       if (key === 'viewers') renderViewersRange(currentRange);
       if (key === 'followers') renderFollowersRange(currentRange);
@@ -3264,7 +3264,7 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-followers-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
-      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400); // fix145 har range
+      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, 'followers'); // fix145 har range, fix161 Followers real skeleton
       var fpanel = $('[data-pa-panel="followers"]');
       if (fpanel && !fpanel.hidden && key !== currentRange) {
         fpanel.classList.add('pa-loading');
