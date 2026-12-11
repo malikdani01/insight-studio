@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v160';
+const SHELL_VERSION = 'insight-studio-v161';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -2969,6 +2969,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* fix124 page loading/opening system (recording f4b8ea29).
    fix135: callable taake SPA soft-nav ke baad naye page par bhi chale. */
+/* fix145: Profile Analytics loading screen real copy - har open,
+   har tab, har range par hamesha (user 10:09: is page par ek-dafa
+   wala rule NAHI, bar-bar loading screen aayegi). */
+window.__fxAnalyticsSkel = function (ms) {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.fx145-skel').forEach(function (el) { el.remove(); });
+  var s = document.createElement('div');
+  s.className = 'fx145-skel'; s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<div class="fx145-strip"></div><div class="fx145-card">' +
+    '<div class="b fx145-small"></div>' +
+    '<div class="fx145-row"><div class="b"></div><div class="b"></div></div>' +
+    '<div class="fx145-row"><div class="b"></div><div class="b"></div></div>' +
+    '<div class="fx145-row"><div class="b"></div><div class="b"></div></div>' +
+    '<div class="b fx145-wide"></div></div>';
+  document.body.appendChild(s);
+  setTimeout(function () { s.classList.add('out'); setTimeout(function () { s.remove(); }, 270); }, ms || 1400);
+};
 window.__fxPageInit = function (isBack) {
   // fix138: har page init par scroll lock saaf (player band ho to).
   try { if (!document.querySelector('.pf-player:not([hidden])')) { document.body.style.overflow = ''; document.documentElement.style.overflow = ''; } } catch (e) {}
@@ -3033,7 +3050,7 @@ window.__fxPageInit = function (isBack) {
       setTimeout(function () { cd.remove(); }, 350 + i * 300);
     });
   }
-  if (/\/analytics$/.test(path) && !edit && once('fx143-analytics')) skeleton(false, 1800);
+  if (/\/analytics$/.test(path) && !edit) window.__fxAnalyticsSkel(1600); // fix145 har open
   // fix138: Video analysis load sirf PEHLI dafa per video (board id).
   // Tabs Overview/Viewers/Engagement par kabhi load nahi; dusri video
   // (dusra board) khule to uski ek dafa load. Session mein yaad rakho.

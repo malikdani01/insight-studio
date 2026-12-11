@@ -1262,6 +1262,7 @@ $fmtDateShort = function (string $d): string {
         history.replaceState(null, '', cur.pathname + cur.search);
       } catch (e) {}
       $$('.pa-panel').forEach(function (p) { p.hidden = p.getAttribute('data-pa-panel') !== key; });
+      if (!PA_EDIT && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400); // fix145 har tab
       if (key === 'content') renderContent();
       if (key === 'viewers') renderViewersRange(currentRange);
       if (key === 'followers') renderFollowersRange(currentRange);
@@ -1486,6 +1487,7 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
+      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1600); // fix145 har range
       var panel = $('[data-pa-panel="overview"]');
       var cpanel2 = $('[data-pa-panel="content"]');
       if (key !== currentRange && cpanel2 && !cpanel2.hidden) {
@@ -2627,6 +2629,7 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-viewers-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
+      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400); // fix145 har range
       var vpanel = $('[data-pa-panel="viewers"]');
       if (vpanel && !vpanel.hidden && key !== currentRange) {
         vpanel.classList.add('pa-loading');
@@ -3261,6 +3264,7 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-followers-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
+      if (window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400); // fix145 har range
       var fpanel = $('[data-pa-panel="followers"]');
       if (fpanel && !fpanel.hidden && key !== currentRange) {
         fpanel.classList.add('pa-loading');
