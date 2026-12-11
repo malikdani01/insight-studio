@@ -3834,3 +3834,23 @@ img,video{max-width:100%}
    Male/Female rows bhi wahi 15.5 upar green lines par. Sirf
    Viewers Gender; Followers (mt6.1) pehle hi align, untouched. */
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-donut{margin-top:8.5px}
+
+/* fix165 (user 00:54, annotated 96663 green/orange lines): Locations
+   main card green-line alignment. Measured image px (scale ~1.68,
+   card-content 580px/345 CSS): label ink rel card-top real
+   204/288/375/461/547 vs ours 212/299/391/483/574 (deltas
+   +8/+11/+16/+22/+27, pitch real 85.8 vs ours 90.5), See-more top
+   real 634 vs ours 688 (+54). Pasted spec row2 +41-47 etc. does
+   NOT match the image ink - measured values used. Fix: first row
+   mt -4.2, row pitch 53.8->51.0 (margin -2.8 both panels, track
+   mt viewers8/followers5.5 rakha taake pitch equal rahe), See-more
+   gap viewers mt19->10 / followers mt3.7->10.4 (top-rel dono ~377
+   real barabar), mb -5 card height real ~434. Heading/tabs, label
+   15/400, pct 13.76/650, bar h11 radius2, Gender/Age/sheet
+   untouched. Viewers+Followers dono (insights equal rule). */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-loc-row{margin:11.5px 0}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-loc-row:first-child{margin-top:22.2px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-see-more{margin-top:10px;margin-bottom:-5px}
+.pa-panel[data-pa-panel="followers"] .pa-followers-loc-row{margin:14px 0}
+.pa-panel[data-pa-panel="followers"] .pa-followers-loc-row:first-child{margin-top:21.8px}
+.pa-panel[data-pa-panel="followers"] .pa-followers-see-more{margin-top:10.4px;margin-bottom:-5px}
