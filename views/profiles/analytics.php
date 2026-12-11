@@ -1485,9 +1485,12 @@ $fmtDateShort = function (string $d): string {
       var key = p.getAttribute('data-pa-range');
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
-      // fix163: range pills par loading nahi (Overview/Viewers/Followers/Content sab instant)
+      // fix166 (user 01:01): range change par loading, pills par nahi
+      // (skeleton pills ke neeche, pills saaf). Content instant rehta
+      // hai (fix162), Editor mein loading nahi.
       pills.forEach(function (q) { q.classList.toggle('on', q === p); });
-      renderRange(key);
+      if (!PA_EDIT && currentTab !== 'content' && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, null);
+      renderRange(key); // fix166 range loading pills clean
     });
   });
 
@@ -2601,7 +2604,8 @@ $fmtDateShort = function (string $d): string {
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
       $$('.pa-pill[data-pa-viewers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
-      renderRange(key); // fix163 range loading nahi instant
+      if (!PA_EDIT && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, 'viewers'); // fix166 range loading pills clean
+      renderRange(key); // fix166 range loading pills clean
     });
   });
 
@@ -3231,7 +3235,8 @@ $fmtDateShort = function (string $d): string {
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
       $$('.pa-pill[data-pa-followers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
-      renderRange(key); // fix163 range loading nahi instant
+      if (!PA_EDIT && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, 'followers'); // fix166 range loading pills clean
+      renderRange(key); // fix166 range loading pills clean
     });
   });
   // Age running total (Editor Mode): buckets must total 100%.

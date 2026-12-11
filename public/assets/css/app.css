@@ -3854,3 +3854,21 @@ img,video{max-width:100%}
 .pa-panel[data-pa-panel="followers"] .pa-followers-loc-row{margin:14px 0}
 .pa-panel[data-pa-panel="followers"] .pa-followers-loc-row:first-child{margin-top:21.8px}
 .pa-panel[data-pa-panel="followers"] .pa-followers-see-more{margin-top:10.4px;margin-bottom:-5px}
+
+/* fix166 (user 01:01): range change par loading, pills par nahi -
+   skeleton pills ke neeche se (app.js top set karta hai), strip
+   gayab, card pills ke foran neeche. */
+.fx145-skel.fx166-below-pills{padding-top:0}
+.fx145-skel.fx166-below-pills .fx145-card:first-child{margin-top:8px}
+
+/* fix167 (user 01:03): Age tab green lines - card height kam, rows
+   align. Real Age pitch 115 shot px/2.288=50.3 (96622), ours bar
+   h11 (fix160) ke baad pitch 53.3 ho gaya tha. Row margin -3 dono
+   panels (viewers 14.3->11.3, followers 16.8->13.8, head mb
+   8/5.5 rakha pitch equal 50.3), first row mt -2.7 (heading->label
+   real 93.5 vs ours 96.2 CSS). Card height ~17.7 kam. Locations/
+   Gender untouched. */
+.pa-panel[data-pa-panel="viewers"] .bar-row{margin:11.3px 0}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-insights-card .bar-row:first-child{margin-top:23.3px}
+.pa-panel[data-pa-panel="followers"] .bar-row{margin:13.8px 0}
+.pa-panel[data-pa-panel="followers"] .pa-followers-insights-card .bar-row:first-child{margin-top:22.4px}

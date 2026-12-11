@@ -128,7 +128,8 @@
 // fix163: range pills instant - v179 (app.css same; bump).
 // fix164: Gender donut 15.5px upar green lines - v180 (app.css only; bump).
 // fix165: Locations green lines alignment rows See more - v181 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v181';
+// fix166: range change loading pills clean + Age rows align - v182.
+const SHELL_VERSION = 'insight-studio-v182';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3024,6 +3025,17 @@ window.__fxAnalyticsSkel = function (ms, kind) {
     '<div class="fx145-row"><div class="b"></div><div class="b"></div></div>' +
     '<div class="fx145-row"><div class="b"></div><div class="b"></div></div>' +
     '<div class="b fx145-wide"></div></div>';
+  // fix166 (user 01:01): range change par loading, pills par nahi -
+  // skeleton pills ke neeche se shuru, pills saaf dikhen (strip gayab).
+  var pillsRow = document.querySelector('.pa-panel:not([hidden]) .pa-pills');
+  if (pillsRow) {
+    var pr = pillsRow.getBoundingClientRect();
+    if (pr.bottom > 0) {
+      s.style.top = Math.round(pr.bottom) + 'px';
+      s.classList.add('fx166-below-pills');
+      var strip = s.querySelector('.fx145-strip'); if (strip) strip.remove();
+    }
+  }
   document.body.appendChild(s);
   setTimeout(function () { s.classList.add('out'); setTimeout(function () { s.remove(); }, 270); }, ms || 1400);
 };

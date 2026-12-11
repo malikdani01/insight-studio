@@ -340,13 +340,14 @@
 // fix163: range pills loading nahi instant - v179.
 // fix164: Gender donut 15.5px upar green lines - v180.
 // fix165: Locations green lines alignment rows See more - v181.
-const CACHE = 'insight-studio-v181';
+// fix166: range change loading pills clean + Age rows align - v182.
+const CACHE = 'insight-studio-v182';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=181',
-  '/assets/js/app.js?v=181',
+  '/assets/css/app.css?v=182',
+  '/assets/js/app.js?v=182',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',
