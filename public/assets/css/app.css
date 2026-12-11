@@ -3903,3 +3903,11 @@ img,video{max-width:100%}
    Locations sheet/background/data untouched. */
 .pa-viewers-sheets .pa-viewers-loc-row[data-pa-viewers-loc-kind="city"],
 .pa-followers-sheets .pa-followers-loc-row[data-pa-followers-loc-kind="city"]{margin:14.6px 0}
+
+/* fix170 (user 01:23): info icon design har jagah same size dummy.
+   Audit: .pa-info (analytics sab panels) aur .bp-info (board) dono
+   pa-info-real crop 13x13 thay, lekin purani panel/base rules
+   (font-size, border, translateY(-1px)) alag alag specificity se
+   lagti theen — ek final unified rule sab ko exact same dummy
+   crop, same 13x13 size, same alignment par lock karta hai. */
+.pa-info,.bp-info{width:13px;height:13px;min-width:13px;max-width:13px;min-height:13px;max-height:13px;border:0;background:url('/assets/img/pa-info-real.png') center/contain no-repeat;color:transparent;font-size:0;line-height:1;flex:none;transform:none;vertical-align:middle}
