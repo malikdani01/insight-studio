@@ -3888,3 +3888,18 @@ img,video{max-width:100%}
 .pa-viewers-sheet-head,.pa-followers-sheet-head{height:47px;margin:0 -16px;padding:0 16px;border-bottom:1px solid #eeeeee}
 .pa-viewers-sheet-body .pa-viewers-loc-row:first-child,.pa-followers-sheet-body .pa-followers-loc-row:first-child{margin-top:16px}
 .pa-viewers-sheets .pa-viewers-loc-row,.pa-followers-sheets .pa-followers-loc-row{margin:14.6px 0}
+
+/* fix169 (user 01:16, annotated 96673): Cities sheet top neeche +
+   divider + rows align. Measured composite image px (panel 674 =
+   393 CSS, scale 1.715): sheet top ours 906 vs real 943 (+37 =
+   21.6 CSS neeche), city bar pitch ours ~87.5 vs real ~86 image px
+   (51.0 vs 50.1 CSS), real sheet height 654 image px (381 CSS,
+   6 rows). Ours screenshot fix168 se pehle ka tha (head/divider/
+   first-row fix168 mein ho gaya, shared card). Baqi farq: city
+   rows ka purana margin:16px (kind=city specificity) fix168 ke
+   sheet margin 14.6 ko override karta tha — pitch 51. Pitch real
+   barabar karne ke liye city margin bhi 14.6 (pitch ~50.3, sheet
+   height ~380 CSS, top real barabar). Viewers+Followers dono,
+   Locations sheet/background/data untouched. */
+.pa-viewers-sheets .pa-viewers-loc-row[data-pa-viewers-loc-kind="city"],
+.pa-followers-sheets .pa-followers-loc-row[data-pa-followers-loc-kind="city"]{margin:14.6px 0}

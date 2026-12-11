@@ -130,7 +130,8 @@
 // fix165: Locations green lines alignment rows See more - v181 (app.css only; bump).
 // fix166: range change loading pills clean + Age rows align - v182.
 // fix168: Locations sheet modal top neeche divider rows - v183 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v183';
+// fix169: Cities sheet top neeche divider rows align - v184 (app.css only; bump).
+const SHELL_VERSION = 'insight-studio-v184';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
