@@ -2512,6 +2512,16 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
   .tk-feed-top .tk-top-search{width:28px;height:28px}
   .tk-feed-top .tk-top-search svg{width:28px;height:28px}
 }
+/* fix150 (2026-12-11): Samsung A32 (360 CSS) par For You search icon
+   se overlap ho raha tha (CDP 360: For You right 318.6, search x 318,
+   gap -0.6; Samsung font headless se bhi wider). Sirf narrow
+   <=384px: left padding 12->9, gap 8->6.5, letter-spacing -1->-1.15
+   (font size same). 385-400 (Redmi 393) bilkul unchanged. */
+@media (max-width:384px){
+  .tk-feed-top{padding-left:9px}
+  .tk-top-tabs{gap:6.5px}
+  .tk-feed-top .tk-top-tabs a{letter-spacing:-1.15px}
+}
 /* s9corr2 correction (2026-12-07): the plan said 16px, but the real
    tab text measures 10.7–11.5 CSS cap height (PIL on the real Home
    shot) while 16px TikTok Sans is 12.0 — real is ~14px. At 14px the
@@ -3449,6 +3459,11 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .fx124-splash img{width:100%;height:100%;object-fit:contain;background:#000}
 .fx124-splash span{color:#fff;font:700 30px/1 "TikTok Sans",Inter,sans-serif;letter-spacing:-.5px}
 .fx124-splash.out{opacity:0;pointer-events:none}
+/* fix150: splash har screen fit - full dynamic viewport, image cover
+   centre (black bg, logo centre safe har aspect par), dots neeche */
+.fx150-splash{position:fixed;inset:0;width:100dvw;height:100dvh;z-index:9999;background:#000;overflow:hidden}
+.fx150-splash img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+.fx150-splash .fx130-dots{position:absolute;inset:auto;left:0;right:0;bottom:10dvh;background:transparent;z-index:2}
 .fx124-dots{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);z-index:900;display:flex;gap:6px}
 .fx124-dots i{width:9px;height:9px;border-radius:50%;animation:fx124-dot .7s ease-in-out infinite}
 .fx124-dots i:nth-child(1){background:#25f4ee}

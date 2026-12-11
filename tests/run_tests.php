@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v165')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v166')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5772,6 +5772,8 @@ $shellHashes = [
     'insight-studio-v164' => ['app.js' => '7dcb4a893fe75461370b912a4994f06e', 'app.css' => 'b5b0e130c743b9b7feec3ef5b5e9dec7'],
     // fix149 (2026-12-11): Home Tap-to-load pill khatam instant - v165.
     'insight-studio-v165' => ['app.js' => '6529095ffcbcd0a24582c898c30c1d4a', 'app.css' => '446a628422912bf269ad815d7d4adf6a'],
+    // fix150 (2026-12-11): Home tabs Samsung A32 narrow overlap - v166.
+    'insight-studio-v166' => ['app.js' => '319dbaddd30d2ddf8a7e31baf36d192e', 'app.css' => '2757e302c953960d2fa05e9ffd281f0b'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -5952,7 +5954,7 @@ check('fix142: Home har open shuffle, sab pages pehle cache, profile thumbs prel
 check('fix143: real profile staged load sirf pehli dafa per session, dobara instant, splash dots 500ms',
     str_contains($appJsSrc142, 'fx143-staged') && str_contains($appJsSrc142, 'fx143-profile')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.fx143-staged .pf-tile')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'dd.remove();},500)'));
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'sp.remove();},500)'));
 check('fix145: analytics skeleton real copy har open/tab/range, ek-dafa rule nahi',
     str_contains($appJsSrc142, '__fxAnalyticsSkel') && str_contains($appJsSrc142, 'fx145-strip')
     && !str_contains($appJsSrc142, "once('fx143-analytics')")
@@ -8876,8 +8878,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v165')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=165'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v166')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=166'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8915,8 +8917,16 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v165')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=165'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v166')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=166'));
+
+check('fix150: Home tabs narrow <=384 overlap fix + splash har screen fit 100dvw/100dvh cover',
+    str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '@media (max-width:384px)')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-top-tabs{gap:6.5px}')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'letter-spacing:-1.15px')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.fx150-splash{position:fixed;inset:0;width:100dvw;height:100dvh')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'object-fit:cover;object-position:center')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'fx150-splash'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was

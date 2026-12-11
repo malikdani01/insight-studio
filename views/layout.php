@@ -20,7 +20,7 @@
    Chrome ki white loading line lambi rakhi thi; swap se text foran. */ ?>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/assets/css/app.css?v=165">
+<link rel="stylesheet" href="/assets/css/app.css?v=166">
 <?php /* fix129: rail icons + splash preload - splash ke baad Home
    video/icons instant, load wait nahi. */ ?>
 <link rel="preload" as="image" href="/assets/img/rail-heart.png">
@@ -50,10 +50,12 @@
 <link rel="apple-touch-icon" href="/app-icons/apple-touch-icon.png">
 </head>
 <body>
-<?php /* fix137: DOUBLE splash khatam - inline splash hata diya,
-   sirf Chrome PWA splash ek hi aayegi, phir chhote dots, phir Home
-   video jo splash ke dauran hi autoplay buffer ho raha hota hai. */ ?>
-<script>(function(){try{var standalone=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;if(!standalone)return;if(location.pathname!=='/home'&&location.pathname!=='/')return;if(sessionStorage.getItem('fx124-splash'))return;sessionStorage.setItem('fx124-splash','1');var dd=document.createElement('div');dd.className='fx130-dots';dd.innerHTML='<i></i><i></i>';document.addEventListener('DOMContentLoaded',function(){document.body.appendChild(dd);setTimeout(function(){dd.remove();},500);});}catch(e){}})();</script>
+<?php /* fix150: splash har mobile height/width fit - Chrome PWA
+   splash ke baad wahi user splash image full-viewport (100dvw x
+   100dvh, cover centre, black) ek hi dafa session mein, dots ke
+   saath, phir Home. Logo centre safe, koi side/top khaali band
+   nahi, kisi bhi aspect par fit. */ ?>
+<script>(function(){try{var standalone=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;if(!standalone)return;if(location.pathname!=='/home'&&location.pathname!=='/')return;if(sessionStorage.getItem('fx124-splash'))return;sessionStorage.setItem('fx124-splash','1');var sp=document.createElement('div');sp.className='fx150-splash';sp.innerHTML='<img src="/app-icons/splash.jpg" alt=""><div class="fx130-dots"><i></i><i></i></div>';document.body.appendChild(sp);setTimeout(function(){sp.remove();},500);}catch(e){}})();</script>
 <div class="app<?= !empty($hideChrome) ? ' no-chrome' : '' ?>">
   <?php if (!empty($user) && empty($hideChrome)): ?>
   <header class="topbar">
@@ -92,6 +94,6 @@
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
   <?php endif; ?>
 </div>
-<script src="/assets/js/app.js?v=165"></script>
+<script src="/assets/js/app.js?v=166"></script>
 </body>
 </html>
