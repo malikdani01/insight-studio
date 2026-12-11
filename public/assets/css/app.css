@@ -3785,3 +3785,21 @@ img,video{max-width:100%}
    cards (Viewers+Followers), baqi sort pills untouched. */
 .pa-viewers-insights-card .pa-sort-pill,
 .pa-followers-insights-card .pa-sort-pill{height:31.9px;min-width:64.2px;padding:0 11.8px;border-radius:8px}
+
+/* fix159 (user 00:03/00:04): poora Gender section original jaisa
+   revert — donut size same original 214x109.4 (fix154/155/156
+   224 wala khatam), labels/pct pehle original clamp(13px,3.5vw,
+   14px)/600 colour #111, donut/rows margins original (Viewers
+   donut mt24 rows mt8, Followers donut mt6.1 rows mt10.2, gap0).
+   Viewers+Followers dono. Donut light blue #7ebaec fix157 rehta
+   hai (colour revert nahi bola). */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-donut{margin-top:24px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-donut .donut{width:214px;height:109.4px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows{margin-top:8px;gap:0}
+.pa-panel[data-pa-panel="followers"] .pa-followers-donut{margin-top:6.1px}
+.pa-panel[data-pa-panel="followers"] .pa-followers-donut .donut{width:214px;height:109.4px}
+.pa-panel[data-pa-panel="followers"] .pa-followers-gender-rows{margin-top:10.2px;gap:0}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-row,
+.pa-panel[data-pa-panel="followers"] .pa-followers-gender-row{font-size:clamp(13px,3.5vw,14px);font-weight:600;color:#111}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-pct,
+.pa-panel[data-pa-panel="followers"] .pa-followers-gender-pct{font-size:clamp(13px,3.5vw,14px);font-weight:600;color:#111}

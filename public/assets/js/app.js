@@ -121,7 +121,8 @@
 // fix156: progress bars shape/size real exact - v172 (app.css only; bump).
 // fix157: info icon real crop sab jagah - v173 (app.css only; bump).
 // fix158: Gender/Age/Locations chips real exact - v174 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v174';
+// fix159: Gender section original revert - v175 (app.css only; bump).
+const SHELL_VERSION = 'insight-studio-v175';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
