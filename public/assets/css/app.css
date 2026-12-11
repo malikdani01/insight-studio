@@ -330,7 +330,7 @@ html[data-theme="dark"] .bottomnav{background:rgba(10,14,24,.82); box-shadow:0 1
      --bp-bar-track is the percentage-bar track grey #dfe2e3 (real
      223,226,227); the chart gridlines + global slider stay on
      --bp-track #e5e5ea. */
-  --bp-royal:#0374d8; --bp-accent-light:#8db8f5; --bp-accent-pale:#c3d9f9;
+  --bp-royal:#0374d8; --bp-accent-light:#7ebaec; --bp-accent-pale:#c3d9f9;
   --bp-track:#e5e5ea; --bp-bar-track:#dfe2e3;
   /* Round 38 (2026-12-05): the header metrics bar — icons lighter grey
      (#9d9da2, real TikTok's measured mean 164 vs our #8e8e93's 149) and
@@ -3771,3 +3771,6 @@ img,video{max-width:100%}
 
 /* fix156d (user 23:47): Gender entry par Male/Female peek, Other scroll par (Viewers+Followers) */
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-rows{margin-top:20px;gap:18px}
+
+/* fix157 (user 23:50): info icon design real exact crop sab jagah - board .bp-info bhi wahi pa-info-real crop 13px */
+.bp-info{display:inline-block;width:13px;height:13px;background:url('/assets/img/pa-info-real.png') center/contain no-repeat;color:transparent;font-size:0;flex:none;vertical-align:middle}

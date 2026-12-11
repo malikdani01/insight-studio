@@ -119,7 +119,8 @@
 // fix154: TikTok Studio loading real exact (95ca) - v170.
 // fix155: Locations sheet/cities names+% main Locations jaisay - v171 (app.css only; bump).
 // fix156: progress bars shape/size real exact - v172 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v172';
+// fix157: info icon real crop sab jagah - v173 (app.css only; bump).
+const SHELL_VERSION = 'insight-studio-v173';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

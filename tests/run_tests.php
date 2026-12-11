@@ -220,7 +220,7 @@ $pct = Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.9
 check('pct curve keeps 100/50 labels, no bottom time labels (scrubber shows them)', str_contains($pct, '100%') && str_contains($pct, '50%') && !str_contains($pct, '0:00 (100%)'));
 check('pct curve line is royal blue in light, bright blue in dark', str_contains($pct, 'stroke="#0374d8"') && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention', 640, 200, true), 'stroke="#5aa9ff"'));
 check('donut uses royal + light + pale palette, never slate or black', str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#0374d8')
-    && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#8db8f5')
+    && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#7ebaec')
     && str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#c3d9f9')
     && !str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#5b7ba6')
     && !str_contains(Chart::donut([['label' => 'Male', 'pct' => 37], ['label' => 'Female', 'pct' => 61], ['label' => 'Other', 'pct' => 2]]), '#3a3a3c')
@@ -1327,6 +1327,9 @@ check('fix85: Overview gridline dash gap is the measured 2.1 SVG units (1.3 CSS)
     str_contains($cssSrc, '.pa-gridline{stroke:#c8c8c8;stroke-dasharray:4 1.7}'));
 check('fix85: traffic track is the measured real grey #e1e1e1, not #ededed',
     str_contains($cssSrc, '.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:2px;background:#e1e1e1;margin-top:6px;overflow:hidden}'));
+check('fix157: info icon real crop sab jagah (pa-info + bp-info 13px pa-info-real)',
+    str_contains($cssSrc, ".pa-info{width:13px;height:13px;border:0;background:url('/assets/img/pa-info-real.png')")
+    && str_contains($cssSrc, ".bp-info{display:inline-block;width:13px;height:13px;background:url('/assets/img/pa-info-real.png')"));
 check('fix156: progress bars real shape/size sab sections (h10, grey #e1e1e1, radius 2 pill nahi)',
     str_contains($cssSrc, '.bar-track{height:10px; background:#e1e1e1; border-radius:2px; overflow:hidden}')
     && str_contains($cssSrc, '.bar-fill{height:100%; background:var(--bp-royal); border-radius:2px}')
@@ -1339,7 +1342,7 @@ check('fix85: chart line, dots, labels, bar and fill UNCHANGED (already match re
     && str_contains($cssSrc, '.pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2.5}')
     && str_contains($cssSrc, '.pa-axis-label{font-size:11px;fill:#8e8e93')
     && str_contains($cssSrc, '.pa-traffic-bar{height:100%;border-radius:2px;background:#0374d8}')
-    && str_contains($anSrc, "s1.setAttribute('stop-opacity', '0.22')")); // fix115 shade
+    && str_contains($anSrc, "s1.setAttribute('stop-opacity', '0.30')")); // fix115 shade
 check('fix85: board chart grid UNCHANGED (separate .chart-grid renderer — no real board chart measured this round)',
     str_contains($cssSrc, '.chart-grid{stroke:var(--bp-track); stroke-width:1; stroke-dasharray:4 4}'));
 // fix87 (2026-12-10): Profile page fonts only — every text/number
@@ -4115,10 +4118,10 @@ check('r50: Chart::area last dot at 577, gridlines/axis end 577, labels at 639',
 // Round 58: the area fill's top opacity is .20 (was .35) — the 21:56
 // phone pair proved real TikTok's fill is lighter at the same depth
 // under the line; the line hex stays #0374d8.
-check('r58: area + pctCurve fill top opacity is .20, line stays #0374d8',
-    str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 10', 'value' => 10200]], 640, 180, false, 'views'), 'stop-opacity=".20"')
+check('r58: area + pctCurve fill top opacity is .28 fix157, line stays #0374d8',
+    str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 10', 'value' => 10200]], 640, 180, false, 'views'), 'stop-opacity=".28"')
     && !str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 10', 'value' => 10200]], 640, 180, false, 'views'), 'stop-opacity=".35"')
-    && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention', 640, 200, false), 'stop-opacity=".20"')
+    && str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention', 640, 200, false), 'stop-opacity=".28"')
     && !str_contains(Chart::pctCurve([['t' => 0, 'pct' => 100], ['t' => 7, 'pct' => 18]], 47.97, 'retention', 640, 200, false), 'stop-opacity=".35"')
     && str_contains(Chart::area([['label' => 'Aug 4', 'value' => 12100], ['label' => 'Aug 10', 'value' => 10200]], 640, 180, false, 'views'), 'stroke="#0374d8"'));
 // Round 48: the 0 baseline label exists ONLY for total_play ("0.00")
@@ -5181,7 +5184,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v172')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v173')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5793,6 +5796,8 @@ $shellHashes = [
     'insight-studio-v171' => ['app.js' => '902d5b281e338af1ff5373154d7a7c06', 'app.css' => '19acce3d85d3e3880fcfbd233057e417'],
     // fix156 (2026-12-11): progress bars shape/size real exact sab sections - v172.
     'insight-studio-v172' => ['app.js' => '8a0bc7c3bf55f380bcea87dd556c1037', 'app.css' => 'ab8e4f5aacc6ccca543f8ae026ae8d3b'],
+    // fix157 (2026-12-11): info icon real crop sab jagah - v173.
+    'insight-studio-v173' => ['app.js' => '485d620e063a4eddfe0c870d22738cff', 'app.css' => 'dcdd9295b721f0a311ccf1b0823e939b'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8897,8 +8902,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v172')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=172'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v173')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=173'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8936,8 +8941,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v172')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=172'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v173')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=173'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {

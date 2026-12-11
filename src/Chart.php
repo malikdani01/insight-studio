@@ -175,7 +175,7 @@ final class Chart {
         if (($labels['x_end'] ?? '') !== '') $labAttrs .= ' data-x-end="' . e((string)$labels['x_end']) . '"';
         return "<svg class=\"chart\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Views over time chart\" data-chart=\"views\" data-trend=\"" . e($fmt) . "\"{$labAttrs}>"
             . "<defs><linearGradient id=\"ag-{$gid}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
-            . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".20\"/>"
+            . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".28\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid
             . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$gid})\"/>"
@@ -322,7 +322,7 @@ final class Chart {
         $labAttrs = !empty($yOver) ? ' data-y-labels="' . e(json_encode(array_values((array)$yOver))) . '"' : '';
         return "<svg class=\"chart chart-pct\" viewBox=\"0 0 {$w} {$h}\" role=\"img\" aria-label=\"Percentage over time chart\" data-chart=\"pct\" data-curve=\"{$id}\" data-duration=\"{$duration}\"{$labAttrs}>"
             . "<defs><linearGradient id=\"ag-{$id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
-            . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".20\"/>"
+            . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".28\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
             . $grid . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$id})\"/>"
             . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"{$accent}\" stroke-width=\"2\"/>"
@@ -365,8 +365,8 @@ final class Chart {
      * blue, light blue, pale blue. No slate, no grey-blue, no black.
      * The legend dots in views/boards/show.php use the same constants.
      */
-    public const GENDER_LIGHT = ['#0374d8', '#8db8f5', '#c3d9f9', '#93c5fd'];
-    public const GENDER_DARK = ['#5aa9ff', '#8db8f5', '#c3d9f9', '#93c5fd'];
+    public const GENDER_LIGHT = ['#0374d8', '#7ebaec', '#c3d9f9', '#93c5fd'];
+    public const GENDER_DARK = ['#5aa9ff', '#7ebaec', '#c3d9f9', '#93c5fd'];
     public static function donut(array $rows, bool $dark = false): string {
         $colors = $dark ? self::GENDER_DARK : self::GENDER_LIGHT;
         $r = 62; $cx = 90; $cy = 92; $c = M_PI * $r; // half circumference

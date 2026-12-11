@@ -672,7 +672,7 @@ $fmtDateShort = function (string $d): string {
         <?php else: ?>
           <div class="pa-viewers-donut" id="pa-viewers-donut"><?= $viewersDonuts[$viewersRangeKey] ?></div>
           <div class="pa-viewers-gender-rows" id="pa-viewers-gender-rows">
-            <?php $gcolors = ['#0374d8', '#8db8f5', '#c3d9f9']; ?>
+            <?php $gcolors = ['#0374d8', '#7ebaec', '#c3d9f9']; ?>
             <?php foreach ($viewers['gender'] as $i => $g): ?>
               <?php $isOther = strtolower(trim($g['label'])) === 'other'; ?>
               <div class="pa-viewers-gender-row"<?= $isOther ? ' data-pa-viewers-sheet="gender-other" data-pa-viewers-sheet-title="Others" role="button" tabindex="0" aria-label="About Others"' : '' ?>>
@@ -950,7 +950,7 @@ $fmtDateShort = function (string $d): string {
         <?php else: ?>
           <div class="pa-followers-donut" id="pa-followers-donut"><?= $followersDonuts[$followersRangeKey] ?></div>
           <div class="pa-followers-gender-rows" id="pa-followers-gender-rows">
-            <?php $gcolors = ['#0374d8', '#8db8f5', '#c3d9f9']; ?>
+            <?php $gcolors = ['#0374d8', '#7ebaec', '#c3d9f9']; ?>
             <?php foreach ($followers['gender'] as $i => $g): ?>
               <?php $isOther = strtolower(trim($g['label'])) === 'other'; ?>
               <div class="pa-followers-gender-row"<?= $isOther ? ' data-pa-followers-sheet="gender-other" data-pa-followers-sheet-title="Others" role="button" tabindex="0" aria-label="About Others"' : '' ?>>
@@ -1640,7 +1640,7 @@ $fmtDateShort = function (string $d): string {
     grad.setAttribute('x1', '0'); grad.setAttribute('y1', T);
     grad.setAttribute('x2', '0'); grad.setAttribute('y2', B);
     var s1 = document.createElementNS(NS, 'stop');
-    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.22');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.30');
     var s2 = document.createElementNS(NS, 'stop');
     s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
     grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); svg.appendChild(defs);
@@ -1757,7 +1757,7 @@ $fmtDateShort = function (string $d): string {
     grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
     grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
     var s1 = document.createElementNS(NS, 'stop');
-    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.22');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.30');
     var s2 = document.createElementNS(NS, 'stop');
     s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
     grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); svgEl.appendChild(defs);
@@ -2165,7 +2165,7 @@ $fmtDateShort = function (string $d): string {
     grad.setAttribute('x1', '0'); grad.setAttribute('y1', T);
     grad.setAttribute('x2', '0'); grad.setAttribute('y2', B);
     var s1 = document.createElementNS(NS, 'stop');
-    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.22');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.30');
     var s2 = document.createElementNS(NS, 'stop');
     s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
     grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); viewersSvg.appendChild(defs);
@@ -2285,7 +2285,7 @@ $fmtDateShort = function (string $d): string {
   });
 
   /* ---- Viewer insights: Gender / Age / Locations ---- */
-  var GCOLORS = ['#0374d8', '#8db8f5', '#c3d9f9'];
+  var GCOLORS = ['#0374d8', '#7ebaec', '#c3d9f9'];
   function viewersBarRowsHtml(rows) {
     var html = '';
     rows.forEach(function (r) {
@@ -2652,7 +2652,7 @@ $fmtDateShort = function (string $d): string {
       var X=i=>pl+i*(W-pl-pr)/Math.max(v.length-1,1), Y=x=>pt+(1-x/max)*(H-pt-pb);
       var pts=v.map((x,i)=>X(i)+','+Y(x)).join(' ');
       var axis=[max*7/8,max*7/12,max*7/24].map(a=>Math.round(a).toLocaleString());
-      svg.innerHTML='<defs><linearGradient id="pa-vfill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.22"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
+      svg.innerHTML='<defs><linearGradient id="pa-vfill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.30"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
        +[0,1,2].map(i=>{var y=pt+i*(H-pt-pb)/3;return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#c8c8c8" stroke-dasharray="4 1.7"/><text x="558" y="'+(y+4)+'" font-size="17" fill="#8a8a8a" text-anchor="end">'+axis[i]+'</text>'}).join('')
        +'<polygon points="'+pl+','+(H-pb)+' '+pts+' '+(W-pr)+','+(H-pb)+'" fill="url(#pa-vfill-'+metric+')"/>'
        +'<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+(H-pb)+'" y2="'+(H-pb)+'" stroke="#d6d6d6" stroke-width="1.3"/><polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>'
@@ -2698,7 +2698,7 @@ $fmtDateShort = function (string $d): string {
       var pts=v.map((x,i)=>X(i)+','+Y(x)).join(' ');
       var axis=[mx,(mx+mn)/2,mn].map(a=>Math.round(a).toLocaleString());
       var zeroY=Y(Math.max(mn,Math.min(mx,0)));
-      svg.innerHTML='<defs><linearGradient id="pa-ffill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.22"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
+      svg.innerHTML='<defs><linearGradient id="pa-ffill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.30"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
        +[0,1,2].map(i=>{var y=pt+i*(H-pt-pb)/2;return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#c8c8c8" stroke-dasharray="4 1.7"/><text x="558" y="'+(y+4)+'" font-size="17" fill="#8a8a8a" text-anchor="end">'+axis[i]+'</text>'}).join('')
        +'<polygon points="'+pl+','+zeroY+' '+pts+' '+(W-pr)+','+zeroY+'" fill="url(#pa-ffill-'+metric+')"/>'
        +'<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+(H-pb)+'" y2="'+(H-pb)+'" stroke="#d6d6d6" stroke-width="1.3"/><polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>'
@@ -2850,7 +2850,7 @@ $fmtDateShort = function (string $d): string {
     grad.setAttribute('x1', '0'); grad.setAttribute('y1', T);
     grad.setAttribute('x2', '0'); grad.setAttribute('y2', B);
     var s1 = document.createElementNS(NS, 'stop');
-    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.22');
+    s1.setAttribute('offset', '0%'); s1.setAttribute('stop-color', '#0374d8'); s1.setAttribute('stop-opacity', '0.30');
     var s2 = document.createElementNS(NS, 'stop');
     s2.setAttribute('offset', '100%'); s2.setAttribute('stop-color', '#0374d8'); s2.setAttribute('stop-opacity', '0');
     grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad); followersSvg.appendChild(defs);
