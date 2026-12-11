@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v163';
+const SHELL_VERSION = 'insight-studio-v164';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -395,7 +395,25 @@ document.addEventListener('DOMContentLoaded', () => {
           }).catch(() => {});
       };
       setTimeout(syncPermanentVideos, 4000); // fix129: pehli video/icons ko bandwidth pehle
-      navigator.serviceWorker.addEventListener('controllerchange', () => setTimeout(syncPermanentVideos, 4000));
+      // fix148: naya shell (CSS/JS) phone par foran dikhe - controller
+      // badle to ek dafa reload (per version guard), Editor Mode mein
+      // kabhi nahi taake unsaved kaam na jaye. fix147 phone par cache
+      // ki wajah se nahi dikha tha.
+      let fx148HadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        setTimeout(syncPermanentVideos, 4000);
+        if (!fx148HadController) { fx148HadController = true; return; }
+        try {
+          if (location.search.includes('mode=edit')) return;
+          const k = 'fx148-shell-' + SHELL_VERSION;
+          if (sessionStorage.getItem(k)) return;
+          sessionStorage.setItem(k, '1');
+          location.reload();
+        } catch (e) { /* guard fail - reload loop se bachna pehle */ }
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) { try { reg.update(); } catch (e) {} }
+      });
     }).catch(() => { /* offline/PWA unavailable; app still works */ });
   }
 

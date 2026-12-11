@@ -3621,3 +3621,20 @@ img,video{max-width:100%}
 .pa-panel[data-pa-panel="content"] .pa-sort-pill{border-radius:999px;appearance:none;-webkit-appearance:none}
 .pa-panel[data-pa-panel="content"] .pa-content-metric{margin-top:4px}
 .pa-panel[data-pa-panel="content"] .pa-content-date{margin-top:2px;min-height:0}
+
+/* fix148 Studio button exact (user 12:28 first real 96528 vs second
+   ours 96529, 899x2048/2.288, status 37.2): real pill x36-305
+   (118.0 CSS), y573-639 (29.3 CSS), top page-y 213.2; ours
+   x38-308, y583-656 (32.3), top 217.6. Width 118 already exact;
+   height 33->29.3, left -.9, actions margin-top 8->3.6 (top up 4.4);
+   tabs margin-top +5.5 taake tabs real jagah (icon y687 vs ours 693)
+   par rahein, button-bottom->tabs gap real jaisa. */
+.pf-actions{margin-top:3.6px}
+.pf-studio{height:29.3px;margin-left:-.9px}
+.pf-studio img{width:118px;height:29.3px;object-fit:fill}
+.pf-tabs{margin-top:17px}
+
+/* fix148b info icon crop exact (user 12:33): real 96249 circle
+   x387-416 y487-517 (30px/2.288=13.1 CSS) crop pa-info-real.png,
+   sab jagah 13x13 background, text i hide, gap same. */
+.pa-info{width:13px;height:13px;border:0;background:url('/assets/img/pa-info-real.png') center/contain no-repeat;color:transparent;font-size:0}
