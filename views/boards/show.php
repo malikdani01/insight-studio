@@ -288,8 +288,12 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // video — round 15 (frozen picture) and round 16 (poster
         // crop) both still apply.
         $thumb = thumb_src($board['thumbnail_path'] ?? '');
+        // fix142: thumbnail poster INSTANT upar, video peeche load -
+        // black screen kabhi nahi. Poster object-fit:contain hai
+        // (round16 crop nahi), video ready/play par JS poster hata
+        // deta hai, error par poster hi still ban jata hai.
         return '<div class="bp-video"' . $aspect . '><video playsinline preload="auto" src="' . e($videoSrc) . '" data-scrub-video></video>'
-            . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
+            . ($thumb !== '' ? '<img class="bp-poster" src="' . e($thumb) . '" alt="Video preview" fetchpriority="high" data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
     // Playable preview from the Apify fetch (expiring CDN link, kept
@@ -307,8 +311,8 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // Referer. If the player still errors, JS swaps in the
         // thumbnail still (data-preview-fallback) and the triangle
         // stays visible on it.
-        return '<div class="bp-video"' . $aspect . '><video playsinline preload="metadata" referrerpolicy="no-referrer" src="' . e($previewUrl) . '" data-scrub-video data-preview-video></video>'
-            . ($thumb !== '' ? '<img src="' . e($thumb) . '" alt="Video preview" hidden data-preview-fallback>' : '')
+        return '<div class="bp-video"' . $aspect . '><video playsinline preload="auto" referrerpolicy="no-referrer" src="' . e($previewUrl) . '" data-scrub-video data-preview-video></video>'
+            . ($thumb !== '' ? '<img class="bp-poster" src="' . e($thumb) . '" alt="Video preview" fetchpriority="high" data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
     $thumb = thumb_src($board['thumbnail_path'] ?? '');

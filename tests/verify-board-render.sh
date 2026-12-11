@@ -1088,7 +1088,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v157' in load('/tmp/app-sw-check.js') and 'insight-studio-v156' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v158' in load('/tmp/app-sw-check.js') and 'insight-studio-v157' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,
@@ -1146,9 +1146,13 @@ fails += not check('r16-2: stored video preview still carries the hidden thumbna
 # what a frozen picture looks like (the video plays underneath it,
 # time + audio advance, the picture never changes). The markup must
 # carry `hidden` on the fallback img in the stored-video branch.
-fails += not check('r15: stored-video fallback img is hidden (no img covers the playing video)',
-    re.search(r'<img[^>]*\bhidden\b[^>]*data-preview-fallback', ov) is not None
-    and re.search(r'<img[^>]*\bhidden\b[^>]*data-preview-fallback', en) is not None)
+# fix142 supersedes r15 hidden rule: poster thumbnail INSTANT dikhta
+# hai, video peeche load, ready/play par JS poster hata deta hai
+# (.bp-video.ready .bp-poster{display:none}) - frozen picture nahi.
+fails += not check('fix142: poster img visible instant, ready par CSS se gayab',
+    re.search(r'<img class="bp-poster"[^>]*data-preview-fallback', ov) is not None
+    and re.search(r'<img class="bp-poster"[^>]*data-preview-fallback', en) is not None
+    and '.bp-video.ready .bp-poster' in css)
 # Round 21 (loop test 20): the hero thumbnail box has a VISIBLE
 # placeholder background while its <img> loads — var(--card) read as a
 # blank hole in light theme on a revisit, so the box now uses the same

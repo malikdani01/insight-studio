@@ -929,6 +929,10 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-video span.bp-play{cursor:default}
 .board-page a.bp-play{color:#fff}
 .bp-video.playing .bp-play{display:none}
+/* fix142: poster thumbnail instant, video peeche - ready/play par poster gayab, black screen nahi */
+.bp-video .bp-poster{position:absolute; inset:0; z-index:1}
+.bp-video.ready .bp-poster,.bp-video.playing .bp-poster{display:none}
+.bp-video .bp-play{z-index:2}
 /* Round 19 (GAP 17): the old fixed 240px minimum height broke the
    9:16 box at narrow widths (a ~120px-wide box forced 240px tall).
    The aspect-ratio alone sizes it now. */
@@ -1196,7 +1200,7 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
    shows its name + size, so an empty input is visible before Save). */
 .bp-loc-head[data-sheet-open], .bp-sheet-panel .bar-head[data-sheet-open]{cursor:pointer}
 .tap-upload-name{display:block; font-size:12px; color:var(--muted); margin-top:6px; word-break:break-all; text-align:center}
-#bp-sheet .bp-sheet-card{padding-top:14px; overscroll-behavior:contain}
+#bp-sheet .bp-sheet-card{padding-top:14px; overscroll-behavior:contain; animation:paSheetUp .28s ease}
 #bp-sheet .bp-sheet-head h2{font-size:18px}
 .bp-sheet-panel .bp-sheet-text{color:var(--muted2)}
 .bp-sheet-panel .bar-head{font-size:clamp(13px,3.5vw,14px)}

@@ -108,6 +108,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   <link rel="preload" as="image" href="/assets/img/pf-edit.png">
   <link rel="preload" as="image" href="/assets/img/pf-menu.png">
   <?php if ($avatarSrc !== ''): ?><link rel="preload" as="image" href="<?= e($avatarSrc) ?>"><?php endif; ?>
+  <?php /* fix142: pehle 9 thumbnails bhi preload - grid instant, black tiles nahi */ foreach (array_slice($videos, 0, 9) as $pv): $pc = pf_cover_src($pv); if ($pc !== ''): ?><link rel="preload" as="image" href="<?= e($pc) ?>"><?php endif; endforeach; ?>
   <?php $pruneReport = $pruneReport ?? null; ?>
   <?php if (is_array($pruneReport) && ($pruneReport['deleted'] !== [] || $pruneReport['kept'] !== [])): ?>
     <?php // fix55: one-time superseded-duplicate report after Generate.

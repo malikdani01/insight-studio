@@ -33,6 +33,35 @@
 (function () {
   var list = document.getElementById('tk-feed-list');
   if (!list) return;
+  // fix142: Home HAR open shuffle (user 09:46) - wahi 10 videos,
+  // order har dafa naya. Friends wahi order jo Home ne banaya
+  // (same set, same order). Shuffle activate se pehle hota hai,
+  // pehli video poster+prime ke saath instant play hoti hai.
+  (function () {
+    var els = Array.prototype.slice.call(list.querySelectorAll('.tk-item'));
+    if (els.length < 2) return;
+    var key = function (el) { return el.dataset.tkProfile + ':' + el.dataset.tkIndex; };
+    var isHome = location.pathname === '/home';
+    var order = null;
+    if (!isHome) { try { order = JSON.parse(sessionStorage.getItem('fx142-feed-order') || 'null'); } catch (e) {} }
+    if (order && order.length === els.length) {
+      var byKey = {}; els.forEach(function (el) { byKey[key(el)] = el; });
+      var sorted = order.map(function (k) { return byKey[k]; }).filter(Boolean);
+      if (sorted.length === els.length) els = sorted; else order = null;
+    }
+    if (!order) {
+      for (var i = els.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = els[i]; els[i] = els[j]; els[j] = t; }
+      try { sessionStorage.setItem('fx142-feed-order', JSON.stringify(els.map(key))); } catch (e) {}
+    }
+    els.forEach(function (el, i) {
+      list.appendChild(el);
+      var v = el.querySelector('.tk-video');
+      var cover = el.querySelector('.tk-cover-blur');
+      if (i === 0) { if (v) { v.autoplay = true; v.setAttribute('fetchpriority', 'high'); } if (cover) { cover.removeAttribute('loading'); cover.setAttribute('fetchpriority', 'high'); } }
+      else if (v) v.removeAttribute('autoplay');
+    });
+    list.scrollTop = 0;
+  })();
   var csrf = document.getElementById('tk-csrf');
   var items = Array.prototype.slice.call(list.querySelectorAll('.tk-item'));
   if (items.length === 0) return;

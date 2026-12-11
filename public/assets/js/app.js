@@ -114,7 +114,7 @@
 // fix100: v117 (app.css only — Overview full exact same-to-same;
 // app.js only the SHELL_VERSION bump).
 // fix103: v120 (app.css — pill real 134.5x35.8, rail icons real sizes; app.js bump).
-const SHELL_VERSION = 'insight-studio-v157';
+const SHELL_VERSION = 'insight-studio-v158';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -941,85 +941,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isFinite(reviewVideo.duration) && reviewVideo.duration > 0) syncReviewDuration();
   }
 
-  // Location / Other bottom sheets — a STACK, like real TikTok
-  // (Round 29, Parts B/D). Opening a sheet while one is open layers
-  // a NEW sheet on top: its own backdrop dims the sheet underneath,
-  // which stays open behind it; closing the top sheet (✕, its own
-  // backdrop, or Escape) reveals the sheet below, intact. Each
-  // layer's panel is moved out of the hidden #bp-sheet store into
-  // that layer's card, and moved back when the layer closes.
-  //
-  // The header stays visible (dimmed) behind every sheet: the page
-  // is NEVER overflow-locked. Setting body overflow:hidden breaks
-  // the sticky .bp-head/.bp-tabs (they render at their natural,
-  // scrolled-off position — the header "disappears"). Instead the
-  // background is kept still by intercepting wheel/touchmove on each
-  // layer's backdrop (the card itself scrolls internally, with
-  // overscroll-behavior:contain so it never chains to the page),
-  // plus the scroll keys when the pointer/focus is outside the
-  // sheet. Scroll position is therefore never disturbed, so closing
-  // a sheet restores the list exactly where it was.
-  const sheet = document.getElementById('bp-sheet');
-  if (sheet) {
-    const store = sheet.querySelector('.bp-sheet-store');
-    const stack = []; // [{panel, layer}] — top of stack is last
-    const blockScroll = (ev) => { ev.preventDefault(); };
-    const closeTop = () => {
-      const top = stack.pop();
-      if (!top) return;
-      if (store) { top.panel.hidden = true; store.appendChild(top.panel); }
-      top.layer.remove();
-      if (!stack.length) sheet.hidden = true;
-    };
-    const open = (panelId, panelTitle) => {
-      const panel = store ? store.querySelector('[data-panel="' + panelId + '"]') : null;
-      if (!panel) return; // already open somewhere in the stack: no duplicate
-      const layer = document.createElement('div');
-      layer.className = 'bp-sheet-layer';
-      const backdrop = document.createElement('div');
-      backdrop.className = 'bp-sheet-backdrop';
-      backdrop.setAttribute('data-sheet-close', '');
-      backdrop.addEventListener('click', closeTop);
-      backdrop.addEventListener('wheel', blockScroll, { passive: false });
-      backdrop.addEventListener('touchmove', blockScroll, { passive: false });
-      const card = document.createElement('div');
-      card.className = 'bp-sheet-card';
-      card.setAttribute('role', 'dialog');
-      card.setAttribute('aria-modal', 'true');
-      const head = document.createElement('div');
-      head.className = 'bp-sheet-head';
-      const h2 = document.createElement('h2');
-      h2.textContent = panelTitle || '';
-      const x = document.createElement('button');
-      x.type = 'button';
-      x.className = 'bp-sheet-x';
-      x.setAttribute('data-sheet-close', '');
-      x.setAttribute('aria-label', 'Close');
-      x.textContent = '✕';
-      x.addEventListener('click', closeTop);
-      head.append(h2, x);
-      const body = document.createElement('div');
-      body.className = 'bp-sheet-body';
-      panel.hidden = false;
-      body.appendChild(panel);
-      card.append(head, body);
-      layer.append(backdrop, card);
-      sheet.appendChild(layer);
-      sheet.hidden = false;
-      stack.push({ panel, layer });
-    };
-    document.querySelectorAll('[data-sheet-open]').forEach((btn) => {
-      btn.addEventListener('click', () => open(btn.dataset.sheetOpen, btn.dataset.sheetTitle || ''));
-    });
-    document.addEventListener('keydown', (ev) => {
-      if (!stack.length) return;
-      if (ev.key === 'Escape') { closeTop(); return; }
-      // Scroll keys must not move the page behind the sheet — unless
-      // the focus is inside the sheet itself (its card scrolls).
-      if ([' ', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(ev.key)
-        && !sheet.contains(ev.target)) blockScroll(ev);
-    });
-  }
+  // fix142: Location/Other/Gender sheets ka handler ab delegated hai
+  // (neeche board-tabs IIFE ke baad) - DOMContentLoaded par direct
+  // binding SPA swap ke baad dead ho jati thi, arrows kaam nahi karte thay.
 
   // Video preview play overlay (player round 13): a clean screen — no
   // native controls, no progress/time inside the frame. Tap the white
@@ -1032,50 +956,61 @@ document.addEventListener('DOMContentLoaded', () => {
   // he shows the board in screen recordings, so the thumbnail +
   // triangle look matters even when there is no video) — the round-10
   // "no dead play button on a still" rule is reversed for this case.
-  document.querySelectorAll('.bp-video').forEach((wrap) => {
+  // fix142: delegated (SPA swap ke baad bhi play/poster kaam kare -
+  // direct binding naye DOM par dead thi). Poster thumbnail instant
+  // dikhta hai, video peeche load hota hai; ready/play par poster
+  // hat jata hai, error par poster still ban jata hai, black kabhi nahi.
+  document.addEventListener('click', (ev) => {
+    const wrap = ev.target.closest && ev.target.closest('.bp-video');
+    if (!wrap) return;
     const video = wrap.querySelector('video[data-scrub-video]');
     const btn = wrap.querySelector('button.bp-play');
-    if (!video || !btn) return;
-    const toggle = () => {
-      // A failed/hidden player has no video to play — the triangle
-      // stays visible as the still's look, and tapping it is a no-op.
-      if (video.hidden || video.error) return;
-      if (video.paused) video.play().catch(() => {}); else video.pause();
-    };
-    const syncLabel = () => btn.setAttribute('aria-label', video.paused ? 'Play video' : 'Pause video');
-    // Round 17: ONE delegated handler on the wrap (same reason as
-    // the review player above) — one tap toggles exactly once.
-    wrap.addEventListener('click', toggle);
-    video.addEventListener('play', () => { wrap.classList.add('playing'); syncLabel(); });
-    video.addEventListener('pause', () => { wrap.classList.remove('playing'); syncLabel(); });
-    // Replay from the start: reset the clock explicitly instead of
-    // relying on play() seeking back after ended (round 14 — verified
-    // in a real browser with a playable video; the scrubber's own
-    // ended handler resets its readout to 0 the same way).
-    // Round 17: the reset seeks to 0.01, not exactly 0 — on some
-    // phones a seek to exactly 0 after ended leaves the LAST frame
-    // painted until replay starts (loop test 16); a hair past 0
-    // forces the first frame back. The readout still shows 00:00.
-    video.addEventListener('ended', () => { try { video.currentTime = 0.01; } catch (e) { /* not ready */ } wrap.classList.remove('playing'); syncLabel(); });
-    // Any preview with a thumbnail fallback (stored download or CDN
-    // hotlink): if the player cannot load it, hide the black frame
-    // and show the thumbnail still — but the triangle STAYS visible
-    // on the still (user reversal above): the look is thumbnail +
-    // triangle whether the video plays or not.
-    const fb = wrap.querySelector('[data-preview-fallback]');
-    if (fb) {
-      const fail = () => {
-        // A hidden video must never keep playing audio behind the
-        // still: a decode error mid-playback leaves the clock +
-        // audio running while the user sees only the thumbnail.
-        // Pause first, then hide the dead player and show the still.
-        try { video.pause(); } catch (e) { /* not ready */ }
-        video.hidden = true; fb.hidden = false;
-      };
-      video.addEventListener('error', fail);
-      if (video.error) fail();
-    }
+    if (!video || !btn || video.hidden || video.error) return;
+    if (video.paused) video.play().catch(() => {}); else video.pause();
   });
+  const bpReady = (ev) => {
+    const v = ev.target;
+    if (!v.matches || !v.matches('video[data-scrub-video]')) return;
+    const wrap = v.closest('.bp-video');
+    if (wrap) wrap.classList.add('ready');
+  };
+  document.addEventListener('loadeddata', bpReady, true);
+  document.addEventListener('canplay', bpReady, true);
+  const bpPlaying = (ev) => {
+    const v = ev.target;
+    if (!v.matches || !v.matches('video[data-scrub-video]')) return;
+    const wrap = v.closest('.bp-video');
+    if (wrap) { wrap.classList.add('ready'); wrap.classList.add('playing'); }
+    const btn = wrap && wrap.querySelector('button.bp-play');
+    if (btn) btn.setAttribute('aria-label', 'Pause video');
+  };
+  document.addEventListener('play', bpPlaying, true);
+  document.addEventListener('playing', bpPlaying, true);
+  document.addEventListener('pause', (ev) => {
+    const v = ev.target;
+    if (!v.matches || !v.matches('video[data-scrub-video]')) return;
+    const wrap = v.closest('.bp-video');
+    if (wrap) wrap.classList.remove('playing');
+    const btn = wrap && wrap.querySelector('button.bp-play');
+    if (btn) btn.setAttribute('aria-label', 'Play video');
+  }, true);
+  document.addEventListener('ended', (ev) => {
+    const v = ev.target;
+    if (!v.matches || !v.matches('video[data-scrub-video]')) return;
+    try { v.currentTime = 0.01; } catch (e) { /* not ready */ }
+    const wrap = v.closest('.bp-video');
+    if (wrap) wrap.classList.remove('playing');
+  }, true);
+  document.addEventListener('error', (ev) => {
+    const v = ev.target;
+    if (!v.matches || !v.matches('video[data-scrub-video]')) return;
+    const wrap = v.closest('.bp-video');
+    if (!wrap) return;
+    const fb = wrap.querySelector('[data-preview-fallback]');
+    if (!fb) return;
+    try { v.pause(); } catch (e) { /* not ready */ }
+    v.hidden = true; fb.hidden = false; wrap.classList.remove('ready'); wrap.classList.remove('playing');
+  }, true);
 
   // Round 26: INSTANT tab + tile switching (view mode only — Editor
   // Mode keeps its anchor-jump tabs, which have no data-tab). Real
@@ -3208,6 +3143,85 @@ window.__fxPtrInit();
   });
 })();
 
+/* fix142 board sheet arrows: Locations country -> cities sheet,
+   Other -> Others, Gender Other -> Others, cities Other -> Others.
+   Pehle handler DOMContentLoaded par usi waqt ke buttons par bandha
+   tha; SPA soft-nav .app swap kar deta hai aur app.js dobara nahi
+   chalta, is liye board SPA se khule to saare arrows dead thay.
+   Ab ek delegated document handler hai jo har click par current
+   #bp-sheet fresh dhoondhta hai - full load, SPA, back, sab par
+   kaam karega. Stack per-sheet element par rehta hai. */
+(function () {
+  if (typeof document === 'undefined') return;
+  var stacks = new WeakMap();
+  function stackFor(sheet) {
+    if (!stacks.has(sheet)) stacks.set(sheet, []);
+    return stacks.get(sheet);
+  }
+  function blockScroll(ev) { ev.preventDefault(); }
+  function closeTop(sheet) {
+    var stack = stackFor(sheet);
+    var top = stack.pop();
+    if (!top) return;
+    var store = sheet.querySelector('.bp-sheet-store');
+    if (store) { top.panel.hidden = true; store.appendChild(top.panel); }
+    top.layer.remove();
+    if (!stack.length) sheet.hidden = true;
+  }
+  function open(sheet, panelId, panelTitle) {
+    var store = sheet.querySelector('.bp-sheet-store');
+    var panel = store ? store.querySelector('[data-panel="' + panelId + '"]') : null;
+    if (!panel) return; // already open in stack: no duplicate
+    var layer = document.createElement('div');
+    layer.className = 'bp-sheet-layer';
+    var backdrop = document.createElement('div');
+    backdrop.className = 'bp-sheet-backdrop';
+    backdrop.setAttribute('data-sheet-close', '');
+    backdrop.addEventListener('click', function () { closeTop(sheet); });
+    backdrop.addEventListener('wheel', blockScroll, { passive: false });
+    backdrop.addEventListener('touchmove', blockScroll, { passive: false });
+    var card = document.createElement('div');
+    card.className = 'bp-sheet-card';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    var head = document.createElement('div');
+    head.className = 'bp-sheet-head';
+    var h2 = document.createElement('h2');
+    h2.textContent = panelTitle || '';
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'bp-sheet-x';
+    x.setAttribute('data-sheet-close', '');
+    x.setAttribute('aria-label', 'Close');
+    x.textContent = '✕';
+    x.addEventListener('click', function () { closeTop(sheet); });
+    head.append(h2, x);
+    var body = document.createElement('div');
+    body.className = 'bp-sheet-body';
+    panel.hidden = false;
+    body.appendChild(panel);
+    card.append(head, body);
+    layer.append(backdrop, card);
+    sheet.appendChild(layer);
+    sheet.hidden = false;
+    stackFor(sheet).push({ panel: panel, layer: layer });
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-sheet-open]');
+    if (!btn) return;
+    var sheet = document.getElementById('bp-sheet');
+    if (!sheet) return;
+    open(sheet, btn.dataset.sheetOpen, btn.dataset.sheetTitle || '');
+  });
+  document.addEventListener('keydown', function (ev) {
+    var sheet = document.getElementById('bp-sheet');
+    if (!sheet || !stackFor(sheet).length) return;
+    if (ev.key === 'Escape') { closeTop(sheet); return; }
+    if ([' ', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].indexOf(ev.key) !== -1
+      && !sheet.contains(ev.target)) blockScroll(ev);
+  });
+})();
+
 /* fix135 SPA soft navigation: full-page reload hi Chrome ki white/
    orange loading line lata tha (installed app mein bhi). Main pages
    ab bina reload ke swap hotay hain - line ka mauqa hi nahi, page
@@ -3302,13 +3316,18 @@ window.__fxPtrInit();
       var c = navigator.connection;
       if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
     } catch (e) {}
-    var urls = ['/home', '/friends', '/inbox'];
+    // fix142: sab main pages pehle se cache - Home/Friends/Inbox/
+    // Profile/Studio/Analytics/Dashboard tap par instant.
+    var urls = ['/home', '/friends', '/inbox', '/dashboard'];
     document.querySelectorAll('a[href^="/profiles/"]').forEach(function (a) {
       var u = eligible(a);
-      if (u && urls.indexOf(u.pathname) === -1) urls.push(u.pathname);
+      if (u && urls.indexOf(u.pathname) === -1) {
+        urls.push(u.pathname);
+        if (/^\/profiles\/\d+$/.test(u.pathname)) { urls.push(u.pathname + '/studio'); urls.push(u.pathname + '/analytics'); }
+      }
     });
-    urls.slice(0, 6).forEach(function (path, i) {
-      setTimeout(function () { load(new URL(path, location.href)).catch(function () {}); }, i * 600);
+    urls.slice(0, 10).forEach(function (path, i) {
+      setTimeout(function () { load(new URL(path, location.href)).catch(function () {}); }, i * 400);
     });
   }
   if ('requestIdleCallback' in window) requestIdleCallback(idlePrefetch, { timeout: 6000 });

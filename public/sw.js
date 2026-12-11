@@ -323,14 +323,14 @@
 // fix123 (2026-12-11): tabs auto-scroll centred - v140 (analytics.php inline JS; app.js SHELL_VERSION bump).
 // fix136: back white grid/fade glitch khatam, entrance animations off - v153.
 // fix138: board load sirf pehli dafa per video, tabs instant, skeleton full cover - v155.
-// fix140: overnight audit round2, Inbox seed writes khatam - v157.
-const CACHE = 'insight-studio-v157';
+// fix142: board sheet arrows delegated (SPA dead fix), slide-up - v158.
+const CACHE = 'insight-studio-v158';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=157',
-  '/assets/js/app.js?v=157',
+  '/assets/css/app.css?v=158',
+  '/assets/js/app.js?v=158',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',
