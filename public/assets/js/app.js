@@ -120,7 +120,8 @@
 // fix155: Locations sheet/cities names+% main Locations jaisay - v171 (app.css only; bump).
 // fix156: progress bars shape/size real exact - v172 (app.css only; bump).
 // fix157: info icon real crop sab jagah - v173 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v173';
+// fix158: Gender/Age/Locations chips real exact - v174 (app.css only; bump).
+const SHELL_VERSION = 'insight-studio-v174';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

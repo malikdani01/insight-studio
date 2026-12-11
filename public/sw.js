@@ -331,13 +331,14 @@
 // fix153: PTR scope Profile ek-dafa sync, Home/Friends shuffle, baqi nahi - v169.
 // fix156: progress bars blue/grey shape size real exact sab sections - v172.
 // fix157: info icon real crop sab jagah - v173.
-const CACHE = 'insight-studio-v173';
+// fix158: Gender/Age/Locations chips shape/size/gap real exact - v174.
+const CACHE = 'insight-studio-v174';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=173',
-  '/assets/js/app.js?v=173',
+  '/assets/css/app.css?v=174',
+  '/assets/js/app.js?v=174',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',

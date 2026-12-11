@@ -3774,3 +3774,14 @@ img,video{max-width:100%}
 
 /* fix157 (user 23:50): info icon design real exact crop sab jagah - board .bp-info bhi wahi pa-info-real crop 13px */
 .bp-info{display:inline-block;width:13px;height:13px;background:url('/assets/img/pa-info-real.png') center/contain no-repeat;color:transparent;font-size:0;flex:none;vertical-align:middle}
+
+/* fix158 (user 23:59): Gender/Age/Locations chips shape/size/gap
+   real exact (96636 real vs 96637 ours, scale 2.288): real chip
+   h31.9 radius8 gap8 grey #f2f2f2 sel #e5f2fb — ours wahi tha,
+   farq widths: Gender real 74.3 vs ours 77.4, Age real 64.2 vs
+   ours 53.3 (real min-width), Locations real 89.2 vs ours 91.8.
+   Text ink dono barabar, real side pad ink 12.7-13.1 vs ours
+   14.4 — padding 13.5->11.8, min-width 64.2. Sirf insights
+   cards (Viewers+Followers), baqi sort pills untouched. */
+.pa-viewers-insights-card .pa-sort-pill,
+.pa-followers-insights-card .pa-sort-pill{height:31.9px;min-width:64.2px;padding:0 11.8px;border-radius:8px}
