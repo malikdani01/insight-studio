@@ -117,7 +117,8 @@
 // fix150: Home tabs narrow overlap fix - v166 (app.css only; bump).
 // fix153: PTR scope - Profile sync ek dafa/app-open, Home/Friends shuffle, baqi nahi - v169.
 // fix154: TikTok Studio loading real exact (95ca) - v170.
-const SHELL_VERSION = 'insight-studio-v170';
+// fix155: Locations sheet/cities names+% main Locations jaisay - v171 (app.css only; bump).
+const SHELL_VERSION = 'insight-studio-v171';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

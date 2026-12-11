@@ -3723,3 +3723,48 @@ img,video{max-width:100%}
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-pct,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-pct{font-size:17px;font-weight:600;color:#161823}
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-donut{margin-top:10px}
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows{margin-top:12px}
+
+/* fix155 (user 23:26): Locations See-more sheet + cities names/%
+   = main Locations panel jaisay (real 96617 vs ours 96616: sheet
+   naam 15/500 zyada bold/bara tha, cities naam 13.76 chhota tha).
+   Panel: label 15/400, pct clamp(13px,3.5vw,14px)/650 — sheet aur
+   cities dono ab wahi. Viewers+Followers dono. */
+.pa-viewers-sheets .pa-viewers-loc-label,
+.pa-followers-sheets .pa-followers-loc-label{font-size:15px;font-weight:400}
+.pa-viewers-sheets .pa-viewers-loc-pct,
+.pa-followers-sheets .pa-followers-loc-pct{font-size:clamp(13px,3.5vw,14px);font-weight:650}
+
+/* fix155b (user 23:26): Gender donut fix Followers par bhi
+   automatic — Viewers fix154 jaisa bara 232x118.6, upar position,
+   Male/Female rows upar. */
+.pa-panel[data-pa-panel="followers"] .pa-followers-donut{margin-top:10px}
+.pa-panel[data-pa-panel="followers"] .pa-followers-donut .donut{width:232px;height:118.6px}
+.pa-panel[data-pa-panel="followers"] .pa-followers-gender-rows{margin-top:12px}
+
+/* fix155c (user 23:27): percentage same, country names size/
+   boldness main jaisay (fix155), arrow bara — real chev ink h20
+   shot px vs ours h15, sheet+cities chev 14->19px. */
+.pa-viewers-sheets .pa-viewers-chev,
+.pa-followers-sheets .pa-followers-chev{font-size:19px}
+
+/* fix155d (user 23:29): Locations rows line-by-line opposite
+   barabar — real pitch 115 shot px vs ours 117, naam->bar gap
+   real 46 vs ours 49. Bar upar (track margin 6->4.7), row margin
+   16->16.4, pitch real barabar. Sheet+cities, Viewers+Followers. */
+.pa-viewers-sheets .pa-viewers-loc-row,
+.pa-followers-sheets .pa-followers-loc-row{margin:16.4px 0}
+.pa-viewers-sheets .pa-viewers-loc-track,
+.pa-followers-sheets .pa-followers-loc-track{margin-top:4.7px}
+
+/* fix155e (user 23:31): cities back arrow bara (26->30px),
+   Other arrow perfect (sheet chev 19px fix155c, Other row same). */
+.pa-viewers-sheet-back,.pa-followers-sheet-back{font-size:30px}
+
+/* fix155f (user 23:34): chevron arrow board design size/boldness
+   har jagah — board .bp-chev 20px/300 Inter black. Viewers/
+   Followers Gender/Locations/cities/Other sab wahi; Overview
+   .pa-chev svg board ink jaisa. */
+.pa-viewers-chev,.pa-followers-chev,
+.pa-viewers-sheets .pa-viewers-chev,
+.pa-followers-sheets .pa-followers-chev{font-family:"Inter",system-ui,sans-serif;font-size:20px;font-weight:300;color:#111;line-height:1}
+.pa-chev svg{width:6px;height:10px}
