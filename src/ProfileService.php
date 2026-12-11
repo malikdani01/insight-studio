@@ -3057,9 +3057,9 @@ final class ProfileService {
         return [(string)$top, (string)(int)($top * 2 / 3), (string)(int)($top / 3), (string)(int)(-$top / 3)];
     }
 
-    /** Net tile display: abbreviates at 1K ("5.2K"), no "+" sign ("77"). */
+    /** Followers tiles FULL number (user 23:44: 5,229 / 5,200, K nahi);
+     *  Viewers/Overview fmtQty K format rehta hai. No "+" sign. */
     public static function followersNetDisplay(int $raw): string {
-        if (abs($raw) >= 1000) return trim_num($raw / 1000) . 'K';
         return number_format($raw);
     }
 
@@ -3153,7 +3153,7 @@ final class ProfileService {
             }
             $tiles[] = [
                 'label' => $t['label'],
-                'display' => $isNet ? self::followersNetDisplay((int)$rawIn) : self::fmtQty((int)$rawIn),
+                'display' => number_format((int)$rawIn), // fix156c Followers full number
                 'raw' => (int)$rawIn,
                 'sub' => $t['sub'] ?? null,
                 'delta_abs' => $dAbs === '' ? null : $dAbs,

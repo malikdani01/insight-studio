@@ -782,7 +782,7 @@ return [
             ],
             [
                 'label' => 'Net followers',
-                'display' => '5.2K',
+                'display' => '5,200',
                 'raw' => 5200,
                 'sub' => null,
                 'delta_abs' => null,

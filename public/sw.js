@@ -329,13 +329,14 @@
 // fix151: TikTok Video Link tab/fetch delegated SPA-proof - v167.
 // fix152: SPA retry, full-nav fallback khatam, loading line hamesha hide.
 // fix153: PTR scope Profile ek-dafa sync, Home/Friends shuffle, baqi nahi - v169.
-const CACHE = 'insight-studio-v171';
+// fix156: progress bars blue/grey shape size real exact sab sections - v172.
+const CACHE = 'insight-studio-v172';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=171',
-  '/assets/js/app.js?v=171',
+  '/assets/css/app.css?v=172',
+  '/assets/js/app.js?v=172',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',

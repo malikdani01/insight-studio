@@ -831,7 +831,7 @@ fails += not check('sm1-ret: slider track 4.5px #d4d4d4, thumb 30px, labels unde
 fails += not check('sm1-traf: traffic is a scoped bp-traf-card (Key metrics/Retention untouched)', 'bp-card bp-traf-card' in ov and '.bp-card.bp-traf-card{margin:0 -5.5px 8px; border-radius:8px' in css)
 fails += not check('sm1-traf: traffic heading 17px/800 (Round 55)', '.bp-traf-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800}' in css)
 fails += not check('sm1-traf: bar rows 16px apart, label-to-bar 6px, 1.2 line-height', '.bar-row{margin:16px 0}' in css and 'line-height:1.2; margin-bottom:6px' in css)
-fails += not check('sm1-traf: bar track 10px on the bar-track grey', '.bar-track{height:10px; background:var(--bp-bar-track)' in css and '--bp-bar-track:#dfe2e3' in css)
+fails += not check('sm1-traf: bar track 10px on the bar-track grey', '.bar-track{height:10px; background:#e1e1e1; border-radius:2px' in css)
 fails += not check('sm1-traf: TikTok blue #0374d8 for fills, chart lines and dots', '--bp-royal:#0374d8' in css and 'stroke="#0374d8"' in ov and '.bar-fill{height:100%; background:var(--bp-royal)' in css)
 fails += not check('sm1-traf: fill width is the actual percentage, not a minimum', 'width:95.2%' in ov)
 # Section matching 1 — Search queries + Want more traffic? + View data
@@ -1088,7 +1088,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v171' in load('/tmp/app-sw-check.js') and 'insight-studio-v170' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v172' in load('/tmp/app-sw-check.js') and 'insight-studio-v171' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

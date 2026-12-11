@@ -1326,12 +1326,19 @@ check('fix85: chart gridlines are the measured real grey #cccccc, not #eee (bare
 check('fix85: Overview gridline dash gap is the measured 2.1 SVG units (1.3 CSS), dash 3.5',
     str_contains($cssSrc, '.pa-gridline{stroke:#c8c8c8;stroke-dasharray:4 1.7}'));
 check('fix85: traffic track is the measured real grey #e1e1e1, not #ededed',
-    str_contains($cssSrc, '.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:999px;background:#e1e1e1;margin-top:6px;overflow:hidden}'));
+    str_contains($cssSrc, '.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:2px;background:#e1e1e1;margin-top:6px;overflow:hidden}'));
+check('fix156: progress bars real shape/size sab sections (h10, grey #e1e1e1, radius 2 pill nahi)',
+    str_contains($cssSrc, '.bar-track{height:10px; background:#e1e1e1; border-radius:2px; overflow:hidden}')
+    && str_contains($cssSrc, '.bar-fill{height:100%; background:var(--bp-royal); border-radius:2px}')
+    && str_contains($cssSrc, '.bp-seg-bar{display:flex; height:10px; border-radius:2px; overflow:hidden}')
+    && str_contains($cssSrc, '.pa-viewers-loc-track{height:10px;background:#e1e1e1;border-radius:2px')
+    && str_contains($cssSrc, '.pa-followers-loc-track{height:10px;background:#e1e1e1;border-radius:2px')
+    && !str_contains($cssSrc, '.pa-viewers-loc-track{height:10px;background:#ededed'));
 check('fix85: chart line, dots, labels, bar and fill UNCHANGED (already match real)',
     str_contains($cssSrc, '.pa-line{fill:none;stroke:#0374d8;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}')
     && str_contains($cssSrc, '.pa-dot{fill:#fff;stroke:#0374d8;stroke-width:2.5}')
     && str_contains($cssSrc, '.pa-axis-label{font-size:11px;fill:#8e8e93')
-    && str_contains($cssSrc, '.pa-traffic-bar{height:100%;border-radius:999px;background:#0374d8}')
+    && str_contains($cssSrc, '.pa-traffic-bar{height:100%;border-radius:2px;background:#0374d8}')
     && str_contains($anSrc, "s1.setAttribute('stop-opacity', '0.22')")); // fix115 shade
 check('fix85: board chart grid UNCHANGED (separate .chart-grid renderer — no real board chart measured this round)',
     str_contains($cssSrc, '.chart-grid{stroke:var(--bp-track); stroke-width:1; stroke-dasharray:4 4}'));
@@ -1909,12 +1916,12 @@ check('p5: Followers 7d ledger matches the frames (Total 5,229 "All time" no del
     && ($p5Seed['7d']['most_active']['sentence'] ?? '') === 'Over the past 7 days, most of your followers were active on Dec 8 at 2pm.'
     && $p5Seed['7d']['most_active']['hours_peak'] === 13 && $p5Seed['7d']['most_active']['hours'][13] === 1330
     && $p5Seed['7d']['most_active']['days_peak'] === 0 && $p5Seed['7d']['most_active']['days'][0] === 3426);
-check('p5: Followers corrected ledger (28d Net −8 "−63 (−114.5%)"; 60d Net +77 "−349 (−81.9%)" no "+" sign; 365d Net +5.2K no delta; series sums 7d −4 / 28d −8 / 60d 77 / 365d 5200)',
+check('p5: Followers corrected ledger (28d Net −8 "−63 (−114.5%)"; 60d Net +77 "−349 (−81.9%)" no "+" sign; 365d Net 5,200 full no delta; series sums 7d −4 / 28d −8 / 60d 77 / 365d 5200)',
     ($p5Seed['28d']['tiles'][1]['raw'] ?? null) === -10 && ($p5Seed['28d']['tiles'][1]['delta_abs'] ?? '') === '-30'
     && ($p5Seed['28d']['tiles'][1]['delta_pct'] ?? '') === '-114.5%' && ($p5Seed['28d']['tiles'][1]['dir'] ?? '') === 'down'
     && ($p5Seed['60d']['tiles'][1]['raw'] ?? null) === 53 && ($p5Seed['60d']['tiles'][1]['display'] ?? '') === '53'
     && ($p5Seed['60d']['tiles'][1]['delta_abs'] ?? '') === '-388' && ($p5Seed['60d']['tiles'][1]['delta_pct'] ?? '') === '-81.9%'
-    && ($p5Seed['365d']['tiles'][1]['raw'] ?? null) === 5200 && ($p5Seed['365d']['tiles'][1]['display'] ?? '') === '5.2K'
+    && ($p5Seed['365d']['tiles'][1]['raw'] ?? null) === 5200 && ($p5Seed['365d']['tiles'][1]['display'] ?? '') === '5,200'
     && ($p5Seed['365d']['tiles'][1]['delta_abs'] ?? null) === null
     && array_sum($p5Seed['7d']['series']['net']) === -1 && array_sum($p5Seed['28d']['series']['net']) === -8
     && array_sum($p5Seed['60d']['series']['net']) === 77 && array_sum($p5Seed['365d']['series']['net']) === 5200
@@ -1949,8 +1956,8 @@ check('p5: followersYAxisNet derives the 4-label axis from the series (60d max 2
     ProfileService::followersYAxisNet([21, -3, 0]) === ['24', '16', '8', '-8']
     && ProfileService::followersYAxisNet([588, -28, 0]) === ['672', '448', '224', '-224']
     && ProfileService::followersYAxisNet([0, 0, -1, -1, -1, -1, 0]) === ['3', '2', '1', '-1']);
-check('p5: followersNetDisplay abbreviates at 1K with NO "+" sign (5200 -> "5.2K", 77 -> "77", -4 -> "-4")',
-    ProfileService::followersNetDisplay(5200) === '5.2K' && ProfileService::followersNetDisplay(77) === '77'
+check('p5/fix156: followersNetDisplay FULL number, NO "+" sign (5200 -> "5,200", 77 -> "77", -4 -> "-4"); Viewers/Overview K format',
+    ProfileService::followersNetDisplay(5200) === '5,200' && ProfileService::fmtQty(8700) === '8.7K' && ProfileService::followersNetDisplay(77) === '77'
     && ProfileService::followersNetDisplay(-4) === '-4' && ProfileService::followersNetDisplay(0) === '0');
 // A second profile for the Followers save tests (kept apart from the
 // P1/P2/P3/P4 profiles so the backup tests' expectations are untouched).
@@ -5174,7 +5181,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v171')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v172')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5784,6 +5791,8 @@ $shellHashes = [
     'insight-studio-v170' => ['app.js' => 'b1c8ac26cbe52804edc3738abc155daa', 'app.css' => '4b20b2899495b4c984c590ceafe5bf2b'],
     // fix155 (2026-12-11): Locations sheet/cities names+%+arrow, donut Followers - v171.
     'insight-studio-v171' => ['app.js' => '902d5b281e338af1ff5373154d7a7c06', 'app.css' => '19acce3d85d3e3880fcfbd233057e417'],
+    // fix156 (2026-12-11): progress bars shape/size real exact sab sections - v172.
+    'insight-studio-v172' => ['app.js' => '8a0bc7c3bf55f380bcea87dd556c1037', 'app.css' => 'ab8e4f5aacc6ccca543f8ae026ae8d3b'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8888,8 +8897,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v171')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=171'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v172')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=172'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8927,8 +8936,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v171')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=171'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v172')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=172'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {

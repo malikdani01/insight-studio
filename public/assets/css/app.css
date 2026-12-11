@@ -902,8 +902,8 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bar-head{display:flex; justify-content:space-between; gap:10px; font-size:clamp(13px,3.8vw,15px); line-height:1.2; margin-bottom:6px; color:var(--text)}
 .bar-head span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .bar-head b{font-weight:650; flex-shrink:0} /* Round 52: 700->650 in TikTok Sans (TTS 700 is BOLDER than Inter 700 for % numbers, 1.02-1.03x — the wrong direction; TTS 650 is 0.97x, on real's ~0.95-0.97x; covers Traffic/Search/Age/Gender/Location % — all use .bar-head b) */
-.bar-track{height:10px; background:var(--bp-bar-track); border-radius:999px; overflow:hidden}
-.bar-fill{height:100%; background:var(--bp-royal); border-radius:999px}
+.bar-track{height:10px; background:#e1e1e1; border-radius:2px; overflow:hidden} /* fix156: real 96622-96625 bar h22 shot=9.6css~10, grey #e1e1e1, corner radius ~1.5-2 (pill nahi) */
+.bar-fill{height:100%; background:var(--bp-royal); border-radius:2px}
 /* Retention/Likes video preview — measured from the real recording:
    centred, ~46% of the card width (not full-width), compact. The
    <video> fills its 9:16 frame: the box is exactly 9:16 (measured in
@@ -968,7 +968,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-muted{color:var(--muted2)}
 .bp-seg{margin:16px 0}
 .bp-seg-head{display:flex; justify-content:space-between; font-size:clamp(14px,4vw,16px); font-weight:600; color:var(--text); margin-bottom:8px}
-.bp-seg-bar{display:flex; height:10px; border-radius:999px; overflow:hidden}
+.bp-seg-bar{display:flex; height:10px; border-radius:2px; overflow:hidden}
 /* Viewer types: first/primary segment royal, second light — the
    reference has New 83% royal / Returning 17% light, and the
    Non-followers 100% bar full royal. */
@@ -1120,7 +1120,7 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
    head margin (6px) vs the row margin — 17px leaves the gap ~3.5px
    wider than real's, while the inter-row pitch needs the full 17px. */
 .bp-age-card .bp-card-head + .bar-row{margin-top:13px}
-.bp-age-card .bar-track{background:#e0e0e0}
+.bp-age-card .bar-track{background:#e1e1e1}
 /* Round 29 — Viewers Locations card vs the real TikTok pair
    (2026-12-04). Measured from the 1080px screenshots (CSS px =
    shot px / 2.62 — the phone renders at ~412 CSS px). Real: ~9px
@@ -2056,8 +2056,8 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-traffic-row{display:flex;flex-wrap:wrap;align-items:baseline}
 .pa-traffic-label{font-size:14px;font-weight:400;color:#111}
 .pa-traffic-pct{margin-left:auto;font-size:14px;font-weight:650;color:#111}
-.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:999px;background:#e1e1e1;margin-top:6px;overflow:hidden}
-.pa-traffic-bar{height:100%;border-radius:999px;background:#0374d8}
+.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:2px;background:#e1e1e1;margin-top:6px;overflow:hidden}
+.pa-traffic-bar{height:100%;border-radius:2px;background:#0374d8}
 .pa-empty{font-size:14px;color:#8e8e93;line-height:1.5;margin:10px 0 0}
 /* fix79: Overview Search-queries text — real TikTok uses a ~2px gap
    under the heading and ~17px line pitch (ours was 10px / 21px).
@@ -2216,8 +2216,8 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-viewers-loc-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .pa-viewers-loc-label{font-size:15px;font-weight:500;color:#111;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pa-viewers-loc-pct{font-size:15px;font-weight:700;color:#111;flex:none;display:inline-flex;align-items:center;gap:4px}
-.pa-viewers-loc-track{height:10px;background:#ededed;border-radius:999px;overflow:hidden;margin-top:6px}
-.pa-viewers-loc-bar{height:100%;background:#0374d8;border-radius:999px}
+.pa-viewers-loc-track{height:10px;background:#e1e1e1;border-radius:2px;overflow:hidden;margin-top:6px}
+.pa-viewers-loc-bar{height:100%;background:#0374d8;border-radius:2px}
 .pa-viewers-see-more{width:100%;margin-top:16px;border:0;border-radius:8px;background:#f0f0f0;color:#111;font-family:inherit;font-size:16px;font-weight:600;padding:12px;cursor:pointer}
 .pa-viewers-sentence{font-size:15px;line-height:1.5;color:#111;margin:14px 0 0}
 .pa-viewers-nav{text-align:center;font-size:15px;color:#111;margin:12px 0 0}
@@ -2302,8 +2302,8 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-followers-loc-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .pa-followers-loc-label{font-size:15px;font-weight:500;color:#111;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pa-followers-loc-pct{font-size:15px;font-weight:700;color:#111;flex:none;display:inline-flex;align-items:center;gap:4px}
-.pa-followers-loc-track{height:10px;background:#ededed;border-radius:999px;overflow:hidden;margin-top:6px}
-.pa-followers-loc-bar{height:100%;background:#0374d8;border-radius:999px}
+.pa-followers-loc-track{height:10px;background:#e1e1e1;border-radius:2px;overflow:hidden;margin-top:6px}
+.pa-followers-loc-bar{height:100%;background:#0374d8;border-radius:2px}
 .pa-followers-see-more{width:100%;margin-top:16px;border:0;border-radius:8px;background:#f0f0f0;color:#111;font-family:inherit;font-size:16px;font-weight:600;padding:12px;cursor:pointer}
 .pa-followers-sentence{font-size:15px;line-height:1.5;color:#111;margin:14px 0 0}
 .pa-followers-nav{text-align:center;font-size:15px;color:#111;margin:12px 0 0}
@@ -3709,18 +3709,18 @@ img,video{max-width:100%}
    Male/Female rows upar line match; Key metrics tiles height
    mamuli choti, delta line upar, width same. */
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-donut{margin-top:14px}
-.pa-panel[data-pa-panel="viewers"] .pa-viewers-donut .donut{width:232px;height:118.6px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-donut .donut{width:224px;height:114.5px} /* fix156b user 23:42 donut mamuli chota */
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows{margin-top:16px}
 .pa-panel[data-pa-panel="overview"] .pa-tile{min-height:90.7px}
 .pa-panel[data-pa-panel="viewers"] .pa-tile,.pa-panel[data-pa-panel="followers"] .pa-tile{min-height:85px}
 .pa-panel .pa-tile .pa-delta{margin-top:2px}
 
 /* fix154c (user 23:20): Gender labels size bara (Viewers+Followers) */
-.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-row,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-row{font-size:17px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-row,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-row{font-size:15px} /* fix156b labels/pct size pehle jaisa */
 /* fix154d (user 23:22): Gender labels/pct size same, colour dark real,
    donut + Male/Female position upar set */
-.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-row,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-row{font-size:17px;font-weight:600;color:#161823}
-.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-pct,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-pct{font-size:17px;font-weight:600;color:#161823}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-row,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-row{font-size:15px;font-weight:600;color:#161823}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-pct,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-pct{font-size:15px;font-weight:600;color:#161823}
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-donut{margin-top:10px}
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows{margin-top:12px}
 
@@ -3738,7 +3738,7 @@ img,video{max-width:100%}
    automatic — Viewers fix154 jaisa bara 232x118.6, upar position,
    Male/Female rows upar. */
 .pa-panel[data-pa-panel="followers"] .pa-followers-donut{margin-top:10px}
-.pa-panel[data-pa-panel="followers"] .pa-followers-donut .donut{width:232px;height:118.6px}
+.pa-panel[data-pa-panel="followers"] .pa-followers-donut .donut{width:224px;height:114.5px}
 .pa-panel[data-pa-panel="followers"] .pa-followers-gender-rows{margin-top:12px}
 
 /* fix155c (user 23:27): percentage same, country names size/
@@ -3768,3 +3768,6 @@ img,video{max-width:100%}
 .pa-viewers-sheets .pa-viewers-chev,
 .pa-followers-sheets .pa-followers-chev{font-family:"Inter",system-ui,sans-serif;font-size:20px;font-weight:300;color:#111;line-height:1}
 .pa-chev svg{width:6px;height:10px}
+
+/* fix156d (user 23:47): Gender entry par Male/Female peek, Other scroll par (Viewers+Followers) */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-rows{margin-top:20px;gap:18px}
