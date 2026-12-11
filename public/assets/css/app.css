@@ -3827,3 +3827,10 @@ img,video{max-width:100%}
 .fx161-chart{height:196px;margin-top:16px}
 .fx161-big{margin-top:8px;padding:16px}
 .fx161-big .b{height:220px}
+
+/* fix164 (user 00:43): Gender donut green-line alignment — donut
+   15.5px upar (margin-top 24->8.5), width/height same 214x109.4
+   (measure: ours w203 vs real w201 image px, barabar — bara nahi),
+   Male/Female rows bhi wahi 15.5 upar green lines par. Sirf
+   Viewers Gender; Followers (mt6.1) pehle hi align, untouched. */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-donut{margin-top:8.5px}

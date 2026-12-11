@@ -338,13 +338,14 @@
 // fix162: Viewers skeleton real, Content instant - v178.
 // fix163: range pills instant - v179 (app.css same; bump).
 // fix163: range pills loading nahi instant - v179.
-const CACHE = 'insight-studio-v179';
+// fix164: Gender donut 15.5px upar green lines - v180.
+const CACHE = 'insight-studio-v180';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=179',
-  '/assets/js/app.js?v=179',
+  '/assets/css/app.css?v=180',
+  '/assets/js/app.js?v=180',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',
