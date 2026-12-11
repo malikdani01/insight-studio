@@ -133,7 +133,8 @@
 // fix169: Cities sheet top neeche divider rows align - v184 (app.css only; bump).
 // fix170: info icon har jagah same size dummy - v185 (app.css only; bump).
 // fix171: Locations X + sheet top white khatam - v186 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v186';
+// fix172: sheet bottom gap real barabar - v187 (app.css only; bump).
+const SHELL_VERSION = 'insight-studio-v187';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

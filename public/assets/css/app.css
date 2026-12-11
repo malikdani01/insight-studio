@@ -3926,3 +3926,10 @@ img,video{max-width:100%}
 .pa-viewers-sheet-back,.pa-followers-sheet-back{left:14px;color:#111}
 .pa-viewers-sheets,.pa-followers-sheets,.pa-viewers-sheet-layer,.pa-followers-sheet-layer{background:transparent}
 .pa-viewers-sheet-card,.pa-followers-sheet-card{overflow:hidden}
+
+/* fix172 (user 01:29): sheet bottom gap real barabar. Measure
+   96670/96673: real last bar centre se sheet bottom 54 image px
+   (31.5 CSS) dono Locations + Cities. Ours body pad8 + card
+   pad16 = bar centre se 29.5 CSS. Card bottom padding 16->18
+   (safe-area same) = 31.5 real barabar. Viewers+Followers. */
+.pa-viewers-sheet-card,.pa-followers-sheet-card{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
