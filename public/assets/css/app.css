@@ -2445,7 +2445,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#000}
 .tk-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:40px;height:40px;padding:0;background:none;border:0;color:#fff;cursor:pointer}
 .tk-play svg{width:32px;height:38px;fill:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
-.tk-load{position:absolute;left:50%;top:58%;transform:translateX(-50%);z-index:3;background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer}
+/* fix149: .tk-load pill removed - Home/Friends par kabhi nahi */
 .tk-status{position:absolute;left:0;right:0;top:64%;text-align:center;color:rgba(255,255,255,.85);font-size:13px;z-index:3;margin:0}
 .tk-photo-pill{position:absolute;top:14px;right:12px;z-index:3;background:rgba(0,0,0,.5);color:#fff;font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px}
 /* fix51 (2026-12-08): top row sits ~4.5 CSS too high vs the same-phone
@@ -3588,14 +3588,24 @@ html.pf-drawer-open{overflow:hidden}
    cut nahi. 393x895 par exact wahi (699 video + 196 panel). */
 body,.pf-studio-page,.pa-page{min-height:100dvh}
 .pf-bottomnav,.tk-bottomnav{height:calc(49px + env(safe-area-inset-bottom,0px))}
-.pf-player{height:100dvh}
-.pf-player-video{aspect-ratio:auto;height:min(177.78vw,calc(100dvh - 196px - env(safe-area-inset-bottom,0px)));min-height:0}
-.pf-player-panel{flex:1;min-height:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+/* fix149 (user 13:33/13:34): player FULL screen fit, neeche empty
+   black nahi, icons compressed/cut nahi, sizes same. Video bachi
+   hui poori height leta hai (flex:1), caption panel apni natural
+   height par bilkul bottom mein rehta hai - har height/width par.
+   Portrait video cover-fill (side black bars khatam); landscape
+   slide par contain centre wala established rule rehta hai. */
+.pf-player{width:100dvw;height:100dvh}
+.pf-player-list{width:100%;min-width:0}
+.pf-player-slide{width:min(100%,560px);min-width:0;height:100dvh}
+.pf-player-video{aspect-ratio:auto;height:auto;flex:1 1 auto;min-height:0;width:100%}
+.pf-player-video video{width:100%;height:100%;object-fit:cover}
+.pf-player-slide.pf-player-landscape .pf-player-video video{object-fit:contain}
+.pf-player-panel{flex:none;min-height:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.pf-player-rail{flex:none}
+.pf-player-rail-item,.pf-player-rail-ico,.pf-player-rail-avatar,.pf-player-disc,.pf-player-insights{flex:none}
+.pf-player-insights{width:134.5px;height:35.8px}
+.tk-rail-item,.tk-rail-ico,.tk-rail-avatar,.tk-disc{flex:none}
 img,video{max-width:100%}
-@media (max-width:380px){
-  .pf-player-insights{width:124px}
-  .pf-player-stats{font-size:13px}
-}
 @media (max-height:700px){
   .pf-player-who{margin-top:14px}
   .pf-player-panel{min-height:0}
@@ -3612,15 +3622,15 @@ img,video{max-width:100%}
 .pf-sendto-x{position:absolute;right:2%;top:1%;width:12%;height:12%;border:0;padding:0;background:transparent;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.pf-sendto{transition:none}}
 
-/* fix147 Content (user 12:18 left ours right real): i icon real
-   13px (96249 circle 30 shot px /2.288), chips circular pill corner,
-   caption/metric -> posted date gap kam (date bottom-anchor khatam).
+/* fix147+149 Content: i icon real 13px, chips rectangle curved
+   corner radius 8 (real 96249 chip h31.9, corner ~8 - full pill
+   NAHI), Posted-on date 14/20 text-column bottom par exact.
    Sab jagah pa-info ek size 13, gap 6. */
 .pa-info{width:13px;height:13px;font-size:9px;color:#8a8a8a;border-color:#8a8a8a}
 .pa-panel[data-pa-panel="content"] .pa-content-head{gap:6px}
-.pa-panel[data-pa-panel="content"] .pa-sort-pill{border-radius:999px;appearance:none;-webkit-appearance:none}
+.pa-panel[data-pa-panel="content"] .pa-sort-pill{border-radius:8px;appearance:none;-webkit-appearance:none}
 .pa-panel[data-pa-panel="content"] .pa-content-metric{margin-top:4px}
-.pa-panel[data-pa-panel="content"] .pa-content-date{margin-top:2px;min-height:0}
+.pa-panel[data-pa-panel="content"] .pa-content-date{font-size:14px;line-height:20px;margin-top:auto;min-height:20px}
 
 /* fix148 Studio button exact (user 12:28 first real 96528 vs second
    ours 96529, 899x2048/2.288, status 37.2): real pill x36-305

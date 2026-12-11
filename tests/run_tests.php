@@ -5174,7 +5174,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v164')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v165')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5770,6 +5770,8 @@ $shellHashes = [
     'insight-studio-v163' => ['app.js' => '4ca9a66351c10c7f1e4322b9d20b152b', 'app.css' => '236c62b0d81b57152cc69bbc5cc54c8e'],
     // fix148 (2026-12-11): Studio button exact 118x29.3 - v164.
     'insight-studio-v164' => ['app.js' => '7dcb4a893fe75461370b912a4994f06e', 'app.css' => 'b5b0e130c743b9b7feec3ef5b5e9dec7'],
+    // fix149 (2026-12-11): Home Tap-to-load pill khatam instant - v165.
+    'insight-studio-v165' => ['app.js' => '6529095ffcbcd0a24582c898c30c1d4a', 'app.css' => '446a628422912bf269ad815d7d4adf6a'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8874,8 +8876,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v164')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=164'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v165')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=165'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -8913,8 +8915,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v164')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=164'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v165')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=165'));
 
 // --- fix38: pool fetch auto-generate + no backfill + rail counts + rail/search/nav + share tail + stall fix (2026-12-08) ---
 // Live 2026-12-08 11:15 PKT: the 28-job pool fetch (started 04:34) was
@@ -9240,7 +9242,7 @@ check('fix38-revert (user 2026-12-08 11:58 PKT: "share icon jasa tha wasa hi krd
 check('fix38: feed tries the pre-downloaded local file FIRST (no download POST when local_path exists) and the download-failure path never paints an error over a playing video',
     str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), "if (local !== '') urls.unshift(local);")
     && str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), 'function isPlaying(video)')
-    && str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), "if (!isPlaying(video)) showStatus(item, 'Could not load this video.');")
+    && !str_contains(file_get_contents(__DIR__ . '/../views/feed/_feedjs.php'), "showStatus(item, 'Could not load this video.')")
     && str_contains(file_get_contents(__DIR__ . '/../views/feed/_item.php'), 'data-tk-local="<?= e((string)($item[\'local_path\'] ?? \'\')) ?>"'));
 
 // --- fix39: FIX30 Profile page (2026-12-08) — measured from the
@@ -12397,8 +12399,22 @@ check('fix140: seedPool + thumb_src per-request memo sirf token ke andar', (func
 check('fix147: i icon 13 sab jagah, content chips pill, date gap kam', (function (): bool {
     $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
     return str_contains($css, '.pa-info{width:13px;height:13px;font-size:9px')
-        && str_contains($css, '[data-pa-panel="content"] .pa-sort-pill{border-radius:999px')
-        && str_contains($css, '[data-pa-panel="content"] .pa-content-date{margin-top:2px');
+        && str_contains($css, '.pa-panel[data-pa-panel="content"] .pa-sort-pill{border-radius:8px')
+        && str_contains($css, '.pa-panel[data-pa-panel="content"] .pa-content-date{font-size:14px;line-height:20px;margin-top:auto');
+})());
+
+check('fix149: Home pill kabhi nahi instant + player full-screen fit icons same size, empty bottom nahi', (function (): bool {
+    $item = file_get_contents(__DIR__ . '/../views/feed/_item.php');
+    $js = file_get_contents(__DIR__ . '/../views/feed/_feedjs.php');
+    $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    return !str_contains($item, 'class="tk-load"') && !str_contains($item, 'Tap to load video')
+        && !str_contains($css, '.tk-load{') && !str_contains($js, 'loadBtnOf')
+        && str_contains($js, 'readyAt') && str_contains($js, 'pill KABHI nahi')
+        && str_contains($js, "if ((item.getAttribute('data-tk-local') || '') === '') goDownload(item);")
+        && str_contains($css, '.pf-player-video{aspect-ratio:auto;height:auto;flex:1 1 auto;min-height:0;width:100%}')
+        && str_contains($css, '.pf-player-panel{flex:none;min-height:0')
+        && str_contains($css, '.pf-player-rail-item,.pf-player-rail-ico,.pf-player-rail-avatar,.pf-player-disc,.pf-player-insights{flex:none}')
+        && str_contains($css, '.pf-player-insights{width:134.5px;height:35.8px}');
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";

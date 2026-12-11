@@ -81,8 +81,7 @@ $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
     elseif (($itemIndex ?? 99) === 1) $fx137Src = (string)($item['local_path'] ?? ''); ?>
     <video class="tk-video" playsinline muted preload="auto"<?php if (($itemIndex ?? 99) === 0): ?> autoplay fetchpriority="high"<?php endif; ?><?php if ($fx137Src !== ''): ?> src="<?= e($fx137Src) ?>"<?php endif; ?><?php if (!empty($item['cover'])): ?> poster="<?= e((string)$item['cover']) ?>"<?php endif; ?>></video>
     <button type="button" class="tk-play" aria-label="Play video" hidden><svg viewBox="0 0 32 38" aria-hidden="true"><path d="M3 2 L29 19 L3 36 Z"/></svg></button>
-    <button type="button" class="tk-load" hidden>Tap to load video</button>
-    <p class="tk-status" hidden></p>
+    <?php /* fix149: Home/Friends par Tap-to-load pill KABHI nahi (real TikTok mein nahi hota) - poster + silent auto-download/retry. */ ?>
   </div>
   <?php // overlay (2026-12-07): the caption is an ABSOLUTE overlay at
   // the bottom of the video, above the nav — no black band. The

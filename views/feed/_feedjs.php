@@ -6,7 +6,7 @@
    - Sources: stored CDN play URLs first (they expire — on error the
      next candidate is tried), then the on-demand download
      (/profiles/{id}/videos/{i}/download, the p9corr route) via the
-     "Tap to load video" button. A blurred cover shows until the video
+     silent auto-download/retry (fix149: NO tap pill ever). A cover shows until the video
      can play (spec §1.4: never a blank black feed).
    - Tap the video = pause + white triangle; tap again resumes.
      At the end the video LOOPS with the same ~0.7 s black gap as the
@@ -51,14 +51,31 @@
     }
     if (!order) {
       for (var i = els.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = els[i]; els[i] = els[j]; els[j] = t; }
+      // fix149: shuffle waisa hi, lekin pehli video local-ready ho to
+      // instant play - dead-CDN wali pehle aa kar pill/stall na kare.
+      // Sirf order rotate hota hai, set wahi 10 rehta hai.
+      var readyAt = -1;
+      for (var r = 0; r < els.length; r++) { if ((els[r].getAttribute('data-tk-local') || '') !== '') { readyAt = r; break; } }
+      if (readyAt > 0) els = els.slice(readyAt).concat(els.slice(0, readyAt));
       try { sessionStorage.setItem('fx142-feed-order', JSON.stringify(els.map(key))); } catch (e) {}
     }
     els.forEach(function (el, i) {
       list.appendChild(el);
       var v = el.querySelector('.tk-video');
       var cover = el.querySelector('.tk-cover-blur');
-      if (i === 0) { if (v) { v.autoplay = true; v.setAttribute('fetchpriority', 'high'); } if (cover) { cover.removeAttribute('loading'); cover.setAttribute('fetchpriority', 'high'); } }
-      else if (v) v.removeAttribute('autoplay');
+      var local = el.getAttribute('data-tk-local') || '';
+      if (i === 0) {
+        if (v) {
+          v.autoplay = true; v.muted = true; v.setAttribute('fetchpriority', 'high'); v.preload = 'auto';
+          // fix149: shuffled pehli video ka src HTML wali pehli se
+          // mukhtalif ho sakta hai - local file foran prime karo.
+          if (local !== '' && (v.getAttribute('src') || '') !== local) { v.src = local; v.load(); }
+        }
+        if (cover) { cover.removeAttribute('loading'); cover.setAttribute('fetchpriority', 'high'); }
+      } else if (v) {
+        v.removeAttribute('autoplay');
+        if (i === 1 && local !== '' && (v.getAttribute('src') || '') !== local) { v.preload = 'auto'; v.src = local; v.load(); }
+      }
     });
     list.scrollTop = 0;
   })();
@@ -140,11 +157,10 @@
   }
   function videoOf(item) { return item.querySelector('.tk-video'); }
   function playBtnOf(item) { return item.querySelector('.tk-play'); }
-  function loadBtnOf(item) { return item.querySelector('.tk-load'); }
-  function statusOf(item) { return item.querySelector('.tk-status'); }
   function coverOf(item) { return item.querySelector('.tk-cover-blur'); }
-  function showStatus(item, msg) { var s = statusOf(item); if (s) { s.textContent = msg; s.hidden = false; } }
-  function hideStatus(item) { var s = statusOf(item); if (s) s.hidden = true; }
+  // fix149: feed par koi Tap-to-load pill / loading status NAHI -
+  // poster dikhta hai, download/retry khamoshi se peeche chalta hai.
+  function hideStatus(item) {}
   // fix38: a late download failure must not paint "Could not load
   // this video." over a video that has STARTED playing from a CDN
   // URL meanwhile (the stall fires while the video is stuck; the CDN
@@ -253,7 +269,10 @@
         if (active !== item) { finish(true); return; }
         if (r.ok && r.data && r.data.ok && r.data.url) {
           item.setAttribute('data-tk-local', r.data.url);
-          video.src = r.data.url; video.load(); safePlay(video); finish(true);
+          // fix149: CDN se video chal raha ho to beech mein src badal
+          // kar restart nahi - local loop/re-activation ke liye ready hai.
+          if (!isPlaying(video)) { video.src = r.data.url; video.load(); safePlay(video); }
+          finish(true);
           return;
         }
         // fix27: permanent failures fail at once — no retry can help
@@ -261,7 +280,6 @@
         // means the row is gone). Retrying them only spun the
         // spinner for ~9s on videos that can never load.
         if (r.status === 422 || r.status === 404) {
-          if (!isPlaying(video)) showStatus(item, 'Could not load this video.');
           finish(false);
           return;
         }
@@ -282,7 +300,6 @@
           }
           return;
         }
-        if (!isPlaying(video)) showStatus(item, 'Could not load this video.');
         finish(false);
       }).catch(function () {
         if (dlTimer) clearTimeout(dlTimer);
@@ -291,7 +308,6 @@
           setTimeout(function () { if (active === item) postDownload(attempt + 1); else finish(true); }, DL_BACKOFF[attempt] || 5000);
           return;
         }
-        if (!isPlaying(video)) showStatus(item, 'Could not load this video.');
         finish(false);
       });
     }
@@ -471,19 +487,31 @@
       if (r.ok && r.data && r.data.ok && r.data.url) item.setAttribute('data-tk-local', r.data.url);
     }).catch(function () { if (timer) clearTimeout(timer); });
   }
+  var retryTimer = null;
   function showLoadFallback(item) {
-    var loadBtn = loadBtnOf(item);
-    if (loadBtn) loadBtn.hidden = false;
-    hideStatus(item); // fix96: no loading text; the tap pill is the affordance
+    // fix149: pill KABHI nahi. Poster rehta hai aur active video ke
+    // liye download khamoshi se dobara try hota hai (backoff ke saath),
+    // taake recording mein koi fake UI na aaye aur video khud chal pare.
+    hideStatus(item);
+    if (active !== item || isPlaying(videoOf(item))) return;
+    var n = Number(item.dataset.tkRetry || 0) + 1;
+    if (n > 8) return; // bounded silent retries; poster tap dobara shuru karta hai
+    item.dataset.tkRetry = String(n);
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = setTimeout(function () {
+      retryTimer = null;
+      if (active !== item || isPlaying(videoOf(item))) return;
+      delete item.dataset.tkAutoDl;
+      goDownload(item);
+    }, Math.min(15000, 3000 * n));
   }
   // cmpdec7: the download path, shared by CDN exhaustion (tryUrls)
   // and the stall timeout — guarded so at most one auto-download runs
   // per activation.
   function goDownload(item) {
+    if (item.dataset.tkDlBusy) return;
     if (item.dataset.tkAutoDl) { showLoadFallback(item); return; }
     item.dataset.tkAutoDl = '1';
-    var loadBtn = loadBtnOf(item);
-    if (loadBtn) loadBtn.hidden = true;
     tryDownload(item, function (ok) { if (!ok) showLoadFallback(item); });
   }
 
@@ -622,7 +650,6 @@
       var av = videoOf(active);
       av.pause();
       var ab = playBtnOf(active); if (ab) ab.hidden = true;
-      var al = loadBtnOf(active); if (al) al.hidden = true;
       hideStatus(active);
     }
     if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
@@ -632,14 +659,18 @@
     active = item;
     var video = videoOf(item);
     video.style.opacity = '';
-    var loadBtn = loadBtnOf(item);
-    if (loadBtn) loadBtn.hidden = true;
     hideStatus(item);
     // cmpdec7: a fresh activation may retry the download (the cached
     // file lands in data-tk-local on success, so a retry only happens
     // when the previous attempt genuinely failed).
     delete item.dataset.tkAutoDl;
+    delete item.dataset.tkRetry;
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     tryUrls(item);
+    // fix149: local file nahi to CDN ke fail/stall ka wait nahi -
+    // download foran peeche shuru; CDN chal pare to download success
+    // playback ko interrupt nahi karega (tryDownload guard).
+    if ((item.getAttribute('data-tk-local') || '') === '') goDownload(item);
     armStall(item);
     // fix27: fill the prewarm queue (next 2) on every activation so
     // the queue refills as the user advances.
@@ -689,21 +720,16 @@
       }, 700);
     });
     video.addEventListener('click', function () {
-      if (video.paused) { safePlay(video); } else { video.pause(); }
+      if (video.readyState < 2 && !isPlaying(video)) {
+        // fix149: pill nahi hai - poster/video tap hi silent retry hai.
+        if ((item.getAttribute('data-tk-local') || '') !== '') { tryUrls(item); }
+        else { delete item.dataset.tkAutoDl; goDownload(item); }
+        safePlay(video);
+      } else if (video.paused) { safePlay(video); } else { video.pause(); }
     });
     if (playBtn) playBtn.addEventListener('click', function (ev) {
       ev.stopPropagation();
       if (video.paused) { safePlay(video); } else { video.pause(); }
-    });
-    var loadBtn = loadBtnOf(item);
-    if (loadBtn) loadBtn.addEventListener('click', function () {
-      // s9corr: manual tap reuses the same download (the pill is the
-      // retry affordance when the automatic attempt failed).
-      // cmpdec7: reset the per-activation guard so the tap always
-      // gets a fresh download attempt.
-      loadBtn.hidden = true;
-      delete item.dataset.tkAutoDl;
-      tryDownload(item, function (ok) { if (!ok && loadBtn) loadBtn.hidden = false; });
     });
     // cmpdec7 (P0-4): the blurred cover is the local thumbnail — if
     // it fails to load (a stale remote cover URL), retry once, then
