@@ -3933,3 +3933,15 @@ img,video{max-width:100%}
    pad16 = bar centre se 29.5 CSS. Card bottom padding 16->18
    (safe-area same) = 31.5 real barabar. Viewers+Followers. */
 .pa-viewers-sheet-card,.pa-followers-sheet-card{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+
+/* fix173 (user 01:40): Locations sheet bottom gap cut, section
+   neeche real opposite. Full screenshots measure (899x2048,
+   scale 2.288): sheet top ours 564 vs real 601, title/labels/bars
+   ours ~40 image px (17.5 CSS) upar, Other bar bottom se screen
+   bottom gap ours 93 image px (40.6 CSS = row margin 14.6 +
+   body pad 8 + card pad 18) vs real 56 (24.5 CSS). fix172 ne
+   pad barha kar gap aur zyada kar diya tha. Card padding-bottom
+   18->1 (17 CSS cut): bottom gap 23.6 real barabar, poora sheet
+   17 CSS neeche, top/title/rows/Other real ke opposite.
+   Viewers+Followers shared card dono. */
+.pa-viewers-sheet-card,.pa-followers-sheet-card{padding-bottom:calc(1px + env(safe-area-inset-bottom,0px))}
