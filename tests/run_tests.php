@@ -5240,7 +5240,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v194')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v195')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5896,6 +5896,8 @@ $shellHashes = [
     'insight-studio-v193' => ['app.js' => '5f248b8baf7d68e944479ea5658606bb', 'app.css' => '6163e6845f8d989babb3e33a3cb36150'],
     // fix179 (2026-12-12): splash logo size har mobile fit real jaisa - v194.
     'insight-studio-v194' => ['app.js' => '3b721780dee52c1fe87283d5082beb0b', 'app.css' => '6163e6845f8d989babb3e33a3cb36150'],
+    // fix180 (2026-12-12): app icon logo purana size splash chota barqarar - v195.
+    'insight-studio-v195' => ['app.js' => 'f0705d3e4aaf8a511083ba15c50f8dfa', 'app.css' => '6163e6845f8d989babb3e33a3cb36150'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -9000,8 +9002,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v194')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=194'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v195')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=195'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9039,8 +9041,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v194')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=194'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v195')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=195'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12635,7 +12637,7 @@ check('fix177: loading line full hide sab pages splash - reload/redirect/takeove
         && !str_contains($sw, 'self.skipWaiting()') && !str_contains($sw, 'self.clients.claim()')
         && str_contains($sw, "!res.redirected") && str_contains($sw, "c.put('/home', res)")
         && str_contains($i, "if (\$path === '/') \$path = '/home'")
-        && str_contains($sw, 'insight-studio-v194')
+        && str_contains($sw, 'insight-studio-v195')
         && substr_count(file_get_contents(__DIR__ . '/../views/layout.php'), "className='fx130-dots'") === 1
         && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "document.querySelector('.fx130-dots')");
 })());
@@ -12647,10 +12649,23 @@ check('fix179: splash logo size har mobile fit real jaisa - any icon padding zya
     // har mobile par box screen ke hisaab se scale hota hai, logo real
     // proportion mein rehta hai. Maskable (home screen icon) untouched.
     return md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'ef929296343bad8cf2ac1a5af565f720'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '2c6a8eff7bcb6fe9f93246d06739fae7'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '2c8d321f0f90c50b3b741ca312d1437e'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
         && str_contains(file_get_contents(__DIR__ . '/../views/auth/login.php'), '/app-icons/logo.png')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v194');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v195');
+})());
+
+check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 chota', (function (): bool {
+    // User 2026-12-12 15:29: Samsung A32 home screen app icon ka logo
+    // fix179 se chota ho gaya, splash size theek hai. Home/launcher icon
+    // 192 wala leta hai, splash 512 wala - is liye 192 (any + maskable)
+    // purana bara ink fraction .542 wapas, 512 (any + maskable) chota
+    // ink fraction .258 barqarar taake splash real jaisa rahe.
+    return md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '2c8d321f0f90c50b3b741ca312d1437e'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '9f0d21a4dd98a59abb7354109c107edb'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v195');
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";
