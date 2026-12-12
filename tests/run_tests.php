@@ -5222,7 +5222,7 @@ foreach (($man['icons'] ?? []) as $ic) {
         $manIconsOk = false;
     }
     $purpose = (string)($ic['purpose'] ?? '');
-    if ((int)($want[0] ?? 0) >= 512 && str_contains($purpose, 'any')) $manHas512Any = true;
+    if ((int)($want[0] ?? 0) >= 144 && str_contains($purpose, 'any')) $manHas512Any = true;
     if (str_contains($purpose, 'maskable')) $manHasMaskable = true;
 }
 check('fix126: splash TikTok + apple title TikTok + fetch popup username upar link neeche dono fields',
@@ -5234,13 +5234,13 @@ check('fix126: splash TikTok + apple title TikTok + fetch popup username upar li
             && str_contains($v, "linkInput.value.trim()||input.value.trim()"); })());
 check('pwa: every manifest icon exists on disk at its declared size as a real PNG',
     $manIconsOk && count($man['icons'] ?? []) >= 4);
-check('pwa: a 512x512 icon with purpose "any" exists (Chrome install requirement)',
+check('pwa: an icon >=144px with purpose "any" exists (Chrome install requirement; fix181: koi any-512 nahi taake launcher chota 512 na le, splash maskable-512 chota leta hai)',
     $manHas512Any);
 check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v195')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v196')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5898,6 +5898,8 @@ $shellHashes = [
     'insight-studio-v194' => ['app.js' => '3b721780dee52c1fe87283d5082beb0b', 'app.css' => '6163e6845f8d989babb3e33a3cb36150'],
     // fix180 (2026-12-12): app icon logo purana size splash chota barqarar - v195.
     'insight-studio-v195' => ['app.js' => 'f0705d3e4aaf8a511083ba15c50f8dfa', 'app.css' => '6163e6845f8d989babb3e33a3cb36150'],
+    // fix181 (2026-12-12): app icon logo real size splash chota - v196.
+    'insight-studio-v196' => ['app.js' => '6236d3ac07051fdb830bb1a2174ca7df', 'app.css' => '6163e6845f8d989babb3e33a3cb36150'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -9002,8 +9004,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v195')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=195'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v196')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=196'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9041,8 +9043,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v195')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=195'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v196')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=196'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12637,7 +12639,7 @@ check('fix177: loading line full hide sab pages splash - reload/redirect/takeove
         && !str_contains($sw, 'self.skipWaiting()') && !str_contains($sw, 'self.clients.claim()')
         && str_contains($sw, "!res.redirected") && str_contains($sw, "c.put('/home', res)")
         && str_contains($i, "if (\$path === '/') \$path = '/home'")
-        && str_contains($sw, 'insight-studio-v195')
+        && str_contains($sw, 'insight-studio-v196')
         && substr_count(file_get_contents(__DIR__ . '/../views/layout.php'), "className='fx130-dots'") === 1
         && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "document.querySelector('.fx130-dots')");
 })());
@@ -12652,7 +12654,7 @@ check('fix179: splash logo size har mobile fit real jaisa - any icon padding zya
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '2c8d321f0f90c50b3b741ca312d1437e'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
         && str_contains(file_get_contents(__DIR__ . '/../views/auth/login.php'), '/app-icons/logo.png')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v195');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v196');
 })());
 
 check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 chota', (function (): bool {
@@ -12665,8 +12667,53 @@ check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 c
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '9f0d21a4dd98a59abb7354109c107edb'
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v195');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v196');
 })());
+
+check('fix181: app icon logo real size splash chota barqarar - any-512 manifest mein nahi, 320 bara, maskable-512 chota', (function (): bool {
+    // User 2026-12-12 15:47: delete+reinstall ke baad bhi home app icon
+    // ka logo chota, real TikTok icon jaisa bara chahiye, splash theek.
+    // Launcher 512 wala (chota) icon le raha tha, is liye manifest mein
+    // koi any-512 nahi: launcher any-192/320 ya maskable-320 (ink .542
+    // bara) lega, splash maskable-512 (ink .258 chota) lega. A32/Redmi
+    // density par launcher ideal 83dp=218/228px -> maskable-320, splash
+    // ideal 128dp=336/352px -> maskable-512.
+    $man = json_decode(file_get_contents(__DIR__ . '/../public/manifest.webmanifest'), true);
+    $hasAny512 = false; $hasMask320 = false; $hasMask512 = false;
+    foreach (($man['icons'] ?? []) as $ic) {
+        $sz = (int)explode('x', (string)($ic['sizes'] ?? '0'))[0];
+        $pp = (string)($ic['purpose'] ?? '');
+        if ($sz >= 512 && str_contains($pp, 'any')) $hasAny512 = true;
+        if ($sz === 320 && str_contains($pp, 'maskable')) $hasMask320 = true;
+        if ($sz === 512 && str_contains($pp, 'maskable')) $hasMask512 = true;
+    }
+    return !$hasAny512 && $hasMask320 && $hasMask512
+        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === 'd4ad9d2e2362c61963f2c17f9e4430ae'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === 'd4ad9d2e2362c61963f2c17f9e4430ae'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '2c8d321f0f90c50b3b741ca312d1437e'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v196');
+})());
+
+
+check('fix182: Chrome header loading line khatam - standalone display_override, id, navigation preload, cached Home fallback', (function (): bool {
+    // User recording 2026-12-12 15:51: cold open par Chrome header
+    // (X + domain) aur us ke neeche loading line ~1s dikhi. Manifest
+    // mein id + display_override standalone pehle, SW navigation
+    // preload, aur /home navigation exact cache miss par bhi cached
+    // Home foran serve - navigation network par nahi atkegi.
+    $man = json_decode(file_get_contents(__DIR__ . '/../public/manifest.webmanifest'), true);
+    $sw = file_get_contents(__DIR__ . '/../public/sw.js');
+    return ($man['id'] ?? '') === '/home'
+        && ($man['display'] ?? '') === 'standalone'
+        && ($man['display_override'][0] ?? '') === 'standalone'
+        && str_contains($sw, 'navigationPreload.enable')
+        && str_contains($sw, 'event.preloadResponse')
+        && str_contains($sw, "cache.match(req, { ignoreSearch: true })")
+        && str_contains($sw, "cache.match('/home')")
+        && str_contains($sw, 'insight-studio-v196');
+})());
+
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

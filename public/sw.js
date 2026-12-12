@@ -351,16 +351,18 @@
 // fix177: loading line full hide sab pages splash - v192.
 // fix178: nayi splash khatam purani wapas - v193.
 // fix179: splash logo size har mobile fit real jaisa - v194.
-// fix180: app icon logo purana size splash chota barqarar - v195.
-const CACHE = 'insight-studio-v195';
+// fix181: app icon logo real size splash chota barqarar - v196.
+const CACHE = 'insight-studio-v196';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=195',
-  '/assets/js/app.js?v=195',
+  '/assets/css/app.css?v=196',
+  '/assets/js/app.js?v=196',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
+  '/app-icons/icon-320.png',
+  '/app-icons/icon-maskable-320.png',
   '/assets/img/rail-heart.png',
   '/assets/img/rail-comment.png',
   '/assets/img/rail-bookmark.png',
@@ -414,6 +416,11 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  // fix182: navigation preload - cold open par network pehle se
+  // shuru, Chrome header/loading line ka mauqa kam.
+  if (self.registration.navigationPreload) {
+    event.waitUntil(self.registration.navigationPreload.enable().catch(() => {}));
+  }
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE && k !== VIDEO_CACHE && k !== MEDIA_CACHE).map((k) => caches.delete(k)))
@@ -520,8 +527,13 @@ self.addEventListener('fetch', (event) => {
   if (instantPage) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      const hit = await cache.match(req);
-      const net = fetch(req).then((res) => {
+      // fix182: exact miss par bhi cached Home foran - cold open
+      // navigation network par atke to Chrome header + loading line
+      // dikhata hai (user recording 15:51). Query wala start_url bhi
+      // ignoreSearch se cached page le leta hai.
+      const hit = await cache.match(req, { ignoreSearch: true })
+        || (url.pathname === '/home' ? await cache.match('/home') : null);
+      const net = (event.preloadResponse ? event.preloadResponse.then((r) => r || fetch(req)) : fetch(req)).then((res) => {
         if (res.ok) cache.put(req, res.clone());
         return res;
       }).catch(() => hit || cache.match('/offline'));
