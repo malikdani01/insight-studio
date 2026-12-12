@@ -20,14 +20,14 @@
    Chrome ki white loading line lambi rakhi thi; swap se text foran. */ ?>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/assets/css/app.css?v=192">
+<link rel="stylesheet" href="/assets/css/app.css?v=193">
 <?php /* fix129: rail icons + splash preload - splash ke baad Home
    video/icons instant, load wait nahi. */ ?>
 <link rel="preload" as="image" href="/assets/img/rail-heart.png">
 <link rel="preload" as="image" href="/assets/img/rail-comment.png">
 <link rel="preload" as="image" href="/assets/img/rail-bookmark.png">
 <link rel="preload" as="image" href="/assets/img/rail-share-real.png">
-<link rel="preload" as="image" href="/app-icons/splash.jpg?v=192">
+<link rel="preload" as="image" href="/app-icons/splash.jpg">
 <link rel="manifest" href="/manifest.webmanifest">
 <?php /* fix132: instant nav prerender/prefetch main pages */ ?>
 <?php /* fix135: har internal page link prerender (touch/hover par) -
@@ -50,13 +50,14 @@
 <link rel="apple-touch-icon" href="/app-icons/apple-touch-icon.png">
 </head>
 <body>
-<?php /* fix176 (user 2026-12-12 14:24): exact nayi splash screen
-   (user image 943x2047) purani ki jagah - sirf EK splash, double
-   nahi. App open (standalone Home) par pehle exact splash image
-   full-screen fit har screen height/width par, phir black loading
-   dots (fix175 Studio walay), phir Home video instant play.
-   Session mein ek dafa, back/refresh par nahi. */ ?>
-<script>(function(){try{var standalone=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;if(!standalone)return;if(location.pathname!=='/home'&&location.pathname!=='/')return;if(sessionStorage.getItem('fx176-splash')||document.querySelector('.fx176-splash'))return;sessionStorage.setItem('fx176-splash','1'); /* fix177: sirf EK splash, purani/double kabhi nahi */var sp=document.createElement('div');sp.className='fx176-splash';sp.innerHTML='<img src="/app-icons/splash.jpg?v=192" alt="">';document.body.appendChild(sp);setTimeout(function(){sp.remove();var d=document.createElement('div');d.className='fx130-dots';d.innerHTML='<i></i><i></i>';document.body.appendChild(d);setTimeout(function(){d.remove();var v=document.querySelector('video');if(v){try{v.muted=true;var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});}catch(e){}}},500);},600); /* fix176: exact splash, phir black dots thoda, phir Home video instant play */}catch(e){}})();</script>
+<?php /* fix178 (user 2026-12-12 14:54): nayi splash bilkul khatam,
+   purana splash system wapas (fix151 wala). Double splash ki wajah
+   yahi thi: Chrome PWA ka apna icon splash + fix176 ki in-app splash
+   image dobara. Ab in-app splash image bilkul nahi; sirf EK splash
+   (Chrome PWA wala), us ke baad black dots 500ms (fix175 Studio
+   walay size/colour/gap/animation), phir Home video instant play.
+   Standalone Home par session mein ek dafa, back/refresh par nahi. */ ?>
+<script>(function(){try{var standalone=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;if(!standalone)return;if(location.pathname!=='/home'&&location.pathname!=='/')return;if(sessionStorage.getItem('fx124-splash')||document.querySelector('.fx130-dots'))return;sessionStorage.setItem('fx124-splash','1');var sp=document.createElement('div');sp.className='fx130-dots';sp.innerHTML='<i></i><i></i>';document.body.appendChild(sp);setTimeout(function(){sp.remove();var v=document.querySelector('video');if(v){try{v.muted=true;var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});}catch(e){}}},500); /* fix175: black dots thoda, phir Home video instant play */}catch(e){}})();</script>
 <div class="app<?= !empty($hideChrome) ? ' no-chrome' : '' ?>">
   <?php if (!empty($user) && empty($hideChrome)): ?>
   <header class="topbar">
@@ -95,6 +96,6 @@
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
   <?php endif; ?>
 </div>
-<script src="/assets/js/app.js?v=192"></script>
+<script src="/assets/js/app.js?v=193"></script>
 </body>
 </html>

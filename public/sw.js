@@ -349,20 +349,21 @@
 // fix175: splash Home loading dots Studio jaisay - v190.
 // fix176: exact nayi splash purani khatam fit har screen - v191.
 // fix177: loading line full hide sab pages splash - v192.
-const CACHE = 'insight-studio-v192';
+// fix178: nayi splash khatam purani wapas - v193.
+const CACHE = 'insight-studio-v193';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=192',
-  '/assets/js/app.js?v=192',
+  '/assets/css/app.css?v=193',
+  '/assets/js/app.js?v=193',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',
   '/assets/img/rail-comment.png',
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
-  '/app-icons/splash.jpg?v=192',
+  '/app-icons/splash.jpg',
   '/assets/img/pf-edit.png',
   '/assets/img/pf-calendar.png',
   '/assets/img/pf-add-friends.png',

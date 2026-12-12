@@ -137,7 +137,8 @@
 // fix175: splash Home loading dots Studio jaisay - v190.
 // fix176: exact nayi splash purani khatam fit har screen - v191.
 // fix177: loading line full hide sab pages splash - v192.
-const SHELL_VERSION = 'insight-studio-v192';
+// fix178: nayi splash khatam purani wapas - v193.
+const SHELL_VERSION = 'insight-studio-v193';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
