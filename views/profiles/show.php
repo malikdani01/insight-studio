@@ -354,7 +354,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     genBtn.addEventListener('click',function(){
       genBtn.disabled=true; show('Generating… purani profile replace ho rahi hai');
       post('/profiles/generate','csrf='+encodeURIComponent(csrf)+'&ajax=1&job='+jobId+'&replace_profile_id=<?= (int)$p['id'] ?>').then(function(r){
-        if(r.ok&&r.data.ok&&r.data.redirect){window.location.href=r.data.redirect;return;}
+        if(r.ok&&r.data.ok&&r.data.redirect){if(!(window.__fxGo&&window.__fxGo(r.data.redirect)))window.location.href=r.data.redirect;return;} // fix177: soft nav, loading line nahi
         show((r.data&&r.data.error)||'Generate nahi hua.');genBtn.disabled=false;
       }).catch(function(){show('Generate nahi hua.');genBtn.disabled=false;});
     });

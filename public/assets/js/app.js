@@ -136,7 +136,8 @@
 // fix172: sheet bottom gap real barabar - v187 (app.css only; bump).
 // fix175: splash Home loading dots Studio jaisay - v190.
 // fix176: exact nayi splash purani khatam fit har screen - v191.
-const SHELL_VERSION = 'insight-studio-v191';
+// fix177: loading line full hide sab pages splash - v192.
+const SHELL_VERSION = 'insight-studio-v192';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -421,20 +422,43 @@ document.addEventListener('DOMContentLoaded', () => {
       // badle to ek dafa reload (per version guard), Editor Mode mein
       // kabhi nahi taake unsaved kaam na jaye. fix147 phone par cache
       // ki wajah se nahi dikha tha.
-      let fx148HadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        setTimeout(syncPermanentVideos, 4000);
-        if (!fx148HadController) { fx148HadController = true; return; }
+      // fix177 (user 2026-12-12 14:39): loading line FULL hide, sab
+      // pages, splash par bhi. location.reload kabhi nahi - wahi
+      // Chrome ki upar wali line lata tha. Naya shell mile to soft
+      // refresh (CSS + page swap, bina navigation) - line ka mauqa
+      // hi nahi. Editor Mode mein kabhi nahi.
+      let fx177HadController = !!navigator.serviceWorker.controller;
+      const fx177Soft = () => {
         try {
           if (location.search.includes('mode=edit')) return;
-          const k = 'fx148-shell-' + SHELL_VERSION;
+          const k = 'fx177-shell-' + SHELL_VERSION;
           if (sessionStorage.getItem(k)) return;
           sessionStorage.setItem(k, '1');
-          location.reload();
-        } catch (e) { /* guard fail - reload loop se bachna pehle */ }
+          if (window.__fxSoftRefresh) window.__fxSoftRefresh();
+        } catch (e) { /* soft fail - wahi page, line kabhi nahi */ }
+      };
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        setTimeout(syncPermanentVideos, 4000);
+        if (!fx177HadController) { fx177HadController = true; return; }
+        fx177Soft();
       });
+      // fix177: naya worker open page ko takeover nahi karta (sw.js
+      // skipWaiting/claim nahi), is liye foreground par shell version
+      // check - naya ho to soft refresh, reload/line kabhi nahi.
+      let fx177CheckedAt = 0;
+      const fx177CheckShell = () => {
+        const now = Date.now();
+        if (now - fx177CheckedAt < 60000) return;
+        fx177CheckedAt = now;
+        fetch('/sw.js', { credentials: 'same-origin', cache: 'no-store' })
+          .then((r) => r.ok ? r.text() : '')
+          .then((t) => {
+            const m = /insight-studio-v\d+/.exec(t || '');
+            if (m && m[0] !== SHELL_VERSION) fx177Soft();
+          }).catch(() => {});
+      };
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) { try { reg.update(); } catch (e) {} }
+        if (!document.hidden) { try { reg.update(); } catch (e) {} fx177CheckShell(); }
       });
     }).catch(() => { /* offline/PWA unavailable; app still works */ });
   }
@@ -3240,7 +3264,7 @@ window.__fxPtrInit = function () {
         return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin', body: body })
           .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
       };
-      var pfFail = function () { location.reload(); };
+      var pfFail = function () { if (window.__fxSoftRefresh) window.__fxSoftRefresh(); }; // fix177: reload/loading line kabhi nahi
       pfPost('/profiles/fetch', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&replace_profile_id=' + encodeURIComponent(pfId) + '&profile_username=' + encodeURIComponent(pfUser)).then(function (r) {
         if (!r.ok || !r.data.ok || !r.data.job_id) { pfFail(); return; }
         var jobId = r.data.job_id;
@@ -3249,14 +3273,14 @@ window.__fxPtrInit = function () {
             if (d.status === 'complete') {
               clearInterval(poll);
               pfPost('/profiles/generate', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&job=' + jobId + '&replace_profile_id=' + encodeURIComponent(pfId)).then(function (g) {
-                if (g.ok && g.data.ok && g.data.redirect) location.href = g.data.redirect; else pfFail();
+                if (g.ok && g.data.ok && g.data.redirect) { if (!(window.__fxGo && window.__fxGo(g.data.redirect))) location.href = g.data.redirect; } else pfFail(); // fix177: SPA soft nav, loading line nahi
               }).catch(pfFail);
             } else if (d.status === 'failed' || d.ok === false) { clearInterval(poll); pfFail(); }
           }).catch(function () {});
         }, 3000);
       }).catch(pfFail);
     } else {
-      setTimeout(function () { location.reload(); }, 900);
+      setTimeout(function () { if (window.__fxSoftRefresh) window.__fxSoftRefresh(); }, 900); // fix177: reload/loading line kabhi nahi
     }
   }
   document.addEventListener('touchend', end, { passive: true });
@@ -3495,6 +3519,36 @@ try { window.__fxPtrInit(); } catch (e) {}
       if (pending) { var p2 = pending; pending = null; go(p2.u, p2.push, p2.isBack); }
     });
   }
+  // fix177: soft refresh/go - reload/full navigation (Chrome loading
+  // line) ke baghair naya page/CSS. Sab pages par line full hide.
+  window.__fxGo = function (path) {
+    try {
+      var u = new URL(path, location.href);
+      if (u.origin !== location.origin || !OK.test(u.pathname) || /[?&]mode=edit/.test(u.search)) return false;
+      go(u, true, false);
+      return true;
+    } catch (e) { return false; }
+  };
+  window.__fxSoftRefresh = function () {
+    try {
+      if (/[?&]mode=edit/.test(location.search) || busy) return false;
+      var path = location.pathname === '/' ? '/home' : location.pathname;
+      if (!OK.test(path)) return false;
+      var u = new URL(path + location.search, location.href);
+      // cache-bust query: SWR cached purana HTML nahi, fresh shell/CSS
+      fetch(path + location.search + (location.search ? '&' : '?') + '__fxshell=' + Date.now(),
+        { credentials: 'same-origin', headers: { 'X-SPA': '1' } })
+        .then(function (r) { return r.ok ? r.text() : null; })
+        .then(function (html) {
+          if (!html) return;
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          var nl = doc.querySelector('link[href*="app.css"]'), cl = document.querySelector('link[href*="app.css"]');
+          if (nl && cl && nl.getAttribute('href') !== cl.getAttribute('href')) cl.setAttribute('href', nl.getAttribute('href'));
+          swap(html, u, false, false);
+        }).catch(function () {});
+      return true;
+    } catch (e) { return false; }
+  };
   // fix135 data preload: page settle hone ke baad idle mein main
   // pages ka data cache - tap par instant, line nahi. Slow/save-data
   // connection par nahi (images se compete na kare).

@@ -5240,7 +5240,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v191')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v192')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5890,6 +5890,8 @@ $shellHashes = [
     'insight-studio-v190' => ['app.js' => '4e0f17c5a1a75ab67019ba9c4aaa924d', 'app.css' => 'd5232d22f5d1bfc8e313110a4f3f5074'],
     // fix176 (2026-12-12): exact nayi splash purani khatam - v191.
     'insight-studio-v191' => ['app.js' => 'd88e10328d98ad5cf3f1f54f64fcfb14', 'app.css' => '0f89f4a7d92f072d08894887730d4f50'],
+    // fix177 (2026-12-12): loading line full hide sab pages splash - v192.
+    'insight-studio-v192' => ['app.js' => '51011fa9377b8c89521f9159902ce89f', 'app.css' => '0f89f4a7d92f072d08894887730d4f50'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -8994,8 +8996,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v191')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=191'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v192')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=192'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9033,8 +9035,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v191')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=191'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v192')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=192'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12219,7 +12221,7 @@ foreach ($f68BkPrev as $k => $v) {
 // dead worker shows the true state instead of a frozen spinner.
 $f68NewSrc = (string)file_get_contents(__DIR__ . '/../views/boards/new.php');
 check('fix68: fetch-status poll reloads on !ok (vanished job shows the true state, not a frozen spinner)',
-    str_contains($f68NewSrc, "if (!d || !d.ok) { clearInterval(poll); window.location.reload(); return; }"));
+    str_contains($f68NewSrc, "if (!d || !d.ok) { clearInterval(poll); if (window.__fxSoftRefresh) window.__fxSoftRefresh(); return; }"));
 
 // --- fix78 (2026-12-09): Draft/Temporary pill clears after a
 // correct-and-save (board + Profile Analytics); back button returns
@@ -12389,7 +12391,7 @@ check('fix125: permanent login remember token + seedha Home', (function (): bool
     $a = file_get_contents(__DIR__ . '/../src/Auth.php');
     $i = file_get_contents(__DIR__ . '/../public/index.php');
     return str_contains($a, 'REMEMBER_LIFETIME') && str_contains($a, 'restoreFromRemember')
-        && str_contains($a, 'DELETE FROM remember_tokens') && str_contains($i, "redirect('/home')");
+        && str_contains($a, 'DELETE FROM remember_tokens') && str_contains($i, "if (\$path === '/') \$path = '/home'");
 })());
 check('fix125: pencil popup fetch/generate, stars panel, person editor, views edit', (function (): bool {
     $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
@@ -12406,7 +12408,7 @@ check('fix128: root splash->Home, Studio Panel sirf /dashboard, permanent video 
     $sw = file_get_contents(__DIR__ . '/../public/sw.js');
     $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
     $man = json_decode(file_get_contents(__DIR__ . '/../public/manifest.webmanifest'), true);
-    return str_contains($i, "if (\$path === '/') redirect('/home')")
+    return str_contains($i, "if (\$path === '/') \$path = '/home'")
         && str_contains($i, '/api/permanent-videos')
         && ($man['start_url'] ?? '') === '/home'
         && str_contains($sw, "VIDEO_CACHE = 'insight-studio-videos-v1'")
@@ -12614,10 +12616,25 @@ check('fix176: exact nayi splash purani khatam fit har screen, phir dots, phir H
         && str_contains($css, '.fx176-splash img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}')
         && !str_contains($css, '.fx124-splash') && !str_contains($css, '.fx150-splash')
         && str_contains($lay, "sp.className='fx176-splash'")
-        && str_contains($lay, '/app-icons/splash.jpg?v=191')
+        && str_contains($lay, '/app-icons/splash.jpg?v=192')
         && str_contains($lay, "d.className='fx130-dots'")
         && substr_count($lay, "className='fx176-splash'") === 1
         && md5_file(__DIR__ . '/../public/app-icons/splash.jpg') === '8de6174a66b0ee52e32c597f214891be';
+})());
+
+check('fix177: loading line full hide sab pages splash - reload/redirect/takeover kabhi nahi, soft refresh, Home precache', (function (): bool {
+    $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    $sw = file_get_contents(__DIR__ . '/../public/sw.js');
+    $i = file_get_contents(__DIR__ . '/../public/index.php');
+    return !str_contains($js, 'location.reload()')
+        && str_contains($js, 'window.__fxSoftRefresh') && str_contains($js, 'window.__fxGo')
+        && str_contains($js, 'fx177CheckShell')
+        && !str_contains($sw, 'self.skipWaiting()') && !str_contains($sw, 'self.clients.claim()')
+        && str_contains($sw, "!res.redirected") && str_contains($sw, "c.put('/home', res)")
+        && str_contains($i, "if (\$path === '/') \$path = '/home'")
+        && str_contains($sw, 'insight-studio-v192')
+        && substr_count(file_get_contents(__DIR__ . '/../views/layout.php'), "className='fx176-splash'") === 1
+        && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "document.querySelector('.fx176-splash')");
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";

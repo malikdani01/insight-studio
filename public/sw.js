@@ -348,20 +348,21 @@
 // fix172: sheet bottom gap real barabar - v187.
 // fix175: splash Home loading dots Studio jaisay - v190.
 // fix176: exact nayi splash purani khatam fit har screen - v191.
-const CACHE = 'insight-studio-v191';
+// fix177: loading line full hide sab pages splash - v192.
+const CACHE = 'insight-studio-v192';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=191',
-  '/assets/js/app.js?v=191',
+  '/assets/css/app.css?v=192',
+  '/assets/js/app.js?v=192',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',
   '/assets/img/rail-comment.png',
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
-  '/app-icons/splash.jpg?v=191',
+  '/app-icons/splash.jpg?v=192',
   '/assets/img/pf-edit.png',
   '/assets/img/pf-calendar.png',
   '/assets/img/pf-add-friends.png',
@@ -395,7 +396,17 @@ self.addEventListener('install', (event) => {
           )
         )
       )
-      .then(() => self.skipWaiting())
+      // fix177: skipWaiting/clients.claim NAHI - naya worker open page
+      // ko takeover karke controllerchange reload (Chrome loading
+      // line) lata tha. Naya shell aglay app open par khud lagega.
+      .then(() => fetch('/home', { credentials: 'same-origin' }).then((res) => {
+        // fix177: app open par Home HTML cache se instant - splash par
+        // loading line ka mauqa nahi. Login redirect wala response
+        // kabhi cache nahi (redirected check).
+        if (res.ok && !res.redirected && new URL(res.url).pathname === '/home') {
+          return caches.open(CACHE).then((c) => c.put('/home', res));
+        }
+      }).catch(() => {}))
   );
 });
 
@@ -403,7 +414,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE && k !== VIDEO_CACHE && k !== MEDIA_CACHE).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    ) // fix177: clients.claim nahi - open page reload/line kabhi nahi
   );
 });
 

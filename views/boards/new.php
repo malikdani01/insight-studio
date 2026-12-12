@@ -665,11 +665,11 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
           // quit. Reload instead: the server renders the TRUE state
           // (the failure banner, or the clean form when the job is
           // gone), and a still-running job just resumes polling.
-          if (!d || !d.ok) { clearInterval(poll); window.location.reload(); return; }
+          if (!d || !d.ok) { clearInterval(poll); if (window.__fxSoftRefresh) window.__fxSoftRefresh(); return; } // fix177: reload/loading line kabhi nahi
           if (pollText && d.progress_text) pollText.textContent = d.progress_text;
           if (d.status === 'complete' || d.status === 'failed') {
             clearInterval(poll);
-            window.location.reload();
+            if (window.__fxSoftRefresh) window.__fxSoftRefresh(); // fix177: reload/loading line kabhi nahi
           }
         })
         .catch(function () { /* next poll retries; a dead worker is swept server-side */ });

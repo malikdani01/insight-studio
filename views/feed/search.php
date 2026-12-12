@@ -71,7 +71,7 @@ $personSvg = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx
   if (!back) return;
   back.addEventListener('click', function () {
     if (window.history.length > 1) window.history.back();
-    else window.location.href = '/home';
+    else if (!(window.__fxGo && window.__fxGo('/home'))) window.location.href = '/home'; // fix177: soft nav, loading line nahi
   });
   // A stored avatar/cover URL can 404 (e.g. an expired CDN URL or a
   // fixture-only test path) — a failed image is removed so the grey

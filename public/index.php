@@ -281,7 +281,7 @@ $wid = Auth::workspaceId();
 if (!$wid) { http_response_code(403); echo 'Your account has no workspace. Contact the workspace owner.'; exit; }
 $ws = Database::pdo()->query('SELECT * FROM workspaces WHERE id=' . (int)$wid)->fetch();
 
-if ($path === '/') redirect('/home'); // fix128: app open splash -> Home, Studio Panel sirf calendar icon se
+if ($path === '/') $path = '/home'; // fix177: root par redirect nahi (dusri navigation = Chrome loading line splash par) - Home seedha yahin serve, Studio Panel sirf calendar icon se
 if ($path === '/api/permanent-videos' && $method === 'GET') {
     FeedWarmupService::maybeRequestWarmup($wid);
     header('Content-Type: application/json');
