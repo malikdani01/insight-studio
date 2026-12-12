@@ -3964,3 +3964,15 @@ img,video{max-width:100%}
 .fx154-cards>div{height:151px}
 .fx154-cards>div:nth-child(2){height:111px}
 .fx154-cards>div:nth-child(3){height:386px}
+
+/* fix175 (user 2026-12-12 14:11): splash ke baad Home loading dots
+   Studio walay exact - pehle 8px, gap 7, upar-neeche bounce .7s,
+   red pehle. Ab Studio fix174 jaisay: dot 10px, centres 11 CSS
+   (gap 1), cyan #25f4ee left / red #fe2c55 right, swap animation
+   .55s scale .85 - dono ek dusre ki jagah cross karte hain. */
+@keyframes fx175-swap-a{0%,100%{transform:translateX(0) scale(1)}50%{transform:translateX(11px) scale(.85)}}
+@keyframes fx175-swap-b{0%,100%{transform:translateX(0) scale(.85)}50%{transform:translateX(-11px) scale(1)}}
+.fx130-dots{gap:1px}
+.fx130-dots i{width:10px;height:10px;flex:none}
+.fx130-dots i:nth-child(1){background:#25f4ee;animation:fx175-swap-a .55s ease-in-out infinite}
+.fx130-dots i:nth-child(2){background:#fe2c55;animation:fx175-swap-b .55s ease-in-out infinite;animation-delay:0s}

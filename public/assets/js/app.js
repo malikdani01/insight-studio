@@ -134,8 +134,8 @@
 // fix170: info icon har jagah same size dummy - v185 (app.css only; bump).
 // fix171: Locations X + sheet top white khatam - v186 (app.css only; bump).
 // fix172: sheet bottom gap real barabar - v187 (app.css only; bump).
-// fix174: Studio loading dots size color cards 1s - v189.
-const SHELL_VERSION = 'insight-studio-v189';
+// fix175: splash Home loading dots Studio jaisay - v190.
+const SHELL_VERSION = 'insight-studio-v190';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3101,11 +3101,11 @@ window.__fxPageInit = function (isBack) {
   // real exact - page right se slide-in, header (back/TikTok Studio/
   // gear) foran, blank #f2f2f2 body par centre red/cyan dots swap,
   // phir Posts/LIVE tabs, dots chalte rahen, phir white section
-  // cards dots ke saath, phir content. Sirf pehli dafa per session
-  // (load-once rule), back/Editor par kabhi nahi.
-  if (/\/studio$/.test(path) && !edit && once('fx154-studio')) {
+  // cards dots ke saath, phir content. fix175 (user 14:14): har
+  // click par loading - load-once gate hata diya, back/Editor nahi.
+  if (/\/studio$/.test(path) && !edit) {
     var sp = document.querySelector('.pf-studio-page');
-    if (sp) {
+    if (sp && !sp.querySelector('.fx154-studio-ov')) {
       sp.classList.add('fx154-studio-load');
       var ov = document.createElement('div');
       ov.className = 'fx154-studio-ov'; ov.setAttribute('aria-hidden', 'true');

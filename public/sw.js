@@ -346,14 +346,14 @@
 // fix170: info icon har jagah same size dummy - v185.
 // fix171: Locations X position size gap color + sheet top white khatam - v186.
 // fix172: sheet bottom gap real barabar - v187.
-// fix174: Studio loading dots size color cards 1s - v189.
-const CACHE = 'insight-studio-v189';
+// fix175: splash Home loading dots Studio jaisay - v190.
+const CACHE = 'insight-studio-v190';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=189',
-  '/assets/js/app.js?v=189',
+  '/assets/css/app.css?v=190',
+  '/assets/js/app.js?v=190',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',
