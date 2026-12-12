@@ -5244,7 +5244,7 @@ check('pwa: fix188 koi maskable icon nahi (splash maskable bara utha raha tha, s
     !$manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v201')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v202')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5914,6 +5914,8 @@ $shellHashes = [
     'insight-studio-v200' => ['app.js' => '0ad453bcfbee858d00e9d5109c823026', 'app.css' => '501e62c6e43f0a4424ab9623e8045a3b'],
     // fix190 (2026-12-12): app icon logo mamuli minimum chota splash lock + Studio tabs foran - v201.
     'insight-studio-v201' => ['app.js' => '2f80075a63d235a59180dda586d686d1', 'app.css' => '27647791957cae04afa9649379322bea'],
+    // fix192 (2026-12-12): app icon logo aur mamuli minimum chota splash lock - v202.
+    'insight-studio-v202' => ['app.js' => 'ec294f4fe78d3127886f871d86db5c9a', 'app.css' => '27647791957cae04afa9649379322bea'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -9017,8 +9019,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=201'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=202'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9056,8 +9058,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=201'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=202'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12652,7 +12654,7 @@ check('fix177: loading line full hide sab pages splash - reload/redirect/takeove
         && !str_contains($sw, 'self.skipWaiting()') && !str_contains($sw, 'self.clients.claim()')
         && str_contains($sw, "!res.redirected") && str_contains($sw, "c.put('/home', res)")
         && str_contains($i, "if (\$path === '/') \$path = '/home'")
-        && str_contains($sw, 'insight-studio-v201')
+        && str_contains($sw, 'insight-studio-v202')
         && substr_count(file_get_contents(__DIR__ . '/../views/layout.php'), "className='fx130-dots'") === 1
         && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "document.querySelector('.fx130-dots')");
 })());
@@ -12664,10 +12666,10 @@ check('fix179: splash logo size har mobile fit real jaisa - any icon padding zya
     // har mobile par box screen ke hisaab se scale hota hai, logo real
     // proportion mein rehta hai. Maskable (home screen icon) untouched.
     return md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '7a3c66fb464403bc28f52cd0519e4918'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
         && str_contains(file_get_contents(__DIR__ . '/../views/auth/login.php'), '/app-icons/logo.png')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202');
 })());
 
 check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 chota', (function (): bool {
@@ -12676,11 +12678,11 @@ check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 c
     // 192 wala leta hai, splash 512 wala - is liye 192 (any + maskable)
     // purana bara ink fraction .542 wapas, 512 (any + maskable) chota
     // ink fraction .258 barqarar taake splash real jaisa rahe.
-    return md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '7a3c66fb464403bc28f52cd0519e4918'
+    return md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '93e770fa7bd8a8d58f026cc97f87b99f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202');
 })());
 
 check('fix181: app icon logo real size splash chota barqarar - any-512 manifest mein nahi, 320 bara, maskable-512 chota', (function (): bool {
@@ -12701,11 +12703,11 @@ check('fix181: app icon logo real size splash chota barqarar - any-512 manifest 
         if ($sz === 512 && str_contains($pp, 'maskable')) $hasMask512 = true;
     }
     return $hasAny512 && !$hasMask320 && !$hasMask512 // fix188: tamam maskable khatam - any-512 chota splash, any-320 bara launcher
-        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === 'c49756d6455975b73fadc38147e541e7'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '7a3c66fb464403bc28f52cd0519e4918'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202');
 })());
 
 
@@ -12724,7 +12726,7 @@ check('fix182: Chrome header loading line khatam - standalone display_override, 
         && str_contains($sw, 'event.preloadResponse')
         && str_contains($sw, "cache.match(req, { ignoreSearch: true })")
         && str_contains($sw, "cache.match('/home')")
-        && str_contains($sw, 'insight-studio-v201');
+        && str_contains($sw, 'insight-studio-v202');
 })());
 
 
@@ -12746,7 +12748,7 @@ check('fix183: Studio open seedha no slide, back par right slide - loading seque
         && str_contains($js, "sp.classList.add('fx154-studio-load', 'fx154-tabs')")
         && str_contains($js, "sp.classList.add('fx154-cards-on'); }, 600)")
         && str_contains($js, "}, 1000); // fix174 1s baad page open")
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202');
 })());
 
 check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (function (): bool {
@@ -12754,13 +12756,13 @@ check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (fu
     // (any/maskable 192+320, apple-touch) supplied image se ink
     // fraction ~.68 bara real fit; splash maskable-512 ink .258
     // chota bilkul untouched.
-    return md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '7a3c66fb464403bc28f52cd0519e4918'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === 'c49756d6455975b73fadc38147e541e7'
+    return md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '93e770fa7bd8a8d58f026cc97f87b99f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
-        && md5_file(__DIR__ . '/../public/app-icons/apple-touch-icon.png') === '687413730969a0ce60ed5aea3baae598'
+        && md5_file(__DIR__ . '/../public/app-icons/apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202');
 })());
 
 check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (function (): bool {
@@ -12776,7 +12778,7 @@ check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (fu
         && str_contains($css, '.fx185-avatar{position:absolute;left:19px;left:4.78cqw;top:92px;top:23.46cqw')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-head-real.jpg')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-list-real.jpg')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202');
 })());
 
 check('fix186: app icon logo real size splash chota barqarar manifest decouple', (function (): bool {
@@ -12791,8 +12793,8 @@ check('fix186: app icon logo real size splash chota barqarar manifest decouple',
         && !str_contains($man, 'maskable')
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === 'c49756d6455975b73fadc38147e541e7'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201');
+        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202');
 })());
 
 check('fix188: splash chota centre restore + app icon logo bara centre - sirf any icons, maskable khatam', (function (): bool {
@@ -12809,9 +12811,9 @@ check('fix188: splash chota centre restore + app icon logo bara centre - sirf an
         && str_contains($man, '"sizes":"512x512","src":"/app-icons/icon-splash-512.png"')
         && str_contains($man, '"sizes":"320x320","src":"/app-icons/icon-320.png"')
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === 'c49756d6455975b73fadc38147e541e7'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '7a3c66fb464403bc28f52cd0519e4918'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201');
+        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202');
 })());
 
 check('fix189: splash aur app icon ALAG systems - dono ke ink fraction + centre pin, ek bigde to test pakde', (function (): bool {
@@ -12846,8 +12848,8 @@ check('fix189: splash aur app icon ALAG systems - dono ke ink fraction + centre 
         && str_contains($man, '"sizes":"512x512","src":"/app-icons/icon-splash-512.png"')
         && str_contains($man, '"sizes":"320x320","src":"/app-icons/icon-320.png"')
         && abs($sw - 0.258) < 0.01 && abs($sh - 0.293) < 0.01 && abs($sx) <= 2 && abs($sy) <= 2
-        && abs($lw - 0.709) < 0.01 && abs($lh - 0.806) < 0.01 && abs($lx) <= 3 && abs($ly) <= 3
-        && abs($lw2 - 0.708) < 0.01 && abs($lh2 - 0.807) < 0.01 && abs($lx2) <= 3 && abs($ly2) <= 3
+        && abs($lw - 0.688) < 0.01 && abs($lh - 0.781) < 0.01 && abs($lx) <= 3 && abs($ly) <= 3
+        && abs($lw2 - 0.688) < 0.01 && abs($lh2 - 0.781) < 0.01 && abs($lx2) <= 3 && abs($ly2) <= 3
         && $sc === 0 && $lc === 0 && $lc2 === 0
         && md5_file($dir . 'icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
@@ -12863,10 +12865,10 @@ check('fix190: app icon logo mamuli minimum chota splash lock', (function (): bo
     $man = file_get_contents(__DIR__ . '/../public/manifest.webmanifest');
     return !str_contains($man, 'maskable')
         && md5_file($dir . 'icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
-        && md5_file($dir . 'icon-192.png') === '7a3c66fb464403bc28f52cd0519e4918'
-        && md5_file($dir . 'icon-320.png') === 'c49756d6455975b73fadc38147e541e7'
-        && md5_file($dir . 'apple-touch-icon.png') === '687413730969a0ce60ed5aea3baae598'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v201');
+        && md5_file($dir . 'icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
+        && md5_file($dir . 'icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
+        && md5_file($dir . 'apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202');
 })());
 
 check('fix191: Studio header Posts LIVE tabs foran loading sirf neeche', (function (): bool {
@@ -12883,6 +12885,22 @@ check('fix191: Studio header Posts LIVE tabs foran loading sirf neeche', (functi
         && !str_contains($js, "add('fx154-tabs'); }, 300)")
         && str_contains($js, "add('fx154-cards-on'); }, 600)")
         && str_contains($js, '}, 1000); // fix174');
+})());
+
+check('fix192: app icon logo aur mamuli minimum chota splash lock', (function (): bool {
+    // User 2026-12-12 21:51: app icon logo aur mamuli minimum
+    // step chota. Launcher ink frac .708/.709 -> .688 (~3%
+    // chota, centre wahi), apple-touch .711 -> .689. SPLASH
+    // bilkul lock: icon-splash-512 bytes unchanged md5
+    // f1ec0f1c, manifest sirf any, maskable nahi.
+    $dir = __DIR__ . '/../public/app-icons/';
+    $man = file_get_contents(__DIR__ . '/../public/manifest.webmanifest');
+    return !str_contains($man, 'maskable')
+        && md5_file($dir . 'icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
+        && md5_file($dir . 'icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
+        && md5_file($dir . 'icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
+        && md5_file($dir . 'apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v202');
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";

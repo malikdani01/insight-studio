@@ -141,7 +141,7 @@
 // fix183: Studio slide khatam seedha open loading - v197.
 // fix185: Inbox dummy crop exact fit avatar working - v198.
 // fix190: app icon logo mamuli minimum chota splash lock - v201.
-const SHELL_VERSION = 'insight-studio-v201';
+const SHELL_VERSION = 'insight-studio-v202';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
