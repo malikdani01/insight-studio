@@ -138,7 +138,8 @@
 // fix176: exact nayi splash purani khatam fit har screen - v191.
 // fix177: loading line full hide sab pages splash - v192.
 // fix178: nayi splash khatam purani wapas - v193.
-const SHELL_VERSION = 'insight-studio-v196';
+// fix183: Studio slide khatam seedha open loading - v197.
+const SHELL_VERSION = 'insight-studio-v197';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3124,7 +3125,7 @@ window.__fxPageInit = function (isBack) {
   if (path === '/inbox' && once('fx143-inbox')) dots(750);
   if (path === '/friends' && once('fx143-friends')) { var dk = document.createElement('div'); dk.className = 'fx128-dark'; document.body.appendChild(dk); setTimeout(function () { dk.remove(); }, 680); }
   // fix154 (recording 95ca frame-by-frame): TikTok Studio loading
-  // real exact - page right se slide-in, header (back/TikTok Studio/
+  // real exact - fix183 slide khatam seedha open, header (back/TikTok Studio/
   // gear) foran, blank #f2f2f2 body par centre red/cyan dots swap,
   // phir Posts/LIVE tabs, dots chalte rahen, phir white section
   // cards dots ke saath, phir content. fix175 (user 14:14): har
@@ -3482,6 +3483,31 @@ try { window.__fxPtrInit(); } catch (e) {}
     try { if (window.__fxPtrInit) window.__fxPtrInit(); } catch (e) {}
     document.dispatchEvent(new CustomEvent('fx:page', { detail: { path: u.pathname } }));
   }
+  // fix183: Studio OPEN seedha (koi slide nahi, sirf loading), lekin
+  // BACK par Studio page right slide ho kar jaye aur peeche Profile
+  // dikhe (real recording user 16:07). Current page ka clone overlay
+  // bana kar Profile neeche swap, overlay right slide + remove.
+  function goStudioBack(u, push) {
+    if (busy) { pending = { u: u, push: push, isBack: true }; return; }
+    busy = true;
+    load(u).then(function (html) {
+      var cur = document.querySelector('.app');
+      var ov = document.createElement('div');
+      ov.className = 'fx183-studio-back-ov'; ov.setAttribute('aria-hidden', 'true');
+      if (cur) {
+        var clone = cur.cloneNode(true);
+        clone.querySelectorAll('script,video').forEach(function (n) { n.remove(); });
+        clone.style.transform = 'translateY(' + (-window.scrollY) + 'px)';
+        ov.appendChild(clone);
+      }
+      swap(html, u, push, true);
+      document.body.appendChild(ov);
+      requestAnimationFrame(function () { requestAnimationFrame(function () { ov.classList.add('out'); }); });
+      setTimeout(function () { ov.remove(); busy = false;
+        if (pending) { var p = pending; pending = null; go(p.u, p.push, p.isBack); }
+      }, 330);
+    }).catch(function () { busy = false; go(u, push, true); });
+  }
   function go(u, push, isBack) {
     // fix139: busy mein tap DROP ho jata tha (Profile tap gum, agli
     // tap par purana page khulta tha). Ab latest tap queue hoti hai
@@ -3590,6 +3616,8 @@ try { window.__fxPtrInit(); } catch (e) {}
     if (u.pathname === location.pathname && u.search === location.search) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     e.preventDefault();
     var isBack = /back/i.test(a.getAttribute('aria-label') || '') || /back/.test(a.className || '');
+    // fix183: sirf Studio se Profile back par right slide; baqi sab seedha.
+    if (/\/studio$/.test(location.pathname) && a.closest && a.closest('.pf-studio-page') && /back to profile/i.test(a.getAttribute('aria-label') || '')) { goStudioBack(u, true); return; }
     go(u, true, isBack);
   });
   window.addEventListener('popstate', function () {
@@ -3600,7 +3628,11 @@ try { window.__fxPtrInit(); } catch (e) {}
     var u = new URL(location.href);
     // fix138: board ke andar tab back/forward in-page hai, SPA swap nahi.
     if (/^\/boards\/\d+$/.test(u.pathname) && document.querySelector('.bp-tabs a[data-tab]')) return;
-    if (OK.test(u.pathname) && !/[?&]mode=edit/.test(u.search)) go(u, false, true);
+    if (OK.test(u.pathname) && !/[?&]mode=edit/.test(u.search)) {
+      // fix183: gesture/browser back Studio se Profile - right slide.
+      if (document.querySelector('.pf-studio-page') && /^\/profiles\/\d+$/.test(u.pathname)) goStudioBack(u, false);
+      else go(u, false, true);
+    }
   });
 })();
 

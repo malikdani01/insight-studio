@@ -3681,14 +3681,15 @@ img,video{max-width:100%}
 .pa-info{width:13px;height:13px;border:0;background:url('/assets/img/pa-info-real.png') center/contain no-repeat;color:transparent;font-size:0}
 
 /* fix154 TikTok Studio loading real exact (recording 95ca):
-   slide-in right se, header foran, blank #f2f2f2 + centre red/cyan
+   header foran, blank #f2f2f2 + centre red/cyan
    dots (720px video mein dots bbox ~30px = ~16 CSS, y centre ke
    mamuli neeche), Posts/LIVE tabs ~650ms par, white cards dots
    ~1750ms, content ~2200ms fade. */
-@keyframes fx154-slide{from{transform:translateX(100%)}to{transform:translateX(0)}}
 @keyframes fx154-swap-a{0%,100%{transform:translateX(-9px) scale(1)}50%{transform:translateX(9px) scale(.82)}}
 @keyframes fx154-swap-b{0%,100%{transform:translateX(9px) scale(.82)}50%{transform:translateX(-9px) scale(1)}}
-.pf-studio-page.fx154-studio-load{animation:fx154-slide .3s ease-out both;background:#f2f2f2}
+.pf-studio-page.fx154-studio-load{animation:none;transform:none;background:#f2f2f2} /* fix183: slide khatam, seedha open + loading */
+.fx183-studio-back-ov{position:fixed;inset:0;z-index:80;overflow:hidden;background:#f2f2f2;pointer-events:none;transition:transform .3s ease-out}
+.fx183-studio-back-ov.out{transform:translateX(100%)} /* fix183: back par Studio right slide, peeche Profile */
 .pf-studio-page.fx154-studio-load .pf-studio-head{background:#f2f2f2}
 .pf-studio-page.fx154-studio-load .pf-studio-tabs{opacity:0;background:#f2f2f2;transition:opacity .25s ease}
 .pf-studio-page.fx154-studio-load.fx154-tabs .pf-studio-tabs{opacity:1}

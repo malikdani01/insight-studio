@@ -351,14 +351,14 @@
 // fix177: loading line full hide sab pages splash - v192.
 // fix178: nayi splash khatam purani wapas - v193.
 // fix179: splash logo size har mobile fit real jaisa - v194.
-// fix181: app icon logo real size splash chota barqarar - v196.
-const CACHE = 'insight-studio-v196';
+// fix183: Studio slide khatam seedha open loading - v197.
+const CACHE = 'insight-studio-v197';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=196',
-  '/assets/js/app.js?v=196',
+  '/assets/css/app.css?v=197',
+  '/assets/js/app.js?v=197',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/app-icons/icon-320.png',
