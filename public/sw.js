@@ -347,20 +347,21 @@
 // fix171: Locations X position size gap color + sheet top white khatam - v186.
 // fix172: sheet bottom gap real barabar - v187.
 // fix175: splash Home loading dots Studio jaisay - v190.
-const CACHE = 'insight-studio-v190';
+// fix176: exact nayi splash purani khatam fit har screen - v191.
+const CACHE = 'insight-studio-v191';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=190',
-  '/assets/js/app.js?v=190',
+  '/assets/css/app.css?v=191',
+  '/assets/js/app.js?v=191',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/assets/img/rail-heart.png',
   '/assets/img/rail-comment.png',
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
-  '/app-icons/splash.jpg',
+  '/app-icons/splash.jpg?v=191',
   '/assets/img/pf-edit.png',
   '/assets/img/pf-calendar.png',
   '/assets/img/pf-add-friends.png',

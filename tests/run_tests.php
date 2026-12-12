@@ -5240,7 +5240,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v190')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v191')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5888,6 +5888,8 @@ $shellHashes = [
     'insight-studio-v189' => ['app.js' => '8db24cfdd85ef2f1f72b4329b30608a6', 'app.css' => '7e4c4916a8696855fbe57e76db422852'],
     // fix175 (2026-12-12): splash Home loading dots Studio jaisay - v190.
     'insight-studio-v190' => ['app.js' => '4e0f17c5a1a75ab67019ba9c4aaa924d', 'app.css' => 'd5232d22f5d1bfc8e313110a4f3f5074'],
+    // fix176 (2026-12-12): exact nayi splash purani khatam - v191.
+    'insight-studio-v191' => ['app.js' => 'd88e10328d98ad5cf3f1f54f64fcfb14', 'app.css' => '0f89f4a7d92f072d08894887730d4f50'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -6068,7 +6070,7 @@ check('fix142: Home har open shuffle, sab pages pehle cache, profile thumbs prel
 check('fix143: real profile staged load sirf pehli dafa per session, dobara instant, splash dots 500ms',
     str_contains($appJsSrc142, 'fx143-staged') && str_contains($appJsSrc142, 'fx143-profile')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.fx143-staged .pf-tile')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'sp.remove();var v=document.querySelector'));
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'd.remove();var v=document.querySelector'));
 check('fix145: analytics skeleton real copy har open/tab (fix163 range instant), ek-dafa rule nahi',
     str_contains($appJsSrc142, '__fxAnalyticsSkel') && str_contains($appJsSrc142, 'fx145-strip')
     && !str_contains($appJsSrc142, "once('fx143-analytics')")
@@ -8992,8 +8994,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v190')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=190'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v191')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=191'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9031,8 +9033,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v190')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=190'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v191')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=191'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -9043,7 +9045,7 @@ check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad b
             && str_contains($js, "form.getAttribute('action') !== '/boards/fetch'")
             && str_contains($js, "e.target.id !== 'review-avg-watch'")
             && str_contains($js, "closest('#review-in-form')")
-            && !str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'splash.jpg\" alt=')
+            && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "sp.className='fx176-splash'")
             && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '@media (min-width:401px) and (max-width:430px)')
             && str_contains($js, 'fix151: Profile pull-refresh = real latest re-fetch')
             && str_contains(file_get_contents(__DIR__ . '/../views/profiles/show.php'), 'data-pf-username');
@@ -9052,7 +9054,7 @@ check('fix150: Home tabs narrow <=384 overlap fix + splash har screen fit 100dvw
     str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '@media (max-width:384px)')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-top-tabs{gap:6.5px}')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'letter-spacing:-1.15px')
-    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.fx150-splash{position:fixed;inset:0;width:100dvw;height:100dvh')
+    && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.fx176-splash{position:fixed;inset:0;width:100dvw;height:100dvh')
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), 'object-fit:cover;object-position:center')
     && !str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "sp.className='fx150-splash'"));
 
@@ -12603,6 +12605,19 @@ check('fix175: splash Home dots Studio jaisay 10px centres11 cyan/red swap .55s 
         && str_contains($js, "if (/\\/studio$/.test(path) && !edit) {")
         && !str_contains($js, "once('fx154-studio')")
         && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'black dots thoda, phir Home video instant play');
+})());
+
+check('fix176: exact nayi splash purani khatam fit har screen, phir dots, phir Home video', (function (): bool {
+    $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    $lay = file_get_contents(__DIR__ . '/../views/layout.php');
+    return str_contains($css, '.fx176-splash{position:fixed;inset:0;width:100dvw;height:100dvh;z-index:9999;background:#000;overflow:hidden}')
+        && str_contains($css, '.fx176-splash img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}')
+        && !str_contains($css, '.fx124-splash') && !str_contains($css, '.fx150-splash')
+        && str_contains($lay, "sp.className='fx176-splash'")
+        && str_contains($lay, '/app-icons/splash.jpg?v=191')
+        && str_contains($lay, "d.className='fx130-dots'")
+        && substr_count($lay, "className='fx176-splash'") === 1
+        && md5_file(__DIR__ . '/../public/app-icons/splash.jpg') === '8de6174a66b0ee52e32c597f214891be';
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";

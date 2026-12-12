@@ -135,7 +135,8 @@
 // fix171: Locations X + sheet top white khatam - v186 (app.css only; bump).
 // fix172: sheet bottom gap real barabar - v187 (app.css only; bump).
 // fix175: splash Home loading dots Studio jaisay - v190.
-const SHELL_VERSION = 'insight-studio-v190';
+// fix176: exact nayi splash purani khatam fit har screen - v191.
+const SHELL_VERSION = 'insight-studio-v191';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

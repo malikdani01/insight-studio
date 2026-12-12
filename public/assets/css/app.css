@@ -3467,15 +3467,13 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 /* fix136: page entrance fade/slide khatam - back/forward dono par
    white screen flash hota tha. Skeleton/dots staged system alag hai. */
 .tk-feed,.tk-inbox,.pa-page,.board-page,.pf-player:not([hidden]){animation:none}
-.fx124-splash{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .35s ease}
-.fx124-splash img{width:100%;height:100%;object-fit:contain;background:#000}
-.fx124-splash span{color:#fff;font:700 30px/1 "TikTok Sans",Inter,sans-serif;letter-spacing:-.5px}
-.fx124-splash.out{opacity:0;pointer-events:none}
-/* fix150: splash har screen fit - full dynamic viewport, image cover
-   centre (black bg, logo centre safe har aspect par), dots neeche */
-.fx150-splash{position:fixed;inset:0;width:100dvw;height:100dvh;z-index:9999;background:#000;overflow:hidden}
-.fx150-splash img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
-.fx150-splash .fx130-dots{position:absolute;inset:auto;left:0;right:0;bottom:10dvh;background:transparent;z-index:2}
+/* fix176 (user 2026-12-12 14:24): exact nayi splash image
+   (943x2047, logo+TikTok centre) purani splash bilkul khatam.
+   Full dynamic viewport, black bg, image cover centre - har
+   mobile height/width par auto fit, logo/text proportions exact
+   image walay (sirf black sides crop hotay hain, logo safe). */
+.fx176-splash{position:fixed;inset:0;width:100dvw;height:100dvh;z-index:9999;background:#000;overflow:hidden}
+.fx176-splash img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
 .fx124-dots{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);z-index:900;display:flex;gap:6px}
 .fx124-dots i{width:9px;height:9px;border-radius:50%;animation:fx124-dot .7s ease-in-out infinite}
 .fx124-dots i:nth-child(1){background:#25f4ee}
