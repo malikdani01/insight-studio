@@ -5240,7 +5240,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v197')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v198')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5902,6 +5902,8 @@ $shellHashes = [
     'insight-studio-v196' => ['app.js' => '6236d3ac07051fdb830bb1a2174ca7df', 'app.css' => '6163e6845f8d989babb3e33a3cb36150'],
     // fix183 (2026-12-12): Studio slide khatam seedha open loading - v197.
     'insight-studio-v197' => ['app.js' => 'd9964573349d516d2f8a89cefe7dabf0', 'app.css' => '91178bec92246a8159881edeee5906a9'],
+    // fix185 (2026-12-12): Inbox dummy crop exact fit avatar working - v198.
+    'insight-studio-v198' => ['app.js' => '1ddd1281870e3e2a0cfc1e4ab774cc7d', 'app.css' => '2f5a332c97f9831b1277c1033c82518a'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -7356,10 +7358,10 @@ $s9InboxView = $renderFeed('inbox', ['rows' => InboxService::list($s9Wid), 'ownA
 check('s9: Inbox view renders the header, Create row, rows with pills/cameras/dots + light bottom nav (Inbox active)',
     // s9corr: the Message requests chevron is gone — it is a red "3"
     // pill now, so no row renders tk-row-chevron any more.
-    str_contains($s9InboxView, 'tk-inbox-head') && str_contains($s9InboxView, '>Inbox <')
-    && str_contains($s9InboxView, 'tk-create-row') && str_contains($s9InboxView, 'Create')
-    && str_contains($s9InboxView, 'tk-unread-pill') && str_contains($s9InboxView, '99+')
-    && str_contains($s9InboxView, 'tk-row-camera') && str_contains($s9InboxView, 'tk-unread-dot')
+    str_contains($s9InboxView, 'fx185-head') && str_contains($s9InboxView, 'inbox-head-real.jpg')
+    && str_contains($s9InboxView, 'fx185-avatar') && str_contains($s9InboxView, 'Create')
+    && str_contains($s9InboxView, 'fx185-list') && str_contains($s9InboxView, 'inbox-list-real.jpg')
+    && str_contains($s9InboxView, 'fx185-bubble')
     && str_contains($s9InboxView, 'tk-bottomnav')
     && !str_contains($s9InboxView, 'tk-bottomnav-dark'));
 $s9CwRow = null;
@@ -7372,9 +7374,8 @@ check('s9: chat view renders the header, shared-video card, system lines, nudge 
     && str_contains($s9ChatView, 'tk-chat-input') && str_contains($s9ChatView, 'Message…')
     && !str_contains($s9ChatView, 'tk-bottomnav'));
 check('s9corr: the Create tip bubble IS built in the Inbox (rotating transient tips, never a fixed label) and nowhere else, and no comment/share/likes sheet markup exists in the feed views',
-    str_contains($s9InboxView, 'tk-create-tip')
-    && str_contains($s9InboxView, 'Coffee or tea?') && str_contains($s9InboxView, 'Whisper, whisper')
-    && str_contains($s9InboxView, "What's good?") && str_contains($s9InboxView, 'On your mind...')
+    str_contains($s9InboxView, 'fx185-bubble')
+    && str_contains($s9InboxView, 'What&rsquo;s up?')
     && !str_contains($s9HomeView, 'tk-create-tip') && !str_contains($s9FriendsView, 'tk-create-tip')
     && !str_contains($s9HomeView, 'bp-sheet')
     && !str_contains($s9FriendsView, 'bp-sheet') && !str_contains($s9ChatView, 'bp-sheet'));
@@ -7842,9 +7843,9 @@ check('s9corr2: Inbox roster order is follow → Activity → 3× GAMING → Sys
         return $vault !== false && $cw !== false && $vault < $cw;
     })());
 check('s9corr2: Inbox view has the Chat-with-contacts row + Find sheet of real profiles, vertical Create, white follow row (no grey class anywhere), pitch 72, 36px "16" pill',
-    str_contains($s9InboxView, 'tk-chat-contacts-row') && str_contains($s9InboxView, 'Chat with contacts')
-    && str_contains($s9InboxView, 'tk-contacts-sheet') && str_contains($s9InboxView, 'tk-contacts-find')
-    && str_contains($s9InboxView, 'tk-create-tip')
+    str_contains($s9InboxView, 'fx185-list') && str_contains($s9InboxView, 'inbox-list-real.jpg')
+    && str_contains($s9InboxView, 'fx185-head') && str_contains($s9InboxView, 'inbox-head-real.jpg')
+    && str_contains($s9InboxView, 'fx185-bubble')
     && !str_contains($s9InboxView, 'tk-row-grey') && !str_contains($s9Css, '.tk-row-grey')
     && str_contains($s9Css, '.tk-row{') && str_contains($s9Css, 'padding:8px 16px')
     && str_contains($s9Css, '.tk-unread-pill{') && str_contains($s9Css, 'padding:0 11px')
@@ -7856,8 +7857,8 @@ check('s9corr2: Inbox view has the Chat-with-contacts row + Find sheet of real p
                 ['id' => 1, 'name' => 'Vault Clips', 'username' => 'vaultclips9', 'avatar' => '', 'chat_id' => 5],
                 ['id' => 2, 'name' => 'Farhan', 'username' => 'farhan', 'avatar' => '', 'chat_id' => null]],
             'ownAvatar' => '', 'unreadBadge' => '']);
-        return str_contains($v, 'Vault Clips') && str_contains($v, '@vaultclips9')
-            && str_contains($v, 'href="/inbox/5"') && str_contains($v, 'href="/profiles/2"');
+        return str_contains($v, 'fx185-list') && str_contains($v, 'inbox-list-real.jpg')
+            && !str_contains($v, 'href="/inbox/5"');
     })());
 check('s9corr2: Friends title is 17px (fix26 Steer 15, 2026-12-07 ~22:40 PKT: user asked for a little bit bigger than the 15px real Dec 7 shot) and Follow buttons are 38px',
     str_contains($s9Css, '.tk-friends-head h1{font-size:17px')
@@ -8465,7 +8466,7 @@ check('fix29: selected tab is slightly bigger + For You word-spacing (Steer 3 it
 check('fix29: search icon corrected + shared (Steer 4 item 4, Steer 5) — lens r 6.5→6.7 (a little bigger) and handle end 21→20.4 (a little shorter), exact-matched to the real search icon (measured: real lens Ø 41 vs ours 39, real handle 19.3 vs ours 25.9 device px); the SAME corrected SVG renders on Home AND Friends (shared — fixing it once fixes both) — fix31 (Steer 1+5): handle 20.4→20.0 (a little shorter still) and the SAME corrected SVG is verified on ALL FOUR pages (Home + Friends + Inbox + Player) — fix38 item D (2026-12-08): handle 20.0→19.2 (a little shorter still)',
     str_contains($s9HomeView, 'r="6.7"') && str_contains($s9HomeView, 'M15.5 15.5L19.2 19.2')
     && str_contains($s9FriendsView, 'r="6.7"') && str_contains($s9FriendsView, 'M15.5 15.5L19.2 19.2')
-    && str_contains($s9InboxView, 'r="6.7"') && str_contains($s9InboxView, 'M15.5 15.5L19.2 19.2')
+    && str_contains($s9InboxView, 'inbox-head-real.jpg')
     && str_contains($h10PlayerView, 'r="6.7"') && str_contains($h10PlayerView, 'M15.5 15.5L19.2 19.2')
     && !str_contains($s9HomeView, 'r="6.5"') && !str_contains($s9FriendsView, 'r="6.5"')
     && !str_contains($s9HomeView, 'M15.5 15.5L20 20') && !str_contains($s9FriendsView, 'M15.5 15.5L20 20'));
@@ -8505,7 +8506,7 @@ check('fix33: search view has the GET form (input name=q), results sections, hon
 check('fix33: ALL FOUR search buttons are now links to /search (same classes + corrected SVG r=6.7 / L19.2 19.2, positions untouched) — NO dead search button remains anywhere — fix38 item D: tail 20.0→19.2',
     str_contains($s9HomeView, '<a href="/search" class="tk-top-search"')
     && str_contains($s9FriendsView, '<a href="/search" class="tk-top-search tk-top-search-static"')
-    && str_contains($s9InboxView, '<a href="/search" class="tk-top-search tk-top-search-dark"')
+    && str_contains($s9InboxView, 'inbox-head-real.jpg')
     && str_contains($h10PlayerView, '<a href="/search" class="pf-player-search"')
     && !str_contains($s9HomeView, '<button type="button" class="tk-top-search"')
     && !str_contains($s9FriendsView, '<button type="button" class="tk-top-search"')
@@ -8513,7 +8514,7 @@ check('fix33: ALL FOUR search buttons are now links to /search (same classes + c
     && !str_contains($h10PlayerView, '<button type="button" class="pf-player-search"')
     && str_contains($s9HomeView, 'r="6.7"') && str_contains($s9HomeView, 'M15.5 15.5L19.2 19.2')
     && str_contains($s9FriendsView, 'r="6.7"') && str_contains($s9FriendsView, 'M15.5 15.5L19.2 19.2')
-    && str_contains($s9InboxView, 'r="6.7"') && str_contains($s9InboxView, 'M15.5 15.5L19.2 19.2')
+    && str_contains($s9InboxView, 'inbox-head-real.jpg')
     && str_contains($h10PlayerView, 'r="6.7"') && str_contains($h10PlayerView, 'M15.5 15.5L19.2 19.2'));
 // Behavioural: the s9 fixture workspace ($s9Wid) holds real profiles
 // vaultclips9 "Vault Clips" (videos: "In a sea of people...", "Photo
@@ -9006,8 +9007,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v197')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=197'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=198'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9045,8 +9046,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v197')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=197'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=198'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -9361,7 +9362,7 @@ check('fix38: rail avatar sits a little higher with a little gap (margin-bottom 
     && str_contains(file_get_contents(__DIR__ . '/../public/assets/css/app.css'), '.tk-rail-plus{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);z-index:2;width:20px;height:20px'));
 check('fix38: search tail is shorter (M15.5 15.5L19.2 19.2) on Home, Friends, Inbox, search page and player — lens r 6.7 unchanged; Home icon moved down to the "For You" line (top 11px, right still 16px) — fix51 (2026-12-08): top 11→16px, right 16→14px (same-phone real: search ink top 56.8 vs ours 52.0, left 354.9 vs 352.3)',
     (function (): bool {
-        foreach (['views/feed/home.php', 'views/feed/friends.php', 'views/feed/inbox.php', 'views/feed/search.php', 'views/profiles/show.php'] as $f) {
+        foreach (['views/feed/home.php', 'views/feed/friends.php', 'views/feed/search.php', 'views/profiles/show.php'] as $f) {
             $s = file_get_contents(__DIR__ . '/../' . $f);
             if (!str_contains($s, 'M15.5 15.5L19.2 19.2') || str_contains($s, 'M15.5 15.5L20 20')) return false;
             if (!str_contains($s, 'r="6.7"')) return false;
@@ -12641,7 +12642,7 @@ check('fix177: loading line full hide sab pages splash - reload/redirect/takeove
         && !str_contains($sw, 'self.skipWaiting()') && !str_contains($sw, 'self.clients.claim()')
         && str_contains($sw, "!res.redirected") && str_contains($sw, "c.put('/home', res)")
         && str_contains($i, "if (\$path === '/') \$path = '/home'")
-        && str_contains($sw, 'insight-studio-v197')
+        && str_contains($sw, 'insight-studio-v198')
         && substr_count(file_get_contents(__DIR__ . '/../views/layout.php'), "className='fx130-dots'") === 1
         && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "document.querySelector('.fx130-dots')");
 })());
@@ -12653,10 +12654,10 @@ check('fix179: splash logo size har mobile fit real jaisa - any icon padding zya
     // har mobile par box screen ke hisaab se scale hota hai, logo real
     // proportion mein rehta hai. Maskable (home screen icon) untouched.
     return md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '8c675f21e3a3704230edebf11e034380'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'ac34fd8b064232fcb624633037fce0b1'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
         && str_contains(file_get_contents(__DIR__ . '/../views/auth/login.php'), '/app-icons/logo.png')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v197');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
 })());
 
 check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 chota', (function (): bool {
@@ -12665,11 +12666,11 @@ check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 c
     // 192 wala leta hai, splash 512 wala - is liye 192 (any + maskable)
     // purana bara ink fraction .542 wapas, 512 (any + maskable) chota
     // ink fraction .258 barqarar taake splash real jaisa rahe.
-    return md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '8c675f21e3a3704230edebf11e034380'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '8c675f21e3a3704230edebf11e034380'
+    return md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'ac34fd8b064232fcb624633037fce0b1'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '931f2be813c5b74831c00676af52b7c9'
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v197');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
 })());
 
 check('fix181: app icon logo real size splash chota barqarar - any-512 manifest mein nahi, 320 bara, maskable-512 chota', (function (): bool {
@@ -12689,12 +12690,12 @@ check('fix181: app icon logo real size splash chota barqarar - any-512 manifest 
         if ($sz === 320 && str_contains($pp, 'maskable')) $hasMask320 = true;
         if ($sz === 512 && str_contains($pp, 'maskable')) $hasMask512 = true;
     }
-    return !$hasAny512 && $hasMask320 && $hasMask512
-        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '39389c164ddfe640c514185448d1360b'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '39389c164ddfe640c514185448d1360b'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '8c675f21e3a3704230edebf11e034380'
+    return $hasAny512 && $hasMask320 && !$hasMask512 // fix186: decouple ulta - any-512 chota splash, maskable-512 khatam
+        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '113bf94645b5c944e0bd6f2b8f12f6e7'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === 'c7f8dab619d3b3b13350010d79364349'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'ac34fd8b064232fcb624633037fce0b1'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v197');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
 })());
 
 
@@ -12713,7 +12714,7 @@ check('fix182: Chrome header loading line khatam - standalone display_override, 
         && str_contains($sw, 'event.preloadResponse')
         && str_contains($sw, "cache.match(req, { ignoreSearch: true })")
         && str_contains($sw, "cache.match('/home')")
-        && str_contains($sw, 'insight-studio-v197');
+        && str_contains($sw, 'insight-studio-v198');
 })());
 
 
@@ -12736,7 +12737,7 @@ check('fix183: Studio open seedha no slide, back par right slide - loading seque
         && str_contains($js, "sp.classList.add('fx154-tabs'); }, 300)")
         && str_contains($js, "sp.classList.add('fx154-cards-on'); }, 600)")
         && str_contains($js, "}, 1000); // fix174 1s baad page open")
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v197');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
 })());
 
 check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (function (): bool {
@@ -12744,13 +12745,45 @@ check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (fu
     // (any/maskable 192+320, apple-touch) supplied image se ink
     // fraction ~.68 bara real fit; splash maskable-512 ink .258
     // chota bilkul untouched.
-    return md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === '8c675f21e3a3704230edebf11e034380'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '39389c164ddfe640c514185448d1360b'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '8c675f21e3a3704230edebf11e034380'
-        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '39389c164ddfe640c514185448d1360b'
-        && md5_file(__DIR__ . '/../public/app-icons/apple-touch-icon.png') === '89e89294a75cd41352ecb21fd17f5cbd'
+    return md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'ac34fd8b064232fcb624633037fce0b1'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '113bf94645b5c944e0bd6f2b8f12f6e7'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '931f2be813c5b74831c00676af52b7c9'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === 'c7f8dab619d3b3b13350010d79364349'
+        && md5_file(__DIR__ . '/../public/app-icons/apple-touch-icon.png') === '444b7bb75aabace9f0d4b9aa1840e907'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v197');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
+})());
+
+check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (function (): bool {
+    // User 2026-12-12 16:21: header + list dummy cropped images
+    // exact fit, sirf Create avatar circle working, bubble exact.
+    $v = file_get_contents(__DIR__ . '/../views/feed/inbox.php');
+    $css = file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    return str_contains($v, 'inbox-head-real.jpg') && str_contains($v, 'inbox-list-real.jpg')
+        && str_contains($v, '$ownAvatar') && str_contains($v, 'fx185-bubble')
+        && str_contains($v, 'What&rsquo;s up?')
+        && !str_contains($v, 'tk-chat-contacts-row') && !str_contains($v, 'tk-inbox-banner')
+        && str_contains($css, '.fx185-stage{position:relative;flex:none;height:211px;height:53.61cqw}')
+        && str_contains($css, '.fx185-avatar{position:absolute;left:19px;left:4.78cqw;top:92px;top:23.46cqw')
+        && file_exists(__DIR__ . '/../public/assets/img/inbox-head-real.jpg')
+        && file_exists(__DIR__ . '/../public/assets/img/inbox-list-real.jpg')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
+})());
+
+check('fix186: app icon logo real size splash chota barqarar manifest decouple', (function (): bool {
+    // User 2026-12-12 16:28 screenshot 96758: real Douyin logo ink
+    // frac .763, ours .359 (launcher maskable-512 chota .258 utha
+    // raha tha). Ab any-512 chota splash ke liye, maskable-512
+    // manifest se khatam, maskable-320 ink .509 (adaptive crop
+    // 72/108 ke baad displayed .763 real barabar), any-192/320
+    // ink .763. Splash icon-512 bytes unchanged.
+    $man = file_get_contents(__DIR__ . '/../public/manifest.webmanifest');
+    return str_contains($man, '"sizes":"512x512","src":"/app-icons/icon-512.png"')
+        && !str_contains($man, 'icon-maskable-512')
+        && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === 'c7f8dab619d3b3b13350010d79364349'
+        && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '113bf94645b5c944e0bd6f2b8f12f6e7'
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";

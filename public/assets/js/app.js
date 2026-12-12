@@ -139,7 +139,8 @@
 // fix177: loading line full hide sab pages splash - v192.
 // fix178: nayi splash khatam purani wapas - v193.
 // fix183: Studio slide khatam seedha open loading - v197.
-const SHELL_VERSION = 'insight-studio-v197';
+// fix185: Inbox dummy crop exact fit avatar working - v198.
+const SHELL_VERSION = 'insight-studio-v198';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

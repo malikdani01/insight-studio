@@ -352,13 +352,14 @@
 // fix178: nayi splash khatam purani wapas - v193.
 // fix179: splash logo size har mobile fit real jaisa - v194.
 // fix183: Studio slide khatam seedha open loading - v197.
-const CACHE = 'insight-studio-v197';
+// fix185: Inbox dummy crop exact fit avatar working - v198.
+const CACHE = 'insight-studio-v198';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=197',
-  '/assets/js/app.js?v=197',
+  '/assets/css/app.css?v=198',
+  '/assets/js/app.js?v=198',
   '/app-icons/icon-192.png',
   '/app-icons/icon-512.png',
   '/app-icons/icon-320.png',
@@ -376,6 +377,8 @@ const SHELL = [
   '/assets/img/pf-player-sendto-real.jpg',
   '/assets/img/pf-studio-btn2.png',
   '/assets/img/pa-info-real.png',
+  '/assets/img/inbox-head-real.jpg',
+  '/assets/img/inbox-list-real.jpg',
   '/assets/img/pf-tab-grid.png',
   '/assets/img/pf-tab-lock.png',
   '/assets/img/pf-tab-repost.png',

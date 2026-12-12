@@ -3981,3 +3981,23 @@ img,video{max-width:100%}
 .fx130-dots i{width:10px;height:10px;flex:none}
 .fx130-dots i:nth-child(1){background:#25f4ee;animation:fx175-swap-a .55s ease-in-out infinite}
 .fx130-dots i:nth-child(2){background:#fe2c55;animation:fx175-swap-b .55s ease-in-out infinite;animation-delay:0s}
+
+/* fix185 (user 2026-12-12 16:21): Inbox dummy crop exact fit.
+   Real shot 96751 (899x2048, scale 2.288) measure: header icons
+   y114-159, bubble x30-236 y235-308, avatar x43-222 (O 78.7 CSS)
+   centre y370, Create label y483-501, grey first row top y551,
+   nav top y1909. Crops 96755/96754 1080 wide = same shot x1.201,
+   width 100% par har mobile proportional exact. Status bar (69
+   shot px) minus karke viewport-relative CSS ko cqw mein rakha
+   (393 CSS = 100cqw) taake 360/393/412 sab par line-by-line
+   opposite rahe. Avatar circle working ($ownAvatar). */
+.fx185-inbox{container-type:inline-size;display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:0;padding-bottom:calc(49px + env(safe-area-inset-bottom,0px));overflow:hidden}
+.fx185-stage{position:relative;flex:none;height:211px;height:53.61cqw}
+.fx185-head{display:block;width:100%}
+.fx185-bubble{position:absolute;left:13px;left:3.34cqw;top:70px;top:17.68cqw;width:90px;width:22.90cqw;height:34px;height:8.65cqw;display:flex;align-items:center;padding-left:9px;padding-left:2.29cqw;background:#fff;border:1px solid #ececec;border-radius:12px;border-radius:3.05cqw;box-shadow:0 1px 6px rgba(0,0,0,.08);color:#757575;font-size:16px;font-size:4.07cqw;font-weight:500;line-height:1;z-index:2}
+.fx185-bubble::after{content:"";position:absolute;left:14px;left:3.56cqw;bottom:-5px;bottom:-1.27cqw;width:9px;width:2.29cqw;height:9px;height:2.29cqw;background:#fff;border-right:1px solid #ececec;border-bottom:1px solid #ececec;transform:rotate(45deg)}
+.fx185-avatar{position:absolute;left:19px;left:4.78cqw;top:92px;top:23.46cqw;width:79px;width:20.03cqw;height:79px;height:20.03cqw}
+.fx185-plus{width:19px;width:4.89cqw;height:19px;height:4.89cqw;right:-1px;right:-0.25cqw;bottom:3px;bottom:0.71cqw;font-size:14px;font-size:3.56cqw;border-width:2px}
+.fx185-create-label{position:absolute;left:19px;left:4.78cqw;top:181px;top:46.03cqw;width:79px;width:20.03cqw;text-align:center;font-size:13.5px;font-size:3.44cqw;font-weight:600;color:#111;line-height:1.2}
+.fx185-list{flex:1;min-height:0;overflow:hidden}
+.fx185-list img{display:block;width:100%}
