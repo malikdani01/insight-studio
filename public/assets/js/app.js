@@ -140,8 +140,8 @@
 // fix178: nayi splash khatam purani wapas - v193.
 // fix183: Studio slide khatam seedha open loading - v197.
 // fix185: Inbox dummy crop exact fit avatar working - v198.
-// fix188: app icon logo thora aur bara centre splash lock - v200.
-const SHELL_VERSION = 'insight-studio-v200';
+// fix190: app icon logo mamuli minimum chota splash lock - v201.
+const SHELL_VERSION = 'insight-studio-v201';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3135,7 +3135,7 @@ window.__fxPageInit = function (isBack) {
   if (/\/studio$/.test(path) && !edit) {
     var sp = document.querySelector('.pf-studio-page');
     if (sp && !sp.querySelector('.fx154-studio-ov')) {
-      sp.classList.add('fx154-studio-load');
+      sp.classList.add('fx154-studio-load', 'fx154-tabs'); // fix191: header + Posts/LIVE tabs foran, loading sirf neeche
       var ov = document.createElement('div');
       ov.className = 'fx154-studio-ov'; ov.setAttribute('aria-hidden', 'true');
       ov.innerHTML = '<span class="fx154-dots"><i></i><i></i></span>' +
@@ -3143,7 +3143,6 @@ window.__fxPageInit = function (isBack) {
         '<div><span class="fx154-dots sm"><i></i><i></i></span></div>' +
         '<div><span class="fx154-dots sm"><i></i><i></i></span></div></div>';
       sp.appendChild(ov);
-      setTimeout(function () { sp.classList.add('fx154-tabs'); }, 300); // fix174 total loading max 1s
       setTimeout(function () { sp.classList.add('fx154-cards-on'); }, 600); // fix174 cards dots screen
       setTimeout(function () {
         sp.classList.add('fx154-done');

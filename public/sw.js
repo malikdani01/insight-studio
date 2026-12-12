@@ -353,14 +353,14 @@
 // fix179: splash logo size har mobile fit real jaisa - v194.
 // fix183: Studio slide khatam seedha open loading - v197.
 // fix185: Inbox dummy crop exact fit avatar working - v198.
-// fix188: app icon logo thora aur bara centre splash lock - v200.
-const CACHE = 'insight-studio-v200';
+// fix190: app icon logo mamuli minimum chota splash lock - v201.
+const CACHE = 'insight-studio-v201';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=200',
-  '/assets/js/app.js?v=200',
+  '/assets/css/app.css?v=201',
+  '/assets/js/app.js?v=201',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',

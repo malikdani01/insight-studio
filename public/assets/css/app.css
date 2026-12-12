@@ -3691,11 +3691,11 @@ img,video{max-width:100%}
 .fx183-studio-back-ov{position:fixed;inset:0;z-index:80;overflow:hidden;background:#f2f2f2;pointer-events:none;transition:transform .3s ease-out}
 .fx183-studio-back-ov.out{transform:translateX(100%)} /* fix183: back par Studio right slide, peeche Profile */
 .pf-studio-page.fx154-studio-load .pf-studio-head{background:#f2f2f2}
-.pf-studio-page.fx154-studio-load .pf-studio-tabs{opacity:0;background:#f2f2f2;transition:opacity .25s ease}
+.pf-studio-page.fx154-studio-load .pf-studio-tabs{opacity:1;background:#f2f2f2} /* fix191: Posts/LIVE tabs foran header ke saath */
 .pf-studio-page.fx154-studio-load.fx154-tabs .pf-studio-tabs{opacity:1}
 .pf-studio-page.fx154-studio-load .pf-analytics-card,.pf-studio-page.fx154-studio-load .pf-studio-dummy,.pf-studio-page.fx154-studio-load .pf-studio-create,.pf-studio-page.fx154-studio-load .pf-studio-note{visibility:hidden}
 .pf-studio-page.fx154-studio-load.fx154-done .pf-analytics-card,.pf-studio-page.fx154-studio-load.fx154-done .pf-studio-dummy,.pf-studio-page.fx154-studio-load.fx154-done .pf-studio-create,.pf-studio-page.fx154-studio-load.fx154-done .pf-studio-note{visibility:visible;animation:fx124-fade .3s ease-out both}
-.fx154-studio-ov{position:fixed;left:0;right:0;top:52px;bottom:0;z-index:60;background:#f2f2f2;transition:top .25s ease,opacity .3s ease}
+.fx154-studio-ov{position:fixed;left:0;right:0;top:92px;bottom:0;z-index:60;background:#f2f2f2;transition:opacity .3s ease} /* fix191: loading sirf tabs ke neeche */
 .fx154-tabs .fx154-studio-ov{top:92px}
 .fx154-done .fx154-studio-ov{opacity:0;pointer-events:none}
 .fx154-dots{position:absolute;left:50%;top:52%;width:0;height:0}
