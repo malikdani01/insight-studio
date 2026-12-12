@@ -1328,8 +1328,8 @@ check('fix85: Overview gridline dash gap is the measured 2.1 SVG units (1.3 CSS)
 check('fix85: traffic track is the measured real grey #e1e1e1, not #ededed',
     str_contains($cssSrc, '.pa-traffic-track{flex:1 1 100%;height:10px;border-radius:2px;background:#e1e1e1;margin-top:6px;overflow:hidden}'));
 check('fix157: info icon real crop sab jagah (pa-info + bp-info 13px pa-info-real)',
-    str_contains($cssSrc, ".pa-info{width:13px;height:13px;border:0;background:url('/assets/img/pa-info-real.png')")
-    && str_contains($cssSrc, ".bp-info{display:inline-block;width:13px;height:13px;background:url('/assets/img/pa-info-real.png')"));
+    str_contains($cssSrc, ".pa-info{width:13px;height:13px;border:0;background:url('/assets/img/pa-info-real-v2.png')")
+    && str_contains($cssSrc, ".bp-info{display:inline-block;width:13px;height:13px;background:url('/assets/img/pa-info-real-v2.png')"));
 check('fix166: range change par loading, pills par nahi (skeleton pills ke neeche, Content instant)',
     substr_count($anSrc, 'fix166 range loading pills clean') >= 3
     && str_contains($anSrc, "__fxAnalyticsSkel(1400, 'viewers')")
@@ -1345,7 +1345,11 @@ check('fix169: Cities sheet rows pitch align Viewers+Followers (city margin 14.6
     str_contains($cssSrc, '.pa-viewers-sheets .pa-viewers-loc-row[data-pa-viewers-loc-kind="city"],')
     && str_contains($cssSrc, '.pa-followers-sheets .pa-followers-loc-row[data-pa-followers-loc-kind="city"]{margin:14.6px 0}'));
 check('fix170: info icon har jagah same size dummy crop 13x13 unified',
-    str_contains($cssSrc, '.pa-info,.bp-info{width:13px;height:13px;min-width:13px;max-width:13px;min-height:13px;max-height:13px;border:0;background:url(\'/assets/img/pa-info-real.png\') center/contain no-repeat;color:transparent;font-size:0;line-height:1;flex:none;transform:none;vertical-align:middle}'));
+    str_contains($cssSrc, '.pa-info,.bp-info{width:13px;height:13px;min-width:13px;max-width:13px;min-height:13px;max-height:13px;border:0;background:url(\'/assets/img/pa-info-real-v2.png\') center/contain no-repeat;color:transparent;font-size:0;line-height:1;flex:none;transform:none;vertical-align:middle}'));
+check('fix187: info icon i dot alag har jagah (pa-info + bp-info pa-info-real-v2, 13x13 wahi)',
+    str_contains($cssSrc, ".pa-info,.bp-info{background-image:url('/assets/img/pa-info-real-v2.png')}")
+    && file_exists(__DIR__ . '/../public/assets/img/pa-info-real-v2.png')
+    && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), "'/assets/img/pa-info-real-v2.png'"));
 check('fix171: Locations X position size gap color real + sheet top white khatam background dikhe',
     str_contains($cssSrc, '.pa-viewers-sheet-x,.pa-followers-sheet-x{right:12px;font-size:20px;line-height:1;color:#111}')
     && str_contains($cssSrc, '.pa-viewers-sheets,.pa-followers-sheets,.pa-viewers-sheet-layer,.pa-followers-sheet-layer{background:transparent}')
@@ -5240,7 +5244,7 @@ check('pwa: a maskable icon exists (purpose "any maskable", safe-zone padded)',
     $manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v198')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v199')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5904,6 +5908,8 @@ $shellHashes = [
     'insight-studio-v197' => ['app.js' => 'd9964573349d516d2f8a89cefe7dabf0', 'app.css' => '91178bec92246a8159881edeee5906a9'],
     // fix185 (2026-12-12): Inbox dummy crop exact fit avatar working - v198.
     'insight-studio-v198' => ['app.js' => '1ddd1281870e3e2a0cfc1e4ab774cc7d', 'app.css' => '2f5a332c97f9831b1277c1033c82518a'],
+    // fix187 (2026-12-12): info icon i dot alag har jagah - v199.
+    'insight-studio-v199' => ['app.js' => '5bd198e1474fb8761b014727b0cd9222', 'app.css' => '501e62c6e43f0a4424ab9623e8045a3b'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -9007,8 +9013,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=198'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v199')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=199'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9046,8 +9052,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=198'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v199')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=199'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12642,7 +12648,7 @@ check('fix177: loading line full hide sab pages splash - reload/redirect/takeove
         && !str_contains($sw, 'self.skipWaiting()') && !str_contains($sw, 'self.clients.claim()')
         && str_contains($sw, "!res.redirected") && str_contains($sw, "c.put('/home', res)")
         && str_contains($i, "if (\$path === '/') \$path = '/home'")
-        && str_contains($sw, 'insight-studio-v198')
+        && str_contains($sw, 'insight-studio-v199')
         && substr_count(file_get_contents(__DIR__ . '/../views/layout.php'), "className='fx130-dots'") === 1
         && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "document.querySelector('.fx130-dots')");
 })());
@@ -12657,7 +12663,7 @@ check('fix179: splash logo size har mobile fit real jaisa - any icon padding zya
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'ac34fd8b064232fcb624633037fce0b1'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
         && str_contains(file_get_contents(__DIR__ . '/../views/auth/login.php'), '/app-icons/logo.png')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v199');
 })());
 
 check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 chota', (function (): bool {
@@ -12670,7 +12676,7 @@ check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 c
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '931f2be813c5b74831c00676af52b7c9'
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v199');
 })());
 
 check('fix181: app icon logo real size splash chota barqarar - any-512 manifest mein nahi, 320 bara, maskable-512 chota', (function (): bool {
@@ -12695,7 +12701,7 @@ check('fix181: app icon logo real size splash chota barqarar - any-512 manifest 
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === 'c7f8dab619d3b3b13350010d79364349'
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'ac34fd8b064232fcb624633037fce0b1'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v199');
 })());
 
 
@@ -12714,7 +12720,7 @@ check('fix182: Chrome header loading line khatam - standalone display_override, 
         && str_contains($sw, 'event.preloadResponse')
         && str_contains($sw, "cache.match(req, { ignoreSearch: true })")
         && str_contains($sw, "cache.match('/home')")
-        && str_contains($sw, 'insight-studio-v198');
+        && str_contains($sw, 'insight-studio-v199');
 })());
 
 
@@ -12737,7 +12743,7 @@ check('fix183: Studio open seedha no slide, back par right slide - loading seque
         && str_contains($js, "sp.classList.add('fx154-tabs'); }, 300)")
         && str_contains($js, "sp.classList.add('fx154-cards-on'); }, 600)")
         && str_contains($js, "}, 1000); // fix174 1s baad page open")
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v199');
 })());
 
 check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (function (): bool {
@@ -12751,7 +12757,7 @@ check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (fu
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === 'c7f8dab619d3b3b13350010d79364349'
         && md5_file(__DIR__ . '/../public/app-icons/apple-touch-icon.png') === '444b7bb75aabace9f0d4b9aa1840e907'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v199');
 })());
 
 check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (function (): bool {
@@ -12767,7 +12773,7 @@ check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (fu
         && str_contains($css, '.fx185-avatar{position:absolute;left:19px;left:4.78cqw;top:92px;top:23.46cqw')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-head-real.jpg')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-list-real.jpg')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v199');
 })());
 
 check('fix186: app icon logo real size splash chota barqarar manifest decouple', (function (): bool {
@@ -12783,7 +12789,7 @@ check('fix186: app icon logo real size splash chota barqarar manifest decouple',
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === 'c7f8dab619d3b3b13350010d79364349'
         && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '113bf94645b5c944e0bd6f2b8f12f6e7'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v198');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v199');
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";

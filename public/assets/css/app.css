@@ -3676,9 +3676,9 @@ img,video{max-width:100%}
 .pf-tabs{margin-top:17px}
 
 /* fix148b info icon crop exact (user 12:33): real 96249 circle
-   x387-416 y487-517 (30px/2.288=13.1 CSS) crop pa-info-real.png,
+   x387-416 y487-517 (30px/2.288=13.1 CSS) crop pa-info-real-v2.png,
    sab jagah 13x13 background, text i hide, gap same. */
-.pa-info{width:13px;height:13px;border:0;background:url('/assets/img/pa-info-real.png') center/contain no-repeat;color:transparent;font-size:0}
+.pa-info{width:13px;height:13px;border:0;background:url('/assets/img/pa-info-real-v2.png') center/contain no-repeat;color:transparent;font-size:0}
 
 /* fix154 TikTok Studio loading real exact (recording 95ca):
    header foran, blank #f2f2f2 + centre red/cyan
@@ -3778,7 +3778,7 @@ img,video{max-width:100%}
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-rows{margin-top:20px;gap:18px}
 
 /* fix157 (user 23:50): info icon design real exact crop sab jagah - board .bp-info bhi wahi pa-info-real crop 13px */
-.bp-info{display:inline-block;width:13px;height:13px;background:url('/assets/img/pa-info-real.png') center/contain no-repeat;color:transparent;font-size:0;flex:none;vertical-align:middle}
+.bp-info{display:inline-block;width:13px;height:13px;background:url('/assets/img/pa-info-real-v2.png') center/contain no-repeat;color:transparent;font-size:0;flex:none;vertical-align:middle}
 
 /* fix158 (user 23:59): Gender/Age/Locations chips shape/size/gap
    real exact (96636 real vs 96637 ours, scale 2.288): real chip
@@ -3915,7 +3915,7 @@ img,video{max-width:100%}
    (font-size, border, translateY(-1px)) alag alag specificity se
    lagti theen — ek final unified rule sab ko exact same dummy
    crop, same 13x13 size, same alignment par lock karta hai. */
-.pa-info,.bp-info{width:13px;height:13px;min-width:13px;max-width:13px;min-height:13px;max-height:13px;border:0;background:url('/assets/img/pa-info-real.png') center/contain no-repeat;color:transparent;font-size:0;line-height:1;flex:none;transform:none;vertical-align:middle}
+.pa-info,.bp-info{width:13px;height:13px;min-width:13px;max-width:13px;min-height:13px;max-height:13px;border:0;background:url('/assets/img/pa-info-real-v2.png') center/contain no-repeat;color:transparent;font-size:0;line-height:1;flex:none;transform:none;vertical-align:middle}
 
 /* fix171 (user 01:25 Locations X + 01:27 sheet top white):
    X/back real measure 96670/96673 (scale 1.715): real X ink
@@ -4001,3 +4001,12 @@ img,video{max-width:100%}
 .fx185-create-label{position:absolute;left:19px;left:4.78cqw;top:181px;top:46.03cqw;width:79px;width:20.03cqw;text-align:center;font-size:13.5px;font-size:3.44cqw;font-weight:600;color:#111;line-height:1.2}
 .fx185-list{flex:1;min-height:0;overflow:hidden}
 .fx185-list img{display:block;width:100%}
+
+/* fix187 (user 2026-12-12 16:52): info icon i dot alag har jagah.
+   Purana crop 128px mein dot-stem gap sirf 3px tha, 13 CSS par
+   merge hokar seedhi line lagta tha. Real shot measure (circle
+   35px): dot top .257, height .114, gap .086, stem .457-.714,
+   width .086 of diameter. Naya pa-info-real-v2.png 512px unhi
+   proportions par, circle size/stroke/colour wahi, 13x13 wahi -
+   .pa-info (analytics) + .bp-info (board) sab jagah. */
+.pa-info,.bp-info{background-image:url('/assets/img/pa-info-real-v2.png')}
