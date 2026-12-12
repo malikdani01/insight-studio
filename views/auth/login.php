@@ -1,6 +1,6 @@
 <?php // Screen A — "Enter the studio". Key-only sign-in: no email, just the access key. ?>
 <div class="login-wrap">
-  <div class="login-mark"><img class="logo" src="/app-icons/icon-192.png" alt="Insights Editor"><span class="ls">STUDIO&nbsp;·&nbsp;PANEL</span></div>
+  <div class="login-mark"><img class="logo" src="/app-icons/logo.png" alt="Insights Editor"><span class="ls">STUDIO&nbsp;·&nbsp;PANEL</span></div>
   <div class="card login-card">
     <h1 class="display">Enter the <span class="grad">studio</span></h1>
     <p class="lede">Restricted workspace. Enter your access key to continue.</p>

@@ -1,6 +1,6 @@
 <?php // First-run owner setup. Only available when no active access keys exist yet. ?>
 <div class="login-wrap">
-  <div class="login-mark"><img class="logo" src="/app-icons/icon-192.png" alt="Insights Editor"><span class="ls">STUDIO&nbsp;·&nbsp;PANEL</span></div>
+  <div class="login-mark"><img class="logo" src="/app-icons/logo.png" alt="Insights Editor"><span class="ls">STUDIO&nbsp;·&nbsp;PANEL</span></div>
   <div class="card login-card">
     <h1 class="display">Set up the <span class="grad">studio</span></h1>
     <p class="lede">Create the workspace owner and their access key. This runs once — there is no default key. Sign-in is by access key only; email is optional and only kept as a record.</p>
