@@ -2026,11 +2026,11 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    their 11px until their own measurement round. Gridlines are
    DASHED in real TikTok (dash ~3.5, gap ~2.5 SVG units). */
 #pa-chart-svg .pa-axis-label{font-size:17px}
-.pa-delta.up{color:#00a86b}
+.pa-delta.up{color:#0374d8} /* fix202: real TikTok delta blue, green nahi */
 .pa-delta.down{color:#a0a4a8}
 .pa-tri{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;flex:none}
 .pa-tri-svg{display:block;width:12px;height:12px}
-.pa-delta.up .pa-tri{background:#00a86b}
+.pa-delta.up .pa-tri{background:#0374d8}
 .pa-delta.down .pa-tri{background:#a0a4a8}
 .pa-delta.down .pa-tri-svg{transform:rotate(180deg)}
 /* fix84: real TikTok delta parenthetical "(+18.3%)" is GREY while the
@@ -4030,7 +4030,7 @@ img,video{max-width:100%}
 .fx198-admin-search{position:absolute;right:0;top:0;width:44px;width:11.20cqw;height:56px;height:14.25cqw;z-index:3;-webkit-tap-highlight-color:transparent}
 
 /* fix201: delta row icon/numbers size bold gap ek jaisa har Key metrics
-   (Overview/Viewers/Followers, sab ranges) + green up arrow. */
+   (Overview/Viewers/Followers, sab ranges) + blue up arrow (fix202 real colour). */
 .pa-panel .pa-tile .pa-delta{font-size:13px;font-weight:600;line-height:15px;gap:4px}
 .pa-panel .pa-tile .pa-tri{width:12px;height:12px}
 .pa-panel .pa-tile .pa-tri-svg{width:12px;height:12px}

@@ -146,8 +146,8 @@
 // fix197: background audio band back navigation + thumbnail instant
 // play pause button show na ho - v207.
 // fix200: Studio editor Analytics click redirect band - v210.
-// fix201: key metrics date save permanent - v211 (SHELL bump).
-const SHELL_VERSION = 'insight-studio-v211';
+// fix201: key metrics date save permanent - v212 (SHELL bump).
+const SHELL_VERSION = 'insight-studio-v212';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
