@@ -4,7 +4,7 @@ $fmtBytes = fn($b) => $b >= 1048576 ? round($b / 1048576, 1) . ' MB' : round($b 
 ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Control <span class="grad">Centre</span></h1>
-<p class="lede">Yahan se pura user panel control hota hai — sections on/off, Editor Mode locks, fetch/generate, maintenance, announcement, main profile aur inbox badge. Locks sirf editor/viewer par lagte hain; owner/admin hamesha bypass karte hain taake aap khud lock-out na hon. Har change Save par permanent ho jata hai (backup mein bhi jata hai).</p>
+<p class="lede">Yahan se pura user panel control hota hai — har page, har section, har tab on/off, Editor Mode locks (har Analytics tab alag), fetch/generate, maintenance, announcement, main profile aur inbox badge. Locks sirf editor/viewer par lagte hain; owner/admin hamesha bypass karte hain taake aap khud lock-out na hon. Har change Save par permanent ho jata hai (backup mein bhi jata hai).</p>
 <?php include __DIR__ . '/_nav.php'; ?>
 
 <div class="tiles">
@@ -32,6 +32,23 @@ $fmtBytes = fn($b) => $b >= 1048576 ? round($b / 1048576, 1) . ' MB' : round($b 
     <a class="btn btn-sm btn-ghost" href="/admin/backup">Backup now</a>
     <a class="btn btn-sm btn-ghost" href="/admin/audit">Audit log</a>
   </p>
+</div>
+
+<div class="card">
+  <h3>Har page / har section — full control map</h3>
+  <p class="small">Har page aur section yahan hai: <b>Open</b> se woh page khulta hai, <b>Edit / Control</b> se usi section ka editor/control khulta hai, aur neeche wale toggles se woh section user panel ke liye ON/OFF hota hai. Owner/admin ko sab hamesha khula milta hai.</p>
+  <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
+    <thead><tr style="text-align:left"><th>Page / Section</th><th>State</th><th>Open</th><th>Edit / Control</th></tr></thead>
+    <tbody>
+    <?php foreach (AdminControl::pageMap($own ? (int)$own['id'] : null) as [$label, $open, $edit, $key]): ?>
+      <tr style="border-top:1px solid #ddd">
+        <td><b><?= e($label) ?></b></td>
+        <td><?= ($c[$key] ?? '1') === '1' ? 'ON' : 'OFF for users' ?></td>
+        <td><a href="<?= e($open) ?>">Open →</a></td>
+        <td><a href="<?= e($edit) ?>">Edit / Control →</a></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody></table></div>
 </div>
 
 <form method="post" action="/admin/control">

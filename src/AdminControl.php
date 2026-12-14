@@ -10,18 +10,40 @@ declare(strict_types=1);
 // liye backup/restore ke sath permanent rehti hain.
 final class AdminControl {
     /** key => [default, label, group] */
+    // fix199 (2026-12-14): har page, har section, har tab ka alag
+    // control — user ki demand: ek ek page ek ek section properly
+    // full control admin panel se. Defaults sab ON (purana behaviour).
     public const TOGGLES = [
         'maintenance_mode' => ['0', 'Maintenance mode (user panel band)', 'System'],
-        'home_enabled' => ['1', 'Home feed', 'User panel sections'],
-        'friends_enabled' => ['1', 'Friends feed', 'User panel sections'],
-        'inbox_enabled' => ['1', 'Inbox', 'User panel sections'],
-        'search_enabled' => ['1', 'Search', 'User panel sections'],
-        'studio_enabled' => ['1', 'TikTok Studio page', 'User panel sections'],
-        'analytics_enabled' => ['1', 'Profile Analytics', 'User panel sections'],
-        'boards_enabled' => ['1', 'Video analysis boards', 'User panel sections'],
+        'announcement_enabled' => ['0', 'Announcement banner (Studio Panel)', 'System'],
+        'home_enabled' => ['1', 'Home feed page', 'Pages'],
+        'friends_enabled' => ['1', 'Friends page', 'Pages'],
+        'inbox_enabled' => ['1', 'Inbox page', 'Pages'],
+        'chat_enabled' => ['1', 'Chat page (Inbox chat open)', 'Pages'],
+        'search_enabled' => ['1', 'Search page', 'Pages'],
+        'profile_enabled' => ['1', 'Profile page', 'Pages'],
+        'player_insights_enabled' => ['1', 'Player — More insights (video board open)', 'Pages'],
+        'studio_enabled' => ['1', 'TikTok Studio page', 'Pages'],
+        'analytics_enabled' => ['1', 'Profile Analytics page (master)', 'Pages'],
+        'boards_enabled' => ['1', 'Video analysis boards (master)', 'Pages'],
+        'dashboard_enabled' => ['1', 'Studio Panel dashboard page', 'Pages'],
+        'settings_enabled' => ['1', 'Settings page', 'Pages'],
+        'analytics_inspiration_enabled' => ['1', 'Analytics — Inspiration tab', 'Profile Analytics tabs'],
+        'analytics_overview_enabled' => ['1', 'Analytics — Overview tab', 'Profile Analytics tabs'],
+        'analytics_content_enabled' => ['1', 'Analytics — Content tab', 'Profile Analytics tabs'],
+        'analytics_viewers_enabled' => ['1', 'Analytics — Viewers tab', 'Profile Analytics tabs'],
+        'analytics_followers_enabled' => ['1', 'Analytics — Followers tab', 'Profile Analytics tabs'],
+        'board_inspiration_enabled' => ['1', 'Video board — Inspiration tab', 'Video board tabs'],
+        'board_overview_enabled' => ['1', 'Video board — Overview tab', 'Video board tabs'],
+        'board_viewers_enabled' => ['1', 'Video board — Viewers tab', 'Video board tabs'],
+        'board_engagement_enabled' => ['1', 'Video board — Engagement tab', 'Video board tabs'],
         'editor_mode' => ['1', 'Editor Mode (master lock)', 'Editor locks'],
         'profile_editor' => ['1', 'Profile editor', 'Editor locks'],
-        'analytics_editor' => ['1', 'Profile Analytics editor', 'Editor locks'],
+        'analytics_editor' => ['1', 'Profile Analytics editor (master)', 'Editor locks'],
+        'analytics_overview_editor' => ['1', 'Analytics Overview editor', 'Editor locks'],
+        'analytics_content_editor' => ['1', 'Analytics Content editor', 'Editor locks'],
+        'analytics_viewers_editor' => ['1', 'Analytics Viewers editor', 'Editor locks'],
+        'analytics_followers_editor' => ['1', 'Analytics Followers editor', 'Editor locks'],
         'board_editor' => ['1', 'Video board editor', 'Editor locks'],
         'player_editor' => ['1', 'Player editor (search icon)', 'Editor locks'],
         'studio_editor' => ['1', 'Studio editor', 'Editor locks'],
@@ -30,7 +52,9 @@ final class AdminControl {
         'inbox_send' => ['1', 'Inbox message send', 'Actions'],
         'friends_actions' => ['1', 'Friends follow / not interested', 'Actions'],
         'like_save_actions' => ['1', 'Like / save buttons', 'Actions'],
-        'announcement_enabled' => ['0', 'Announcement banner (Studio Panel)', 'System'],
+        'video_download_enabled' => ['1', 'Video download (tap-to-play fetch)', 'Actions'],
+        'csv_import_enabled' => ['1', 'CSV import', 'Actions'],
+        'board_delete_enabled' => ['1', 'Board delete (user panel se)', 'Actions'],
     ];
     public const TEXTS = [
         'maintenance_message' => 'Insight Studio is under maintenance. Please try again shortly.',
@@ -60,6 +84,39 @@ final class AdminControl {
     public static function editorAllowed(string $section): bool {
         if (Auth::isAdmin()) return true;
         return self::enabled('editor_mode') && self::enabled($section);
+    }
+    /** fix199: Analytics tab ka editor lock (master + tab dono). */
+    public static function analyticsTabEditorAllowed(string $tab): bool {
+        if (Auth::isAdmin()) return true;
+        $key = 'analytics_' . $tab . '_editor';
+        if (!isset(self::TOGGLES[$key])) $key = 'analytics_editor';
+        return self::enabled('editor_mode') && self::enabled('analytics_editor')
+            && self::enabled($key);
+    }
+    /** fix199: har page/section ka map — Open + Edit link + toggle. */
+    public static function pageMap(?int $ownId): array {
+        $p = $ownId ? '/profiles/' . $ownId : '/admin/profiles';
+        return [
+            ['Home feed', '/home', '/admin/feed', 'home_enabled'],
+            ['Friends', '/friends', '/admin/feed', 'friends_enabled'],
+            ['Inbox', '/inbox', '/admin/inbox', 'inbox_enabled'],
+            ['Search', '/search', '/admin', 'search_enabled'],
+            ['Profile page', $p, $p . '?mode=edit', 'profile_enabled'],
+            ['TikTok Studio', $p . '/studio', $p . '/studio?mode=edit', 'studio_enabled'],
+            ['Analytics — Inspiration', $p . '/analytics?tab=inspiration', $p . '/analytics?tab=inspiration', 'analytics_inspiration_enabled'],
+            ['Analytics — Overview', $p . '/analytics?tab=overview', $p . '/analytics?tab=overview&mode=edit', 'analytics_overview_enabled'],
+            ['Analytics — Content', $p . '/analytics?tab=content', $p . '/analytics?tab=content&mode=edit', 'analytics_content_enabled'],
+            ['Analytics — Viewers', $p . '/analytics?tab=viewers', $p . '/analytics?tab=viewers&mode=edit', 'analytics_viewers_enabled'],
+            ['Analytics — Followers', $p . '/analytics?tab=followers', $p . '/analytics?tab=followers&mode=edit', 'analytics_followers_enabled'],
+            ['Video boards', '/boards', '/admin/boards', 'boards_enabled'],
+            ['Studio Panel dashboard', '/dashboard', '/admin', 'dashboard_enabled'],
+            ['Settings', '/settings', '/admin', 'settings_enabled'],
+            ['Profiles (sab)', '/admin/profiles', '/admin/profiles', 'profile_enabled'],
+            ['Users & roles', '/admin/users', '/admin/users', 'settings_enabled'],
+            ['Access keys', '/admin/keys', '/admin/keys', 'settings_enabled'],
+            ['Feed & pool', '/admin/feed', '/admin/feed', 'home_enabled'],
+            ['Backup', '/admin/backup', '/admin/backup', 'settings_enabled'],
+        ];
     }
     public static function save(array $post): void {
         foreach (self::TOGGLES as $k => $_) {

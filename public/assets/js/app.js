@@ -145,7 +145,7 @@
 // fix194: editor save permanent - POST par SPA cache clear - v204.
 // fix197: background audio band back navigation + thumbnail instant
 // play pause button show na ho - v207.
-const SHELL_VERSION = 'insight-studio-v208';
+const SHELL_VERSION = 'insight-studio-v209';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

@@ -375,6 +375,7 @@ if ($path === '/api/permanent-videos' && $method === 'GET') {
     exit;
 }
 if ($path === '/dashboard') {
+    admin_gate('dashboard_enabled', 'Studio Panel');
     $counts = BoardService::counts($wid);
     $recent = BoardService::list($wid, '', '', 1, 5)['rows'];
     View::render('dashboard', ['counts' => $counts, 'recent' => $recent, 'active' => 'overview', 'workspace' => $ws, 'announcement' => AdminControl::enabled('announcement_enabled') ? AdminControl::text('announcement_text') : ''], 'Studio dashboard');
@@ -954,6 +955,7 @@ if ($path === '/admin/diag/yt-dlp' && $method === 'GET') {
 // snapshots it) and the local URL is returned for the player. A repeat
 // tap reuses the stored file when it is still on disk.
 if (preg_match('#^/profiles/(\d+)/videos/(\d+)/download$#', $path, $m) && $method === 'POST') {
+    admin_json_gate('video_download_enabled');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     set_time_limit(180);
@@ -1101,6 +1103,7 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/download$#', $path, $m) && $metho
 // double-tap is harmless. Role-gated because the first tap WRITES
 // (creates the board); no CSRF token rides on a plain link tap.
 if (preg_match('#^/profiles/(\d+)/videos/(\d+)/insights$#', $path, $m) && $method === 'GET') {
+    admin_gate('player_insights_enabled', 'More insights');
     Auth::requireRole(['owner', 'admin', 'editor']);
     $id = ProfileService::resolveVideoBoard($wid, (int)$user['id'], (int)$m[1], (int)$m[2]);
     if ($id === null) not_found();
@@ -1161,6 +1164,7 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/player-edit$#', $path, $m) && $me
 }
 
 if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
+    admin_gate('profile_enabled', 'Profile');
     $p = ProfileService::find($wid, (int)$m[1]);
     if (!$p) not_found();
     // fix70: same visit-triggered warm-up as /home and /friends —
@@ -1273,11 +1277,19 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'GET')
         $ov['date_label'] = ProfileService::customLabel((string)$custom['start'], (string)$custom['end']);
     }
     $tab = ProfileService::analyticsTab((string)($_GET['tab'] ?? 'overview'));
+    // fix199: har Analytics tab alag control — band tab Overview par
+    // bhejta hai (Overview bhi band ho to blocked page).
+    if (!AdminControl::allowed('analytics_' . $tab . '_enabled')) {
+        if ($tab !== 'overview' && AdminControl::allowed('analytics_overview_enabled')) {
+            redirect('/profiles/' . (int)$m[1] . '/analytics?tab=overview');
+        }
+        admin_blocked_page('This Analytics section is turned off by the admin right now.');
+    }
     $ovErrs = $_SESSION['profile_analytics_errors'] ?? [];
     $ovOld = $_SESSION['profile_analytics_old'] ?? null;
     unset($_SESSION['profile_analytics_errors'], $_SESSION['profile_analytics_old']);
     View::render('profiles/analytics', ['active' => 'analytics', 'profile' => $p,
-        'mode' => (($_GET['mode'] ?? '') === 'edit' && AdminControl::editorAllowed('analytics_editor')) ? 'edit' : 'view',
+        'mode' => (($_GET['mode'] ?? '') === 'edit' && AdminControl::analyticsTabEditorAllowed($tab)) ? 'edit' : 'view',
         'range' => $range, 'baseRange' => $baseRange, 'overview' => $ov,
         'custom' => $custom, 'tab' => $tab,
         'editErrors' => $ovErrs, 'editOld' => $ovOld, 'hideChrome' => true],
@@ -1286,7 +1298,11 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'GET')
 }
 
 if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST') {
-    admin_editor_gate('analytics_editor', '/profiles/' . (int)$m[1] . '/analytics');
+    // fix199: jis tab ka Save hai usi tab ka editor lock lagega.
+    if (!AdminControl::analyticsTabEditorAllowed(ProfileService::analyticsTab((string)($_POST['tab'] ?? 'overview')))) {
+        flash('err', 'Editor Mode is locked by the admin right now.');
+        redirect('/profiles/' . (int)$m[1] . '/analytics');
+    }
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $id = (int)$m[1];
@@ -1545,6 +1561,7 @@ if ($path === '/search' && $method === 'GET') {
 // badge clears; the list shows a camera icon afterwards).
 if (preg_match('#^/inbox/(\d+)$#', $path, $m) && $method === 'GET') {
     admin_gate('inbox_enabled', 'Inbox');
+    admin_gate('chat_enabled', 'Chat');
     $chat = InboxService::find($wid, (int)$m[1]);
     if (!$chat) not_found();
     InboxService::markRead($wid, (int)$m[1]);
@@ -1573,6 +1590,7 @@ if ($path === '/boards/demo' && $method === 'POST') {
 }
 
 if ($path === '/boards/csv' && $method === 'GET') {
+    admin_gate('csv_import_enabled', 'CSV import');
     Auth::requireRole(['owner', 'admin', 'editor']);
     // NOTE: do NOT unset the preview here — the user must be able to
     // view it and then click Confirm. Confirm clears it (see below).
@@ -1580,6 +1598,7 @@ if ($path === '/boards/csv' && $method === 'GET') {
     exit;
 }
 if ($path === '/boards/csv' && $method === 'POST') {
+    admin_action_gate('csv_import_enabled', '/boards');
     admin_action_gate('generate_enabled', '/boards');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
@@ -1593,6 +1612,7 @@ if ($path === '/boards/csv' && $method === 'POST') {
     redirect('/boards/csv');
 }
 if ($path === '/boards/csv/confirm' && $method === 'POST') {
+    admin_action_gate('csv_import_enabled', '/boards');
     admin_action_gate('generate_enabled', '/boards');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
@@ -1665,6 +1685,13 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
     // Phase 2: tabs Inspiration / Overview / Viewers / Engagement; Editor
     // Mode via ?mode=edit (editors only — viewers are read-only).
     $tab = in_array($_GET['tab'] ?? '', ['inspiration', 'overview', 'viewers', 'engagement'], true) ? $_GET['tab'] : 'overview';
+    // fix199: har video-board tab alag control.
+    if (!AdminControl::allowed('board_' . $tab . '_enabled')) {
+        if ($tab !== 'overview' && AdminControl::allowed('board_overview_enabled')) {
+            redirect('/boards/' . (int)$m[1] . '?tab=overview');
+        }
+        admin_blocked_page('This board section is turned off by the admin right now.');
+    }
     $mode = (($_GET['mode'] ?? '') === 'edit' && AdminControl::editorAllowed('board_editor')) ? 'edit' : 'view';
     // Round 19: the tapped Key metrics tile (?tile=total_play etc.)
     // picks which trend the chart below shows; default is views.
@@ -1802,6 +1829,7 @@ if (preg_match('#^/boards/(\d+)/edit$#', $path, $m) && $method === 'POST') {
     redirect(fx195_saved('/boards/' . $m[1]));
 }
 if (preg_match('#^/boards/(\d+)/delete$#', $path, $m) && $method === 'POST') {
+    admin_action_gate('board_delete_enabled', '/boards/' . (int)$m[1]);
     admin_editor_gate('board_editor', '/boards');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
@@ -1973,6 +2001,27 @@ if (preg_match('#^/admin/inbox/(\d+)/unread$#', $path, $m) && $method === 'POST'
         ->execute([$unread, (int)$m[1], $wid]);
     Audit::log($wid, (int)$user['id'], 'admin.inbox.unread', 'inbox', (int)$m[1], 'Unread set to ' . $unread);
     flash('ok', 'Unread count set: ' . $unread);
+    redirect('/admin/inbox');
+}
+// fix199: inbox chat ka full control — name/preview/pinned/muted/delete.
+if (preg_match('#^/admin/inbox/(\d+)/(edit|delete)$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    if ($m[2] === 'delete') {
+        Database::pdo()->prepare('DELETE FROM inbox_chats WHERE id=? AND workspace_id=?')
+            ->execute([(int)$m[1], $wid]);
+        Audit::log($wid, (int)$user['id'], 'admin.inbox.delete', 'inbox', (int)$m[1], 'Inbox chat deleted');
+        flash('ok', 'Chat delete ho gaya hai.');
+    } else {
+        Database::pdo()->prepare(
+            "UPDATE inbox_chats SET name=?, preview=?, pinned=?, muted=?, updated_at=datetime('now') WHERE id=? AND workspace_id=?")
+            ->execute([mb_substr(trim((string)($_POST['name'] ?? '')), 0, 120),
+                mb_substr(trim((string)($_POST['preview'] ?? '')), 0, 200),
+                isset($_POST['pinned']) ? 1 : 0, isset($_POST['muted']) ? 1 : 0,
+                (int)$m[1], $wid]);
+        Audit::log($wid, (int)$user['id'], 'admin.inbox.edit', 'inbox', (int)$m[1], 'Inbox chat edited');
+        flash('ok', 'Chat save ho gaya hai.');
+    }
     redirect('/admin/inbox');
 }
 if ($path === '/admin/audit' && $method === 'GET') {
@@ -2251,6 +2300,7 @@ if (preg_match('#^/admin/boards/(\\d+)/delete$#', $path, $m) && $method === 'POS
 }
 
 if ($path === '/settings' && $method === 'GET') {
+    admin_gate('settings_enabled', 'Settings');
     View::render('settings', ['workspace' => $ws, 'active' => 'settings', 'announcement' => AdminControl::enabled('announcement_enabled') ? AdminControl::text('announcement_text') : '',
         'myKeys' => AccessKeys::myKeys($wid, (int)$user['id'])], 'Settings');
     exit;
@@ -2342,6 +2392,7 @@ if ($path === '/admin/gemini' && $method === 'POST') {
     redirect('/admin/gemini');
 }
 if ($path === '/settings/profile' && $method === 'POST') {
+    admin_action_gate('settings_enabled', '/dashboard');
     Csrf::requireValid();
     $name = trim($_POST['display_name'] ?? '');
     if ($name === '') { flash('err', 'Display name is required.'); redirect('/settings'); }
@@ -2359,6 +2410,7 @@ if ($path === '/settings/profile' && $method === 'POST') {
 // signs in on) and mirrored in a long-lived cookie so the login/setup
 // pages use it too. Default is Light.
 if ($path === '/settings/theme' && $method === 'POST') {
+    admin_action_gate('settings_enabled', '/dashboard');
     Csrf::requireValid();
     $t = $_POST['theme'] ?? '';
     if (!in_array($t, ['light', 'dark'], true)) { flash('err', 'Unknown theme — choose Light or Dark.'); redirect('/settings'); }
