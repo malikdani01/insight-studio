@@ -1,0 +1,180 @@
+<?php
+declare(strict_types=1);
+// fix198 (2026-12-14): full-control Admin Panel. One place se pura
+// user panel control: sections on/off, editor locks, fetch/generate,
+// maintenance, announcement, main profile, inbox badge. Defaults
+// bilkul purana behaviour hain (sab ON, maintenance/announcement OFF)
+// taake deploy ke baad kuch khud na badle. Owner/admin hamesha bypass
+// karte hain taake woh khud lock-out na hon; locks editor/viewer
+// (user panel) par lagte hain. Values settings table mein hain, is
+// liye backup/restore ke sath permanent rehti hain.
+final class AdminControl {
+    /** key => [default, label, group] */
+    public const TOGGLES = [
+        'maintenance_mode' => ['0', 'Maintenance mode (user panel band)', 'System'],
+        'home_enabled' => ['1', 'Home feed', 'User panel sections'],
+        'friends_enabled' => ['1', 'Friends feed', 'User panel sections'],
+        'inbox_enabled' => ['1', 'Inbox', 'User panel sections'],
+        'search_enabled' => ['1', 'Search', 'User panel sections'],
+        'studio_enabled' => ['1', 'TikTok Studio page', 'User panel sections'],
+        'analytics_enabled' => ['1', 'Profile Analytics', 'User panel sections'],
+        'boards_enabled' => ['1', 'Video analysis boards', 'User panel sections'],
+        'editor_mode' => ['1', 'Editor Mode (master lock)', 'Editor locks'],
+        'profile_editor' => ['1', 'Profile editor', 'Editor locks'],
+        'analytics_editor' => ['1', 'Profile Analytics editor', 'Editor locks'],
+        'board_editor' => ['1', 'Video board editor', 'Editor locks'],
+        'player_editor' => ['1', 'Player editor (search icon)', 'Editor locks'],
+        'studio_editor' => ['1', 'Studio editor', 'Editor locks'],
+        'fetch_enabled' => ['1', 'TikTok fetch (profile + video link)', 'Actions'],
+        'generate_enabled' => ['1', 'Generate / create boards & profiles', 'Actions'],
+        'inbox_send' => ['1', 'Inbox message send', 'Actions'],
+        'friends_actions' => ['1', 'Friends follow / not interested', 'Actions'],
+        'like_save_actions' => ['1', 'Like / save buttons', 'Actions'],
+        'announcement_enabled' => ['0', 'Announcement banner (Studio Panel)', 'System'],
+    ];
+    public const TEXTS = [
+        'maintenance_message' => 'Insight Studio is under maintenance. Please try again shortly.',
+        'announcement_text' => '',
+        'inbox_badge_override' => '', // '' = auto (real unread), warna fixed label, '0' = hide
+        'main_profile_id' => '',      // '' = auto (newest vaultclips9)
+        'admin_login_email' => '',    // Inbox search icon -> admin login
+    ];
+
+    public static function all(): array {
+        $out = [];
+        foreach (self::TOGGLES as $k => $v) $out[$k] = Settings::get('admin_' . $k, $v[0]);
+        foreach (self::TEXTS as $k => $d) $out[$k] = Settings::get('admin_' . $k, $d);
+        return $out;
+    }
+    public static function enabled(string $key): bool {
+        $def = self::TOGGLES[$key][0] ?? '1';
+        return Settings::get('admin_' . $key, $def) === '1';
+    }
+    public static function text(string $key): string {
+        return Settings::get('admin_' . $key, self::TEXTS[$key] ?? '');
+    }
+    /** Admin/owner bypass: locks sirf user panel (editor/viewer) ke liye. */
+    public static function allowed(string $key): bool {
+        return Auth::isAdmin() || self::enabled($key);
+    }
+    public static function editorAllowed(string $section): bool {
+        if (Auth::isAdmin()) return true;
+        return self::enabled('editor_mode') && self::enabled($section);
+    }
+    public static function save(array $post): void {
+        foreach (self::TOGGLES as $k => $_) {
+            Settings::set('admin_' . $k, isset($post[$k]) ? '1' : '0');
+        }
+        Settings::set('admin_maintenance_message', mb_substr(trim((string)($post['maintenance_message'] ?? '')), 0, 300)
+            ?: self::TEXTS['maintenance_message']);
+        Settings::set('admin_announcement_text', mb_substr(trim((string)($post['announcement_text'] ?? '')), 0, 300));
+        $badge = trim((string)($post['inbox_badge_override'] ?? ''));
+        if ($badge !== '' && !preg_match('/^\d{1,3}\+?$/', $badge)) $badge = '';
+        Settings::set('admin_inbox_badge_override', $badge);
+        $main = (int)($post['main_profile_id'] ?? 0);
+        Settings::set('admin_main_profile_id', $main > 0 ? (string)$main : '');
+    }
+
+    public static function stats(int $wid): array {
+        $pdo = Database::pdo();
+        $one = function (string $sql, array $a = []) use ($pdo): int {
+            try { $st = $pdo->prepare($sql); $st->execute($a); return (int)$st->fetchColumn(); }
+            catch (Throwable) { return 0; }
+        };
+        $uploads = 0; $uploadBytes = 0;
+        $dir = APP_ROOT . '/storage/uploads';
+        if (is_dir($dir)) foreach (glob($dir . '/*') ?: [] as $f) {
+            if (is_file($f)) { $uploads++; $uploadBytes += (int)filesize($f); }
+        }
+        return [
+            'profiles' => $one('SELECT COUNT(*) FROM profiles WHERE workspace_id=?', [$wid]),
+            'boards' => $one('SELECT COUNT(*) FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL', [$wid]),
+            'users' => $one('SELECT COUNT(*) FROM workspace_members WHERE workspace_id=?', [$wid]),
+            'keys_active' => $one("SELECT COUNT(*) FROM access_keys WHERE workspace_id=? AND status='active'", [$wid]),
+            'keys_revoked' => $one("SELECT COUNT(*) FROM access_keys WHERE workspace_id=? AND status='revoked'", [$wid]),
+            'pool_active' => $one("SELECT COUNT(*) FROM feed_pool WHERE workspace_id=? AND status='active'", [$wid]),
+            'inbox_unread' => $one('SELECT COALESCE(SUM(unread),0) FROM inbox_chats WHERE workspace_id=?', [$wid]),
+            'jobs_running' => $one("SELECT COUNT(*) FROM fetch_jobs WHERE workspace_id=? AND status IN ('queued','running')", [$wid]),
+            'jobs_failed' => $one("SELECT COUNT(*) FROM fetch_jobs WHERE workspace_id=? AND status='failed'", [$wid]),
+            'uploads' => $uploads, 'upload_bytes' => $uploadBytes,
+            'db_bytes' => is_file(DB_PATH) ? (int)filesize(DB_PATH) : 0,
+        ];
+    }
+
+    public static function profiles(int $wid, string $q = ''): array {
+        $rows = FeedService::allProfiles($wid);
+        if ($q !== '') {
+            $rows = array_values(array_filter($rows, fn($p) =>
+                stripos((string)$p['username'], $q) !== false
+                || stripos((string)($p['display_name'] ?? ''), $q) !== false));
+        }
+        return $rows;
+    }
+
+    public static function users(int $wid): array {
+        $st = Database::pdo()->prepare(
+            'SELECT u.id, u.display_name, u.email, m.role, m.created_at,
+                (SELECT COUNT(*) FROM access_keys k WHERE k.user_id=u.id AND k.workspace_id=m.workspace_id AND k.status=\'active\') AS keys_active,
+                (SELECT MAX(k.last_used_at) FROM access_keys k WHERE k.user_id=u.id AND k.workspace_id=m.workspace_id) AS last_used_at,
+                (SELECT COUNT(*) FROM remember_tokens r WHERE r.user_id=u.id AND r.workspace_id=m.workspace_id) AS sessions
+             FROM workspace_members m JOIN users u ON u.id=m.user_id
+             WHERE m.workspace_id=? ORDER BY m.id ASC');
+        try { $st->execute([$wid]); return $st->fetchAll(); }
+        catch (Throwable) { return []; }
+    }
+
+    public static function jobs(int $wid, int $limit = 20): array {
+        if (!Database::tableExists('fetch_jobs')) return [];
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM fetch_jobs WHERE workspace_id=? ORDER BY id DESC LIMIT ?');
+        $st->execute([$wid, $limit]);
+        return $st->fetchAll();
+    }
+
+    public static function inboxChats(int $wid): array {
+        if (!Database::tableExists('inbox_chats')) return [];
+        $st = Database::pdo()->prepare(
+            'SELECT id, name, preview, unread, row_kind, pinned, muted, updated_at
+             FROM inbox_chats WHERE workspace_id=? ORDER BY sort ASC, id ASC');
+        $st->execute([$wid]);
+        return $st->fetchAll();
+    }
+
+    // ---- Admin email/password login (Inbox search icon) ----
+    // Password kabhi plain save/show nahi hota — sirf password_hash.
+    public static function adminLoginConfigured(): bool {
+        return self::text('admin_login_email') !== ''
+            && Settings::get('admin_admin_login_password_hash') !== ''
+            && (int)self::text('admin_login_user_id') > 0;
+    }
+    public static function setAdminCredentials(int $wid, int $uid, string $email, string $password, string $confirm): ?string {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return 'Valid admin email likhein.';
+        if (strlen($password) < 8) return 'Admin password kam se kam 8 characters ka rakhein.';
+        if ($password !== $confirm) return 'Password aur confirm password match nahi kar rahe.';
+        Settings::set('admin_admin_login_email', strtolower($email));
+        Settings::set('admin_admin_login_password_hash', password_hash($password, PASSWORD_DEFAULT));
+        Settings::set('admin_admin_login_user_id', (string)$uid);
+        Settings::set('admin_admin_login_workspace_id', (string)$wid);
+        return null;
+    }
+    public static function clearAdminCredentials(): void {
+        foreach (['admin_admin_login_email', 'admin_admin_login_password_hash',
+                  'admin_admin_login_user_id', 'admin_admin_login_workspace_id'] as $k) {
+            Settings::delete($k);
+        }
+    }
+    /** @return array{uid:int,wid:int}|null */
+    public static function verifyAdminLogin(string $email, string $password): ?array {
+        if (!self::adminLoginConfigured()) return null;
+        if (strtolower(trim($email)) !== strtolower(self::text('admin_login_email'))) return null;
+        if (!password_verify($password, Settings::get('admin_admin_login_password_hash'))) return null;
+        $uid = (int)self::text('admin_login_user_id');
+        $wid = (int)self::text('admin_login_workspace_id');
+        // User ab bhi owner/admin hai tab hi login milega.
+        $st = Database::pdo()->prepare(
+            'SELECT role FROM workspace_members WHERE workspace_id=? AND user_id=?');
+        $st->execute([$wid, $uid]);
+        if (!in_array($st->fetchColumn(), ['owner', 'admin'], true)) return null;
+        return ['uid' => $uid, 'wid' => $wid];
+    }
+}

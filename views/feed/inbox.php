@@ -15,6 +15,8 @@ $ownAvatar = $ownAvatar ?? '';
 <div class="tk-inbox fx185-inbox">
   <div class="fx185-stage">
     <img class="fx185-head" src="/assets/img/inbox-head-real.jpg" alt="" aria-hidden="true">
+    <?php /* fix198: search icon click = Admin login (email/password). Link invisible hai, design bilkul waisa hi. */ ?>
+    <a class="fx198-admin-search" href="/admin/login" aria-label="Admin login" title="Admin login"></a>
     <span class="fx185-bubble" aria-hidden="true">What&rsquo;s up?</span>
     <span class="tk-create-avatar fx185-avatar"><?php if ($ownAvatar !== ''): ?><img src="<?= e($ownAvatar) ?>" alt=""><?php else: ?><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php endif; ?><span class="tk-create-plus fx185-plus">+</span></span>
     <span class="fx185-create-label">Create</span>

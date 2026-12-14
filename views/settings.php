@@ -2,6 +2,15 @@
 <p class="eyebrow">Workspace</p>
 <h1 class="display"><span class="grad">Settings</span></h1>
 
+<?php if (!empty($announcement)): ?><div class="flash warn"><?= e($announcement) ?></div><?php endif; ?>
+<?php if (Auth::isAdmin()): ?>
+<div class="card">
+  <h3>Admin Panel — Full Control</h3>
+  <p>Pura user panel yahan se control karein — sections, Editor Mode locks, profiles, users, keys, feed, inbox, backup.</p>
+  <p><a class="btn btn-sm" href="/admin">Open Admin Panel →</a></p>
+</div>
+<?php endif; ?>
+
 <div class="card">
   <div class="row"><span class="logo" style="width:44px;height:44px">⚿</span>
     <div><h3 style="font-family:'Instrument Serif',Georgia,serif;font-size:26px;font-weight:400">My access keys</h3>

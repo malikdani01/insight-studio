@@ -73,6 +73,14 @@ final class FeedService {
     public static function ownProfile(int $wsId): ?array {
         $all = self::allProfiles($wsId);
         if ($all === []) return null;
+        // fix198: Admin Panel main profile select — set ho to wahi
+        // main profile (nav/avatar/Inbox Create), warna auto rule.
+        if (class_exists('AdminControl')) {
+            $mainId = (int)AdminControl::text('main_profile_id');
+            if ($mainId > 0) {
+                foreach ($all as $p) if ((int)$p['id'] === $mainId) return $p;
+            }
+        }
         $own = null;
         foreach ($all as $p) {
             if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) $own = $p;

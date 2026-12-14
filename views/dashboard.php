@@ -3,6 +3,15 @@
 <h1 class="display">Welcome back,<br><span class="grad"><?= e($user['display_name']) ?></span></h1>
 <p class="lede">Here&rsquo;s a quiet snapshot of the workspace. Numbers update in real-time as the team creates analytics.</p>
 
+<?php if (!empty($announcement)): ?><div class="flash warn"><?= e($announcement) ?></div><?php endif; ?>
+<?php if (Auth::isAdmin()): ?>
+<a class="card cta-card" href="/admin">
+  <span class="cta-ico">♛</span>
+  <span class="grow"><h3>Admin Panel — Full Control</h3><p>User panel, profiles, users, editor locks, maintenance sab yahan se control karein</p></span>
+  <span class="arrow">↗</span>
+</a>
+<?php endif; ?>
+
 <a class="card cta-card" href="/boards/new">
   <span class="cta-ico">+</span>
   <span class="grow"><h3>Create TikTok analytics</h3><p>Auto-generate charts from your metrics</p></span>

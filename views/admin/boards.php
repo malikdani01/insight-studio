@@ -3,7 +3,7 @@
 <h1 class="display">All <span class="grad">boards</span></h1>
 <p class="lede">Every analytics board in this workspace, with its owner and key stats. Open a board to view it, or delete it (with confirmation).</p>
 
-<p><a href="/admin/keys">← Back to Access keys</a> · <a href="/admin/apify">Apify settings →</a> · <a href="/admin/gemini">Gemini settings →</a> · <a href="/admin/backup">Backup →</a> · <a href="/dashboard">← Back to Dashboard</a></p>
+<?php include __DIR__ . '/_nav.php'; ?>
 
 <?php $t = $totals ?? []; ?>
 <div class="card">

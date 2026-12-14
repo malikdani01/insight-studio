@@ -176,6 +176,11 @@ final class InboxService {
 
     /** Bottom-nav Inbox badge: "99+" when any row is 99+, else the sum (capped at 99+). */
     public static function unreadTotal(int $wsId): string {
+        // fix198: Admin badge override ('' auto, '0' hide, warna fixed).
+        if (class_exists('AdminControl')) {
+            $override = AdminControl::text('inbox_badge_override');
+            if ($override !== '') return $override === '0' ? '' : $override;
+        }
         $st = Database::pdo()->prepare(
             'SELECT COALESCE(SUM(unread),0) AS total, MAX(unread) AS mx FROM inbox_chats WHERE workspace_id=?');
         $st->execute([$wsId]);

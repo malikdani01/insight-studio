@@ -16,6 +16,7 @@ require __DIR__ . '/../src/Csrf.php';
 require __DIR__ . '/../src/Auth.php';
 require __DIR__ . '/../src/AccessKeys.php';
 require __DIR__ . '/../src/Settings.php';
+require __DIR__ . '/../src/AdminControl.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/TikWmClient.php';
@@ -85,6 +86,38 @@ $path = rtrim($uri, '/') ?: '/';
 // asal masla yahi tha). Token sirf cache-bust hai, data nahi.
 function fx195_saved(string $url): string {
     return $url . (str_contains($url, '?') ? '&' : '?') . 'saved=' . time() . bin2hex(random_bytes(3));
+}
+// fix198: full-control Admin Panel gates. Owner/admin bypass karte
+// hain; locks editor/viewer (user panel) par lagte hain.
+function admin_blocked_page(string $message): void {
+    http_response_code(503);
+    View::render('maintenance', ['message' => $message, 'active' => 'settings'], 'Maintenance');
+    exit;
+}
+function admin_gate(string $key, string $label): void {
+    if (!AdminControl::allowed($key)) {
+        admin_blocked_page($label . ' is turned off by the admin right now.');
+    }
+}
+function admin_editor_gate(string $section, string $backUrl): void {
+    if (!AdminControl::editorAllowed($section)) {
+        flash('err', 'Editor Mode is locked by the admin right now.');
+        redirect($backUrl);
+    }
+}
+function admin_action_gate(string $key, string $backUrl): void {
+    if (!AdminControl::allowed($key)) {
+        flash('err', 'This action is turned off by the admin right now.');
+        redirect($backUrl);
+    }
+}
+function admin_json_gate(string $key): void {
+    if (!AdminControl::allowed($key)) {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['ok' => false, 'error' => 'Turned off by the admin.']);
+        exit;
+    }
 }
 function not_found(): void {
     http_response_code(404);
@@ -282,11 +315,56 @@ if ($path === '/logout') {
     redirect('/login');
 }
 
+// fix198: Inbox search icon -> Admin login (email + password).
+// Credentials owner/admin Control Centre mein set karte hain; password
+// sirf hash mein save hota hai. Set na hon to page saaf batata hai.
+if ($path === '/admin/login') {
+    if (Auth::user() && Auth::isAdmin()) redirect('/admin');
+    $error = null;
+    if ($method === 'POST') {
+        Csrf::requireValid();
+        $email = trim((string)($_POST['email'] ?? ''));
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        $attemptKey = 'admin:' . substr(hash('sha256', strtolower($email)), 0, 16);
+        $st = Database::pdo()->prepare(
+            "SELECT COUNT(*) FROM login_attempts WHERE email=? AND ip=? AND success=0
+             AND attempted_at >= datetime('now','-15 minutes')");
+        $st->execute([$attemptKey, $ip]);
+        if ((int)$st->fetchColumn() >= 5) {
+            $error = 'Too many failed attempts. Please wait 15 minutes.';
+        } else {
+            $ok = AdminControl::verifyAdminLogin($email, (string)($_POST['password'] ?? ''));
+            Database::pdo()->prepare('INSERT INTO login_attempts (email, ip, success) VALUES (?,?,?)')
+                ->execute([$attemptKey, $ip, $ok ? 1 : 0]);
+            if ($ok) {
+                Auth::loginAsUser($ok['uid'], $ok['wid']);
+                Audit::log($ok['wid'], $ok['uid'], 'admin.login', 'settings', null,
+                    'Admin email/password login');
+                redirect('/admin');
+            }
+            $error = AdminControl::adminLoginConfigured()
+                ? 'Invalid email or password. Please try again.'
+                : 'Admin email/password abhi set nahi hai. Pehle access key se login karke Admin Panel > Control Centre mein set karein.';
+        }
+    }
+    View::render('admin/login', ['error' => $error,
+        'configured' => AdminControl::adminLoginConfigured()], 'Admin login');
+    exit;
+}
+
 // ---------- Authenticated routes ----------
 $user = Auth::requireAuth();
 $wid = Auth::workspaceId();
 if (!$wid) { http_response_code(403); echo 'Your account has no workspace. Contact the workspace owner.'; exit; }
 $ws = Database::pdo()->query('SELECT * FROM workspaces WHERE id=' . (int)$wid)->fetch();
+
+// fix198: maintenance mode — user panel band, Studio Panel/settings
+// aur admin hamesha khule taake admin wapas ON kar sake.
+if (AdminControl::enabled('maintenance_mode') && !Auth::isAdmin()
+    && !in_array($path, ['/dashboard', '/settings', '/settings/profile', '/settings/theme', '/logout'], true)
+    && !str_starts_with($path, '/admin')) {
+    admin_blocked_page(AdminControl::text('maintenance_message'));
+}
 
 if ($path === '/') $path = '/home'; // fix177: root par redirect nahi (dusri navigation = Chrome loading line splash par) - Home seedha yahin serve, Studio Panel sirf calendar icon se
 if ($path === '/api/permanent-videos' && $method === 'GET') {
@@ -299,11 +377,12 @@ if ($path === '/api/permanent-videos' && $method === 'GET') {
 if ($path === '/dashboard') {
     $counts = BoardService::counts($wid);
     $recent = BoardService::list($wid, '', '', 1, 5)['rows'];
-    View::render('dashboard', ['counts' => $counts, 'recent' => $recent, 'active' => 'overview', 'workspace' => $ws], 'Studio dashboard');
+    View::render('dashboard', ['counts' => $counts, 'recent' => $recent, 'active' => 'overview', 'workspace' => $ws, 'announcement' => AdminControl::enabled('announcement_enabled') ? AdminControl::text('announcement_text') : ''], 'Studio dashboard');
     exit;
 }
 
 if ($path === '/boards' && $method === 'GET') {
+    admin_gate('boards_enabled', 'Video analysis boards');
     $q = trim($_GET['q'] ?? '');
     $source = $_GET['source'] ?? '';
     if (!in_array($source, ['', 'manual', 'csv', 'demo', 'integration'], true)) $source = '';
@@ -314,6 +393,7 @@ if ($path === '/boards' && $method === 'GET') {
 }
 
 if ($path === '/boards/new' && $method === 'GET') {
+    admin_gate('boards_enabled', 'Video analysis boards');
     Auth::requireRole(['owner', 'admin', 'editor']);
     // Post-fetch review (link mode): a successful fetch leaves the
     // review here until the user fills average watch time and generates,
@@ -372,6 +452,7 @@ if ($path === '/boards/new' && $method === 'GET') {
 }
 
 if ($path === '/boards' && $method === 'POST') {
+    admin_action_gate('generate_enabled', '/boards');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     try {
@@ -496,6 +577,7 @@ if ($path === '/boards' && $method === 'POST') {
 }
 
 if ($path === '/boards/fetch' && $method === 'POST') {
+    admin_action_gate('fetch_enabled', '/boards/new');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $url = trim($_POST['tiktok_url'] ?? '');
@@ -569,6 +651,7 @@ if ($path === '/boards/fetch' && $method === 'POST') {
 // the board shows the small Draft pill until each one is corrected in
 // Editor Mode from the user's own TikTok Studio record.
 if ($path === '/boards/fetch/generate' && $method === 'POST') {
+    admin_action_gate('generate_enabled', '/boards/new');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $review = $_SESSION['fetch_review'] ?? null;
@@ -614,6 +697,7 @@ if ($path === '/boards/fetch/generate' && $method === 'POST') {
 // lands in the job row (never in $_SESSION['profile_review'] anymore,
 // so a half-fetched session cannot produce a Generate button).
 if ($path === '/profiles/fetch' && $method === 'POST') {
+    admin_action_gate('fetch_enabled', '/boards/new?tab=profile');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $input = trim($_POST['profile_url'] ?? '') !== '' ? trim((string)$_POST['profile_url']) : trim((string)($_POST['profile_username'] ?? ''));
@@ -671,6 +755,7 @@ if ($path === '/profiles/fetch/status' && $method === 'GET') {
 // filled with random TEMPORARY data (ProfileService::tempFill) and the
 // page shows a Temporary pill until each is corrected in Edit Mode.
 if ($path === '/profiles/generate' && $method === 'POST') {
+    admin_action_gate('generate_enabled', '/boards/new?tab=profile');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     // fix36: Generate reads the COMPLETED job's review first — the
@@ -1027,6 +1112,7 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/insights$#', $path, $m) && $metho
 // fires this fire-and-forget; a failed save keeps the session-only
 // toggle, never blocks the tap.
 if (preg_match('#^/profiles/(\d+)/videos/(\d+)/saved$#', $path, $m) && $method === 'POST') {
+    admin_json_gate('like_save_actions');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $id = (int)$m[1]; $idx = (int)$m[2];
@@ -1045,6 +1131,7 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/saved$#', $path, $m) && $method =
 // Same fire-and-forget pattern as /saved: the player updates its UI
 // instantly and the toggle survives a page reload.
 if (preg_match('#^/profiles/(\d+)/videos/(\d+)/liked$#', $path, $m) && $method === 'POST') {
+    admin_json_gate('like_save_actions');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $id = (int)$m[1]; $idx = (int)$m[2];
@@ -1061,6 +1148,7 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/liked$#', $path, $m) && $method =
 
 // fix131: Player Editor Mode save.
 if (preg_match('#^/profiles/(\d+)/videos/(\d+)/player-edit$#', $path, $m) && $method === 'POST') {
+    if (!AdminControl::editorAllowed('player_editor')) { http_response_code(403); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'Player editor is locked by the admin.']); exit; }
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     if (!ProfileService::updatePlayerVideo($wid, (int)$m[1], (int)$m[2], $_POST)) {
@@ -1099,7 +1187,7 @@ if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     // matches. Temporary placeholder videos get no URL.
     $boardUrls = ProfileService::insightsUrlsForVideos($wid, (int)$m[1], is_array($p['videos'] ?? null) ? $p['videos'] : []);
     View::render('profiles/show', ['active' => 'analytics', 'profile' => $p,
-        'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
+        'mode' => (($_GET['mode'] ?? '') === 'edit' && AdminControl::editorAllowed('profile_editor')) ? 'edit' : 'view',
         'editErrors' => $editErrs, 'editOld' => $editOld, 'hideChrome' => true,
         'unreadBadge' => InboxService::unreadTotal($wid),
         'pruneReport' => $pruneReport,
@@ -1108,6 +1196,7 @@ if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
 }
 
 if (preg_match('#^/profiles/(\d+)/edit$#', $path, $m) && $method === 'POST') {
+    admin_editor_gate('profile_editor', '/profiles/' . (int)$m[1]);
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $id = (int)$m[1];
@@ -1128,17 +1217,19 @@ if (preg_match('#^/profiles/(\d+)/edit$#', $path, $m) && $method === 'POST') {
 }
 
 if (preg_match('#^/profiles/(\d+)/studio$#', $path, $m) && $method === 'GET') {
+    admin_gate('studio_enabled', 'TikTok Studio');
     $p = ProfileService::find($wid, (int)$m[1]);
     if (!$p) not_found();
     $studioErrs = $_SESSION['profile_studio_errors'] ?? [];
     unset($_SESSION['profile_studio_errors']);
     View::render('profiles/studio', ['active' => 'analytics', 'profile' => $p,
-        'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
+        'mode' => (($_GET['mode'] ?? '') === 'edit' && AdminControl::editorAllowed('studio_editor')) ? 'edit' : 'view',
         'studioErrors' => $studioErrs, 'hideChrome' => true], 'TikTok Studio — ' . ($p['display_name'] ?: '@' . $p['username']));
     exit;
 }
 
 if (preg_match('#^/profiles/(\d+)/studio$#', $path, $m) && $method === 'POST') {
+    admin_editor_gate('studio_editor', '/profiles/' . (int)$m[1] . '/studio');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $id = (int)$m[1];
@@ -1162,6 +1253,7 @@ if (preg_match('#^/profiles/(\d+)/studio$#', $path, $m) && $method === 'POST') {
 // until then. The Overview numbers are the spec's values-ledger seed
 // (temporary until corrected in Editor Mode).
 if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'GET') {
+    admin_gate('analytics_enabled', 'Profile Analytics');
     $p = ProfileService::find($wid, (int)$m[1]);
     if (!$p) not_found();
     $range = trim((string)($_GET['range'] ?? '7d'));
@@ -1185,7 +1277,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'GET')
     $ovOld = $_SESSION['profile_analytics_old'] ?? null;
     unset($_SESSION['profile_analytics_errors'], $_SESSION['profile_analytics_old']);
     View::render('profiles/analytics', ['active' => 'analytics', 'profile' => $p,
-        'mode' => ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view',
+        'mode' => (($_GET['mode'] ?? '') === 'edit' && AdminControl::editorAllowed('analytics_editor')) ? 'edit' : 'view',
         'range' => $range, 'baseRange' => $baseRange, 'overview' => $ov,
         'custom' => $custom, 'tab' => $tab,
         'editErrors' => $ovErrs, 'editOld' => $ovOld, 'hideChrome' => true],
@@ -1194,6 +1286,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'GET')
 }
 
 if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST') {
+    admin_editor_gate('analytics_editor', '/profiles/' . (int)$m[1] . '/analytics');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $id = (int)$m[1];
@@ -1255,6 +1348,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
 // custom label (e.g. "Dec 6 – Dec 5 (365 days)" — the recording's own
 // applied label). Dates after today are disabled in the sheet.
 if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method === 'POST') {
+    admin_gate('analytics_enabled', 'Profile Analytics');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $id = (int)$m[1];
@@ -1285,6 +1379,7 @@ if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method ===
 // re-randomizes on every profile fetch — real TikTok DMs can never
 // be fetched by any API. Nothing here touches board code.
 if ($path === '/home' && $method === 'GET') {
+    admin_gate('home_enabled', 'Home');
     // fix34 (2026-12-08): the 30 s PRIVATE cache is REMOVED (it was
     // the overlay/instant 2026-12-07 override). It existed ONLY to
     // make the sibling prefetch reusable — and the prefetch is
@@ -1333,6 +1428,7 @@ if ($path === '/home' && $method === 'GET') {
 }
 
 if ($path === '/friends' && $method === 'GET') {
+    admin_gate('friends_enabled', 'Friends');
     // fix34 (2026-12-08): same 30 s private-cache removal as /home
     // (see above) — the sibling prefetch is gone, so the cache that
     // existed only to make it reusable is gone too.
@@ -1360,6 +1456,7 @@ if ($path === '/friends' && $method === 'GET') {
 // followed). Not interested: hide the creator from tomorrow's
 // Friends feed and scroll on. Both persist via feed_profiles.
 if ($path === '/friends/follow' && $method === 'POST') {
+    admin_json_gate('friends_actions');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $pid = (int)($_POST['profile_id'] ?? 0);
@@ -1368,6 +1465,7 @@ if ($path === '/friends/follow' && $method === 'POST') {
     exit;
 }
 if ($path === '/friends/not-interested' && $method === 'POST') {
+    admin_json_gate('friends_actions');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $pid = (int)($_POST['profile_id'] ?? 0);
@@ -1377,6 +1475,7 @@ if ($path === '/friends/not-interested' && $method === 'POST') {
 }
 
 if ($path === '/inbox' && $method === 'GET') {
+    admin_gate('inbox_enabled', 'Inbox');
     $own = FeedService::ownProfile($wid);
     $rows = InboxService::list($wid);
     // s9corr: the Find sheet lists the system's REAL fetched
@@ -1425,6 +1524,7 @@ if ($path === '/inbox' && $method === 'GET') {
 // as suggestions (the same pool the Inbox Find sheet lists); a query
 // with no match renders the honest empty state.
 if ($path === '/search' && $method === 'GET') {
+    admin_gate('search_enabled', 'Search');
     $q = trim((string)($_GET['q'] ?? ''));
     $res = SearchService::search($wid, $q);
     $own = FeedService::ownProfile($wid);
@@ -1444,6 +1544,7 @@ if ($path === '/search' && $method === 'GET') {
 // Opening a chat marks it read (server-side, guaranteed — the
 // badge clears; the list shows a camera icon afterwards).
 if (preg_match('#^/inbox/(\d+)$#', $path, $m) && $method === 'GET') {
+    admin_gate('inbox_enabled', 'Inbox');
     $chat = InboxService::find($wid, (int)$m[1]);
     if (!$chat) not_found();
     InboxService::markRead($wid, (int)$m[1]);
@@ -1453,6 +1554,7 @@ if (preg_match('#^/inbox/(\d+)$#', $path, $m) && $method === 'GET') {
 }
 
 if (preg_match('#^/inbox/(\d+)/send$#', $path, $m) && $method === 'POST') {
+    admin_action_gate('inbox_send', '/inbox/' . (int)$m[1]);
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $id = (int)$m[1];
@@ -1462,6 +1564,7 @@ if (preg_match('#^/inbox/(\d+)/send$#', $path, $m) && $method === 'POST') {
 }
 
 if ($path === '/boards/demo' && $method === 'POST') {
+    admin_action_gate('generate_enabled', '/boards');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $n = BoardService::seedDemo($wid, (int)$user['id']);
@@ -1477,6 +1580,7 @@ if ($path === '/boards/csv' && $method === 'GET') {
     exit;
 }
 if ($path === '/boards/csv' && $method === 'POST') {
+    admin_action_gate('generate_enabled', '/boards');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $f = $_FILES['csvfile'] ?? null;
@@ -1489,6 +1593,7 @@ if ($path === '/boards/csv' && $method === 'POST') {
     redirect('/boards/csv');
 }
 if ($path === '/boards/csv/confirm' && $method === 'POST') {
+    admin_action_gate('generate_enabled', '/boards');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $rows = $_SESSION['csv_preview'] ?? [];
@@ -1542,6 +1647,7 @@ if ($path === '/boards/csv/confirm' && $method === 'POST') {
 }
 
 if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
+    admin_gate('boards_enabled', 'Video analysis boards');
     $board = BoardService::find($wid, (int)$m[1]);
     if (!$board) not_found();
     // fix78: backfill random Temporary placeholders for boards
@@ -1559,7 +1665,7 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
     // Phase 2: tabs Inspiration / Overview / Viewers / Engagement; Editor
     // Mode via ?mode=edit (editors only — viewers are read-only).
     $tab = in_array($_GET['tab'] ?? '', ['inspiration', 'overview', 'viewers', 'engagement'], true) ? $_GET['tab'] : 'overview';
-    $mode = ($_GET['mode'] ?? '') === 'edit' ? 'edit' : 'view';
+    $mode = (($_GET['mode'] ?? '') === 'edit' && AdminControl::editorAllowed('board_editor')) ? 'edit' : 'view';
     // Round 19: the tapped Key metrics tile (?tile=total_play etc.)
     // picks which trend the chart below shows; default is views.
     $tile = in_array($_GET['tile'] ?? '', ['views', 'total_play', 'avg_watch', 'watched_full', 'new_followers'], true) ? $_GET['tile'] : 'views';
@@ -1586,6 +1692,7 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
 // fields marked 'manual' provenance + one audit row. Leaving the editor
 // without Save discards edits (no save happens here unless posted).
 if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
+    admin_editor_gate('board_editor', '/boards/' . (int)$m[1]);
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $board = BoardService::find($wid, (int)$m[1]);
@@ -1677,6 +1784,7 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
     redirect(fx195_saved('/boards/' . $m[1] . ($savedTile !== 'views' ? '?tile=' . $savedTile : '')));
 }
 if (preg_match('#^/boards/(\d+)/edit$#', $path, $m) && $method === 'POST') {
+    admin_editor_gate('board_editor', '/boards/' . (int)$m[1]);
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     $board = BoardService::find($wid, (int)$m[1]);
@@ -1694,6 +1802,7 @@ if (preg_match('#^/boards/(\d+)/edit$#', $path, $m) && $method === 'POST') {
     redirect(fx195_saved('/boards/' . $m[1]));
 }
 if (preg_match('#^/boards/(\d+)/delete$#', $path, $m) && $method === 'POST') {
+    admin_editor_gate('board_editor', '/boards');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
     BoardService::delete($wid, (int)$user['id'], (int)$m[1]);
@@ -1711,11 +1820,179 @@ if (preg_match('#^/boards/(\d+)/hint-dismiss$#', $path, $m) && $method === 'POST
     redirect('/boards/' . $m[1]);
 }
 
-// ---------- Admin Panel: access keys (owner/admin only) ----------
-if ($path === '/admin') {
+// ---------- Admin Panel: full control (fix198, owner/admin only) ----------
+if ($path === '/admin' && $method === 'GET') {
     Auth::requireRole(['owner', 'admin']);
-    redirect('/admin/keys');
+    View::render('admin/index', [
+        'control' => AdminControl::all(), 'stats' => AdminControl::stats($wid),
+        'profiles' => FeedService::allProfiles($wid), 'ownProfile' => FeedService::ownProfile($wid),
+        'recentAudit' => Audit::recent($wid, 10), 'jobs' => AdminControl::jobs($wid, 10),
+        'backupConfigured' => !empty(Backup::status()['configured']),
+        'adminLoginEmail' => AdminControl::text('admin_login_email'),
+        'active' => 'settings'], 'Admin Control Centre');
+    exit;
 }
+if ($path === '/admin/control' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    // Main profile validate: sirf isi workspace ka profile.
+    $mainId = (int)($_POST['main_profile_id'] ?? 0);
+    if ($mainId > 0 && !ProfileService::find($wid, $mainId)) {
+        flash('err', 'Main profile not found in this workspace.');
+        redirect('/admin');
+    }
+    AdminControl::save($_POST);
+    Audit::log($wid, (int)$user['id'], 'admin.control.update', 'settings', null,
+        'Full control settings updated (maintenance ' . (isset($_POST['maintenance_mode']) ? 'ON' : 'OFF')
+        . ', editor ' . (isset($_POST['editor_mode']) ? 'ON' : 'LOCKED') . ')');
+    flash('ok', 'Full control saved — changes user panel par foran apply ho gaye hain.');
+    redirect('/admin');
+}
+if ($path === '/admin/credentials' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    if (isset($_POST['clear_credentials'])) {
+        AdminControl::clearAdminCredentials();
+        Audit::log($wid, (int)$user['id'], 'admin.credentials.clear', 'settings', null, 'Admin email/password login removed');
+        flash('ok', 'Admin email/password login band kar diya gaya hai. Access key login waisa hi chalega.');
+        redirect('/admin');
+    }
+    $err = AdminControl::setAdminCredentials($wid, (int)$user['id'],
+        trim((string)($_POST['admin_email'] ?? '')), (string)($_POST['admin_password'] ?? ''),
+        (string)($_POST['admin_password_confirm'] ?? ''));
+    if ($err !== null) { flash('err', $err); redirect('/admin'); }
+    Audit::log($wid, (int)$user['id'], 'admin.credentials.update', 'settings', null,
+        'Admin email/password login set for ' . trim((string)($_POST['admin_email'] ?? '')));
+    flash('ok', 'Admin login set ho gaya hai — Inbox search icon se email/password se Admin Panel khulega.');
+    redirect('/admin');
+}
+if ($path === '/admin/profiles' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    $q = trim((string)($_GET['q'] ?? ''));
+    View::render('admin/profiles', ['profiles' => AdminControl::profiles($wid, $q), 'q' => $q,
+        'control' => AdminControl::all(), 'active' => 'settings'], 'Admin profiles');
+    exit;
+}
+if (preg_match('#^/admin/profiles/(\d+)/(main|avatar|delete)$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    $pid = (int)$m[1]; $action = $m[2];
+    $prof = ProfileService::find($wid, $pid);
+    if (!$prof) not_found();
+    if ($action === 'main') {
+        Settings::set('admin_main_profile_id', (string)$pid);
+        Audit::log($wid, (int)$user['id'], 'admin.profile.main', 'profile', $pid,
+            'Main profile set to @' . $prof['username']);
+        flash('ok', 'Main profile set: @' . $prof['username']);
+    } elseif ($action === 'avatar') {
+        try {
+            $avatar = store_upload('avatar', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 5 * 1024 * 1024);
+        } catch (Throwable $e) {
+            flash('err', $e->getMessage()); redirect('/admin/profiles');
+        }
+        if (!$avatar) { flash('err', 'Avatar image choose karein.'); redirect('/admin/profiles'); }
+        Database::pdo()->prepare("UPDATE profiles SET avatar_path=?, updated_at=datetime('now') WHERE id=? AND workspace_id=?")
+            ->execute([$avatar, $pid, $wid]);
+        FeedService::clearAllProfilesCache();
+        Backup::requestBackup();
+        Audit::log($wid, (int)$user['id'], 'admin.profile.avatar', 'profile', $pid,
+            'Manual avatar uploaded for @' . $prof['username']);
+        flash('ok', 'Avatar updated for @' . $prof['username']);
+    } else {
+        Database::pdo()->prepare('DELETE FROM feed_profiles WHERE workspace_id=? AND profile_id=?')->execute([$wid, $pid]);
+        Database::pdo()->prepare('DELETE FROM profiles WHERE id=? AND workspace_id=?')->execute([$pid, $wid]);
+        if (AdminControl::text('main_profile_id') === (string)$pid) Settings::set('admin_main_profile_id', '');
+        FeedService::clearAllProfilesCache();
+        FeedService::invalidateToday($wid);
+        Backup::requestBackup();
+        Audit::log($wid, (int)$user['id'], 'admin.profile.delete', 'profile', $pid,
+            'Profile deleted: @' . $prof['username']);
+        flash('ok', 'Profile deleted: @' . $prof['username']);
+    }
+    redirect('/admin/profiles');
+}
+if ($path === '/admin/users' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/users', ['users' => AdminControl::users($wid), 'active' => 'settings'], 'Admin users');
+    exit;
+}
+if (preg_match('#^/admin/users/(\d+)/(role|revoke-sessions)$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    $uid = (int)$m[1]; $action = $m[2];
+    if ($uid === (int)$user['id']) { flash('err', 'Apna khud ka role/session yahan se nahi badal sakte.'); redirect('/admin/users'); }
+    $st = Database::pdo()->prepare(
+        'SELECT u.display_name, m.role FROM workspace_members m JOIN users u ON u.id=m.user_id
+         WHERE m.workspace_id=? AND m.user_id=?');
+    $st->execute([$wid, $uid]);
+    $target = $st->fetch();
+    if (!$target) not_found();
+    if ($action === 'role') {
+        $role = (string)($_POST['role'] ?? '');
+        if ($target['role'] === 'owner') { flash('err', 'Owner ka role yahan se nahi badalta.'); redirect('/admin/users'); }
+        if (!in_array($role, ['admin', 'editor', 'viewer'], true)) { flash('err', 'Unknown role.'); redirect('/admin/users'); }
+        Database::pdo()->prepare('UPDATE workspace_members SET role=? WHERE workspace_id=? AND user_id=?')
+            ->execute([$role, $wid, $uid]);
+        Database::pdo()->prepare('UPDATE access_keys SET role=? WHERE workspace_id=? AND user_id=?')
+            ->execute([$role, $wid, $uid]);
+        Audit::log($wid, (int)$user['id'], 'admin.user.role', 'user', $uid,
+            $target['display_name'] . ' role ' . $target['role'] . ' -> ' . $role);
+        flash('ok', $target['display_name'] . ' ka role ab ' . $role . ' hai.');
+    } else {
+        try {
+            Database::pdo()->prepare('DELETE FROM remember_tokens WHERE workspace_id=? AND user_id=?')
+                ->execute([$wid, $uid]);
+        } catch (Throwable) {}
+        Audit::log($wid, (int)$user['id'], 'admin.user.revoke_sessions', 'user', $uid,
+            $target['display_name'] . ' sessions revoked');
+        flash('ok', $target['display_name'] . ' ke sessions revoke ho gaye hain.');
+    }
+    redirect('/admin/users');
+}
+if ($path === '/admin/inbox' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/inbox', ['chats' => AdminControl::inboxChats($wid),
+        'unreadTotal' => AdminControl::stats($wid)['inbox_unread'],
+        'control' => AdminControl::all(), 'active' => 'settings'], 'Inbox control');
+    exit;
+}
+if ($path === '/admin/inbox/mark-all-read' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    Database::pdo()->prepare("UPDATE inbox_chats SET unread=0, updated_at=datetime('now') WHERE workspace_id=?")
+        ->execute([$wid]);
+    Audit::log($wid, (int)$user['id'], 'admin.inbox.mark_all_read', 'inbox', null, 'All inbox chats marked read');
+    flash('ok', 'Inbox ke tamam chats read mark ho gaye hain.');
+    redirect('/admin/inbox');
+}
+if (preg_match('#^/admin/inbox/(\d+)/unread$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    $unread = max(0, min(999, (int)($_POST['unread'] ?? 0)));
+    Database::pdo()->prepare("UPDATE inbox_chats SET unread=?, updated_at=datetime('now') WHERE id=? AND workspace_id=?")
+        ->execute([$unread, (int)$m[1], $wid]);
+    Audit::log($wid, (int)$user['id'], 'admin.inbox.unread', 'inbox', (int)$m[1], 'Unread set to ' . $unread);
+    flash('ok', 'Unread count set: ' . $unread);
+    redirect('/admin/inbox');
+}
+if ($path === '/admin/audit' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/audit', ['entries' => Audit::recent($wid, 100), 'active' => 'settings'], 'Audit log');
+    exit;
+}
+if (preg_match('#^/admin/jobs/(\d+)/cancel$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    Database::pdo()->prepare(
+        "UPDATE fetch_jobs SET status='failed', error='Cancelled by admin', updated_at=datetime('now')
+         WHERE id=? AND workspace_id=? AND status IN ('queued','running')")
+        ->execute([(int)$m[1], $wid]);
+    Audit::log($wid, (int)$user['id'], 'admin.job.cancel', 'fetch_job', (int)$m[1], 'Fetch job cancelled by admin');
+    flash('ok', 'Fetch job cancel kar diya gaya hai.');
+    redirect('/admin');
+}
+
+// ---------- Admin Panel: access keys (owner/admin only) ----------
 if ($path === '/admin/keys' && $method === 'GET') {
     Auth::requireRole(['owner', 'admin']);
     View::render('admin/keys', ['keys' => AccessKeys::listKeys($wid), 'active' => 'settings'], 'Access keys');
@@ -1974,7 +2251,7 @@ if (preg_match('#^/admin/boards/(\\d+)/delete$#', $path, $m) && $method === 'POS
 }
 
 if ($path === '/settings' && $method === 'GET') {
-    View::render('settings', ['workspace' => $ws, 'active' => 'settings',
+    View::render('settings', ['workspace' => $ws, 'active' => 'settings', 'announcement' => AdminControl::enabled('announcement_enabled') ? AdminControl::text('announcement_text') : '',
         'myKeys' => AccessKeys::myKeys($wid, (int)$user['id'])], 'Settings');
     exit;
 }

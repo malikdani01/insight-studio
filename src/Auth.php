@@ -144,6 +144,15 @@ final class Auth {
         return null;
     }
 
+    /** fix198: admin email/password login ke baad session set karo. */
+    public static function loginAsUser(int $uid, int $wid): void {
+        if (!headers_sent()) session_regenerate_id(true);
+        $_SESSION['uid'] = $uid;
+        $_SESSION['wid'] = $wid;
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+        self::issueRememberToken($uid, $wid);
+    }
+
     public static function logout(): void {
         // Sirf khud logout par permanent login khatam hota hai.
         try {

@@ -9,7 +9,7 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
 <h1 class="display">Feed <span class="grad">settings</span></h1>
 <p class="lede">Each week, a set of exactly 10 videos is picked from the feed pool below (<?= (int)$poolActiveCount ?> accounts → up to <?= (int)PoolService::POOL_SIZE ?> reels, no repeats) — one video per account, preferring accounts not used the previous week. Home shows the set; Friends shows the same 10 videos as Home. The set's order shuffles on every profile fetch, and a new set is picked every 7 days. Until the pool accounts are fetched, the feeds stay short — your own videos show only in your Profile, never on Home/Friends.</p>
 
-<p><a href="/admin/keys">← Back to Access keys</a> · <a href="/admin/backup">Backup →</a> · <a href="/dashboard">← Back to Dashboard</a></p>
+<?php include __DIR__ . '/_nav.php'; ?>
 
 <div class="card">
   <h3>Today's picks (<?= e(date('Y-m-d')) ?>)</h3>

@@ -4016,3 +4016,14 @@ img,video{max-width:100%}
    pa-info-real-v3: circle 13x13 wahi, andar choti seedhi line
    centre, upar alag dot, gap zyada saaf taake 13px par merge na ho. */
 .pa-info,.bp-info{background-image:url('/assets/img/pa-info-real-v3.png')}
+
+/* fix198: full-control Admin Panel + Inbox search icon admin login.
+   Admin UI sirf Studio Panel chrome pages par hai; TikTok user panel
+   ka design bilkul nahi badla — search link invisible hai. */
+.admin-nav{font-size:14px;line-height:2}
+.admin-toggle{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--border);cursor:pointer;font-size:15px}
+.admin-toggle:first-of-type{border-top:0}
+.admin-toggle input{width:22px;height:22px;flex:none;accent-color:#fe2c55}
+.admin-toggle span{flex:1}
+.admin-state{font-size:12px;letter-spacing:.08em;color:var(--muted)}
+.fx198-admin-search{position:absolute;right:0;top:0;width:44px;width:11.20cqw;height:56px;height:14.25cqw;z-index:3;-webkit-tap-highlight-color:transparent}

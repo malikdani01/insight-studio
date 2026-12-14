@@ -3,7 +3,7 @@
 <h1 class="display">Back<span class="grad">up</span></h1>
 <p class="lede">Render Free wipes the database and uploads on every deploy and restart. This backup keeps a copy of everything — boards, keys, settings and uploads — in a private repository, and restores it automatically on boot when the local data is gone.</p>
 
-<p><a href="/admin/keys">← Back to Access keys</a> · <a href="/admin/apify">Apify settings →</a> · <a href="/admin/gemini">Gemini settings →</a> · <a href="/admin/boards">Boards →</a> · <a href="/dashboard">← Back to Dashboard</a></p>
+<?php include __DIR__ . '/_nav.php'; ?>
 
 <?php $st = $status ?? []; $last = $st['last_backup'] ?? null; $loc = $st['local'] ?? []; ?>
 <div class="card">
