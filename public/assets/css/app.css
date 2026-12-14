@@ -4051,3 +4051,20 @@ img,video{max-width:100%}
 .pa-viewers-bar-tooltip,.pa-followers-bar-tooltip{transform:none;text-align:left;font-size:13px;line-height:1.35;padding:7px 12px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.14)}
 .pa-viewers-bar-tooltip b,.pa-followers-bar-tooltip b{font-weight:500;display:block;padding-bottom:5px;margin-bottom:5px;border-bottom:1px solid #f0f0f0}
 .pa-panel[data-pa-panel="followers"] .pa-followers-bars svg{height:170px}
+
+/* fix206: Most active Hours/Days lined comparison exact (real 97071
+   hours + 97078 days, scale 2.288, card-relative CSS): heading ink
+   24.5, pills 56.4-87.9, sentence ink 104.1-135.1 pitch 18.4, nav
+   ink 156.5-166.6, grid 199-329.2 pitch 32.8, x ink 344.5, card
+   382.7; Days grid 111-243.1, x 257.5, card 295.7. Ours before:
+   plot 97 vs real 130, days bar 18.5 vs 24.9, hours pitch 14.2 vs
+   12.2, tooltip 51x78 vs ~45x57. Viewers + Followers same. */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-sentence,.pa-panel[data-pa-panel="followers"] .pa-followers-sentence{line-height:18.5px;margin-top:13.6px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-nav,.pa-panel[data-pa-panel="followers"] .pa-followers-nav{margin-top:6.9px;line-height:24px}
+.pa-viewers-nav-btn,.pa-followers-nav-btn{line-height:20px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-bars,.pa-panel[data-pa-panel="followers"] .pa-followers-bars{margin-top:6.9px}
+.pa-viewers-active-card:has(.pa-viewers-nav:not([hidden])) .pa-viewers-bars,.pa-followers-active-card:has(.pa-followers-nav:not([hidden])) .pa-followers-bars{margin-top:9.4px}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-bars svg,.pa-panel[data-pa-panel="followers"] .pa-followers-bars svg{height:auto}
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-active-card,.pa-panel[data-pa-panel="followers"] .pa-followers-active-card{padding-bottom:21px}
+.pa-viewers-bar-tooltip,.pa-followers-bar-tooltip{line-height:16px;padding:6px 10px}
+.pa-viewers-bar-tooltip b,.pa-followers-bar-tooltip b{padding-bottom:4px;margin-bottom:4px}

@@ -960,7 +960,7 @@ fails += not check('r16-1: zero rows render "0" after a Save + reload round-trip
     and _zero16('audience[gender][pct][]') == 1
     and _zero16('audience[age][pct][]') == 1
     and _zero16('search[pct][]') == 1
-    and _zero16('children[pct][]') == 1
+    and _zero16('children[pct][]') == 0  # fix206 city Other auto remainder 92, zero nahi
     and _zero16('retention[pct][]') == 1
     and _zero16('likes_series[pct][]') == 1)
 d2 = load('/tmp/insight-verify/demo2-overview.html')
@@ -1088,7 +1088,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v215' in load('/tmp/app-sw-check.js') and 'insight-studio-v214' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v216' in load('/tmp/app-sw-check.js') and 'insight-studio-v215' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

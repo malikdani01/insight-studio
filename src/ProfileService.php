@@ -2754,6 +2754,19 @@ final class ProfileService {
         return $d;
     }
 
+
+    /** fix206: Other auto remainder to 100 (gender/locations/cities). */
+    private static function applyOtherRemainder(array &$rows, array &$errs, string $what): void {
+        $sum = 0.0;
+        foreach ($rows as $r) if (mb_strtolower(trim((string)$r['label'])) !== 'other') $sum += (float)$r['pct'];
+        foreach ($rows as $i => $r) {
+            if (mb_strtolower(trim((string)$r['label'])) === 'other') {
+                if ($sum > 100.05) $errs[] = $what . ' total over 100% — Other cannot be negative.';
+                $rows[$i]['pct'] = round(max(0.0, 100.0 - $sum), 1);
+            }
+        }
+    }
+
     /** Sort location/city rows desc by % with the 'Other' row pinned last. */
     private static function viewersSortLocations(array $rows): array {
         $other = null;
@@ -2793,6 +2806,7 @@ final class ProfileService {
             }
             if ($label === '' && $pctIn === '' && !$hasCityInput) continue;
             if ($label === '') $errs[] = 'Location row needs a country name.';
+            if (mb_strtolower($label) === 'other' && $pctIn === '') $pctIn = '0'; // fix206 auto remainder
             if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
                 $errs[] = 'Location "' . ($label !== '' ? $label : 'row') . '" must be a percentage 0–100.';
                 continue;
@@ -2812,6 +2826,7 @@ final class ProfileService {
                 $cp = trim((string)($c['pct'] ?? ''));
                 if ($cl === '' && $cp === '') continue;
                 if ($cl === '') $errs[] = 'City row of "' . $label . '" needs a city name.';
+                if (mb_strtolower($cl) === 'other' && $cp === '') $cp = '0'; // fix206 auto remainder
                 if ($cp === '' || !is_numeric($cp) || (float)$cp < 0 || (float)$cp > 100) {
                     $errs[] = 'City "' . ($cl !== '' ? $cl : 'row') . '" in "' . $label . '" must be a percentage 0–100.';
                     continue;
@@ -2827,11 +2842,28 @@ final class ProfileService {
             }
             $namedCities = array_filter($cities, fn($c) => mb_strtolower($c['label']) !== 'other');
             if (count($namedCities) > 5) $errs[] = 'Too many cities in "' . $label . '" (maximum 5 cities + Other).';
+            // fix206: city Other auto remainder to 100.
+            $citySum = array_sum(array_column($namedCities, 'pct'));
+            foreach ($cities as $ci => $c) {
+                if (mb_strtolower($c['label']) === 'other') {
+                    if ($citySum > 100.05) $errs[] = 'Cities in "' . $label . '" total over 100% — Other cannot be negative.';
+                    $cities[$ci]['pct'] = round(max(0.0, 100.0 - $citySum), 1);
+                }
+            }
             if ($cities !== []) $loc['cities'] = self::viewersSortLocations($cities);
             $locations[] = $loc;
             if (count($locations) > 30) { $errs[] = 'Too many locations (maximum 30).'; break; }
         }
         if ($locations === []) $errs[] = 'Add at least one location.';
+        // fix206: Locations Other auto remainder to 100 (Viewers+Followers).
+        $namedSum = 0.0;
+        foreach ($locations as $l) if (mb_strtolower($l['label']) !== 'other') $namedSum += (float)$l['pct'];
+        foreach ($locations as $li => $l) {
+            if (mb_strtolower($l['label']) === 'other') {
+                if ($namedSum > 100.05) $errs[] = 'Locations total over 100% — Other cannot be negative.';
+                $locations[$li]['pct'] = round(max(0.0, 100.0 - $namedSum), 1);
+            }
+        }
         return self::viewersSortLocations($locations);
     }
 
@@ -2901,13 +2933,14 @@ final class ProfileService {
             $label = trim((string)($genderIn[$i]['label'] ?? ''));
             $pctIn = trim((string)($genderIn[$i]['pct'] ?? ''));
             if ($label === '') $errs[] = 'Gender row ' . ($i + 1) . ' needs a label.';
+            if (mb_strtolower($label) === 'other' && $pctIn === '') $pctIn = '0'; // fix206 auto remainder
             if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
                 $errs[] = 'Gender "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
                 continue;
             }
             $gender[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
         }
-        // fix108: gender % manual — no auto-distribute/remainder.
+        self::applyOtherRemainder($gender, $errs, 'Gender'); // fix206 gender Other auto remainder
         // --- Age (5 rows, must total 100 — NO bucket auto-adjusted) ---
         $ageIn = $input['age'] ?? [];
         $age = null;
@@ -2917,7 +2950,7 @@ final class ProfileService {
                 $label = trim((string)($ageIn[$i]['label'] ?? ''));
                 $pctIn = trim((string)($ageIn[$i]['pct'] ?? ''));
                 if ($label === '') $errs[] = 'Age row ' . ($i + 1) . ' needs a label.';
-                if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
+            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
                     $errs[] = 'Age "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
                     continue;
                 }
@@ -3234,13 +3267,14 @@ final class ProfileService {
             $label = trim((string)($genderIn[$i]['label'] ?? ''));
             $pctIn = trim((string)($genderIn[$i]['pct'] ?? ''));
             if ($label === '') $errs[] = 'Gender row ' . ($i + 1) . ' needs a label.';
+            if (mb_strtolower($label) === 'other' && $pctIn === '') $pctIn = '0'; // fix206 auto remainder
             if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
                 $errs[] = 'Gender "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
                 continue;
             }
             $gender[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
         }
-        // fix111: gender % manual — no auto-complement/distribute.
+        self::applyOtherRemainder($gender, $errs, 'Gender'); // fix206 gender Other auto remainder
         // --- Age (5 rows, must total 100 — NO bucket auto-adjusted) ---
         $ageIn = $input['fage'] ?? [];
         $age = null;
@@ -3250,7 +3284,7 @@ final class ProfileService {
                 $label = trim((string)($ageIn[$i]['label'] ?? ''));
                 $pctIn = trim((string)($ageIn[$i]['pct'] ?? ''));
                 if ($label === '') $errs[] = 'Age row ' . ($i + 1) . ' needs a label.';
-                if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
+            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
                     $errs[] = 'Age "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
                     continue;
                 }

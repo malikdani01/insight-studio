@@ -148,7 +148,8 @@
 // fix200: Studio editor Analytics click redirect band - v210.
 // fix201: key metrics date save permanent - v212 (SHELL bump).
 // fix205: Most active times exact real viewers followers - v215.
-const SHELL_VERSION = 'insight-studio-v215';
+// fix206: most active hours days lined comparison exact - v216.
+const SHELL_VERSION = 'insight-studio-v216';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -209,6 +210,33 @@ document.addEventListener('DOMContentLoaded', () => {
         if (inputs[1]) inputs[1].name = names.city + '[' + i + '][' + j + '][pct]';
       });
     });
+    fx206Remainder(block);
+  };
+
+  // fix206: Locations Other auto remainder to 100 — editor mein live,
+  // country Other + har country ke city Other dono. Other pct readonly.
+  const fx206Remainder = (block) => {
+    const fmt = (v) => String(Math.round(Math.max(0, v) * 10) / 10);
+    const groups = Array.from(block.querySelectorAll('[data-pa-loc-group]'));
+    let namedSum = 0; let otherPct = null;
+    groups.forEach((group) => {
+      const row = group.querySelector(':scope > .pa-viewers-edit-row, :scope > .pa-followers-edit-row');
+      if (row) {
+        const inputs = row.querySelectorAll('input');
+        const label = inputs[0] ? inputs[0].value.trim().toLowerCase() : '';
+        if (label === 'other') otherPct = inputs[1];
+        else if (label !== '') namedSum += parseFloat(inputs[1] && inputs[1].value) || 0;
+      }
+      let citySum = 0; let cityOther = null;
+      group.querySelectorAll('[data-pa-city-row]').forEach((cityRow) => {
+        const inputs = cityRow.querySelectorAll('input');
+        const label = inputs[0] ? inputs[0].value.trim().toLowerCase() : '';
+        if (label === 'other') cityOther = inputs[1];
+        else if (label !== '') citySum += parseFloat(inputs[1] && inputs[1].value) || 0;
+      });
+      if (cityOther) { cityOther.readOnly = true; cityOther.title = 'Auto remainder to 100'; cityOther.value = fmt(100 - citySum); }
+    });
+    if (otherPct) { otherPct.readOnly = true; otherPct.title = 'Auto remainder to 100'; otherPct.value = fmt(100 - namedSum); }
   };
   const fx204CityRow = (block) => {
     const followers = block.dataset.paLocEditor === 'followers';
@@ -271,7 +299,53 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     fx204Reindex(block);
   });
+  document.addEventListener('input', (ev) => {
+    const block = ev.target.closest && ev.target.closest('[data-pa-loc-editor]');
+    if (block) fx206Remainder(block);
+  });
   document.querySelectorAll('[data-pa-loc-editor]').forEach((block) => fx204Reindex(block));
+  // fix206: Gender/Locations/Cities Other auto remainder — profile
+  // Viewers/Followers gender + video analytics board gender/location/
+  // city groups, editor mein live. Other pct readonly.
+  const fx206SetOther = (pairs) => {
+    let sum = 0; let other = null;
+    pairs.forEach(([label, pct]) => {
+      if (!label || !pct) return;
+      if (label.value.trim().toLowerCase() === 'other') other = pct;
+      else if (label.value.trim() !== '') sum += parseFloat(pct.value) || 0;
+    });
+    if (other) {
+      other.readOnly = true; other.title = 'Auto remainder to 100';
+      other.value = String(Math.round(Math.max(0, 100 - sum) * 10) / 10);
+    }
+  };
+  const fx206AllRemainders = () => {
+    ['gender', 'fgender'].forEach((pre) => {
+      const pairs = [];
+      document.querySelectorAll('input[name^="' + pre + '["][name$="[label]"]').forEach((label) => {
+        const pct = document.querySelector('input[name="' + label.name.replace('[label]', '[pct]') + '"]');
+        pairs.push([label, pct]);
+      });
+      if (pairs.length) fx206SetOther(pairs);
+    });
+    document.querySelectorAll('.dp-group[data-kind="location"], .dp-group[data-kind="gender"]').forEach((group) => {
+      const pairs = Array.from(group.querySelectorAll('.ed-row')).map((row) => [row.querySelector('.ed-label'), row.querySelector('.ed-val')]);
+      fx206SetOther(pairs);
+    });
+    document.querySelectorAll('.city-group').forEach((group) => {
+      const pairs = Array.from(group.querySelectorAll('.city-row')).map((row) => {
+        const inputs = row.querySelectorAll('input:not([type="hidden"])');
+        return [inputs[0], inputs[1]];
+      });
+      fx206SetOther(pairs);
+    });
+  };
+  document.addEventListener('input', (ev) => {
+    if (ev.target.closest && (ev.target.closest('.dp-group') || ev.target.closest('.city-group')
+      || /^(f?gender)\[/.test(ev.target.name || ''))) fx206AllRemainders();
+  });
+  fx206AllRemainders();
+
   document.addEventListener('input', (ev) => {
     const block = ev.target.closest && ev.target.closest('[data-pa-loc-editor]');
     if (block && ev.target.matches('input')) fx204Reindex(block);

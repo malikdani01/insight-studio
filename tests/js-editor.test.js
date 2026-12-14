@@ -3096,8 +3096,8 @@ const r19Vals = (rows) => rows.map((r) => r.querySelectorAll('input')[1].value);
   const otherVal = f.gender.rws[2].querySelectorAll('input')[1];
   typeInto(otherVal, '5');
   otherVal.dispatchEvent(makeEvent('focusout', { target: otherVal }));
-  check('r19-js: editing Other to 5 adjusts Female to 35 (Male 60 kept)',
-    gVals().join(',') === '60,35,5', 'gender=' + gVals().join(','));
+  check('fix206-js: Other auto remainder — editing Other does not adjust Female (60,10,30)',
+    gVals().join(',') === '60,10,30', 'gender=' + gVals().join(','));
 }
 
 // Age live running total: 100% at load, hint when off, "—" when empty.

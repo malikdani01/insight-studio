@@ -745,7 +745,7 @@ $fmtDateShort = function (string $d): string {
       <div class="pa-viewers-subpanel" data-pa-viewers-subpanel="locations" hidden>
         <?php if ($edit): ?>
           <div class="pa-viewers-edit-block" data-pa-loc-editor="viewers">
-            <h3>Locations (sorted biggest first on save — Other always last)</h3>
+            <h3>Locations (sorted biggest first on save — Other auto remainder to 100, always last)</h3>
             <?php foreach ($vEditLocations as $i => $loc): ?>
               <div class="pa-loc-group" data-pa-loc-group>
                 <div class="pa-viewers-edit-row">
@@ -810,11 +810,11 @@ $fmtDateShort = function (string $d): string {
         <p class="pa-viewers-sentence" id="pa-viewers-sentence"><?= e($viewers['most_active']['sentence']) ?></p>
         <p class="pa-viewers-nav"><button type="button" class="pa-viewers-nav-btn" data-pa-viewers-nav="-1" aria-label="Previous day">‹</button> <span id="pa-viewers-nav-date"><?= e($viewers['most_active']['hours_date']) ?></span> <button type="button" class="pa-viewers-nav-btn" data-pa-viewers-nav="1" aria-label="Next day">›</button></p>
         <div class="pa-viewers-bars" id="pa-viewers-hours-wrap">
-          <svg id="pa-viewers-hours-svg" viewBox="0 0 560 210" role="img" aria-label="Viewers by hour"></svg>
+          <svg id="pa-viewers-hours-svg" viewBox="0 0 560 292" role="img" aria-label="Viewers by hour"></svg>
           <div class="pa-tooltip pa-viewers-bar-tooltip" id="pa-viewers-hours-tooltip" hidden></div>
         </div>
         <div class="pa-viewers-bars" id="pa-viewers-days-wrap" hidden>
-          <svg id="pa-viewers-days-svg" viewBox="0 0 560 210" role="img" aria-label="Viewers by day"></svg>
+          <svg id="pa-viewers-days-svg" viewBox="0 0 560 292" role="img" aria-label="Viewers by day"></svg>
           <div class="pa-tooltip pa-viewers-bar-tooltip" id="pa-viewers-days-tooltip" hidden></div>
         </div>
       <?php endif; ?>
@@ -1027,7 +1027,7 @@ $fmtDateShort = function (string $d): string {
       <div class="pa-followers-subpanel" data-pa-followers-subpanel="locations" hidden>
         <?php if ($edit): ?>
           <div class="pa-followers-edit-block" data-pa-loc-editor="followers">
-            <h3>Locations (sorted biggest first on save — Other always last)</h3>
+            <h3>Locations (sorted biggest first on save — Other auto remainder to 100, always last)</h3>
             <?php foreach ($fEditLocations as $i => $loc): ?>
               <div class="pa-loc-group" data-pa-loc-group>
                 <div class="pa-followers-edit-row">
@@ -1092,11 +1092,11 @@ $fmtDateShort = function (string $d): string {
         <p class="pa-followers-sentence" id="pa-followers-sentence"><?= e($followers['most_active']['sentence']) ?></p>
         <p class="pa-followers-nav"><button type="button" class="pa-followers-nav-btn" data-pa-followers-nav="-1" aria-label="Previous day">‹</button> <span id="pa-followers-nav-date"><?= e($followers['most_active']['hours_date']) ?></span> <button type="button" class="pa-followers-nav-btn" data-pa-followers-nav="1" aria-label="Next day">›</button></p>
         <div class="pa-followers-bars" id="pa-followers-hours-wrap">
-          <svg id="pa-followers-hours-svg" viewBox="0 0 560 300" role="img" aria-label="Followers by hour"></svg>
+          <svg id="pa-followers-hours-svg" viewBox="0 0 560 292" role="img" aria-label="Followers by hour"></svg>
           <div class="pa-tooltip pa-followers-bar-tooltip" id="pa-followers-hours-tooltip" hidden></div>
         </div>
         <div class="pa-followers-bars" id="pa-followers-days-wrap" hidden>
-          <svg id="pa-followers-days-svg" viewBox="0 0 560 300" role="img" aria-label="Followers by day"></svg>
+          <svg id="pa-followers-days-svg" viewBox="0 0 560 292" role="img" aria-label="Followers by day"></svg>
           <div class="pa-tooltip pa-followers-bar-tooltip" id="pa-followers-days-tooltip" hidden></div>
         </div>
       <?php endif; ?>
@@ -2367,11 +2367,11 @@ $fmtDateShort = function (string $d): string {
   function renderBarChart(svg, tooltip, values, labels, yAxis, peakIdx, tipLabel) {
     if (!svg) return;
     var max = parseAxis(yAxis[0]) || 1;
-    var W = 560, H = 210, L = 8, R = 492, T = 10, B = 168;
+    var W = 560, H = 292, L = 7.5, R = 500, T = 26, B = 237; // fix206 lined real: plot 211u=130CSS, grid pitch 32.8CSS
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var n = values.length;
-    var slot = (R - L) / (labels.length === 19 ? 21 : n);
-    var barW = labels.length === 19 ? 13 : 30;
+    var slot = labels.length === 19 ? 19.8 : (R - L) / n; // fix206 hours pitch 12.2CSS real
+    var barW = labels.length === 19 ? 13 : 40; // fix206 days bar 24.9CSS real
     var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
     // gridlines + Y labels (right)
     yAxis.forEach(function (lab) {
@@ -2423,7 +2423,7 @@ $fmtDateShort = function (string $d): string {
       var tx = document.createElementNS(NS, 'text');
       var cx = L + (li + 0.5) * slot;
       tx.setAttribute('x', Math.min(R, Math.max(L, cx)));
-      tx.setAttribute('y', 196);
+      tx.setAttribute('y', 283);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', 'middle');
       tx.textContent = li < labels.length ? labels[li] : '8p';
@@ -2431,7 +2431,7 @@ $fmtDateShort = function (string $d): string {
     });
     // Persistent peak tooltip (white box above the dark bar).
     if (tooltip && peakV > 0) {
-      tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b><br>' + escapeHtml(fmtTooltip('post_views', peakV));
+      tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b>' + escapeHtml(fmtTooltip('post_views', peakV));
       tooltip.hidden = false;
       tooltip.style.left = Math.max(2, Math.min(80, peakX / W * 100 + 3)) + '%';
       tooltip.style.top = Math.max(0, (peakTop / H * 100) + 2) + '%';
@@ -3040,11 +3040,11 @@ $fmtDateShort = function (string $d): string {
   function renderFollowersBarChart(svg, tooltip, values, labels, yAxis, peakIdx, tipLabel) {
     if (!svg) return;
     var max = parseAxis(yAxis[0]) || 1;
-    var W = 560, H = 300, L = 8, R = 492, T = 31, B = 240;
+    var W = 560, H = 292, L = 7.5, R = 500, T = 26, B = 237; // fix206 same lined geometry as Viewers
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var n = values.length;
-    var slot = (R - L) / n;
-    var barW = n > 10 ? 13 : 30;
+    var slot = n > 10 ? 19.8 : (R - L) / n;
+    var barW = n > 10 ? 13 : 40;
     var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
     // gridlines + Y labels (right)
     yAxis.forEach(function (lab) {
@@ -3096,7 +3096,7 @@ $fmtDateShort = function (string $d): string {
       var tx = document.createElementNS(NS, 'text');
       var cx = L + (li + 0.5) * slot;
       tx.setAttribute('x', Math.min(R, Math.max(L, cx)));
-      tx.setAttribute('y', 286);
+      tx.setAttribute('y', 283);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', 'middle');
       tx.textContent = li < labels.length ? labels[li] : '';
@@ -3104,7 +3104,7 @@ $fmtDateShort = function (string $d): string {
     });
     // Persistent peak tooltip (white box above the dark bar).
     if (tooltip && peakV > 0) {
-      tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b><br>' + escapeHtml(fmtTooltip('post_views', peakV)) + ' followers';
+      tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b>' + escapeHtml(fmtTooltip('post_views', peakV)) + ' followers';
       tooltip.hidden = false;
       tooltip.style.left = Math.max(2, Math.min(80, peakX / W * 100 + 3)) + '%';
       tooltip.style.top = Math.max(0, (peakTop / H * 100) + 2) + '%';

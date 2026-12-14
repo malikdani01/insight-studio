@@ -2111,7 +2111,9 @@ final class BoardService {
                 foreach (['gender','age','location','traffic','viewer_type'] as $k) {
                     $rows = [];
                     foreach (($input['audience'][$k] ?? []) as $r) {
-                        if (($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
+                        if (($r['label'] ?? '') === '') continue;
+                        if (($r['pct'] ?? '') === '' && strtolower(trim((string)$r['label'])) !== 'other') continue; // fix206 Other auto
+                        if (($r['pct'] ?? '') === '') $r['pct'] = '0';
                         $rows[] = ['label' => trim($r['label']), 'pct' => (float)$r['pct']];
                     }
                     // A submitted kind with zero rows means "clear it".
@@ -2127,7 +2129,13 @@ final class BoardService {
                 // top, "Other" last for Locations. Gender / age /
                 // viewer types keep their fixed order, never sorted.
                 if (isset($aud['traffic'])) $aud['traffic'] = self::sortPctRowsDesc($aud['traffic']);
-                if (isset($aud['location'])) $aud['location'] = self::sortPctRowsDesc($aud['location'], true);
+                if (isset($aud['location'])) {
+                    // fix206 video analytics: Locations Other auto remainder to 100.
+                    $locSum = 0.0;
+                    foreach ($aud['location'] as $r) if (strtolower(trim((string)$r['label'])) !== 'other') $locSum += (float)$r['pct'];
+                    foreach ($aud['location'] as $i => $r) if (strtolower(trim((string)$r['label'])) === 'other') $aud['location'][$i]['pct'] = round(max(0.0, 100.0 - $locSum), 1);
+                    $aud['location'] = self::sortPctRowsDesc($aud['location'], true);
+                }
                 // Round 19 — Gender "Other" is ALWAYS last, even after
                 // a manual reorder (pinned on save, like Locations).
                 if (isset($aud['gender'])) $aud['gender'] = self::pinGenderOtherLast($aud['gender']);
@@ -2202,11 +2210,17 @@ final class BoardService {
             if (array_key_exists('children', $input)) {
                 $rows = [];
                 foreach ($input['children'] as $r) {
-                    if (($r['parent'] ?? '') === '' || ($r['label'] ?? '') === '' || ($r['pct'] ?? '') === '') continue;
+                    if (($r['parent'] ?? '') === '' || ($r['label'] ?? '') === '') continue;
+                    if (($r['pct'] ?? '') === '' && strtolower(trim((string)$r['label'])) !== 'other') continue; // fix206 Other auto
+                    if (($r['pct'] ?? '') === '') $r['pct'] = '0';
                     $rows[] = ['parent' => trim($r['parent']), 'label' => trim($r['label']), 'pct' => (float)$r['pct']];
                 }
                 // Round 19 auto-sort: cities sort by % desc within
                 // each country, "Other" pinned last in its country.
+                // fix206 video analytics: city Other auto remainder to 100 per country.
+                $citySums = [];
+                foreach ($rows as $c) if (strtolower(trim((string)$c['label'])) !== 'other') $citySums[$c['parent']] = ($citySums[$c['parent']] ?? 0.0) + (float)$c['pct'];
+                foreach ($rows as $i => $c) if (strtolower(trim((string)$c['label'])) === 'other') $rows[$i]['pct'] = round(max(0.0, 100.0 - ($citySums[$c['parent']] ?? 0.0)), 1);
                 $byParent = [];
                 foreach ($rows as $c) $byParent[$c['parent']][] = $c;
                 $rows = [];
