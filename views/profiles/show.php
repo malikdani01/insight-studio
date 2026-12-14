@@ -936,15 +936,39 @@ $tempCls = function (string $field) use ($tempFields): string {
   }
   if (searchBtn) searchBtn.addEventListener('click', function (ev) { ev.preventDefault(); fx131Enter(); });
   if (saveBtn) saveBtn.addEventListener('click', function () {
-    var data = {}, body = 'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '');
-    fx131Fields.forEach(function (f) { data[f.key] = f.inp.value; body += '&' + f.key + '=' + encodeURIComponent(f.inp.value); });
+    var data = {};
+    fx131Fields.forEach(function (f) { data[f.key] = f.inp.value; });
     saveBtn.disabled = true;
-    fetch('/profiles/' + profileId + '/videos/' + activeIdx + '/player-edit', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
-    }).then(function (r) { return r.json(); }).then(function (r) {
-      saveBtn.disabled = false;
-      if (r && r.ok) { updateTileMeta(activeIdx, { title: data.title, music: data.music, likesRaw: Number(data.likes) || 0, commentsRaw: Number(data.comments) || 0, savesRaw: Number(data.saves) || 0, viewsRaw: Number(data.views) || 0, sharesRaw: Number(data.shares) || 0 }); fx131Exit(data); }
-    }).catch(function () { saveBtn.disabled = false; });
+    // fix196: stale CSRF (SPA/SW cached profile page, login rotation)
+    // par 419 text aata tha, r.json() throw karta tha aur Save chup
+    // chaap fail ho jata tha — editor khula rehta, numbers save nahi
+    // hote thay. Ab download wali tarah ek dafa fresh CSRF le kar
+    // retry hota hai; editor sirf asal save par band hota hai.
+    function postPlayerEdit(attempt) {
+      var body = 'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '');
+      fx131Fields.forEach(function (f) { body += '&' + f.key + '=' + encodeURIComponent(f.inp.value); });
+      fetch('/profiles/' + profileId + '/videos/' + activeIdx + '/player-edit', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body
+      }).then(function (r) {
+        return r.text().then(function (txt) {
+          var j = null; try { j = JSON.parse(txt); } catch (e) { j = null; }
+          return { status: r.status, ok: !!(j && j.ok) };
+        });
+      }).then(function (r) {
+        if (r.ok) {
+          saveBtn.disabled = false;
+          updateTileMeta(activeIdx, { title: data.title, music: data.music, likesRaw: Number(data.likes) || 0, commentsRaw: Number(data.comments) || 0, savesRaw: Number(data.saves) || 0, viewsRaw: Number(data.views) || 0, sharesRaw: Number(data.shares) || 0 });
+          fx131Exit(data);
+          return;
+        }
+        if (attempt === 0) { refreshPlayerCsrf(function () { postPlayerEdit(1); }); return; }
+        saveBtn.disabled = false;
+      }).catch(function () {
+        if (attempt === 0) { refreshPlayerCsrf(function () { postPlayerEdit(1); }); return; }
+        saveBtn.disabled = false;
+      });
+    }
+    postPlayerEdit(0);
   });
   // The feed's observer, ported: a slide that is >=60% visible
   // becomes the active one (autoplay + caption + rail all belong to

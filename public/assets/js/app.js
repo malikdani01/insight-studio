@@ -143,8 +143,8 @@
 // fix190: app icon logo mamuli minimum chota splash lock - v201.
 // fix193: info icon i centre dot har jagah - v203 (app.css only; bump).
 // fix194: editor save permanent - POST par SPA cache clear - v204.
-// fix195: saved token strip har page - v205.
-const SHELL_VERSION = 'insight-studio-v205';
+// fix196: full verified editor audit - v206.
+const SHELL_VERSION = 'insight-studio-v206';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

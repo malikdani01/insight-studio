@@ -358,15 +358,15 @@
 // fix193: info icon i centre dot har jagah Overview Viewers Followers board - v203.
 // fix194: editor save permanent har jagah - har POST par cached data
 // pages purge + analytics exact match (ignoreSearch sirf Home) - v204.
-// fix195: editor save exit view fresh har page - unique saved token
-// network-first + player likes/saves editable + Age total block khatam - v205.
-const CACHE = 'insight-studio-v205';
+// fix196: full verified editor audit + player-edit stale CSRF retry
+// + board details saved token - v206.
+const CACHE = 'insight-studio-v206';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=205',
-  '/assets/js/app.js?v=205',
+  '/assets/css/app.css?v=206',
+  '/assets/js/app.js?v=206',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',

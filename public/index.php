@@ -1689,7 +1689,9 @@ if (preg_match('#^/boards/(\d+)/edit$#', $path, $m) && $method === 'POST') {
         'period_start' => $_POST['period_start'] ?? null, 'period_end' => $_POST['period_end'] ?? null,
     ]);
     flash('ok', 'Board details updated.');
-    redirect('/boards/' . $m[1]);
+    // fix196: board details save bhi saved-token fresh view par —
+    // cached purani copy title/status purana na dikhaye.
+    redirect(fx195_saved('/boards/' . $m[1]));
 }
 if (preg_match('#^/boards/(\d+)/delete$#', $path, $m) && $method === 'POST') {
     Auth::requireRole(['owner', 'admin', 'editor']);
