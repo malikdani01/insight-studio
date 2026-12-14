@@ -145,7 +145,8 @@
 // fix194: editor save permanent - POST par SPA cache clear - v204.
 // fix197: background audio band back navigation + thumbnail instant
 // play pause button show na ho - v207.
-const SHELL_VERSION = 'insight-studio-v209';
+// fix200: Studio editor Analytics click redirect band - v210.
+const SHELL_VERSION = 'insight-studio-v210';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3649,12 +3650,14 @@ try { window.__fxPtrInit(); } catch (e) {}
     if ('requestIdleCallback' in window) requestIdleCallback(idlePrefetch, { timeout: 6000 });
   });
   document.addEventListener('pointerdown', function (e) {
+    if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; // fix200: editor input tap kabhi navigate/prefetch nahi
     var a = e.target.closest && e.target.closest('a[href]');
     var u = eligible(a);
     if (u) load(u).catch(function () {});
   }, { passive: true });
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; // fix200: quantity edit tap redirect nahi
     var a = e.target.closest && e.target.closest('a[href]');
     var u = eligible(a);
     if (!u) return;

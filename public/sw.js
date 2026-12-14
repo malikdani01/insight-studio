@@ -364,13 +364,13 @@
 // play pause button show na ho - v207.
 // fix198: full control admin panel + inbox search admin login - v208.
 // fix199: admin har page har section har tab full control + page map - v209.
-const CACHE = 'insight-studio-v209';
+const CACHE = 'insight-studio-v210';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=209',
-  '/assets/js/app.js?v=209',
+  '/assets/css/app.css?v=210',
+  '/assets/js/app.js?v=210',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',

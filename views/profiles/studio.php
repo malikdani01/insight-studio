@@ -14,9 +14,12 @@
 // Values are temporary until the user enters real ones in Editor Mode
 // (gear → edit → Save); the delta "▲/▼" direction comes from the sign
 // of the delta text ("+" = up blue, anything else = down grey). The
-// Analytics card IS a link — tapping it opens the Analytics page
-// (Step 2: Overview tab; Content/Viewers/Followers/Inspiration
-// arrive in later steps).
+// Analytics card IS a link in view mode — tapping it opens the
+// Analytics page. fix200: in Editor Mode it must NOT be a link:
+// the quantity inputs were nested inside the <a>, so tapping a
+// quantity to edit it redirected straight to Analytics. Edit mode
+// renders the same card as a plain <div>; Save returns to view
+// mode, where the card is a link again.
 $p = $profile;
 $edit = ($mode ?? 'view') === 'edit' && Auth::canEdit();
 $errors = $studioErrors ?? [];
@@ -56,7 +59,7 @@ $deltaNum = function ($d): string {
   <?php if ($errors): ?>
     <div class="flash err" style="margin:8px 16px 0"><b>Could not save — please fix these:</b><br><?= implode('<br>', array_map(fn($x) => e($x), $errors)) ?></div>
   <?php endif; ?>
-  <a class="pf-analytics-card" href="/profiles/<?= (int)$p['id'] ?>/analytics">
+  <?php if ($edit): ?><div class="pf-analytics-card pf-analytics-card-edit"><?php else: ?><a class="pf-analytics-card" href="/profiles/<?= (int)$p['id'] ?>/analytics"><?php endif; ?>
     <div class="pf-card-head">
       <h2>Analytics</h2>
       <span class="pf-card-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>
@@ -76,7 +79,7 @@ $deltaNum = function ($d): string {
         </div>
       <?php endforeach; ?>
     </div>
-  </a>
+  <?php if ($edit): ?></div><?php else: ?></a><?php endif; ?>
   <?php if ($edit): ?></form><?php endif; ?>
   <?php /* fix73 (2026-12-09): everything below the Analytics card
      is DUMMY — display only, exact match, no working — per the user's
