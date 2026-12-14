@@ -211,6 +211,23 @@ $vCityVal = function (int $i, int $j, string $field) use ($viewers, $oldV) {
     if ($oldV !== null && isset($oldV['cities'][$i][$j][$field])) return (string)$oldV['cities'][$i][$j][$field];
     return (string)$viewers['locations'][$i]['cities'][$j][$field];
 };
+// fix204: dynamic Locations editor rows. Failed Save par added/removed
+// country/city rows bhi wapas waisi hi dikhti hain (old POST count).
+$vEditLocations = [];
+if ($oldV !== null && isset($oldV['locations']) && is_array($oldV['locations'])) {
+    foreach ($oldV['locations'] as $i => $row) {
+        if (!is_array($row)) continue;
+        $cities = [];
+        foreach ((is_array($oldV['cities'][$i] ?? null) ? $oldV['cities'][$i] : []) as $c) {
+            if (is_array($c)) $cities[] = ['label' => (string)($c['label'] ?? ''), 'pct' => (string)($c['pct'] ?? '')];
+        }
+        $vEditLocations[] = ['label' => (string)($row['label'] ?? ''), 'pct' => (string)($row['pct'] ?? ''), 'cities' => $cities];
+    }
+} else {
+    foreach ($viewers['locations'] as $loc) {
+        $vEditLocations[] = ['label' => (string)$loc['label'], 'pct' => (string)$loc['pct'], 'cities' => $loc['cities'] ?? []];
+    }
+}
 $vMaVal = function (string $field, ?int $i = null) use ($viewers, $oldV) {
     $ma = $viewers['most_active'];
     if ($oldV !== null && isset($oldV['most_active'][$field])) {
@@ -270,6 +287,22 @@ $fCityVal = function (int $i, int $j, string $field) use ($followers, $oldF) {
     if ($oldF !== null && isset($oldF['fcities'][$i][$j][$field])) return (string)$oldF['fcities'][$i][$j][$field];
     return (string)$followers['locations'][$i]['cities'][$j][$field];
 };
+// fix204: Followers dynamic Locations editor rows (Viewers jaisi).
+$fEditLocations = [];
+if ($oldF !== null && isset($oldF['flocations']) && is_array($oldF['flocations'])) {
+    foreach ($oldF['flocations'] as $i => $row) {
+        if (!is_array($row)) continue;
+        $cities = [];
+        foreach ((is_array($oldF['fcities'][$i] ?? null) ? $oldF['fcities'][$i] : []) as $c) {
+            if (is_array($c)) $cities[] = ['label' => (string)($c['label'] ?? ''), 'pct' => (string)($c['pct'] ?? '')];
+        }
+        $fEditLocations[] = ['label' => (string)($row['label'] ?? ''), 'pct' => (string)($row['pct'] ?? ''), 'cities' => $cities];
+    }
+} else {
+    foreach ($followers['locations'] as $loc) {
+        $fEditLocations[] = ['label' => (string)$loc['label'], 'pct' => (string)$loc['pct'], 'cities' => $loc['cities'] ?? []];
+    }
+}
 $fMaVal = function (string $field, ?int $i = null) use ($followers, $oldF) {
     $ma = $followers['most_active'];
     if ($oldF !== null && isset($oldF['fmost_active'][$field])) {
@@ -711,25 +744,29 @@ $fmtDateShort = function (string $d): string {
       </div>
       <div class="pa-viewers-subpanel" data-pa-viewers-subpanel="locations" hidden>
         <?php if ($edit): ?>
-          <div class="pa-viewers-edit-block">
+          <div class="pa-viewers-edit-block" data-pa-loc-editor="viewers">
             <h3>Locations (sorted biggest first on save — Other always last)</h3>
-            <?php foreach ($viewers['locations'] as $i => $loc): ?>
-              <div class="pa-viewers-edit-row">
-                <input class="pa-in pa-viewers-edit-label" type="text" name="locations[<?= $i ?>][label]" value="<?= e($vLocVal($i, 'label')) ?>" aria-label="Location row <?= $i + 1 ?> label">
-                <span class="pa-viewers-edit-pct-wrap"><input class="pa-in pa-viewers-edit-pct" type="text" inputmode="decimal" name="locations[<?= $i ?>][pct]" value="<?= e($vLocVal($i, 'pct')) ?>" aria-label="Location row <?= $i + 1 ?> percent"> %</span>
-              </div>
-              <?php if (isset($loc['cities'])): ?>
+            <?php foreach ($vEditLocations as $i => $loc): ?>
+              <div class="pa-loc-group" data-pa-loc-group>
+                <div class="pa-viewers-edit-row">
+                  <input class="pa-in pa-viewers-edit-label" type="text" name="locations[<?= $i ?>][label]" value="<?= e($loc['label']) ?>" placeholder="Country" aria-label="Location row <?= $i + 1 ?> label">
+                  <span class="pa-viewers-edit-pct-wrap"><input class="pa-in pa-viewers-edit-pct" type="text" inputmode="decimal" name="locations[<?= $i ?>][pct]" value="<?= e($loc['pct']) ?>" placeholder="0" aria-label="Location row <?= $i + 1 ?> percent"> %</span>
+                  <button type="button" class="pa-loc-remove" data-pa-loc-remove-country aria-label="Remove <?= e($loc['label'] !== '' ? $loc['label'] : 'country') ?>">×</button>
+                </div>
                 <div class="pa-viewers-edit-cities">
-                  <p class="pa-viewers-edit-cities-head">Cities in <?= e($loc['label']) ?></p>
+                  <p class="pa-viewers-edit-cities-head">Cities in <?= e($loc['label'] !== '' ? $loc['label'] : 'this country') ?></p>
                   <?php foreach ($loc['cities'] as $j => $c): ?>
-                    <div class="pa-viewers-edit-row pa-viewers-edit-city-row">
-                      <input class="pa-in pa-viewers-edit-label" type="text" name="cities[<?= $i ?>][<?= $j ?>][label]" value="<?= e($vCityVal($i, $j, 'label')) ?>" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> name">
-                      <span class="pa-viewers-edit-pct-wrap"><input class="pa-in pa-viewers-edit-pct" type="text" inputmode="decimal" name="cities[<?= $i ?>][<?= $j ?>][pct]" value="<?= e($vCityVal($i, $j, 'pct')) ?>" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> percent"> %</span>
+                    <div class="pa-viewers-edit-row pa-viewers-edit-city-row" data-pa-city-row>
+                      <input class="pa-in pa-viewers-edit-label" type="text" name="cities[<?= $i ?>][<?= $j ?>][label]" value="<?= e($c['label']) ?>" placeholder="City" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> name">
+                      <span class="pa-viewers-edit-pct-wrap"><input class="pa-in pa-viewers-edit-pct" type="text" inputmode="decimal" name="cities[<?= $i ?>][<?= $j ?>][pct]" value="<?= e($c['pct']) ?>" placeholder="0" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> percent"> %</span>
+                      <button type="button" class="pa-loc-remove" data-pa-loc-remove-city aria-label="Remove <?= e($c['label'] !== '' ? $c['label'] : 'city') ?>">×</button>
                     </div>
                   <?php endforeach; ?>
+                  <button type="button" class="pa-loc-add pa-loc-add-city" data-pa-loc-add-city>+ Add city</button>
                 </div>
-              <?php endif; ?>
+              </div>
             <?php endforeach; ?>
+            <button type="button" class="pa-loc-add pa-loc-add-country" data-pa-loc-add-country>+ Add country</button>
           </div>
         <?php else: ?>
           <div id="pa-viewers-loc-rows">
@@ -989,25 +1026,29 @@ $fmtDateShort = function (string $d): string {
       </div>
       <div class="pa-followers-subpanel" data-pa-followers-subpanel="locations" hidden>
         <?php if ($edit): ?>
-          <div class="pa-followers-edit-block">
+          <div class="pa-followers-edit-block" data-pa-loc-editor="followers">
             <h3>Locations (sorted biggest first on save — Other always last)</h3>
-            <?php foreach ($followers['locations'] as $i => $loc): ?>
-              <div class="pa-followers-edit-row">
-                <input class="pa-in pa-followers-edit-label" type="text" name="flocations[<?= $i ?>][label]" value="<?= e($fLocVal($i, 'label')) ?>" aria-label="Location row <?= $i + 1 ?> label">
-                <span class="pa-followers-edit-pct-wrap"><input class="pa-in pa-followers-edit-pct" type="text" inputmode="decimal" name="flocations[<?= $i ?>][pct]" value="<?= e($fLocVal($i, 'pct')) ?>" aria-label="Location row <?= $i + 1 ?> percent"> %</span>
-              </div>
-              <?php if (isset($loc['cities'])): ?>
+            <?php foreach ($fEditLocations as $i => $loc): ?>
+              <div class="pa-loc-group" data-pa-loc-group>
+                <div class="pa-followers-edit-row">
+                  <input class="pa-in pa-followers-edit-label" type="text" name="flocations[<?= $i ?>][label]" value="<?= e($loc['label']) ?>" placeholder="Country" aria-label="Location row <?= $i + 1 ?> label">
+                  <span class="pa-followers-edit-pct-wrap"><input class="pa-in pa-followers-edit-pct" type="text" inputmode="decimal" name="flocations[<?= $i ?>][pct]" value="<?= e($loc['pct']) ?>" placeholder="0" aria-label="Location row <?= $i + 1 ?> percent"> %</span>
+                  <button type="button" class="pa-loc-remove" data-pa-loc-remove-country aria-label="Remove <?= e($loc['label'] !== '' ? $loc['label'] : 'country') ?>">×</button>
+                </div>
                 <div class="pa-followers-edit-cities">
-                  <p class="pa-followers-edit-cities-head">Cities in <?= e($loc['label']) ?></p>
+                  <p class="pa-followers-edit-cities-head">Cities in <?= e($loc['label'] !== '' ? $loc['label'] : 'this country') ?></p>
                   <?php foreach ($loc['cities'] as $j => $c): ?>
-                    <div class="pa-followers-edit-row pa-followers-edit-city-row">
-                      <input class="pa-in pa-followers-edit-label" type="text" name="fcities[<?= $i ?>][<?= $j ?>][label]" value="<?= e($fCityVal($i, $j, 'label')) ?>" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> name">
-                      <span class="pa-followers-edit-pct-wrap"><input class="pa-in pa-followers-edit-pct" type="text" inputmode="decimal" name="fcities[<?= $i ?>][<?= $j ?>][pct]" value="<?= e($fCityVal($i, $j, 'pct')) ?>" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> percent"> %</span>
+                    <div class="pa-followers-edit-row pa-followers-edit-city-row" data-pa-city-row>
+                      <input class="pa-in pa-followers-edit-label" type="text" name="fcities[<?= $i ?>][<?= $j ?>][label]" value="<?= e($c['label']) ?>" placeholder="City" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> name">
+                      <span class="pa-followers-edit-pct-wrap"><input class="pa-in pa-followers-edit-pct" type="text" inputmode="decimal" name="fcities[<?= $i ?>][<?= $j ?>][pct]" value="<?= e($c['pct']) ?>" placeholder="0" aria-label="City <?= $j + 1 ?> of <?= e($loc['label']) ?> percent"> %</span>
+                      <button type="button" class="pa-loc-remove" data-pa-loc-remove-city aria-label="Remove <?= e($c['label'] !== '' ? $c['label'] : 'city') ?>">×</button>
                     </div>
                   <?php endforeach; ?>
+                  <button type="button" class="pa-loc-add pa-loc-add-city" data-pa-loc-add-city>+ Add city</button>
                 </div>
-              <?php endif; ?>
+              </div>
             <?php endforeach; ?>
+            <button type="button" class="pa-loc-add pa-loc-add-country" data-pa-loc-add-country>+ Add country</button>
           </div>
         <?php else: ?>
           <div id="pa-followers-loc-rows">
@@ -2330,7 +2371,7 @@ $fmtDateShort = function (string $d): string {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var n = values.length;
     var slot = (R - L) / (labels.length === 19 ? 21 : n);
-    var barW = labels.length === 19 ? 12 : 30;
+    var barW = labels.length === 19 ? 13 : 30;
     var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
     // gridlines + Y labels (right)
     yAxis.forEach(function (lab) {
@@ -2362,6 +2403,17 @@ $fmtDateShort = function (string $d): string {
       rect.setAttribute('height', Math.max(0, B - top));
       rect.setAttribute('rx', 2);
       rect.setAttribute('fill', i === peakIdx ? HOURS_DARK : HOURS_LIGHT);
+      rect.style.cursor = 'pointer';
+      (function (idx, val, bx, btop) {
+        rect.addEventListener('click', function () {
+          if (!tooltip) return;
+          var lab = labels.length > 10 ? labels[idx] + 'm' : labels[idx];
+          tooltip.innerHTML = '<b>' + escapeHtml(lab) + '</b>' + escapeHtml(fmtTooltip('post_views', val)) + (svg.id.indexOf('followers') > -1 ? ' followers' : '');
+          tooltip.hidden = false;
+          tooltip.style.left = Math.max(2, Math.min(80, bx / W * 100 + 3)) + '%';
+          tooltip.style.top = Math.max(0, (btop / H * 100) + 2) + '%';
+        });
+      })(i, v, cx, top);
       svg.appendChild(rect);
       if (i === peakIdx) { peakX = cx; peakTop = top; peakV = v; }
     });
@@ -2381,8 +2433,8 @@ $fmtDateShort = function (string $d): string {
     if (tooltip && peakV > 0) {
       tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b><br>' + escapeHtml(fmtTooltip('post_views', peakV));
       tooltip.hidden = false;
-      tooltip.style.left = Math.max(6, Math.min(88, peakX / W * 100)) + '%';
-      tooltip.style.top = Math.max(0, (peakTop / H * 100) - 22) + '%';
+      tooltip.style.left = Math.max(2, Math.min(80, peakX / W * 100 + 3)) + '%';
+      tooltip.style.top = Math.max(0, (peakTop / H * 100) + 2) + '%';
     } else if (tooltip) {
       tooltip.hidden = true;
     }
@@ -2451,6 +2503,9 @@ $fmtDateShort = function (string $d): string {
       var hw = $('#pa-viewers-hours-wrap'), dw = $('#pa-viewers-days-wrap');
       if (hw) hw.hidden = currentViewersMa !== 'hours';
       if (dw) dw.hidden = currentViewersMa !== 'days';
+      var sent = $('#pa-viewers-sentence'), nav = document.querySelector('.pa-viewers-nav');
+      if (sent) sent.hidden = currentViewersMa !== 'hours';
+      if (nav) nav.hidden = currentViewersMa !== 'hours';
     });
   });
 
@@ -2989,7 +3044,7 @@ $fmtDateShort = function (string $d): string {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var n = values.length;
     var slot = (R - L) / n;
-    var barW = n > 10 ? 12 : 30;
+    var barW = n > 10 ? 13 : 30;
     var Y = function (v) { return T + (1 - Math.max(0, v) / max) * (B - T); };
     // gridlines + Y labels (right)
     yAxis.forEach(function (lab) {
@@ -3021,6 +3076,17 @@ $fmtDateShort = function (string $d): string {
       rect.setAttribute('height', Math.max(0, B - top));
       rect.setAttribute('rx', 2);
       rect.setAttribute('fill', i === peakIdx ? HOURS_DARK : HOURS_LIGHT);
+      rect.style.cursor = 'pointer';
+      (function (idx, val, bx, btop) {
+        rect.addEventListener('click', function () {
+          if (!tooltip) return;
+          var lab = labels.length > 10 ? labels[idx] + 'm' : labels[idx];
+          tooltip.innerHTML = '<b>' + escapeHtml(lab) + '</b>' + escapeHtml(fmtTooltip('post_views', val)) + (svg.id.indexOf('followers') > -1 ? ' followers' : '');
+          tooltip.hidden = false;
+          tooltip.style.left = Math.max(2, Math.min(80, bx / W * 100 + 3)) + '%';
+          tooltip.style.top = Math.max(0, (btop / H * 100) + 2) + '%';
+        });
+      })(i, v, cx, top);
       svg.appendChild(rect);
       if (i === peakIdx) { peakX = cx; peakTop = top; peakV = v; }
     });
@@ -3040,8 +3106,8 @@ $fmtDateShort = function (string $d): string {
     if (tooltip && peakV > 0) {
       tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b><br>' + escapeHtml(fmtTooltip('post_views', peakV)) + ' followers';
       tooltip.hidden = false;
-      tooltip.style.left = Math.max(6, Math.min(88, peakX / W * 100)) + '%';
-      tooltip.style.top = Math.max(0, (peakTop / H * 100) - 22) + '%';
+      tooltip.style.left = Math.max(2, Math.min(80, peakX / W * 100 + 3)) + '%';
+      tooltip.style.top = Math.max(0, (peakTop / H * 100) + 2) + '%';
     } else if (tooltip) {
       tooltip.hidden = true;
     }

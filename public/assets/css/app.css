@@ -2277,6 +2277,12 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-viewers-edit-cities-head{font-size:13px;font-weight:600;color:#737373;margin:8px 0 4px}
 .pa-viewers-edit-city-row{margin:6px 0}
 .pa-viewers-age-total{font-size:13px;font-weight:700;margin:10px 0 0}
+/* fix204: Locations editor country/city add-remove (editor only). */
+.pa-loc-remove{flex:none;width:34px;height:38px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;color:#fe2c55;font-family:inherit;font-size:20px;line-height:1;cursor:pointer}
+.pa-loc-add{border:0;border-radius:8px;background:#f0f0f0;color:#111;font-family:inherit;font-size:14px;font-weight:600;padding:9px 12px;cursor:pointer}
+.pa-loc-add-city{margin:4px 0 2px}
+.pa-loc-add-country{width:100%;margin-top:10px;padding:11px 12px}
+.pa-loc-add:disabled{opacity:.55;cursor:default}
 .pa-viewers-sentence-in{width:100%;box-sizing:border-box;font-size:14px}
 .pa-viewers-edit-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .pa-viewers-edit-hour{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#737373}
@@ -4034,3 +4040,14 @@ img,video{max-width:100%}
 .pa-panel .pa-tile .pa-delta{font-size:13px;font-weight:600;line-height:15px;gap:4px}
 .pa-panel .pa-tile .pa-tri{width:12px;height:12px}
 .pa-panel .pa-tile .pa-tri-svg{width:12px;height:12px}
+
+/* fix205: Most active times exact real (97073 real crop measured;
+   pasted spec plot numbers contradictory, not used). Date grey with
+   wide-spaced arrows, sentence 600, tooltip right of peak bar over
+   bars with divider. Viewers + Followers same. */
+.pa-panel[data-pa-panel="viewers"] .pa-viewers-sentence,.pa-panel[data-pa-panel="followers"] .pa-followers-sentence{font-weight:600;line-height:20px}
+.pa-viewers-nav,.pa-followers-nav{color:#737373}
+.pa-viewers-nav-btn,.pa-followers-nav-btn{font-size:20px;font-weight:300;color:#737373;padding:2px 34px}
+.pa-viewers-bar-tooltip,.pa-followers-bar-tooltip{transform:none;text-align:left;font-size:13px;line-height:1.35;padding:7px 12px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.14)}
+.pa-viewers-bar-tooltip b,.pa-followers-bar-tooltip b{font-weight:500;display:block;padding-bottom:5px;margin-bottom:5px;border-bottom:1px solid #f0f0f0}
+.pa-panel[data-pa-panel="followers"] .pa-followers-bars svg{height:170px}

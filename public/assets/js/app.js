@@ -147,7 +147,8 @@
 // play pause button show na ho - v207.
 // fix200: Studio editor Analytics click redirect band - v210.
 // fix201: key metrics date save permanent - v212 (SHELL bump).
-const SHELL_VERSION = 'insight-studio-v213';
+// fix205: Most active times exact real viewers followers - v215.
+const SHELL_VERSION = 'insight-studio-v215';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -173,6 +174,109 @@ document.addEventListener('DOMContentLoaded', () => {
       window.setTimeout(() => { toast.remove(); }, 350);
     }, 1200);
   }
+  // fix204: Locations editor — country/city add/remove (Viewers +
+  // Followers, har range ka apna editor form). Delegated hai, SPA
+  // swap ke baad bhi chalta hai; har change par input names dobara
+  // 0..n index ho jate hain taaki Save exact rows store kare.
+  const fx204Names = (block) => block.dataset.paLocEditor === 'followers'
+    ? { loc: 'flocations', city: 'fcities' } : { loc: 'locations', city: 'cities' };
+  const fx204Reindex = (block) => {
+    const names = fx204Names(block);
+    block.querySelectorAll('[data-pa-loc-group]').forEach((group, i) => {
+      const row = group.querySelector(':scope > .pa-viewers-edit-row, :scope > .pa-followers-edit-row');
+      if (row) {
+        const inputs = row.querySelectorAll('input');
+        if (inputs[0]) inputs[0].name = names.loc + '[' + i + '][label]';
+        if (inputs[1]) inputs[1].name = names.loc + '[' + i + '][pct]';
+        const label = inputs[0] ? inputs[0].value.trim() : '';
+        const head = group.querySelector('.pa-viewers-edit-cities-head, .pa-followers-edit-cities-head');
+        if (head) head.textContent = 'Cities in ' + (label || 'this country');
+      }
+      const cityRows = group.querySelectorAll('[data-pa-city-row]');
+      const namedCities = Array.from(cityRows).filter((r) => {
+        const input = r.querySelector('input');
+        return input && input.value.trim() !== '' && input.value.trim().toLowerCase() !== 'other';
+      }).length;
+      const addCityBtn = group.querySelector('[data-pa-loc-add-city]');
+      if (addCityBtn) {
+        const atLimit = cityRows.length >= 6 || namedCities >= 5;
+        addCityBtn.disabled = atLimit;
+        addCityBtn.textContent = atLimit ? 'Maximum 5 cities + Other' : '+ Add city';
+      }
+      cityRows.forEach((cityRow, j) => {
+        const inputs = cityRow.querySelectorAll('input');
+        if (inputs[0]) inputs[0].name = names.city + '[' + i + '][' + j + '][label]';
+        if (inputs[1]) inputs[1].name = names.city + '[' + i + '][' + j + '][pct]';
+      });
+    });
+  };
+  const fx204CityRow = (block) => {
+    const followers = block.dataset.paLocEditor === 'followers';
+    const row = document.createElement('div');
+    row.className = (followers ? 'pa-followers-edit-row pa-followers-edit-city-row' : 'pa-viewers-edit-row pa-viewers-edit-city-row');
+    row.setAttribute('data-pa-city-row', '');
+    row.innerHTML = '<input class="pa-in ' + (followers ? 'pa-followers-edit-label' : 'pa-viewers-edit-label') + '" type="text" placeholder="City" aria-label="City name">'
+      + '<span class="' + (followers ? 'pa-followers-edit-pct-wrap' : 'pa-viewers-edit-pct-wrap') + '"><input class="pa-in ' + (followers ? 'pa-followers-edit-pct' : 'pa-viewers-edit-pct') + '" type="text" inputmode="decimal" placeholder="0" aria-label="City percent"> %</span>'
+      + '<button type="button" class="pa-loc-remove" data-pa-loc-remove-city aria-label="Remove city">×</button>';
+    return row;
+  };
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-pa-loc-add-country],[data-pa-loc-add-city],[data-pa-loc-remove-country],[data-pa-loc-remove-city]');
+    if (!btn) return;
+    const block = btn.closest('[data-pa-loc-editor]');
+    if (!block) return;
+    ev.preventDefault();
+    if (btn.hasAttribute('data-pa-loc-remove-city')) {
+      const row = btn.closest('[data-pa-city-row]');
+      if (row) row.remove();
+    } else if (btn.hasAttribute('data-pa-loc-add-city')) {
+      const group = btn.closest('[data-pa-loc-group]');
+      if (!group || btn.disabled) return;
+      const existing = group.querySelectorAll('[data-pa-city-row]');
+      const named = Array.from(existing).filter((r) => { const input = r.querySelector('input'); return input && input.value.trim() !== '' && input.value.trim().toLowerCase() !== 'other'; }).length;
+      if (existing.length >= 6 || named >= 5) { fx204Reindex(block); return; }
+      const row = fx204CityRow(block);
+      btn.before(row);
+      fx204Reindex(block);
+      const input = row.querySelector('input');
+      if (input) input.focus();
+      return;
+    } else if (btn.hasAttribute('data-pa-loc-remove-country')) {
+      const groups = block.querySelectorAll('[data-pa-loc-group]');
+      const group = btn.closest('[data-pa-loc-group]');
+      if (!group) return;
+      if (groups.length <= 1) {
+        group.querySelectorAll('[data-pa-city-row]').forEach((r) => r.remove());
+        group.querySelectorAll('input').forEach((input) => { input.value = ''; });
+      } else group.remove();
+    } else if (btn.hasAttribute('data-pa-loc-add-country')) {
+      const groups = Array.from(block.querySelectorAll('[data-pa-loc-group]'));
+      if (!groups.length) return;
+      const source = groups.find((g) => {
+        const input = g.querySelector('input');
+        return !input || input.value.trim().toLowerCase() !== 'other';
+      }) || groups[0];
+      const group = source.cloneNode(true);
+      group.querySelectorAll('[data-pa-city-row]').forEach((r) => r.remove());
+      group.querySelectorAll('input').forEach((input) => { input.value = ''; });
+      const other = groups.find((g) => {
+        const input = g.querySelector('input');
+        return input && input.value.trim().toLowerCase() === 'other';
+      });
+      if (other) other.before(group); else btn.before(group);
+      fx204Reindex(block);
+      const input = group.querySelector('input');
+      if (input) input.focus();
+      return;
+    }
+    fx204Reindex(block);
+  });
+  document.querySelectorAll('[data-pa-loc-editor]').forEach((block) => fx204Reindex(block));
+  document.addEventListener('input', (ev) => {
+    const block = ev.target.closest && ev.target.closest('[data-pa-loc-editor]');
+    if (block && ev.target.matches('input')) fx204Reindex(block);
+  });
+
   // Create form: Form / TikTok link toggle.
   const segBtns = document.querySelectorAll('[data-mode]');
   const panes = { form: document.getElementById('pane-form'), link: document.getElementById('pane-link') };

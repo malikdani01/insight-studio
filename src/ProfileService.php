@@ -2767,15 +2767,83 @@ final class ProfileService {
         return $rest;
     }
 
+
+    /**
+     * fix204: Locations editor dynamic rows. Country/city add-remove
+     * har Viewers/Followers range mein permanent save hota hai; fixed
+     * seed row-count par lock nahi. Blank added rows ignore hoti hain,
+     * aadhi bhari row error deti hai. Other sorted list ke end par
+     * pinned rehta hai.
+     */
+    private static function parseEditorLocations(array $locIn, array $citiesIn, array &$errs): array {
+        $locations = [];
+        $seenCountries = [];
+        ksort($locIn, SORT_NUMERIC);
+        foreach ($locIn as $i => $row) {
+            if (!is_array($row)) continue;
+            $label = trim((string)($row['label'] ?? ''));
+            $pctIn = trim((string)($row['pct'] ?? ''));
+            $cityRows = is_array($citiesIn[$i] ?? null) ? $citiesIn[$i] : [];
+            ksort($cityRows, SORT_NUMERIC);
+            $hasCityInput = false;
+            foreach ($cityRows as $c) {
+                if (is_array($c) && (trim((string)($c['label'] ?? '')) !== '' || trim((string)($c['pct'] ?? '')) !== '')) {
+                    $hasCityInput = true; break;
+                }
+            }
+            if ($label === '' && $pctIn === '' && !$hasCityInput) continue;
+            if ($label === '') $errs[] = 'Location row needs a country name.';
+            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
+                $errs[] = 'Location "' . ($label !== '' ? $label : 'row') . '" must be a percentage 0–100.';
+                continue;
+            }
+            $countryKey = mb_strtolower($label);
+            if (isset($seenCountries[$countryKey])) {
+                $errs[] = 'Location "' . $label . '" is already in the list.';
+                continue;
+            }
+            $seenCountries[$countryKey] = true;
+            $loc = ['label' => mb_substr($label, 0, 80), 'pct' => (float)$pctIn];
+            $cities = [];
+            $seenCities = [];
+            foreach ($cityRows as $c) {
+                if (!is_array($c)) continue;
+                $cl = trim((string)($c['label'] ?? ''));
+                $cp = trim((string)($c['pct'] ?? ''));
+                if ($cl === '' && $cp === '') continue;
+                if ($cl === '') $errs[] = 'City row of "' . $label . '" needs a city name.';
+                if ($cp === '' || !is_numeric($cp) || (float)$cp < 0 || (float)$cp > 100) {
+                    $errs[] = 'City "' . ($cl !== '' ? $cl : 'row') . '" in "' . $label . '" must be a percentage 0–100.';
+                    continue;
+                }
+                $cityKey = mb_strtolower($cl);
+                if (isset($seenCities[$cityKey])) {
+                    $errs[] = 'City "' . $cl . '" is already listed in "' . $label . '".';
+                    continue;
+                }
+                $seenCities[$cityKey] = true;
+                $cities[] = ['label' => mb_substr($cl, 0, 80), 'pct' => (float)$cp];
+                if (count($cities) > 6) { $errs[] = 'Too many cities in "' . $label . '" (maximum 5 cities + Other).'; break; }
+            }
+            $namedCities = array_filter($cities, fn($c) => mb_strtolower($c['label']) !== 'other');
+            if (count($namedCities) > 5) $errs[] = 'Too many cities in "' . $label . '" (maximum 5 cities + Other).';
+            if ($cities !== []) $loc['cities'] = self::viewersSortLocations($cities);
+            $locations[] = $loc;
+            if (count($locations) > 30) { $errs[] = 'Too many locations (maximum 30).'; break; }
+        }
+        if ($locations === []) $errs[] = 'Add at least one location.';
+        return self::viewersSortLocations($locations);
+    }
+
     /**
      * Validate + save one range's Viewers edits (Editor Mode). Input:
      * tiles[i][raw|delta_abs|delta_pct] (2 tiles), series[total|new|
      * returning] = comma-separated per-day numbers (exactly `days`
      * values, each >= 0; empty keeps the current series), gender[i]
      * [label|pct] (3 rows, auto-complement to 100), age[i][label|pct]
-     * (5 rows, must total 100), locations[i][label|pct] (11 rows,
+     * (5 rows, must total 100), locations[i][label|pct] (dynamic rows,
      * auto-sorted desc with Other last) + cities[i][j][label|pct] for
-     * locations that have city data, most_active[sentence|hours|days]
+     * every country, most_active[sentence|hours|days]
      * (shared — saved to the 7d blob, see viewersFor). Returns errors
      * (empty = saved).
      */
@@ -2859,40 +2927,10 @@ final class ProfileService {
             // jo amount likha wahi permanent save; total sirf warning
             // hai, poori save rokna nahi).
         }
-        // --- Locations (11 rows + cities, auto-sorted desc, Other last) ---
-        $locIn = $input['locations'] ?? [];
-        $citiesIn = $input['cities'] ?? [];
-        $locations = [];
-        foreach ($seed['locations'] as $i => $row) {
-            $label = trim((string)($locIn[$i]['label'] ?? ''));
-            $pctIn = trim((string)($locIn[$i]['pct'] ?? ''));
-            if ($label === '') $errs[] = 'Location row ' . ($i + 1) . ' needs a label.';
-            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
-                $errs[] = 'Location "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
-                continue;
-            }
-            $loc = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
-            if (isset($row['cities'])) {
-                $cities = [];
-                foreach ($row['cities'] as $j => $c) {
-                    $cl = trim((string)($citiesIn[$i][$j]['label'] ?? ''));
-                    $cp = trim((string)($citiesIn[$i][$j]['pct'] ?? ''));
-                    if ($cl === '') $errs[] = 'City row ' . ($j + 1) . ' of "' . $loc['label'] . '" needs a label.';
-                    if ($cp === '' || !is_numeric($cp) || (float)$cp < 0 || (float)$cp > 100) {
-                        $errs[] = 'City "' . ($cl !== '' ? $cl : $c['label']) . '" must be a percentage 0–100.';
-                        continue;
-                    }
-                    $cities[] = ['label' => $cl !== '' ? $cl : $c['label'], 'pct' => (float)$cp];
-                }
-                if (count($cities) === count($row['cities'])) {
-                    $loc['cities'] = self::viewersSortLocations($cities);
-                }
-            }
-            $locations[] = $loc;
-        }
-        if (count($locations) === count($seed['locations'])) {
-            $locations = self::viewersSortLocations($locations);
-        }
+        // --- Locations (fix204 dynamic country/city rows) ---
+        $locations = isset($input['locations']) && is_array($input['locations'])
+            ? self::parseEditorLocations($input['locations'], is_array($input['cities'] ?? null) ? $input['cities'] : [], $errs)
+            : $seed['locations'];
         // --- Most active times (shared: sentence + 19 hours + 7 days) ---
         $maIn = $input['most_active'] ?? [];
         $sentence = trim((string)($maIn['sentence'] ?? ''));
@@ -2918,7 +2956,7 @@ final class ProfileService {
             $days[] = (float)$dIn;
         }
         if ($errs) return $errs;
-        if (count($tiles) !== 2 || count($gender) !== 3 || count($locations) !== count($seed['locations'])
+        if (count($tiles) !== 2 || count($gender) !== 3 || $locations === []
             || count($hours) !== 19 || count($days) !== 7
             || ($seed['age'] !== null && count($age ?? []) !== 5)) {
             return ['Viewers data is incomplete — please fill every field.'];
@@ -3132,8 +3170,8 @@ final class ProfileService {
      * values; Total each >= 0, Net may be negative; empty keeps the
      * current series), fgender[i][label|pct] (3 rows, auto-complement
      * to 100), fage[i][label|pct] (5 rows, must total 100), flocations
-     * [i][label|pct] (11 rows, auto-sorted desc with Other last) +
-     * fcities[i][j][label|pct] for locations that have city data,
+     * [i][label|pct] (dynamic rows, auto-sorted desc with Other last) +
+     * fcities[i][j][label|pct] for every country,
      * fmost_active[sentence|hours|days] (shared — saved to the 7d
      * blob, see followersFor). Returns errors (empty = saved).
      */
@@ -3222,40 +3260,10 @@ final class ProfileService {
             // jo amount likha wahi permanent save; total sirf warning
             // hai, poori save rokna nahi).
         }
-        // --- Locations (11 rows + cities, auto-sorted desc, Other last) ---
-        $locIn = $input['flocations'] ?? [];
-        $citiesIn = $input['fcities'] ?? [];
-        $locations = [];
-        foreach ($seed['locations'] as $i => $row) {
-            $label = trim((string)($locIn[$i]['label'] ?? ''));
-            $pctIn = trim((string)($locIn[$i]['pct'] ?? ''));
-            if ($label === '') $errs[] = 'Location row ' . ($i + 1) . ' needs a label.';
-            if ($pctIn === '' || !is_numeric($pctIn) || (float)$pctIn < 0 || (float)$pctIn > 100) {
-                $errs[] = 'Location "' . ($label !== '' ? $label : $row['label']) . '" must be a percentage 0–100.';
-                continue;
-            }
-            $loc = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
-            if (isset($row['cities'])) {
-                $cities = [];
-                foreach ($row['cities'] as $j => $c) {
-                    $cl = trim((string)($citiesIn[$i][$j]['label'] ?? ''));
-                    $cp = trim((string)($citiesIn[$i][$j]['pct'] ?? ''));
-                    if ($cl === '') $errs[] = 'City row ' . ($j + 1) . ' of "' . $loc['label'] . '" needs a label.';
-                    if ($cp === '' || !is_numeric($cp) || (float)$cp < 0 || (float)$cp > 100) {
-                        $errs[] = 'City "' . ($cl !== '' ? $cl : $c['label']) . '" must be a percentage 0–100.';
-                        continue;
-                    }
-                    $cities[] = ['label' => $cl !== '' ? $cl : $c['label'], 'pct' => (float)$cp];
-                }
-                if (count($cities) === count($row['cities'])) {
-                    $loc['cities'] = self::followersSortLocations($cities);
-                }
-            }
-            $locations[] = $loc;
-        }
-        if (count($locations) === count($seed['locations'])) {
-            $locations = self::followersSortLocations($locations);
-        }
+        // --- Locations (fix204 dynamic country/city rows) ---
+        $locations = isset($input['flocations']) && is_array($input['flocations'])
+            ? self::parseEditorLocations($input['flocations'], is_array($input['fcities'] ?? null) ? $input['fcities'] : [], $errs)
+            : $seed['locations'];
         // --- Most active times (shared: sentence + 24 hours + 7 days) ---
         $maIn = $input['fmost_active'] ?? [];
         $sentence = trim((string)($maIn['sentence'] ?? ''));
@@ -3281,7 +3289,7 @@ final class ProfileService {
             $days[] = (float)$dIn;
         }
         if ($errs) return $errs;
-        if (count($tiles) !== 2 || count($gender) !== 3 || count($locations) !== count($seed['locations'])
+        if (count($tiles) !== 2 || count($gender) !== 3 || $locations === []
             || count($hours) !== 24 || count($days) !== 7
             || ($seed['age'] !== null && count($age ?? []) !== 5)) {
             return ['Followers data is incomplete — please fill every field.'];
