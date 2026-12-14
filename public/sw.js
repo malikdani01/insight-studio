@@ -356,13 +356,15 @@
 // fix190: app icon logo mamuli minimum chota splash lock - v201.
 // fix192: app icon logo aur mamuli minimum chota splash lock - v202.
 // fix193: info icon i centre dot har jagah Overview Viewers Followers board - v203.
-const CACHE = 'insight-studio-v203';
+// fix194: editor save permanent har jagah - har POST par cached data
+// pages purge + analytics exact match (ignoreSearch sirf Home) - v204.
+const CACHE = 'insight-studio-v204';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=203',
-  '/assets/js/app.js?v=203',
+  '/assets/css/app.css?v=204',
+  '/assets/js/app.js?v=204',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -490,11 +492,32 @@ self.addEventListener('message', (event) => {
   })());
 });
 
+// fix194: editor save permanent - koi bhi POST (Editor Save, player
+// edit, profile/studio/analytics/board save, sync) cached data pages
+// ko purge kar deta hai. Pehle Save ke redirect par SWR purani cached
+// page foran dikha deta tha - numbers save ho kar bhi purane lagte
+// thay (user 2026-12-14: editor 49/25, view 45/28). Purge POST ke
+// server round-trip ke dauran ho jata hai, redirect GET cache-miss
+// par fresh network se aata hai aur wahi fresh copy cache hoti hai.
+async function fx194PurgeDataPages() {
+  try {
+    const cache = await caches.open(CACHE);
+    for (const req of await cache.keys()) {
+      const u = new URL(req.url);
+      if (u.pathname === '/home' || u.pathname === '/friends' || u.pathname === '/inbox' ||
+          u.pathname === '/dashboard' ||
+          /^\/profiles\/\d+(\/(studio|analytics))?$/.test(u.pathname) ||
+          /^\/boards(\/\d+)?$/.test(u.pathname)) {
+        await cache.delete(req);
+      }
+    }
+  } catch (e) {}
+}
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (req.method !== 'GET') { event.waitUntil(fx194PurgeDataPages()); return; }
 
   if (url.pathname.startsWith('/storage/profile-videos/')) {
     event.respondWith(permanentVideo(req, event).catch(() => fetch(req)));
@@ -537,10 +560,15 @@ self.addEventListener('fetch', (event) => {
       // navigation network par atke to Chrome header + loading line
       // dikhata hai (user recording 15:51). Query wala start_url bhi
       // ignoreSearch se cached page le leta hai.
-      const hit = await cache.match(req, { ignoreSearch: true })
-        || (url.pathname === '/home' ? await cache.match('/home') : null);
+      // fix194: exact URL match - ignoreSearch analytics ke tab/range
+      // variants ko ek dusre ki cached page de deta tha (Overview ki
+      // copy Viewers par). ignoreSearch sirf /home cold-open ke liye.
+      let hit = await cache.match(req);
+      if (!hit && url.pathname === '/home') {
+        hit = await cache.match(req, { ignoreSearch: true }) || await cache.match('/home');
+      }
       const net = (event.preloadResponse ? event.preloadResponse.then((r) => r || fetch(req)) : fetch(req)).then((res) => {
-        if (res.ok) cache.put(req, res.clone());
+        if (res.ok && !res.redirected) cache.put(req, res.clone());
         return res;
       }).catch(() => hit || cache.match('/offline'));
       if (hit) { event.waitUntil(net.catch(() => {})); return hit; }
@@ -551,7 +579,7 @@ self.addEventListener('fetch', (event) => {
   // Pages: network-first, offline fallback.
   event.respondWith(
     fetch(req).then((res) => {
-      if (res.ok && (req.mode === 'navigate' || req.destination === 'document')) {
+      if (res.ok && !res.redirected && (req.mode === 'navigate' || req.destination === 'document')) {
         const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy));
       }
       return res;

@@ -142,7 +142,8 @@
 // fix185: Inbox dummy crop exact fit avatar working - v198.
 // fix190: app icon logo mamuli minimum chota splash lock - v201.
 // fix193: info icon i centre dot har jagah - v203 (app.css only; bump).
-const SHELL_VERSION = 'insight-studio-v203';
+// fix194: editor save permanent - POST par SPA cache clear - v204.
+const SHELL_VERSION = 'insight-studio-v204';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3428,6 +3429,22 @@ try { window.__fxPtrInit(); } catch (e) {}
   // setup/docs/assets/storage/api full navigation rahenge.
   var OK = /^\/(home|friends|inbox(\/\d+)?|search|dashboard|settings|team|boards(\/new|\/\d+)?|profiles\/\d+(\/studio|\/analytics)?|admin(\/[a-z-]+)?)$/;
   var cache = {}, busy = false, pending = null, refreshedAt = {};
+  // fix194: editor save permanent har jagah - koi bhi successful POST
+  // (player-edit AJAX, like/save, sync) ya form Save SPA ke prefetched
+  // purane pages clear kar de, warna save ke baad purane numbers wapas
+  // dikhte thay. SW apni cached pages khud purge karta hai (sw.js).
+  window.__fxClearSpaCache = function () { cache = {}; refreshedAt = {}; };
+  var fx194Fetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    var out = fx194Fetch(input, init);
+    if (method !== 'GET') out.then(function (r) { if (r && r.ok) window.__fxClearSpaCache(); }).catch(function () {});
+    return out;
+  };
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f && ((f.getAttribute('method') || 'get').toLowerCase() === 'post')) window.__fxClearSpaCache();
+  });
   function eligible(a) {
     if (!a || a.target === '_blank' || a.hasAttribute('download')) return null;
     var u;

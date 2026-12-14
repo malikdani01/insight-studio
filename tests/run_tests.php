@@ -5248,7 +5248,7 @@ check('pwa: fix188 koi maskable icon nahi (splash maskable bara utha raha tha, s
     !$manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v203')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v204')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5922,6 +5922,8 @@ $shellHashes = [
     'insight-studio-v202' => ['app.js' => 'ec294f4fe78d3127886f871d86db5c9a', 'app.css' => '27647791957cae04afa9649379322bea'],
     // fix193 (2026-12-13): info icon i centre dot har jagah - v203.
     'insight-studio-v203' => ['app.js' => '115ab635fe4161bdd7c24ccb1190c5d8', 'app.css' => '34bc45da053c524eafaf4fb169fb5d71'],
+    // fix194 (2026-12-14): editor save permanent har jagah - v204.
+    'insight-studio-v204' => ['app.js' => 'f8908665e7cc4a8a9679a4733d56ed2f', 'app.css' => '34bc45da053c524eafaf4fb169fb5d71'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -9025,8 +9027,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=203'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=204'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9064,8 +9066,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=203'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=204'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12660,7 +12662,7 @@ check('fix177: loading line full hide sab pages splash - reload/redirect/takeove
         && !str_contains($sw, 'self.skipWaiting()') && !str_contains($sw, 'self.clients.claim()')
         && str_contains($sw, "!res.redirected") && str_contains($sw, "c.put('/home', res)")
         && str_contains($i, "if (\$path === '/') \$path = '/home'")
-        && str_contains($sw, 'insight-studio-v203')
+        && str_contains($sw, 'insight-studio-v204')
         && substr_count(file_get_contents(__DIR__ . '/../views/layout.php'), "className='fx130-dots'") === 1
         && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "document.querySelector('.fx130-dots')");
 })());
@@ -12675,7 +12677,7 @@ check('fix179: splash logo size har mobile fit real jaisa - any icon padding zya
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
         && str_contains(file_get_contents(__DIR__ . '/../views/auth/login.php'), '/app-icons/logo.png')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204');
 })());
 
 check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 chota', (function (): bool {
@@ -12688,7 +12690,7 @@ check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 c
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '93e770fa7bd8a8d58f026cc97f87b99f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204');
 })());
 
 check('fix181: app icon logo real size splash chota barqarar - any-512 manifest mein nahi, 320 bara, maskable-512 chota', (function (): bool {
@@ -12713,7 +12715,7 @@ check('fix181: app icon logo real size splash chota barqarar - any-512 manifest 
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204');
 })());
 
 
@@ -12732,7 +12734,7 @@ check('fix182: Chrome header loading line khatam - standalone display_override, 
         && str_contains($sw, 'event.preloadResponse')
         && str_contains($sw, "cache.match(req, { ignoreSearch: true })")
         && str_contains($sw, "cache.match('/home')")
-        && str_contains($sw, 'insight-studio-v203');
+        && str_contains($sw, 'insight-studio-v204');
 })());
 
 
@@ -12754,7 +12756,7 @@ check('fix183: Studio open seedha no slide, back par right slide - loading seque
         && str_contains($js, "sp.classList.add('fx154-studio-load', 'fx154-tabs')")
         && str_contains($js, "sp.classList.add('fx154-cards-on'); }, 600)")
         && str_contains($js, "}, 1000); // fix174 1s baad page open")
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204');
 })());
 
 check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (function (): bool {
@@ -12768,7 +12770,7 @@ check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (fu
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204');
 })());
 
 check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (function (): bool {
@@ -12784,7 +12786,7 @@ check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (fu
         && str_contains($css, '.fx185-avatar{position:absolute;left:19px;left:4.78cqw;top:92px;top:23.46cqw')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-head-real.jpg')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-list-real.jpg')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204');
 })());
 
 check('fix186: app icon logo real size splash chota barqarar manifest decouple', (function (): bool {
@@ -12800,7 +12802,7 @@ check('fix186: app icon logo real size splash chota barqarar manifest decouple',
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204');
 })());
 
 check('fix188: splash chota centre restore + app icon logo bara centre - sirf any icons, maskable khatam', (function (): bool {
@@ -12819,7 +12821,7 @@ check('fix188: splash chota centre restore + app icon logo bara centre - sirf an
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204');
 })());
 
 check('fix189: splash aur app icon ALAG systems - dono ke ink fraction + centre pin, ek bigde to test pakde', (function (): bool {
@@ -12874,7 +12876,7 @@ check('fix190: app icon logo mamuli minimum chota splash lock', (function (): bo
         && md5_file($dir . 'icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file($dir . 'icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file($dir . 'apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204');
 })());
 
 check('fix191: Studio header Posts LIVE tabs foran loading sirf neeche', (function (): bool {
@@ -12906,7 +12908,259 @@ check('fix192: app icon logo aur mamuli minimum chota splash lock', (function ()
         && md5_file($dir . 'icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file($dir . 'icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file($dir . 'apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v203');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v204');
+})());
+
+check('fix194: editor save permanent har jagah - POST par SW+SPA cache purge, analytics exact match', (function (): bool {
+    // User 2026-12-14: kisi bhi jagah Editor Mode mein change
+    // karke Save karo to purane numbers wapas aa jate thay
+    // (editor Profile views 49 / Shares 25, view 45 / 28).
+    // Root cause: SWR cached page Save redirect par foran
+    // dikh jati thi + ignoreSearch tab/range variants ko ek
+    // dusre ki copy deta tha + SPA prefetch cache purana tha.
+    // Fix: har POST par SW data pages purge, SPA cache clear,
+    // instantPage exact URL match (ignoreSearch sirf /home),
+    // redirected (login) response kabhi cache nahi.
+    $sw = file_get_contents(__DIR__ . '/../public/sw.js');
+    $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    return str_contains($sw, 'fx194PurgeDataPages')
+        && str_contains($sw, "if (req.method !== 'GET') { event.waitUntil(fx194PurgeDataPages()); return; }")
+        && str_contains($sw, 'let hit = await cache.match(req);')
+        && str_contains($sw, "if (!hit && url.pathname === '/home')")
+        && str_contains($sw, 'res.ok && !res.redirected')
+        && str_contains($js, '__fxClearSpaCache')
+        && str_contains($js, "method !== 'GET'")
+        && str_contains($sw, 'insight-studio-v204');
+})());
+
+
+// fix194 full random edit test: har editor field random value se
+// save, reload (fresh find) par verify, phir dobara change karke
+// phir verify - profile, studio, player, profile analytics
+// (Overview/Viewers/Followers har range), video analytics board.
+mt_srand(19420261214);
+$fx194r = fn(int $a, int $b): int => mt_rand($a, $b);
+$fx194id = ProfileService::createFromReview($wid, $uid, $p1Review);
+check('fix194 random: profile + studio + player har field save/reload', (function () use ($wid, $fx194id, $fx194r): bool {
+    $sfx = (string)$fx194r(1000, 9999);
+    $in = ['username' => 'rand' . $sfx, 'display_name' => 'Random ' . $sfx, 'bio' => 'bio-' . $sfx,
+        'following' => (string)$fx194r(1, 900), 'followers' => (string)$fx194r(1000, 900000),
+        'likes' => (string)$fx194r(1000, 9000000), 'badge_count' => (string)$fx194r(1, 9), 'video_views' => []];
+    $before = ProfileService::find($wid, $fx194id);
+    foreach (($before['videos'] ?? []) as $i => $v) $in['video_views'][$i] = (string)$fx194r(100, 5000000);
+    if (ProfileService::update($fx194id, $in) !== []) return false;
+    $st = ['studio_post_views' => (string)$fx194r(1000, 999999), 'studio_post_views_delta' => '+' . $fx194r(1, 99) . '%',
+        'studio_net_followers' => (string)$fx194r(-500, 5000), 'studio_net_followers_delta' => $fx194r(-50, 50) . '%',
+        'studio_likes' => (string)$fx194r(1, 99999), 'studio_likes_delta' => '-' . $fx194r(1, 50) . '%'];
+    if (ProfileService::updateStudio($fx194id, $st) !== []) return false;
+    $pl = ['likes' => (string)$fx194r(1, 99999), 'comments' => (string)$fx194r(0, 9999),
+        'saves' => (string)$fx194r(0, 9999), 'views' => (string)$fx194r(100, 9999999),
+        'shares' => (string)$fx194r(0, 9999), 'title' => 'Player title ' . $sfx,
+        'music' => 'Music ' . $sfx, 'display_name' => 'Player Name ' . $sfx];
+    if (!ProfileService::updatePlayerVideo($wid, $fx194id, 0, $pl)) return false;
+    $p = ProfileService::find($wid, $fx194id); // reload
+    if ($p === null) return false;
+    foreach (['username', 'bio'] as $k) if ((string)$p[$k] !== $in[$k]) return false;
+    foreach (['following', 'followers', 'likes'] as $k) if ((int)$p[$k] !== (int)$in[$k]) return false;
+    if ((string)$p['badge_count'] !== $in['badge_count']) return false;
+    if ((string)$p['display_name'] !== $pl['display_name']) return false;
+    foreach ($in['video_views'] as $i => $vv) {
+        if ($i === 0) continue; // player edit ne views badla
+        if ((int)($p['videos'][$i]['views'] ?? -1) !== (int)$vv) return false;
+    }
+    foreach ($st as $k => $v) if ((string)$p[$k] !== $v) return false;
+    $v0 = $p['videos'][0];
+    foreach (['likes', 'comments', 'saves', 'views', 'shares'] as $k) if ((int)$v0[$k] !== (int)$pl[$k]) return false;
+    return ($v0['title'] ?? '') === $pl['title'] && ($v0['music'] ?? '') === $pl['music'];
+})());
+$fx194ovSave = function (string $range) use ($wid, $fx194id, $fx194r): bool {
+    $seed = ProfileService::overviewSeed()[$range];
+    $in = ['tiles' => [], 'traffic' => [], 'series' => [], 'date_label' => 'Rand ' . $range . ' ' . $fx194r(100, 999)];
+    $wantTiles = [];
+    foreach ($seed['tiles'] as $i => $t) {
+        $raw = $i === 5 ? $fx194r(0, 500) : $fx194r(10, 900000);
+        $wantTiles[$i] = $raw;
+        $in['tiles'][$i] = ['raw' => (string)$raw, 'delta_abs' => '+' . $fx194r(1, 999), 'delta_pct' => '+' . $fx194r(1, 99) . '.5%'];
+    }
+    $wantTraffic = [];
+    foreach ($seed['traffic'] as $i => $r) {
+        $pct = round($fx194r(1, 990) / 10, 1);
+        $wantTraffic[$r['label']] = $pct;
+        $in['traffic'][$i] = ['label' => $r['label'], 'pct' => (string)$pct];
+    }
+    $wantSeries = [];
+    foreach (ProfileService::OVERVIEW_KEYS as $k) {
+        $vals = [];
+        foreach ($seed['series'][$k] as $old) $vals[] = $fx194r(0, 50000);
+        $wantSeries[$k] = $vals;
+        $in['series'][$k] = implode(', ', $vals);
+    }
+    if (ProfileService::updateOverview($fx194id, $range, $in) !== []) return false;
+    $p = ProfileService::find($wid, $fx194id);
+    if ($p === null) return false;
+    $ov = ProfileService::overviewFor($p, $range);
+    if (($ov['date_label'] ?? '') !== $in['date_label'] || ($ov['is_temp'] ?? true) !== false) return false;
+    foreach ($wantTiles as $i => $raw) {
+        if ((float)($ov['tiles'][$i]['raw'] ?? -1) !== (float)$raw) return false;
+        if (($ov['tiles'][$i]['delta_abs'] ?? '') !== $in['tiles'][$i]['delta_abs']) return false;
+        if (($ov['tiles'][$i]['delta_pct'] ?? '') !== $in['tiles'][$i]['delta_pct']) return false;
+    }
+    foreach ($ov['traffic'] as $r) if (abs((float)$r['pct'] - $wantTraffic[$r['label']]) > 0.001) return false;
+    foreach ($wantSeries as $k => $vals) {
+        foreach ($vals as $i => $v) if ((float)($ov['series'][$k][$i] ?? -1) !== (float)$v) return false;
+    }
+    return true;
+};
+check('fix194 random: Overview har range har field save/reload + dobara change', (function () use ($fx194ovSave): bool {
+    foreach (['7d', '28d', '60d', '365d'] as $range) if (!$fx194ovSave($range)) return false;
+    return $fx194ovSave('7d'); // khud dobara change -> phir change
+})());
+$fx194split = function (int $n) use ($fx194r): array {
+    $cuts = [0, 100];
+    for ($i = 1; $i < $n; $i++) $cuts[] = $fx194r(1, 99);
+    sort($cuts);
+    $out = [];
+    for ($i = 0; $i < $n; $i++) $out[] = (float)($cuts[$i + 1] - $cuts[$i]);
+    return $out;
+};
+$fx194vwSave = function (string $range, bool $followers) use ($wid, $fx194id, $fx194r, $fx194split): bool {
+    $seed = $followers ? ProfileService::followersSeed()[$range] : ProfileService::viewersSeed()[$range];
+    $pre = $followers ? 'f' : '';
+    $in = [];
+    $wantTiles = [];
+    foreach ($seed['tiles'] as $i => $t) {
+        $raw = $fx194r(10, 900000);
+        $wantTiles[$i] = $raw;
+        $in[$followers ? 'ftiles' : 'vtiles'][$i] = ['raw' => (string)$raw, 'delta_abs' => '+' . $fx194r(1, 999), 'delta_pct' => '+' . $fx194r(1, 99) . '.5%'];
+    }
+    $keys = $followers ? ['total', 'net'] : ['total', 'new', 'returning'];
+    $wantSeries = [];
+    foreach ($keys as $k) {
+        $vals = [];
+        foreach ($seed['series'][$k] as $old) $vals[] = ($k === 'net') ? $fx194r(-50, 500) : $fx194r(0, 50000);
+        $wantSeries[$k] = $vals;
+        $in[$pre . 'series'][$k] = implode(', ', $vals);
+    }
+    $wantGender = []; $gp = $fx194split(count($seed['gender']));
+    foreach ($seed['gender'] as $i => $g) {
+        $wantGender[$g['label']] = $gp[$i];
+        $in[$pre . 'gender'][$i] = ['label' => $g['label'], 'pct' => (string)$gp[$i]];
+    }
+    $wantAge = []; $ap = !empty($seed['age']) ? $fx194split(count($seed['age'])) : [];
+    foreach (($seed['age'] ?? []) as $i => $a) {
+        $wantAge[$a['label']] = $ap[$i];
+        $in[$pre . 'age'][$i] = ['label' => $a['label'], 'pct' => (string)$ap[$i]];
+    }
+    $wantLoc = []; $wantCities = [];
+    foreach ($seed['locations'] as $i => $l) {
+        $pct = round($fx194r(1, 400) / 10, 1);
+        $wantLoc[$l['label']] = $pct;
+        $in[$pre . 'locations'][$i] = ['label' => $l['label'], 'pct' => (string)$pct];
+        if (isset($l['cities'])) foreach ($l['cities'] as $j => $c) {
+            $cp = round($fx194r(1, 900) / 10, 1);
+            $wantCities[$l['label']][$c['label']] = $cp;
+            $in[$pre . 'cities'][$i][$j] = ['label' => $c['label'], 'pct' => (string)$cp];
+        }
+    }
+    $wantMa = ['sentence' => 'Most active rand ' . $fx194r(100, 999), 'hours' => [], 'days' => []];
+    foreach ($seed['most_active']['hours'] as $i => $old) $wantMa['hours'][$i] = (string)$fx194r(0, 5000);
+    foreach ($seed['most_active']['days'] as $i => $old) $wantMa['days'][$i] = (string)$fx194r(0, 5000);
+    $in[$pre . 'most_active'] = $wantMa;
+    $errs = $followers ? ProfileService::updateFollowers($fx194id, $range, $in)
+        : ProfileService::updateViewers($fx194id, $range, $in);
+    if ($errs !== []) { echo 'fx194debug errs ' . $range . ' ' . json_encode($errs) . "\n"; return false; }
+    $p = ProfileService::find($wid, $fx194id);
+    if ($p === null) return false;
+    $d = $followers ? ProfileService::followersFor($p, $range) : ProfileService::viewersFor($p, $range);
+    if (($d['is_temp'] ?? true) !== false) return false;
+    foreach ($wantTiles as $i => $raw) if ((float)($d['tiles'][$i]['raw'] ?? -1) !== (float)$raw) { echo 'fx194debug tile ' . $range . ' ' . $i . ' want ' . $raw . ' got ' . json_encode($d['tiles'][$i] ?? null) . "\n"; return false; }
+    foreach ($wantSeries as $k => $vals) {
+        foreach ($vals as $i => $v) if ((float)($d['series'][$k][$i] ?? -999999) !== (float)$v) { echo 'fx194debug series ' . $range . ' ' . $k . ' ' . $i . "\n"; return false; }
+    }
+    foreach ($d['gender'] as $g) if (abs((float)$g['pct'] - ($wantGender[$g['label']] ?? -1)) > 0.001) { echo 'fx194debug gender ' . $range . ' ' . json_encode($g) . ' want ' . json_encode($wantGender) . "\n"; return false; }
+    if (($d['most_active']['sentence'] ?? '') !== $wantMa['sentence']) { echo 'fx194debug ma sentence ' . $range . "\n"; return false; }
+    foreach ($wantMa['hours'] as $i => $v) if ((float)($d['most_active']['hours'][$i] ?? -1) !== (float)$v) { echo 'fx194debug ma hour ' . $range . ' ' . $i . "\n"; return false; }
+    foreach ($wantMa['days'] as $i => $v) if ((float)($d['most_active']['days'][$i] ?? -1) !== (float)$v) { echo 'fx194debug ma day ' . $range . ' ' . $i . "\n"; return false; }
+    foreach (($wantAge === [] ? [] : ($d['age'] ?? [])) as $a) if (abs((float)$a['pct'] - ($wantAge[$a['label']] ?? -1)) > 0.001) { echo 'fx194debug age ' . $range . ' ' . json_encode($a) . ' want ' . json_encode($wantAge) . "\n"; return false; }
+    foreach ($d['locations'] as $l) {
+        if (abs((float)$l['pct'] - ($wantLoc[$l['label']] ?? -1)) > 0.001) { echo 'fx194debug loc ' . $range . ' ' . json_encode($l) . "\n"; return false; }
+        foreach (($l['cities'] ?? []) as $c) {
+            if (abs((float)$c['pct'] - ($wantCities[$l['label']][$c['label']] ?? -1)) > 0.001) { echo 'fx194debug city ' . $range . ' ' . $l['label'] . ' ' . json_encode($c) . "\n"; return false; }
+        }
+    }
+    return true;
+};
+check('fix194 random: Viewers har range har field save/reload + dobara change', (function () use ($fx194vwSave): bool {
+    foreach (['7d', '28d', '60d', '365d'] as $range) if (!$fx194vwSave($range, false)) return false;
+    return $fx194vwSave('7d', false);
+})());
+check('fix194 random: Followers har range har field save/reload + dobara change', (function () use ($fx194vwSave): bool {
+    foreach (['7d', '28d', '60d', '365d'] as $range) if (!$fx194vwSave($range, true)) return false;
+    return $fx194vwSave('7d', true);
+})());
+check('fix194 random: video analytics board har field save/reload + dobara change', (function () use ($wid, $uid, $fx194r, $fx194split): bool {
+    $bid = BoardService::create($wid, $uid, ['title' => 'Random board', 'source_type' => 'manual', 'status' => 'published'],
+        ['views' => 100, 'video_duration_s' => 60], [], [], []);
+    $board = BoardService::find($wid, $bid);
+    for ($round = 0; $round < 2; $round++) {
+        $m = ['views' => (string)$fx194r(1000, 9000000), 'likes' => (string)$fx194r(10, 900000),
+            'comments' => (string)$fx194r(0, 90000), 'shares' => (string)$fx194r(0, 90000),
+            'saves' => (string)$fx194r(0, 90000), 'new_followers' => (string)$fx194r(0, 9000),
+            'total_viewers' => (string)$fx194r(1000, 9000000), 'total_viewers_delta' => (string)$fx194r(-999, 9999),
+            'total_play_time_s' => (string)$fx194r(1000, 900000), 'avg_watch_time_s' => (string)$fx194r(1, 59),
+            'video_duration_s' => '60'];
+        $aud = [];
+        foreach (['gender' => ['Male', 'Female', 'Other'], 'age' => ['18-24', '25-34', '35-44', '45-54', '55+'],
+                  'location' => ['Egypt', 'Nepal', 'Other'], 'traffic' => ['For You', 'Search', 'Following'],
+                  'viewer_type' => ['New viewers', 'Returning viewers', 'Followers', 'Non-followers']] as $kind => $labels) {
+            if ($kind === 'viewer_type') {
+                $a = $fx194r(1, 99); $b = $fx194r(1, 99);
+                $pcts = [(float)$a, (float)(100 - $a), (float)$b, (float)(100 - $b)];
+            } else $pcts = $fx194split(count($labels));
+            foreach ($labels as $i => $lab) $aud[$kind][] = ['label' => $lab, 'pct' => (string)$pcts[$i]];
+        }
+        $series = []; $trends = [];
+        for ($i = 0; $i < 7; $i++) $series[] = ['label' => 'Day ' . ($i + 1), 'value' => (string)$fx194r(0, 50000)];
+        foreach (BoardService::TREND_KINDS as $kind) {
+            for ($i = 0; $i < 7; $i++) $trends['trend_' . $kind][] = ['label' => 'Day ' . ($i + 1),
+                'value' => (string)($kind === 'watched_full' ? $fx194r(0, 100) : $fx194r(0, 50000))];
+        }
+        $ret = [['t' => '0', 'pct' => '100'], ['t' => '15', 'pct' => (string)$fx194r(40, 90)],
+            ['t' => '30', 'pct' => (string)$fx194r(20, 60)], ['t' => '60', 'pct' => (string)$fx194r(1, 30)]];
+        $lik = [['t' => '0', 'pct' => '0'], ['t' => '20', 'pct' => (string)$fx194r(10, 80)], ['t' => '60', 'pct' => '100']];
+        $search = [['label' => 'query ' . $fx194r(100, 999), 'pct' => (string)round($fx194r(1, 500) / 10, 1)]];
+        $children = [['parent' => 'Egypt', 'label' => 'Cairo', 'pct' => (string)round($fx194r(1, 900) / 10, 1)]];
+        $words = [['word' => 'word' . $fx194r(100, 999), 'cnt' => (string)$fx194r(1, 999)]];
+        $in = ['metrics' => $m, 'audience' => $aud, 'series' => $series, 'retention' => $ret,
+            'likes_series' => $lik, 'search' => $search, 'children' => $children, 'words' => $words,
+            'title' => 'Random board ' . $fx194r(1000, 9999), 'description' => 'desc ' . $fx194r(100, 999),
+            'custom_text' => 'note ' . $fx194r(100, 999)] + $trends;
+        $res = BoardService::updateAnalysis($wid, $uid, $board, $in);
+        if (($res['ok'] ?? false) !== true) return false;
+        $board = BoardService::find($wid, $bid); // reload
+        if ($board === null) return false;
+        foreach ($m as $k => $v) if ((float)($board['metrics'][$k] ?? -1) !== (float)$v) return false;
+        if (($board['title'] ?? '') !== $in['title'] || ($board['description'] ?? '') !== $in['description']
+            || ($board['custom_text'] ?? '') !== $in['custom_text']) return false;
+        foreach ($aud as $kind => $rows) {
+            $got = [];
+            foreach (($board['audience'][$kind] ?? []) as $r) $got[$r['label']] = (float)$r['pct'];
+            foreach ($rows as $r) if (abs(($got[$r['label']] ?? -1) - (float)$r['pct']) > 0.001) return false;
+        }
+        foreach ($series as $i => $pt) if ((float)($board['series'][$i]['value'] ?? -1) !== (float)$pt['value']) return false;
+        foreach (BoardService::TREND_KINDS as $kind) {
+            foreach ($trends['trend_' . $kind] as $i => $pt) {
+                if ((float)($board['trends'][$kind][$i]['value'] ?? -1) !== (float)$pt['value']) return false;
+            }
+        }
+        foreach ($ret as $i => $pt) if ((float)($board['retention'][$i]['pct'] ?? -1) !== (float)$pt['pct']) return false;
+        foreach ($lik as $i => $pt) if ((float)($board['engagement']['likes'][$i]['pct'] ?? -1) !== (float)$pt['pct']) return false;
+        if (($board['search'][0]['label'] ?? '') !== $search[0]['label']) return false;
+        if (abs((float)($board['children']['Egypt'][0]['pct'] ?? -1) - (float)$children[0]['pct']) > 0.001) return false;
+        if (($board['words'][0]['word'] ?? '') !== $words[0]['word']
+            || (int)($board['words'][0]['cnt'] ?? -1) !== (int)$words[0]['cnt']) return false;
+    }
+    return true;
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";
