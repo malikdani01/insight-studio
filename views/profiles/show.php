@@ -910,6 +910,8 @@ $tempCls = function (string $field) use ($tempFields): string {
       if (!sp[1]) return;
       var inp = document.createElement('input');
       inp.className = 'fx131-input'; inp.type = sp[3]; inp.value = sp[2];
+      inp.addEventListener('click', function (ev) { ev.stopPropagation(); });
+      inp.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
       inp.setAttribute('aria-label', sp[0]);
       sp[1].dataset.fx131Old = sp[1].textContent;
       sp[1].textContent = ''; sp[1].appendChild(inp);
@@ -1115,7 +1117,11 @@ $tempCls = function (string $field) use ($tempFields): string {
     // HEART TOGGLE (spec 3 §4): single-tap the rail heart likes/unlikes —
     // red filled #fe2c55 + count+1 / white outline + count−1. NO big-heart
     // animation on a single tap (that is double-tap-only).
-    if (heartBtn) heartBtn.addEventListener('click', function () {
+    if (heartBtn) heartBtn.addEventListener('click', function (ev) {
+      // fix195: Editor Mode mein likes input button ke andar hai - tap
+      // sirf input focus kare, like toggle KABHI nahi (user: likes
+      // edit hi nahi ho rahe thay).
+      if (player.classList.contains('fx131-editing')) { ev.stopPropagation(); return; }
       if (suppressHeartClick) { suppressHeartClick = false; return; }
       videoLiked = !videoLiked;
       renderHeart();
@@ -1175,7 +1181,10 @@ $tempCls = function (string $field) use ($tempFields): string {
       toastTimer = setTimeout(hideToast, 1200);
     }
     if (toastView) toastView.addEventListener('click', hideToast);
-    if (bookmarkBtn) bookmarkBtn.addEventListener('click', function () {
+    if (bookmarkBtn) bookmarkBtn.addEventListener('click', function (ev) {
+      // fix195: saves input bhi bookmark button ke andar - edit mode
+      // mein tap sirf input, save toggle nahi.
+      if (player.classList.contains('fx131-editing')) { ev.stopPropagation(); return; }
       bookmarkSaved = !bookmarkSaved;
       renderBookmark();
       updateTileMeta(videoIdx, { saved: bookmarkSaved });

@@ -143,7 +143,8 @@
 // fix190: app icon logo mamuli minimum chota splash lock - v201.
 // fix193: info icon i centre dot har jagah - v203 (app.css only; bump).
 // fix194: editor save permanent - POST par SPA cache clear - v204.
-const SHELL_VERSION = 'insight-studio-v204';
+// fix195: saved token strip har page - v205.
+const SHELL_VERSION = 'insight-studio-v205';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -152,6 +153,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // from the URL via replaceState (every other param — ?tile=, ?tab= —
   // is kept), so a reload never brings it back; (b) fade the toast out
   // after ~1.2s and remove it. Look unchanged (green pill #16a34a).
+  // fix195: saved token har page se strip (sirf cache-bust tha).
+  try { const fx195u = new URL(window.location.href);
+    if (fx195u.searchParams.has('saved')) { fx195u.searchParams.delete('saved');
+      window.history.replaceState(null, '', fx195u.pathname + fx195u.search + fx195u.hash); } } catch (e) {}
   const toast = document.querySelector('.bp-toast');
   if (toast) {
     const toastUrl = new URL(window.location.href);

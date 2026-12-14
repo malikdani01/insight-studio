@@ -30,7 +30,7 @@ ck() { # ck "name" "expected-substring" "url" [extra curl args...]
 ck "login page loads" "Enter the" "http://localhost:8123/login"
 MANIFEST_OK=$(curl -s "http://localhost:8123/manifest.webmanifest" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name')=='TikTok' and d.get('short_name')=='TikTok' and d.get('display')=='standalone' and d.get('start_url')=='/home' and len(d.get('icons',[]))>=3 else 'bad')" 2>/dev/null)
 if [ "$MANIFEST_OK" = "ok" ]; then echo "PASS manifest is valid JSON"; pass=$((pass+1)); else echo "FAIL manifest is valid JSON"; fail=$((fail+1)); fi
-ck "service worker serves" "insight-studio-v204" "http://localhost:8123/sw.js"
+ck "service worker serves" "insight-studio-v205" "http://localhost:8123/sw.js"
 ICON_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/app-icons/icon-512.png")
 if [ "$ICON_CODE" = "200" ]; then echo "PASS PWA 512 icon serves 200"; pass=$((pass+1)); else echo "FAIL PWA 512 icon serves 200 (got $ICON_CODE)"; fail=$((fail+1)); fi
 FAV_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/favicon.ico")
@@ -198,7 +198,7 @@ TILE_LOC=$(curl -s -b "$JAR" -c "$JAR" -o /dev/null -D - -X POST \
   --data-urlencode "trend_total_play[label][]=Aug 4" --data-urlencode "trend_total_play[value][]=30" \
   --data-urlencode "trend_total_play[label][]=Aug 5" --data-urlencode "trend_total_play[value][]=20" \
   "http://localhost:8123/boards/1/analysis" | grep -i '^location:' | tr -d '\r')
-if echo "$TILE_LOC" | grep -q 'saved=1&tile=total_play'; then echo "PASS editor Save redirect keeps ?tile=total_play"; pass=$((pass+1)); else echo "FAIL editor Save redirect keeps ?tile=total_play (got: $TILE_LOC)"; fail=$((fail+1)); fi
+if echo "$TILE_LOC" | grep -qE 'tile=total_play&saved=[0-9a-f]+'; then echo "PASS editor Save redirect keeps ?tile=total_play"; pass=$((pass+1)); else echo "FAIL editor Save redirect keeps ?tile=total_play (got: $TILE_LOC)"; fail=$((fail+1)); fi
 TILE_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?saved=1&tile=total_play")
 if echo "$TILE_BODY" | grep -q 'data-trend="total_play"'; then echo "PASS saved board with ?tile=total_play shows the Total play chart"; pass=$((pass+1)); else echo "FAIL saved board with ?tile=total_play shows the Total play chart"; fail=$((fail+1)); fi
 if echo "$ED_BODY" | grep -q 'date-pick-btn'; then echo "PASS editor date fields have the picker button"; pass=$((pass+1)); else echo "FAIL editor date fields have the picker button"; fail=$((fail+1)); fi

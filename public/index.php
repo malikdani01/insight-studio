@@ -79,6 +79,13 @@ if (!Database::tableExists('users')) {
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = rtrim($uri, '/') ?: '/';
 
+// fix195: har Editor Save ke baad UNIQUE saved token wala view URL -
+// phone ki purani SW/SPA cache exact-match miss karti hai, view hamesha
+// fresh network se aata hai (save ho kar bhi purane numbers dikhne ka
+// asal masla yahi tha). Token sirf cache-bust hai, data nahi.
+function fx195_saved(string $url): string {
+    return $url . (str_contains($url, '?') ? '&' : '?') . 'saved=' . time() . bin2hex(random_bytes(3));
+}
 function not_found(): void {
     http_response_code(404);
     echo '<h1>404 — page not found</h1><p><a href="/dashboard">Back to Overview</a></p>';
@@ -1117,7 +1124,7 @@ if (preg_match('#^/profiles/(\d+)/edit$#', $path, $m) && $method === 'POST') {
     }
     Audit::log($wid, (int)$user['id'], 'profile.edit', 'profile', $id, 'whole-profile Edit Mode save');
     flash('ok', 'Profile updated.');
-    redirect('/profiles/' . $id);
+    redirect(fx195_saved('/profiles/' . $id));
 }
 
 if (preg_match('#^/profiles/(\d+)/studio$#', $path, $m) && $method === 'GET') {
@@ -1144,7 +1151,7 @@ if (preg_match('#^/profiles/(\d+)/studio$#', $path, $m) && $method === 'POST') {
     }
     Audit::log($wid, (int)$user['id'], 'profile.studio.edit', 'profile', $id, 'Studio Analytics-card edit save');
     flash('ok', 'Studio numbers updated.');
-    redirect('/profiles/' . $id . '/studio');
+    redirect(fx195_saved('/profiles/' . $id . '/studio'));
 }
 
 // ---------- Profile Analytics — Step 2: Analytics shell + Overview ----------
@@ -1208,7 +1215,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
         }
         Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Content ' . $range . ' edit save');
         flash('ok', 'Content top posts updated.');
-        redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=content');
+        redirect(fx195_saved('/profiles/' . $id . '/analytics?range=' . $range . '&tab=content'));
     }
     if ($tab === 'viewers') {
         $errs = ProfileService::updateViewers($id, $range, $_POST);
@@ -1219,7 +1226,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
         }
         Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Viewers ' . $range . ' edit save');
         flash('ok', 'Viewers numbers updated.');
-        redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=viewers');
+        redirect(fx195_saved('/profiles/' . $id . '/analytics?range=' . $range . '&tab=viewers'));
     }
     if ($tab === 'followers') {
         $errs = ProfileService::updateFollowers($id, $range, $_POST);
@@ -1230,7 +1237,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
         }
         Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Followers ' . $range . ' edit save');
         flash('ok', 'Followers numbers updated.');
-        redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=followers');
+        redirect(fx195_saved('/profiles/' . $id . '/analytics?range=' . $range . '&tab=followers'));
     }
     $errs = ProfileService::updateOverview($id, $range, $_POST);
     if ($errs) {
@@ -1240,7 +1247,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
     }
     Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Overview ' . $range . ' edit save');
     flash('ok', 'Overview numbers updated.');
-    redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=overview');
+    redirect(fx195_saved('/profiles/' . $id . '/analytics?range=' . $range . '&tab=overview'));
 }
 
 // Custom date range (calendar bottom sheet): pick a start + end date;
@@ -1667,7 +1674,7 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
     // whenever a trend pill is tapped; without it the view always
     // fell back to the views chart after Save.
     $savedTile = in_array($_POST['tile'] ?? '', ['views', 'total_play', 'avg_watch', 'watched_full', 'new_followers'], true) ? (string)$_POST['tile'] : 'views';
-    redirect('/boards/' . $m[1] . '?saved=1' . ($savedTile !== 'views' ? '&tile=' . $savedTile : ''));
+    redirect(fx195_saved('/boards/' . $m[1] . ($savedTile !== 'views' ? '?tile=' . $savedTile : '')));
 }
 if (preg_match('#^/boards/(\d+)/edit$#', $path, $m) && $method === 'POST') {
     Auth::requireRole(['owner', 'admin', 'editor']);

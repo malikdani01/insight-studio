@@ -1678,8 +1678,9 @@ final class ProfileService {
         if (!is_array($videos) || !isset($videos[$index]) || !is_array($videos[$index])) return false;
         foreach (['likes', 'comments', 'saves', 'views', 'shares'] as $k) {
             if (isset($input[$k]) && trim((string)$input[$k]) !== '') {
-                if (!is_numeric(trim((string)$input[$k])) || (float)$input[$k] < 0) return false;
-                $videos[$index][$k] = (int)$input[$k];
+                $pv = self::parseQuantity($input[$k]);
+                if ($pv === null || $pv < 0) return false;
+                $videos[$index][$k] = (int)round($pv);
             }
         }
         if (isset($input['title'])) $videos[$index]['title'] = trim((string)$input['title']);
@@ -1713,7 +1714,8 @@ final class ProfileService {
         if ($displayName === '') $errs[] = 'Display name is required.';
         foreach (['following' => 'Following', 'followers' => 'Followers', 'likes' => 'Likes'] as $k => $label) {
             $v = trim((string)($input[$k] ?? ''));
-            if ($v !== '' && (!is_numeric($v) || (float)$v < 0)) $errs[] = $label . ' must be a number ≥ 0.';
+            // fix195: 83.7K / 5,209 jaisa likha bhi save ho.
+            if ($v !== '' && (self::parseQuantity($v) === null || self::parseQuantity($v) < 0)) $errs[] = $label . ' must be a number ≥ 0.';
         }
         $badgeRaw = trim((string)($input['badge_count'] ?? ''));
         $badge = null;
@@ -1725,7 +1727,7 @@ final class ProfileService {
         if (isset($input['video_views']) && is_array($input['video_views'])) {
             foreach ($input['video_views'] as $vv) {
                 $vv = trim((string)$vv);
-                if ($vv !== '' && (!is_numeric($vv) || (float)$vv < 0)) { $errs[] = 'Video views must be a number ≥ 0.'; break; }
+                if ($vv !== '' && (self::parseQuantity($vv) === null || self::parseQuantity($vv) < 0)) { $errs[] = 'Video views must be a number ≥ 0.'; break; }
             }
         }
         if ($errs) return $errs;
@@ -1750,14 +1752,14 @@ final class ProfileService {
         }
         foreach (['following', 'followers', 'likes'] as $k) {
             $v = trim((string)($input[$k] ?? ''));
-            $put($k, $v === '' ? null : (int)$v);
+            $put($k, $v === '' ? null : (int)round(self::parseQuantity($v) ?? 0));
         }
         $put('badge_count', $badge);
         if (isset($input['video_views']) && is_array($input['video_views'])) {
             $videos = self::decodeVideos($profile);
             foreach ($input['video_views'] as $idx => $vv) {
                 $idx = (int)$idx; $vv = trim((string)$vv);
-                if (isset($videos[$idx]) && is_array($videos[$idx]) && $vv !== '') $videos[$idx]['views'] = (int)$vv;
+                if (isset($videos[$idx]) && is_array($videos[$idx]) && $vv !== '') $videos[$idx]['views'] = (int)round(self::parseQuantity($vv) ?? 0);
             }
             $set[] = 'videos=?'; $vals[] = json_encode($videos);
         }
@@ -1786,8 +1788,8 @@ final class ProfileService {
         $nums = [];
         foreach (['studio_post_views' => 'Post views', 'studio_net_followers' => 'Net followers', 'studio_likes' => 'Likes'] as $k => $label) {
             $v = trim((string)($input[$k] ?? ''));
-            if ($v === '' || !is_numeric($v)) $errs[] = $label . ' is required — enter it from your own TikTok Studio record.';
-            else $nums[$k] = (int)$v;
+            if ($v === '' || self::parseQuantity($v) === null) $errs[] = $label . ' is required — enter it from your own TikTok Studio record.';
+            else $nums[$k] = (int)round(self::parseQuantity($v));
         }
         if ($errs) return $errs;
         $row = Database::pdo()->prepare('SELECT * FROM profiles WHERE id=?');
@@ -2500,6 +2502,10 @@ final class ProfileService {
         $seriesLabels = $current['series_labels'] ?? [];
         foreach (($input['points_json'] ?? []) as $key => $json) {
             if (!in_array($key, self::OVERVIEW_KEYS, true)) continue;
+            // fix195: khaali points_json (JS na chala ho) poori Save
+            // block nahi karega - current graph waisa hi rahega, baqi
+            // typed numbers save honge.
+            if (trim((string)$json) === '') continue;
             $rows = json_decode((string)$json, true);
             if (!is_array($rows) || count($rows) < 2 || count($rows) > 400) {
                 $errs[] = 'The ' . $key . ' graph needs 2–400 data points.';
@@ -2849,12 +2855,9 @@ final class ProfileService {
                 }
                 $age[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
             }
-            if (count($age) === 5) {
-                $sum = array_sum(array_column($age, 'pct'));
-                if (abs($sum - 100) > 0.01) {
-                    $errs[] = 'Age buckets must total 100% (currently ' . rtrim(rtrim(number_format($sum, 1), '0'), '.') . '%).';
-                }
-            }
+            // fix195: Age total 100 na ho to bhi Save hoga (user rule:
+            // jo amount likha wahi permanent save; total sirf warning
+            // hai, poori save rokna nahi).
         }
         // --- Locations (11 rows + cities, auto-sorted desc, Other last) ---
         $locIn = $input['locations'] ?? [];
@@ -3211,12 +3214,9 @@ final class ProfileService {
                 }
                 $age[] = ['label' => $label !== '' ? $label : $row['label'], 'pct' => (float)$pctIn];
             }
-            if (count($age) === 5) {
-                $sum = array_sum(array_column($age, 'pct'));
-                if (abs($sum - 100) > 0.01) {
-                    $errs[] = 'Age buckets must total 100% (currently ' . rtrim(rtrim(number_format($sum, 1), '0'), '.') . '%).';
-                }
-            }
+            // fix195: Age total 100 na ho to bhi Save hoga (user rule:
+            // jo amount likha wahi permanent save; total sirf warning
+            // hai, poori save rokna nahi).
         }
         // --- Locations (11 rows + cities, auto-sorted desc, Other last) ---
         $locIn = $input['flocations'] ?? [];

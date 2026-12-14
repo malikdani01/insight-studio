@@ -358,13 +358,15 @@
 // fix193: info icon i centre dot har jagah Overview Viewers Followers board - v203.
 // fix194: editor save permanent har jagah - har POST par cached data
 // pages purge + analytics exact match (ignoreSearch sirf Home) - v204.
-const CACHE = 'insight-studio-v204';
+// fix195: editor save exit view fresh har page - unique saved token
+// network-first + player likes/saves editable + Age total block khatam - v205.
+const CACHE = 'insight-studio-v205';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=204',
-  '/assets/js/app.js?v=204',
+  '/assets/css/app.css?v=205',
+  '/assets/js/app.js?v=205',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -549,6 +551,20 @@ self.addEventListener('fetch', (event) => {
   // (stale-while-revalidate background update), taake Home->
   // Friends/Inbox/Profile par loading line/wait na aaye. Edit/
   // analytics fresh network-first rehte hain.
+  // fix195: Save ke baad wala unique saved token - cached purani page
+  // KABHI nahi, hamesha fresh network; fresh copy clean URL par cache
+  // taake agli normal navigation bhi naye numbers dikhaye.
+  if (url.searchParams.has('saved') && (req.mode === 'navigate' || req.headers.get('x-spa') === '1')) {
+    event.respondWith(fetch(req).then((res) => {
+      if (res.ok && !res.redirected) {
+        const clean = new URL(url.href); clean.searchParams.delete('saved');
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(clean.href, copy)).catch(() => {});
+      }
+      return res;
+    }).catch(() => caches.match(req).then((hit) => hit || caches.match('/offline'))));
+    return;
+  }
   var instantPage = (req.mode === 'navigate' || req.headers.get('x-spa') === '1') && !url.search.includes('mode=edit') &&
     (url.pathname === '/home' || url.pathname === '/friends' || url.pathname === '/inbox' ||
      /^\/profiles\/\d+(\/(studio|analytics))?$/.test(url.pathname) ||
