@@ -242,6 +242,37 @@ final class Database {
                 }
             }
         }
+        // fix203 (2026-12-15): Viewers 7d/28d/60d graphs corrected
+        // exact from the user's real TikTok screenshots. A stored
+        // Editor Mode blob overrides the seed, so update ONLY the
+        // graph fields (series + axis + chart dates) in stored
+        // blobs once, marked _graph_fix203. Tiles, date_label,
+        // gender/age/locations and every other user correction
+        // stay untouched; after the mark, later Editor Mode graph
+        // edits are never overwritten (updateViewers saves from
+        // the seed, which carries the mark). No backup request:
+        // migrate() re-applies on boot after restore until the
+        // marked blob is in the backup snapshot.
+        if (in_array('viewers_7d', $pcols, true) && is_file(APP_ROOT . '/src/viewers_seed.php')) {
+            $fx203Seed = require APP_ROOT . '/src/viewers_seed.php';
+            foreach (['7d', '28d', '60d'] as $fx203Range) {
+                $fx203Col = 'viewers_' . $fx203Range;
+                if (!in_array($fx203Col, $pcols, true)) continue;
+                $fx203Graph = $fx203Seed[$fx203Range] ?? null;
+                if (!is_array($fx203Graph)) continue;
+                $fx203Rows = self::pdo()->query("SELECT id, {$fx203Col} AS blob FROM profiles WHERE {$fx203Col} IS NOT NULL AND {$fx203Col} != ''")->fetchAll();
+                foreach ($fx203Rows as $fx203Row) {
+                    $fx203Data = json_decode((string)$fx203Row['blob'], true);
+                    if (!is_array($fx203Data) || !empty($fx203Data['_graph_fix203'])) continue;
+                    foreach (['chart_start', 'chart_end', 'x_start', 'x_end', 'y_axis_total', 'y_axis_new', 'series'] as $fx203Key) {
+                        $fx203Data[$fx203Key] = $fx203Graph[$fx203Key] ?? null;
+                    }
+                    $fx203Data['_graph_fix203'] = true;
+                    self::pdo()->prepare("UPDATE profiles SET {$fx203Col}=? WHERE id=?")
+                        ->execute([json_encode($fx203Data), $fx203Row['id']]);
+                }
+            }
+        }
         // Profile Step 8-thumb — small grid thumbnails (240px JPEG q70):
         // the profile grid used to serve 25 full-size covers (live:
         // 4.19 MB total, worst a 1080x1454 PNG at 1.13 MB) and on a

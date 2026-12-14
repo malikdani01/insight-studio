@@ -365,13 +365,13 @@
 // fix198: full control admin panel + inbox search admin login - v208.
 // fix199: admin har page har section har tab full control + page map - v209.
 // fix201: key metrics date save permanent har tab range - v212.
-const CACHE = 'insight-studio-v212';
+const CACHE = 'insight-studio-v213';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=212',
-  '/assets/js/app.js?v=212',
+  '/assets/css/app.css?v=213',
+  '/assets/js/app.js?v=213',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
