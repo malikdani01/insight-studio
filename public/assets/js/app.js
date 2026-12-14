@@ -143,8 +143,9 @@
 // fix190: app icon logo mamuli minimum chota splash lock - v201.
 // fix193: info icon i centre dot har jagah - v203 (app.css only; bump).
 // fix194: editor save permanent - POST par SPA cache clear - v204.
-// fix196: full verified editor audit - v206.
-const SHELL_VERSION = 'insight-studio-v206';
+// fix197: background audio band back navigation + thumbnail instant
+// play pause button show na ho - v207.
+const SHELL_VERSION = 'insight-studio-v207';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3474,12 +3475,32 @@ try { window.__fxPtrInit(); } catch (e) {}
     }
     return cache[key];
   }
+  // fix197: background audio band - navigation shuru hote hi har
+  // video pause+mute, swap par hard stop (fxDead mark + src/source
+  // hata kar load). Pehle sirf pause+src-remove tha: usi se player ka
+  // error handler tryUrl chala kar detached video dobara play kar
+  // deta tha, Insights/back ke baad awaaz background mein chalti
+  // rehti thi. fxDead/isConnected guards purane inline handlers
+  // (error/loop/resume) ko dobara play karne se rokte hain.
+  function stopVideos(hard) {
+    document.querySelectorAll('video').forEach(function (v) {
+      try {
+        if (hard) v.dataset.fxDead = '1';
+        v.muted = true; v.removeAttribute('autoplay'); v.pause();
+        if (hard) {
+          v.removeAttribute('src');
+          v.querySelectorAll('source').forEach(function (s) { s.remove(); });
+          v.load();
+        }
+      } catch (e) {}
+    });
+  }
+  window.__fxStopVideos = stopVideos;
   function swap(html, u, push, isBack) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var next = doc.querySelector('.app'), cur = document.querySelector('.app');
     if (!next || !cur) throw new Error('spa-shell');
-    // purane page ke videos band - awaaz peeche na chalti rahe
-    document.querySelectorAll('video').forEach(function (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
+    stopVideos(true); // purane page ke videos band - awaaz peeche na rahe
     document.title = doc.title;
     var tm = doc.querySelector('meta[name="theme-color"]'), cm = document.querySelector('meta[name="theme-color"]');
     if (tm && cm) cm.setAttribute('content', tm.getAttribute('content') || '#000000');
@@ -3639,6 +3660,7 @@ try { window.__fxPtrInit(); } catch (e) {}
     if (!u) return;
     if (u.pathname === location.pathname && u.search === location.search) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     e.preventDefault();
+    stopVideos(false); // fix197: click par hi awaaz band, fetch ka wait nahi
     var isBack = /back/i.test(a.getAttribute('aria-label') || '') || /back/.test(a.className || '');
     // fix183: sirf Studio se Profile back par right slide; baqi sab seedha.
     if (/\/studio$/.test(location.pathname) && a.closest && a.closest('.pf-studio-page') && /back to profile/i.test(a.getAttribute('aria-label') || '')) { goStudioBack(u, true); return; }
@@ -3649,6 +3671,7 @@ try { window.__fxPtrInit(); } catch (e) {}
     // dobara load/swap na ho, scroll wahin rahe.
     if (window.__fxPlayerPop && Date.now() - window.__fxPlayerPop < 500) return;
     if (document.querySelector('.pf-player:not([hidden])')) return;
+    stopVideos(false); // fix197: system back/gesture par hi awaaz band
     var u = new URL(location.href);
     // fix138: board ke andar tab back/forward in-page hai, SPA swap nahi.
     if (/^\/boards\/\d+$/.test(u.pathname) && document.querySelector('.bp-tabs a[data-tab]')) return;

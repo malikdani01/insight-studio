@@ -359,14 +359,16 @@
 // fix194: editor save permanent har jagah - har POST par cached data
 // pages purge + analytics exact match (ignoreSearch sirf Home) - v204.
 // fix196: full verified editor audit + player-edit stale CSRF retry
-// + board details saved token - v206.
-const CACHE = 'insight-studio-v206';
+// + board details saved token.
+// fix197: background audio band back navigation + thumbnail instant
+// play pause button show na ho - v207.
+const CACHE = 'insight-studio-v207';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=206',
-  '/assets/js/app.js?v=206',
+  '/assets/css/app.css?v=207',
+  '/assets/js/app.js?v=207',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',

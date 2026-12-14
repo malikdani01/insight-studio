@@ -181,6 +181,7 @@
   // back to MUTED play so the video still starts; the user's next tap
   // unmutes the playing video (pointerdown unmute + the click handler).
   function safePlay(video) {
+    if (!video.isConnected || video.dataset.fxDead) return; // fix197: detached feed video background mein na chale
     video.muted = !soundOn;
     try {
       var pr = video.play();
@@ -716,6 +717,7 @@
       video.style.opacity = '0';
       loopTimer = setTimeout(function () {
         loopTimer = null;
+        if (!video.isConnected || video.dataset.fxDead) return; // fix197
         restartLoop(item);
       }, 700);
     });
@@ -1033,14 +1035,14 @@
   // same currentTime se resume, triangle chhupao, opacity restore.
   var fx130WasPlaying = false;
   function fx130Resume() {
-    if (!fx130WasPlaying || !active || document.hidden) return;
+    if (!fx130WasPlaying || !active || !active.isConnected || document.hidden) return; // fix197
     var v = videoOf(active); if (!v) return;
     var b = playBtnOf(active); if (b) b.hidden = true;
     v.style.opacity = '';
     if (v.paused && !v.ended) safePlay(v);
   }
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden && active) {
+    if (document.hidden && active && active.isConnected) { // fix197
       var v = videoOf(active);
       fx130WasPlaying = !!(v && !v.paused && !v.ended);
       if (v) v.pause();

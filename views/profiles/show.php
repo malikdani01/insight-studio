@@ -588,6 +588,10 @@ $tempCls = function (string $field) use ($tempFields): string {
   // video still starts; the phone is the final proof of audible
   // sound). Same fallback shape as the feed's safePlay.
   function safePlay(video) {
+    // fix197: detached/hidden player kabhi play na ho - Insights ya
+    // back ke baad purane handlers (error/loop/resume/download)
+    // background audio chala dete thay.
+    if (!video.isConnected || player.hidden || video.dataset.fxDead) return;
     video.muted = false;
     try {
       var pr = video.play();
@@ -706,6 +710,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   }
   function tryUrl(st) {
     var video = st.video;
+    if (!video.isConnected || player.hidden || video.dataset.fxDead) return; // fix197
     if (st.urlIdx >= st.urls.length) {
       // Only the ACTIVE slide auto-downloads on exhaustion; a primed
       // neighbour that exhausts its candidates just waits — its
@@ -782,6 +787,8 @@ $tempCls = function (string $field) use ($tempFields): string {
     // indicator on scroll-back). activate() trims sources more
     // than 2 slides away, bounding buffered elements.
     video.pause();
+    st.userPaused = false; // fix197: reopen par triangle na aaye
+    if (st.playBtn) st.playBtn.hidden = true;
     // fix103: real TikTok restarts from the beginning on reopen /
     // scroll-back — reset time on deactivate (src/buffer kept,
     // fix96 instant playback preserved).
@@ -795,6 +802,8 @@ $tempCls = function (string $field) use ($tempFields): string {
     if (activeSlide === slide) return;
     if (activeSlide) deactivate(activeSlide);
     activeSlide = slide; activeIdx = st.idx; activeSt = st;
+    st.userPaused = false; // fix197: thumbnail click instant play, triangle nahi
+    if (st.playBtn) st.playBtn.hidden = true;
     var video = st.video;
     setupMore(st);
     if (video.getAttribute('src')) {
@@ -857,6 +866,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   }
   function close() {
     fx139Pushed = false;
+    fx130WasPlaying = false; // fix197: band player resume na ho
     if (activeSlide) deactivate(activeSlide);
     activeSlide = null; activeIdx = -1; activeSt = null;
     player.hidden = true;
@@ -868,7 +878,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   // pause button na aaye (feed jaisa; user-paused paused rahe).
   var fx130WasPlaying = false;
   function fx130Resume() {
-    if (!fx130WasPlaying || player.hidden || !activeSt || document.hidden) return;
+    if (!fx130WasPlaying || player.hidden || !player.isConnected || !activeSt || document.hidden) return; // fix197
     var v = activeSt.video;
     var b = activeSlide ? activeSlide.querySelector('.pf-player-play') : null;
     if (b) b.hidden = true;
@@ -876,7 +886,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     if (v.paused && !v.ended) safePlay(v);
   }
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden && !player.hidden && activeSt) {
+    if (document.hidden && !player.hidden && player.isConnected && activeSt) { // fix197
       fx130WasPlaying = !activeSt.video.paused && !activeSt.video.ended;
       activeSt.video.pause();
       var b = activeSlide ? activeSlide.querySelector('.pf-player-play') : null;
@@ -976,7 +986,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   // switching — no touch handlers, no preventDefault.
   var observer = new IntersectionObserver(function (entries) {
     entries.forEach(function (entry) {
-      if (entry.isIntersecting && entry.intersectionRatio >= 0.6) activate(entry.target);
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.6 && !player.hidden && entry.target.isConnected) activate(entry.target); // fix197
     });
   }, { root: list, threshold: [0.6] });
   slides.forEach(function (slide) { observer.observe(slide); });
@@ -1013,7 +1023,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     var railAvatarImg = slide.querySelector('.pf-player-rail-avatar-img');
     var railAvatar = slide.querySelector('.pf-player-rail-avatar');
     var st = {
-      slide: slide, idx: idx, video: video, status: status, loadBtn: loadBtn,
+      slide: slide, idx: idx, video: video, status: status, loadBtn: loadBtn, playBtn: playBtn, userPaused: false,
       captionEl: captionEl, local: '', urls: [], urlIdx: 0, resolvedUrl: '',
       primed: false, dlTried: false, dlBusy: false, stallTimer: null,
       loopTimer: null, looping: false,
@@ -1056,9 +1066,11 @@ $tempCls = function (string $field) use ($tempFields): string {
     if (repostPill) repostPill.hidden = !repostShown;
     // h10: disc spins only while THIS slide's video plays.
     video.addEventListener('play', function () { playBtn.hidden = true; slide.classList.add('pf-playing'); });
-    video.addEventListener('pause', function () { if (!video.ended) playBtn.hidden = false; slide.classList.remove('pf-playing'); });
+    // fix197: triangle sirf user ke tap-pause par - open/activate/
+    // navigation pause par pause button show na ho.
+    video.addEventListener('pause', function () { playBtn.hidden = !(!video.ended && st.userPaused); slide.classList.remove('pf-playing'); });
     video.addEventListener('ended', function () { slide.classList.remove('pf-playing'); });
-    video.addEventListener('error', function () { st.urlIdx++; tryUrl(st); });
+    video.addEventListener('error', function () { if (!video.isConnected || player.hidden || video.dataset.fxDead) return; st.urlIdx++; tryUrl(st); }); // fix197
     video.addEventListener('loadedmetadata', function () { hideStatus(st);
       // fix113: landscape centres in the player area (black above +
       // below); portrait keeps the 9:16 box.
@@ -1086,6 +1098,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       video.style.opacity = '0';
       st.loopTimer = setTimeout(function () {
         st.loopTimer = null;
+        if (!video.isConnected || player.hidden || video.dataset.fxDead || st !== activeSt) return; // fix197
         video.currentTime = 0;
         video.style.opacity = '';
         // looping stays true until 'playing' fires, so a 'waiting'
@@ -1093,7 +1106,7 @@ $tempCls = function (string $field) use ($tempFields): string {
         safePlay(video);
       }, 700);
     });
-    function toggle() { if (video.paused) { safePlay(video); } else { video.pause(); } }
+    function toggle() { if (video.paused) { st.userPaused = false; playBtn.hidden = true; safePlay(video); } else { st.userPaused = true; video.pause(); } } // fix197
     // DOUBLE-TAP TO LIKE (spec 3 §4): a big red heart animation (~1.5 s,
     // light-pink behind + solid red front) + the rail heart turns red with
     // count+1 + the black "🔁 Repost to followers" pill appears at the top
