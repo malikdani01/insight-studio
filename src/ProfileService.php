@@ -2937,8 +2937,12 @@ final class ProfileService {
             $data['y_axis_new'] = self::viewersYAxis($series['new']);
         }
         $data['_edited'] = true;
-        $dl = trim((string)($input['date_label'] ?? ''));
-        if ($dl !== '') $data['date_label'] = $dl;
+        // fix201: Viewers date ka apna field (vdate_label) — pehle
+        // Overview/Viewers dono name=date_label thay, ek form mein
+        // PHP aakhri (Viewers) value leta tha aur Overview Key
+        // metrics date Save par revert ho jati thi.
+        $dl = trim((string)($input['vdate_label'] ?? $input['date_label'] ?? ''));
+        if ($dl !== '') $data['date_label'] = mb_substr($dl, 0, 60);
         $col = self::viewersColumn($range);
         Database::pdo()->prepare("UPDATE profiles SET {$col}=?, updated_at=datetime('now') WHERE id=?")
             ->execute([json_encode($data), $id]);

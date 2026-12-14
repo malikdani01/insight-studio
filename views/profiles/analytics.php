@@ -579,7 +579,7 @@ $fmtDateShort = function (string $d): string {
         <h2>Key metrics</h2>
         <span class="pa-info" title="Key metrics for the selected date range">i</span>
       </div>
-      <?php if ($edit): ?><input class="pa-in pa-date-input" type="text" name="date_label" value="<?= e($viewers['date_label']) ?>" aria-label="Viewers date range label"><?php else: ?><p class="pa-date-label" data-pa-viewers-date-label><?= e($viewers['date_label']) ?></p><?php endif; ?>
+      <?php if ($edit): ?><input class="pa-in pa-date-input" type="text" name="vdate_label" value="<?= e($oldV['vdate_label'] ?? $viewers['date_label']) ?>" aria-label="Viewers date range label"><?php else: ?><p class="pa-date-label" data-pa-viewers-date-label><?= e($viewers['date_label']) ?></p><?php endif; ?>
       <div class="pa-tiles">
         <?php foreach ($viewers['tiles'] as $i => $t): ?>
           <?php $vkey = $i === 0 ? 'total' : 'new'; ?>
@@ -878,7 +878,7 @@ $fmtDateShort = function (string $d): string {
               <?php if (($t['sub'] ?? null) !== null): ?>
                 <span class="pa-tile-sub"><?= e($t['sub']) ?></span>
               <?php elseif ($t['delta_abs'] !== null): ?>
-                <span class="pa-delta down" data-pa-followers-tile-delta><?php if (($t['dir'] ?? null) !== null): ?><span class="pa-followers-delta-arrow"><?= ($t['dir'] ?? 'up') === 'down' ? '↓' : '↑' ?></span> <?php endif; ?><?= e($t['delta_abs']) ?><?php if ($t['delta_pct'] !== null): ?> (<?= e($t['delta_pct']) ?>)<?php endif; ?></span>
+                <span class="pa-delta <?= ($t['dir'] ?? 'up') === 'down' ? 'down' : 'up' ?>" data-pa-followers-tile-delta><?php if (($t['dir'] ?? null) !== null): ?><span class="pa-tri"><?= $paDeltaArrow ?></span> <?php endif; ?><span class="pa-delta-abs"><?= e($t['delta_abs']) ?></span><?php if ($t['delta_pct'] !== null): ?> <span class="pa-delta-pct">(<?= e($t['delta_pct']) ?>)</span><?php endif; ?></span>
               <?php endif; ?>
             <?php endif; ?>
           </div>
@@ -2734,9 +2734,9 @@ $fmtDateShort = function (string $d): string {
   var followersTooltip = $('#pa-followers-tooltip');
   function followersTileHtml(t) {
     var html = '';
-    if (t.dir) html += '<span class="pa-followers-delta-arrow">' + (t.dir === 'down' ? '↓' : '↑') + '</span> ';
-    html += escapeHtml(t.delta_abs);
-    if (t.delta_pct !== null && t.delta_pct !== undefined) html += ' (' + escapeHtml(t.delta_pct) + ')';
+    if (t.dir) html += '<span class="pa-tri">' + PA_DELTA_ARROW + '</span> ';
+    html += '<span class="pa-delta-abs">' + escapeHtml(t.delta_abs) + '</span>';
+    if (t.delta_pct !== null && t.delta_pct !== undefined) html += ' <span class="pa-delta-pct">(' + escapeHtml(t.delta_pct) + ')</span>';
     return html;
   }
   function renderFollowersRange(key) {
@@ -2774,12 +2774,12 @@ $fmtDateShort = function (string $d): string {
           tile.appendChild(blank);
         }
       } else if (delta) {
-        delta.className = 'pa-delta down';
+        delta.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
         delta.removeAttribute('aria-hidden');
         delta.innerHTML = followersTileHtml(t);
       } else {
         var span = document.createElement('span');
-        span.className = 'pa-delta down';
+        span.className = 'pa-delta ' + (t.dir === 'down' ? 'down' : 'up');
         span.setAttribute('data-pa-followers-tile-delta', '');
         span.innerHTML = followersTileHtml(t);
         tile.appendChild(span);

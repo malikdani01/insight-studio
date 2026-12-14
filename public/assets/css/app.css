@@ -1939,7 +1939,7 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
 .pa-card-head{display:flex;justify-content:space-between;align-items:center}
 .pa-card-head h2{font-size:18px;font-weight:700;margin:0}
 .pa-info{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:1px solid #8e8e93;border-radius:50%;color:#8e8e93;font-size:10px;font-weight:600;line-height:1;flex:none}
-.pa-date-label{font-size:12px;color:#8e8e93;margin:6px 0 0}
+.pa-date-label{font-size:12px;font-weight:500;color:#8e8e93;margin:6px 0 0} /* fix201: date mamuli minimum bold real jaisa */
 .pa-tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:14px}
 .pa-tile{border:1px solid #eee;border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;cursor:pointer;background:#fff}
 .pa-tile.on{border:1.5px solid #a3c6e4;background:#f5fafe}
@@ -2026,11 +2026,11 @@ html[data-theme="dark"] .pf-studio-note{color:#a1a1a6}
    their 11px until their own measurement round. Gridlines are
    DASHED in real TikTok (dash ~3.5, gap ~2.5 SVG units). */
 #pa-chart-svg .pa-axis-label{font-size:17px}
-.pa-delta.up{color:#0374d8}
+.pa-delta.up{color:#00a86b}
 .pa-delta.down{color:#a0a4a8}
 .pa-tri{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;flex:none}
 .pa-tri-svg{display:block;width:12px;height:12px}
-.pa-delta.up .pa-tri{background:#0374d8}
+.pa-delta.up .pa-tri{background:#00a86b}
 .pa-delta.down .pa-tri{background:#a0a4a8}
 .pa-delta.down .pa-tri-svg{transform:rotate(180deg)}
 /* fix84: real TikTok delta parenthetical "(+18.3%)" is GREY while the
@@ -2994,7 +2994,8 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 /* fix102: Overview Editor Mode full editing inputs */
 .pa-head-in{flex:1;min-width:0;font-size:17px;font-weight:700}
 .pa-tile-label-in{width:100%;box-sizing:border-box;font-size:13px;font-weight:600;padding:2px 6px}
-.pa-date-in{width:100%;box-sizing:border-box;margin:2px 0 8px;font-size:13px;color:#555}
+.pa-date-input{font-weight:500}
+.pa-date-in{width:100%;box-sizing:border-box;margin:2px 0 8px;font-size:13px;font-weight:500;color:#555}
 .pa-text-in{width:100%;box-sizing:border-box}
 .pa-axis-edit{display:flex;gap:6px}
 .pa-axis-in{flex:1;min-width:0;text-align:center}
@@ -3242,8 +3243,8 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .pa-panel[data-pa-panel="followers"] .pa-followers-loc-row:first-child{margin-top:26.4px}
 .pa-panel[data-pa-panel="followers"] .pa-followers-see-more{margin-top:19px}
 .pa-panel[data-pa-panel="followers"] .pa-tile-sub{font-size:14px;font-weight:500;color:#8a8a8a;margin-top:7px}
-.pa-panel[data-pa-panel="followers"] .pa-delta{color:#0374d8;font-weight:600}
-.pa-panel[data-pa-panel="followers"] .pa-followers-delta-arrow{background:#0374d8;width:15px;height:15px;font-size:10px}
+.pa-panel[data-pa-panel="followers"] .pa-delta{font-weight:600}
+.pa-panel[data-pa-panel="followers"] .pa-followers-delta-arrow{width:12px;height:12px;font-size:9px}
 .pa-panel[data-pa-panel="followers"].pa-loading .pa-card{background:#f5f5f5}
 .pa-panel[data-pa-panel="followers"].pa-loading .pa-card>*{visibility:hidden}
 .pa-followers-nav-btn{background:none;border:0;font-family:inherit;font-size:18px;color:#8a8a8a;cursor:pointer;padding:2px 14px}
@@ -4027,3 +4028,9 @@ img,video{max-width:100%}
 .admin-toggle span{flex:1}
 .admin-state{font-size:12px;letter-spacing:.08em;color:var(--muted)}
 .fx198-admin-search{position:absolute;right:0;top:0;width:44px;width:11.20cqw;height:56px;height:14.25cqw;z-index:3;-webkit-tap-highlight-color:transparent}
+
+/* fix201: delta row icon/numbers size bold gap ek jaisa har Key metrics
+   (Overview/Viewers/Followers, sab ranges) + green up arrow. */
+.pa-panel .pa-tile .pa-delta{font-size:13px;font-weight:600;line-height:15px;gap:4px}
+.pa-panel .pa-tile .pa-tri{width:12px;height:12px}
+.pa-panel .pa-tile .pa-tri-svg{width:12px;height:12px}
