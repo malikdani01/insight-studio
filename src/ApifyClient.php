@@ -7,6 +7,7 @@ declare(strict_types=1);
 // provided by a public link fetch and are never invented here.
 // No official TikTok API endpoint is used or claimed: see docs/api-integration.md.
 final class ApifyClient {
+    // fix217: max public scraping actors (profile + comments + Novi), budget-capped.
     public const DEFAULT_ACTOR_ID = 'socialscrapers/tiktok-scraper';
     /**
      * Second actor, run on EVERY fetch (not only when actor 1 returns
@@ -143,6 +144,35 @@ final class ApifyClient {
             ['profiles' => [$username], 'maxVideosPerProfile' => 25], 40);
         if (!$run['ok']) return ['ok' => false, 'error' => $run['error']];
         $mapped = self::mapProfileItems($run['items'] ?? [], $username);
+        // fix217: Clockworks Profile Scraper bhi har fetch par (subtitles
+        // sections ke saath), empty-only merge; budget khatam ho to skip.
+        $extra = self::runActorInput(ScrapeAnalytics::PROFILE_ACTOR, [
+            'profiles' => [$username], 'resultsPerPage' => 25,
+            'profileScrapeSections' => ['videos'], 'shouldDownloadSubtitles' => true,
+            'shouldDownloadVideos' => false, 'shouldDownloadCovers' => false,
+        ], 25);
+        if (($extra['ok'] ?? false) === true) {
+            $mapped = ScrapeAnalytics::mergeProfile($mapped, self::mapProfileItems($extra['items'] ?? [], $username));
+            $mapped['_sources'][] = 'clockworks_profile';
+        } else {
+            $mapped['_source_errors']['clockworks_profile'] = (string)($extra['error'] ?? 'failed');
+        }
+        // fix217: top 10 videos ke 10-10 comments — top words/sample ke liye.
+        $urls = [];
+        foreach (array_slice((array)($mapped['videos'] ?? []), 0, 10) as $v) {
+            $u = (string)($v['video_url'] ?? '');
+            if ($u === '' && !empty($v['video_id'])) $u = 'https://www.tiktok.com/@' . $username . '/video/' . $v['video_id'];
+            if ($u !== '') $urls[] = $u;
+        }
+        if ($urls) {
+            $comments = self::fetchComments($urls, 10);
+            if (($comments['ok'] ?? false) === true) {
+                $mapped = ScrapeAnalytics::attachComments($mapped, $comments['data']);
+                $mapped['_sources'][] = 'clockworks_comments';
+            } else {
+                $mapped['_source_errors']['clockworks_comments'] = (string)($comments['error'] ?? 'failed');
+            }
+        }
         if (($mapped['username'] ?? '') === '' && ($mapped['videos'] ?? []) === []) {
             return ['ok' => false, 'error' => 'apify_no_data'];
         }
@@ -290,6 +320,10 @@ final class ApifyClient {
         $ver = $item['verified'] ?? null;
         if (is_bool($ver)) $out['verified'] = $ver;
         elseif ($ver === 1 || $ver === 0) $out['verified'] = (bool)$ver;
+        // fix217: Novi ke extra public fields bhi rakho.
+        foreach (['region'=>'region','category'=>'category','bio_link'=>'bio_link','bioLink'=>'bio_link'] as $src=>$dst) {
+            $v=$firstStr([$item[$src] ?? null]); if($v!=='') $out[$dst]=$v;
+        }
         return $out;
     }
 
@@ -459,6 +493,10 @@ final class ApifyClient {
                 // video's author_avatar is the profile's own avatar
                 // (same account), never invented.
                 'author_avatar' => (string)($mv['author_avatar'] ?? ''),
+                'hashtags' => $mv['hashtags'] ?? [],
+                'mentions' => $mv['mentions'] ?? [],
+                'subtitle_text' => $mv['subtitle_text'] ?? '',
+                'music_id' => $mv['music_id'] ?? '',
             ];
         }
         // fix56 — do NOT synthesise video_count from count($videos):
@@ -534,7 +572,26 @@ final class ApifyClient {
             error_log('Insight Studio fetch: playable preview from ' . ($mapped['video_preview_field'] ?? self::previewFieldUsed($first['item']))
                 . ' host=' . $phost . ' path=/' . $pfirst . '/... for ' . $url);
         }
+        // fix217: single video par bhi comments scrape (20) -> top words.
+        $comments = self::fetchComments([$url], 20);
+        if (($comments['ok'] ?? false) === true) {
+            $rows = [];
+            foreach ($comments['data'] as $list) $rows = array_merge($rows, $list);
+            $mapped['comments_sample'] = array_slice($rows, 0, 20);
+            $mapped['top_words'] = ScrapeAnalytics::topWords(array_column($rows, 'text'));
+            $mapped['_sources'][] = 'clockworks_comments';
+        }
         return ['ok' => true, 'data' => $mapped];
+    }
+
+    public static function fetchComments(array $urls, int $perPost = 10): array {
+        if (self::apiKey() === '' || !$urls) return ['ok'=>false,'error'=>'not_configured'];
+        $run = self::runActorInput(ScrapeAnalytics::COMMENTS_ACTOR, [
+            'postURLs' => array_values($urls), 'commentsPerPost' => $perPost,
+            'topLevelCommentsPerPost' => $perPost, 'maxRepliesPerComment' => 0,
+        ], 25);
+        if (!($run['ok'] ?? false)) return ['ok'=>false,'error'=>(string)($run['error'] ?? 'failed')];
+        return ['ok'=>true,'data'=>ScrapeAnalytics::mapComments($run['items'] ?? [])];
     }
 
     /**
@@ -578,7 +635,10 @@ final class ApifyClient {
      * @return array{ok:bool,error?:string,item?:array}
      */
     private static function runActor(string $actorId, string $url, int $maxPolls = 20): array {
-        $run = self::api('POST', '/v2/acts/' . rawurlencode($actorId) . '/runs', self::runInput($actorId, $url));
+        $input = self::runInput($actorId, $url);
+        $estimate = ScrapeAnalytics::estimate($actorId, $input);
+        if (self::$apiTransport === null && !ScrapeAnalytics::reserve($estimate)) return ['ok'=>false,'error'=>'apify_monthly_budget_cap'];
+        $run = self::api('POST', '/v2/acts/' . rawurlencode($actorId) . '/runs?maxTotalChargeUsd=' . ScrapeAnalytics::runCap($actorId,$input), $input);
         if (!$run['ok']) return ['ok' => false, 'error' => $run['error'] ?? 'apify_http_error'];
         $runId = $run['data']['data']['id'] ?? null;
         $datasetId = $run['data']['data']['defaultDatasetId'] ?? null;
@@ -602,6 +662,7 @@ final class ApifyClient {
                 return ['ok' => false, 'error' => 'apify_run_failed: ' . $status . $detail];
             }
         }
+        ScrapeAnalytics::reconcile($estimate, isset($st['data']['data']['usageTotalUsd']) ? (float)$st['data']['data']['usageTotalUsd'] : null);
         $items = self::api('GET', '/v2/datasets/' . rawurlencode($datasetId) . '/items');
         if (!$items['ok']) return ['ok' => false, 'error' => $items['error'] ?? 'apify_http_error'];
         $item = $items['data'][0] ?? null;
@@ -619,7 +680,9 @@ final class ApifyClient {
      * @return array{ok:bool,error?:string,items?:array}
      */
     private static function runActorInput(string $actorId, array $input, int $maxPolls = 20): array {
-        $run = self::api('POST', '/v2/acts/' . rawurlencode($actorId) . '/runs', $input);
+        $estimate = ScrapeAnalytics::estimate($actorId, $input);
+        if (self::$apiTransport === null && !ScrapeAnalytics::reserve($estimate)) return ['ok'=>false,'error'=>'apify_monthly_budget_cap'];
+        $run = self::api('POST', '/v2/acts/' . rawurlencode($actorId) . '/runs?maxTotalChargeUsd=' . ScrapeAnalytics::runCap($actorId,$input), $input);
         if (!$run['ok']) return ['ok' => false, 'error' => $run['error'] ?? 'apify_http_error'];
         $runId = $run['data']['data']['id'] ?? null;
         $datasetId = $run['data']['data']['defaultDatasetId'] ?? null;
@@ -643,6 +706,7 @@ final class ApifyClient {
                 return ['ok' => false, 'error' => 'apify_run_failed: ' . $status . $detail];
             }
         }
+        ScrapeAnalytics::reconcile($estimate, isset($st['data']['data']['usageTotalUsd']) ? (float)$st['data']['data']['usageTotalUsd'] : null);
         $items = self::api('GET', '/v2/datasets/' . rawurlencode($datasetId) . '/items');
         if (!$items['ok']) return ['ok' => false, 'error' => $items['error'] ?? 'apify_http_error'];
         $list = $items['data'] ?? null;
@@ -960,7 +1024,19 @@ final class ApifyClient {
         foreach ([$videoMeta['height'] ?? null, $video['height'] ?? null, $item['height'] ?? null, $videoMeta['videoHeight'] ?? null, $video['videoHeight'] ?? null] as $c) {
             if (is_numeric($c) && (int)$c > 0 && (int)$c <= 8192) { $vh = (int)$c; break; }
         }
+        $hashtags = ScrapeAnalytics::hashtags((string)($item['text'] ?? $item['desc'] ?? ''), (array)($item['hashtags'] ?? $item['challenges'] ?? []));
+        $mentions = [];
+        foreach ((array)($item['mentions'] ?? []) as $men) $mentions[] = is_array($men) ? (string)($men['uniqueId'] ?? $men['name'] ?? '') : (string)$men;
+        $subtitle = '';
+        foreach (['subtitleText','subtitles','transcript'] as $sk) {
+            if (is_string($item[$sk] ?? null)) { $subtitle = mb_substr(trim($item[$sk]),0,4000); break; }
+            if (is_array($item[$sk] ?? null)) { $subtitle = mb_substr(trim(implode(' ', array_map(fn($x)=>is_array($x)?(string)($x['text']??''):(string)$x,$item[$sk]))),0,4000); break; }
+        }
         return [
+            'hashtags' => $hashtags,
+            'mentions' => array_values(array_filter(array_unique($mentions))),
+            'subtitle_text' => $subtitle,
+            'music_id' => (string)($musicMeta['musicId'] ?? $musicMeta['id'] ?? ''),
             'title' => $item['text'] ?? $item['desc'] ?? '',
             'author' => trim($authorName),
             'video_url' => $url,
@@ -1006,7 +1082,7 @@ final class ApifyClient {
         if (self::$apiTransport !== null) {
             return (array)call_user_func(self::$apiTransport, $method, $path, $body);
         }
-        $ch = curl_init('https://api.apify.com' . $path . '?token=' . rawurlencode(self::apiKey()));
+        $ch = curl_init('https://api.apify.com' . $path . (str_contains($path,'?')?'&':'?') . 'token=' . rawurlencode(self::apiKey()));
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
             CURLOPT_CUSTOMREQUEST => $method,

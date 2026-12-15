@@ -1351,7 +1351,7 @@ final class BoardService {
             'saves' => $review['saves'] ?? null, 'video_duration_s' => $review['duration_s'] ?? null,
             'avg_watch_time_s' => $avgWatch,
             'new_followers' => ($newFollowers === null || trim((string)$newFollowers) === '') ? null : $newFollowers,
-        ], [], [], []);
+        ], [], [], is_array($review['top_words'] ?? null) ? $review['top_words'] : [], []);
         if (($review['thumbnail_path'] ?? '') !== '') {
             Database::pdo()->prepare('UPDATE analytics_boards SET thumbnail_path=? WHERE id=?')
                 ->execute([$review['thumbnail_path'], $id]);

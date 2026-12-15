@@ -18,6 +18,7 @@ require __DIR__ . '/../src/AccessKeys.php';
 require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/AdminControl.php';
 require __DIR__ . '/../src/Audit.php';
+require __DIR__ . '/../src/ScrapeAnalytics.php';
 require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/TikWmClient.php';
 require __DIR__ . '/../src/MediaDownload.php';

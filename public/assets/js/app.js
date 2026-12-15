@@ -154,8 +154,9 @@
 // fix213: profile pull refresh preserve studio analytics edits - v223.
 // fix214: profile sync preserve actually profile73 reset bug - v224.
 // fix215: navigation pause par play overlay show na ho - v225.
-// fix216: loading line root khatam + instant navigation - v226.
-const SHELL_VERSION = 'insight-studio-v226';
+// fix217: max Apify public scraping + free-cap budget guard - v227.
+// fix216: loading line root khatam + instant navigation - v227.
+const SHELL_VERSION = 'insight-studio-v227';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

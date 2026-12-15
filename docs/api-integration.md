@@ -61,3 +61,15 @@ shown once and only its SHA-256 hash + prefix are stored. A WebAuthn
 upgrade would replace the key check with a server-side WebAuthn
 ceremony; it is not implemented because it needs a WebAuthn library
 and HTTPS origin testing.
+
+
+## fix217 maximum public scraping + free caps
+Profile fetch runs socialscrapers (25 videos), Clockworks Profile Scraper
+(25 videos + subtitles), Clockworks Comments Scraper (top 10 videos x 10
+comments), Novi user-info, and TikWM. Video fetch runs both video actors
+plus 20 comments. Hashtags, mentions, music, subtitles, comment samples
+and top words are stored; Studio/Overview/Viewers/Content/Followers
+auto-fill from public video rows where derivable. Every Apify run sends
+`maxTotalChargeUsd`; a local monthly ledger caps estimated spend at
+`APIFY_MONTHLY_CAP_USD` (default $4.50, hard maximum $4.90) under the
+$5 free allowance. Owner-only analytics remain Temporary/editor data.

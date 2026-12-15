@@ -31,6 +31,7 @@ if ($dbPath !== '' && $dbPath[0] !== '/' && !preg_match('/^[A-Za-z]:[\\\\\/]/', 
 define('DB_PATH', $dbPath);
 define('APIFY_API_KEY', envv('APIFY_API_KEY', ''));
 define('APIFY_ACTOR_ID', envv('APIFY_ACTOR_ID', ''));
+define('APIFY_MONTHLY_CAP_USD', envv('APIFY_MONTHLY_CAP_USD', '4.50'));
 define('APIFY_ACTOR2_ID', envv('APIFY_ACTOR2_ID', ''));
 define('YT_DLP_PATH', envv('YT_DLP_PATH', '/usr/local/bin/yt-dlp'));
 define('GEMINI_API_KEY', envv('GEMINI_API_KEY', ''));

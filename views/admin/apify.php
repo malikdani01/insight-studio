@@ -8,6 +8,7 @@ $actorSource = ApifyClient::actorSource();
 $actor2Db = Settings::get('apify_actor2_id');
 $actor2Value = $actor2Db !== '' ? $actor2Db : APIFY_ACTOR2_ID;
 $actor2Source = ApifyClient::actor2Source();
+$budget = ScrapeAnalytics::ledger(); $cap = ScrapeAnalytics::monthlyCapUsd();
 ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Apify <span class="grad">settings</span></h1>
@@ -24,8 +25,10 @@ $actor2Source = ApifyClient::actor2Source();
     <p>No API key saved yet. Paste one below, or set <code>APIFY_API_KEY</code> as an environment variable.</p>
   <?php endif; ?>
   <p>Actor ID in use: <code><?= e(ApifyClient::actorId()) ?></code> <span class="small muted">(<?= $actorSource === 'database' ? 'from this form' : ($actorSource === 'env' ? 'from an environment variable' : 'default') ?>)</span></p>
-  <p>Second Actor ID in use: <code><?= e(ApifyClient::actor2Id()) ?></code> <span class="small muted">(<?= $actor2Source === 'database' ? 'from this form' : ($actor2Source === 'env' ? 'from an environment variable' : 'default') ?> — runs only when the first actor returns no playable video URL)</span></p>
+  <p>Second Actor ID in use: <code><?= e(ApifyClient::actor2Id()) ?></code> <span class="small muted">(<?= $actor2Source === 'database' ? 'from this form' : ($actor2Source === 'env' ? 'from an environment variable' : 'default') ?> — runs on every video fetch for playable-video fallback)</span></p>
 
+  <p>Maximum public scraping (fix217): <code>socialscrapers/tiktok-scraper</code> + <code>clockworks/tiktok-profile-scraper</code> + <code>clockworks/tiktok-comments-scraper</code> + <code>novi/tiktok-user-info-api</code> + TikWM. Profile fetch top 25 videos, top 10 videos ke comments, hashtags/music/subtitles/top words auto-fill. Owner-only retention/traffic/demographics public scrape se nahi milte — Temporary/Editor Mode.</p>
+  <p>Free-cap budget guard: <b>$<?= number_format($budget['spent_usd'],4) ?> / $<?= number_format($cap,2) ?></b> this month (<?= (int)$budget['runs'] ?> runs reserved). Har actor run par <code>maxTotalChargeUsd</code> cap lagta hai; monthly cap hit ho to extra Apify runs skip ho jate hain, charge nahi lagta.</p>
   <form method="post" action="/admin/apify">
     <?= Csrf::field() ?>
     <label class="fl" for="apify_api_key">APIFY_API_KEY</label>

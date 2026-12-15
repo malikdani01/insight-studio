@@ -348,6 +348,7 @@ final class ProfileService {
             'saves' => $v['saves'] ?? null,
             'duration_s' => $v['duration_s'] ?? null,
             'posted_at' => $v['posted_at'] ?? null,
+            'top_words' => $v['top_words'] ?? [], 'hashtags' => $v['hashtags'] ?? [],
         ];
         $id = BoardService::createFromReview($wsId, $userId, $review, null, null);
         // Stamp the ref — but never overwrite a ref another board (a
@@ -513,7 +514,7 @@ final class ProfileService {
         foreach ($coreFields as $k) {
             if (!$isEmpty($d[$k] ?? null)) $fieldSources[$k] = 'apify';
         }
-        $sourceStatus = ['apify' => 'ok', 'tikwm' => 'skipped', 'tikwm_posts' => 'skipped', 'novi' => 'skipped'];
+        $sourceStatus = ['apify' => 'ok', 'clockworks_profile' => in_array('clockworks_profile',(array)($d['_sources']??[]),true)?'ok':'skipped', 'clockworks_comments' => in_array('clockworks_comments',(array)($d['_sources']??[]),true)?'ok':'skipped', 'tikwm' => 'skipped', 'tikwm_posts' => 'skipped', 'novi' => 'skipped'];
         $fillField = function (string $key, $value, string $source) use (&$d, $isEmpty, &$fieldSources): void {
             if ($isEmpty($d[$key] ?? null) && !$isEmpty($value)) { $d[$key] = $value; $fieldSources[$key] = $source; }
         };
@@ -602,18 +603,14 @@ final class ProfileService {
             // real fields from a second source. Cost: at most one
             // extra Novi run (~$0.0056) per fetch where TikWM left a
             // core field empty; no Novi call when TikWM filled all.
-            $needsNovi = !$tikwmOk;
-            if (!$needsNovi) {
-                foreach (['bio', 'avatar_url', 'following', 'followers', 'likes', 'video_count'] as $k) {
-                    if ($isEmpty($d[$k] ?? null)) { $needsNovi = true; break; }
-                }
-            }
+            // fix217: Novi har fetch par (budget guard andar hai) — max data.
+            $needsNovi = true;
             if ($needsNovi) {
                 $noviCalled = true;
                 $novi = ApifyClient::fetchProfileViaNovi($username);
                 if (($novi['ok'] ?? false) === true && !empty($novi['data'])) {
                     $sourceStatus['novi'] = 'ok';
-                    foreach (['bio', 'avatar_url', 'following', 'followers', 'likes', 'video_count', 'verified', 'display_name'] as $k) {
+                    foreach (['bio', 'avatar_url', 'following', 'followers', 'likes', 'video_count', 'verified', 'display_name', 'region', 'category', 'bio_link'] as $k) {
                         $fillField($k, $novi['data'][$k] ?? null, 'novi');
                     }
                 } else {
@@ -977,13 +974,16 @@ final class ProfileService {
             foreach (['7d', '28d', '60d', '365d'] as $range) $blobFields[] = $tab . '_' . $range;
         }
         foreach ($blobFields as $f) {
-            if (!$isEmpty($new[$f] ?? null)) continue;
             foreach ($dups as $d) {
-                if (!$isEmpty($d[$f] ?? null)) {
+                if ($isEmpty($d[$f] ?? null)) continue;
+                $oldBlob = json_decode((string)$d[$f], true);
+                $newBlob = json_decode((string)($new[$f] ?? ''), true);
+                $oldEdited = $f === 'analytics_reviewed' || !empty($oldBlob['_edited']) || empty($oldBlob['_derived']);
+                if ($isEmpty($new[$f] ?? null) || ($oldEdited && !empty($newBlob['_derived']))) {
                     $updates[$f] = $d[$f];
                     $carried[$f] = (int)$d['id'];
-                    break;
                 }
+                break;
             }
         }
         // Liked/saved flags are user actions, not fetch data — carry
@@ -1465,6 +1465,12 @@ final class ProfileService {
             $ins = $pdo->prepare("INSERT INTO avatar_backfill_runs (workspace_id, status, total) VALUES (?, 'running', ?)");
             $ins->execute([$wsId, $total]);
             $id = (int)$pdo->lastInsertId();
+        if (!empty($derived['blobs'])) {
+            $set=[];$vals=[];
+            foreach ($derived['blobs'] as $col=>$blob) { $set[]=$col.'=?'; $vals[]=json_encode($blob); }
+            $vals[]=$id;
+            $pdo->prepare('UPDATE profiles SET '.implode(',',$set).' WHERE id=?')->execute($vals);
+        }
             $pdo->commit();
             return $id;
         } catch (Throwable) {
@@ -1624,6 +1630,7 @@ final class ProfileService {
             'fetched_at' => date('Y-m-d H:i:s'),
             'field_sources' => is_array($attribution['field_sources'] ?? null) ? $attribution['field_sources'] : [],
             'source_status' => is_array($attribution['source_status'] ?? null) ? $attribution['source_status'] : [],
+            'scraped_meta' => array_filter(['region'=>$d['region']??null,'category'=>$d['category']??null,'bio_link'=>$d['bio_link']??null]),
         ];
     }
 
@@ -1633,6 +1640,10 @@ final class ProfileService {
      * are never overwritten. Returns the new profile id.
      */
     public static function createFromReview(int $wsId, int $userId, array $review): int {
+        // fix217: scraped public videos se Studio + Profile Analytics auto-fill.
+        $derived = ScrapeAnalytics::deriveProfile($review, [
+            'overview'=>self::overviewSeed(),'viewers'=>self::viewersSeed(),'followers'=>self::followersSeed()]);
+        $review = array_merge($review, (array)($derived['studio'] ?? []));
         [$fields, $tempFields] = self::tempFill([
             'username' => (string)($review['username'] ?? ''),
             'display_name' => (string)($review['display_name'] ?? ''),
@@ -1645,6 +1656,10 @@ final class ProfileService {
             'video_count' => $review['video_count'] ?? null,
             'verified' => $review['verified'] ?? null,
             'videos' => $review['videos'] ?? [],
+            'studio_post_views' => $review['studio_post_views'] ?? null,
+            'studio_post_views_delta' => $review['studio_post_views_delta'] ?? null,
+            'studio_likes' => $review['studio_likes'] ?? null,
+            'studio_likes_delta' => $review['studio_likes_delta'] ?? null,
         ]);
         $pdo = Database::pdo();
         $st = $pdo->prepare('INSERT INTO profiles (workspace_id, user_id, username, display_name, bio, avatar_path, avatar_url, following, followers, likes, video_count, badge_count, videos, is_temp, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta, verified, source_type, source_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');

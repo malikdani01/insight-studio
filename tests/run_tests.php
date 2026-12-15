@@ -26,6 +26,7 @@ require __DIR__ . '/../src/Chart.php';
 require __DIR__ . '/../src/Inspiration.php';
 require __DIR__ . '/../src/Settings.php';
 require __DIR__ . '/../src/AdminControl.php';
+require __DIR__ . '/../src/ScrapeAnalytics.php';
 require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/TikWmClient.php';
 require __DIR__ . '/../src/GeminiClient.php';
@@ -418,8 +419,8 @@ check('p2: mapProfileItems reads profile counts from an author object when autho
 Settings::set('apify_api_key', 'test-key-p1');
 $p1InputSeen = null;
 $p1Transport = function (string $method, string $path, ?array $body) use (&$p1InputSeen, $p1Rows): array {
-    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path)) {
-        $p1InputSeen = $body;
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs(\?|$)#', $path)) {
+        if ($p1InputSeen === null) $p1InputSeen = $body;
         return ['ok' => true, 'data' => ['data' => ['id' => 'run-p1', 'defaultDatasetId' => 'ds-p1']]];
     }
     if ($method === 'GET' && str_contains($path, '/v2/actor-runs/run-p1')) {
@@ -494,9 +495,10 @@ $p1Found = ProfileService::find($wid, $p1Id);
 check('p1: createFromReview stores the fetched profile (wrong values included — nothing silently fixed)',
     $p1Found !== null && $p1Found['display_name'] === 'Wrong Name' && (int)$p1Found['followers'] === 999
     && (int)$p1Found['following'] === 15 && count($p1Found['videos'] ?? []) === 18);
-check('p1: a fresh profile is temp (Studio numbers are never fetched)',
+check('p1/fix217: fresh profile Studio post views derived from scraped videos, net followers still temp',
     $p1Found !== null && ProfileService::isTemp($p1Found)
-    && in_array('studio_post_views', ProfileService::decodeTempFields($p1Found), true));
+    && !in_array('studio_post_views', ProfileService::decodeTempFields($p1Found), true)
+    && in_array('studio_net_followers', ProfileService::decodeTempFields($p1Found), true));
 $p1EditErrs = ProfileService::update($p1Id, ['username' => 'vaultclips9', 'display_name' => 'Vault Clips',
     'bio' => 'alpha-2DRT', 'following' => '15', 'followers' => '5229', 'likes' => '83700', 'badge_count' => '4']);
 $p1Fixed = ProfileService::find($wid, $p1Id);
@@ -3771,7 +3773,7 @@ $r5Item1 = ['text' => 'A1 video', 'authorMeta' => ['name' => 'creator1'],
     'commentCount' => 66, 'shareCount' => 1234, 'collectCount' => 738];
 $r5ActorsCalled = [];
 $r5Transport = function (string $method, string $path, ?array $body) use (&$r5ActorsCalled, $r5Item1, $r5Item2): array {
-    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path, $m)) {
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs(\?|$)#', $path, $m)) {
         $actor = rawurldecode($m[1]);
         $r5ActorsCalled[] = $actor;
         $tag = $actor === 'socialscrapers/tiktok-scraper' ? 'a1' : 'a2';
@@ -3802,7 +3804,7 @@ check('r5-A: merged candidates keep actor 1 primary first, actor 2 appended',
 // Actor 1 with no preview: actor 2 still supplies it (round-3 path).
 $r5ActorsCalled = [];
 $r5TransportNoPrev = function (string $method, string $path, ?array $body) use (&$r5ActorsCalled, $itemNoPrev, $r5Item2): array {
-    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path, $m)) {
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs(\?|$)#', $path, $m)) {
         $actor = rawurldecode($m[1]);
         $r5ActorsCalled[] = $actor;
         $tag = $actor === 'socialscrapers/tiktok-scraper' ? 'a1' : 'a2';
@@ -3830,7 +3832,7 @@ $r5TransportA2Fails = function (string $method, string $path, ?array $body) use 
     if ($method === 'POST' && str_contains($path, 'clockworks')) {
         return ['ok' => false, 'error' => 'apify_http_500'];
     }
-    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path)) {
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs(\?|$)#', $path)) {
         return ['ok' => true, 'data' => ['data' => ['id' => 'run-a1', 'defaultDatasetId' => 'ds-a1']]];
     }
     if ($method === 'GET' && str_contains($path, '/v2/actor-runs/')) {
@@ -3857,7 +3859,7 @@ check('r5-A: a failed actor 2 never fails the fetch — actor 1 data is kept',
 // 20:57 UTC). The transport records the run-creation body per actor.
 $r6Bodies = [];
 $r6Transport = function (string $method, string $path, ?array $body) use (&$r6Bodies, $r5Item1, $r5Item2): array {
-    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path, $m)) {
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs(\?|$)#', $path, $m)) {
         $actor = rawurldecode($m[1]);
         $r6Bodies[$actor] = $body;
         $tag = $actor === 'socialscrapers/tiktok-scraper' ? 'a1' : 'a2';
@@ -3888,7 +3890,7 @@ $r6TransportA2RunFails = function (string $method, string $path, ?array $body) u
     if ($method === 'POST' && str_contains($path, 'clockworks')) {
         return ['ok' => true, 'data' => ['data' => ['id' => 'run-a2', 'defaultDatasetId' => 'ds-a2']]];
     }
-    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs$#', $path)) {
+    if ($method === 'POST' && preg_match('#^/v2/acts/([^/]+)/runs(\?|$)#', $path)) {
         return ['ok' => true, 'data' => ['data' => ['id' => 'run-a1', 'defaultDatasetId' => 'ds-a1']]];
     }
     if ($method === 'GET' && str_contains($path, '/v2/actor-runs/run-a2')) {
@@ -4771,7 +4773,7 @@ TikWmClient::setTransport($p9TikTransport);
 ApifyClient::setApiTransport(null);
 $p9Enriched = ProfileService::enrichFromSecondSources($p9Empty, 'vaultclips9', $p9TikCalled, $p9NoviCalled);
 check('p9corr: TikWM fills bio/counts/avatar/video_count when Apify returns none (and fills the video duration + cover + play URL by video id)',
-    $p9TikCalled === true && $p9NoviCalled === false
+    $p9TikCalled === true && $p9NoviCalled === true
     && ($p9Enriched['bio'] ?? '') === 'alpha-2DRT'
     && ($p9Enriched['avatar_url'] ?? '') === 'https://cdn.example.com/avatar-lg.jpg'
     && (int)($p9Enriched['followers'] ?? 0) === 5229 && (int)($p9Enriched['following'] ?? 0) === 15
@@ -4788,7 +4790,7 @@ check('p9corr: Apify values win on conflict — TikWM fills only the missing fie
             'likes' => null, 'video_count' => null, 'verified' => null, 'videos' => []];
         $out = ProfileService::enrichFromSecondSources($d, 'vaultclips9', $tc, $nc);
         return ($out['bio'] ?? '') === 'kept bio' && ($out['avatar_url'] ?? '') === 'https://cdn.example.com/kept.jpg'
-            && (int)($out['following'] ?? 0) === 99 && (int)($out['followers'] ?? 0) === 5229 && $nc === false;
+            && (int)($out['following'] ?? 0) === 99 && (int)($out['followers'] ?? 0) === 5229 && $nc === true;
     })());
 check('p9corr: Novi runs ONLY when TikWM fails — and fills bio/counts/avatar from the actor',
     (function () use ($wid, $uid): bool {
@@ -5249,7 +5251,7 @@ check('pwa: fix188 koi maskable icon nahi (splash maskable bara utha raha tha, s
     !$manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v226')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v227')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5947,7 +5949,7 @@ $shellHashes = [
     // fix215 (2026-12-15): navigation pause par play overlay show na ho - v225.
     'insight-studio-v225' => ['app.js' => '513925a075cd72481b703aaa939e6c2d', 'app.css' => '5056331b1c26f1868ec454f5d358bc87'],
     // fix216 (2026-12-15): loading line root khatam + instant navigation - v226.
-    'insight-studio-v226' => ['app.js' => 'b71da1263ed92f9494bed51db8a67253', 'app.css' => '5056331b1c26f1868ec454f5d358bc87'],
+    'insight-studio-v227' => ['app.js' => 'd1c099e087103e401ac54217962579a0', 'app.css' => '5056331b1c26f1868ec454f5d358bc87'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -9051,8 +9053,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=226'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=227'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9090,8 +9092,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=226'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=227'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -11030,7 +11032,7 @@ check('fix56: TikWM userInfo reads camelCase stats keys + nickname as display_na
             && ($info['data']['followers'] ?? 0) === 4321 && ($info['data']['following'] ?? 0) === 43
             && ($info['data']['likes'] ?? 0) === 2100 && ($info['data']['video_count'] ?? 0) === 55;
     })());
-check('fix56: enrichFromSecondSources skips Novi when TikWM filled EVERY core field (no wasted paid run)',
+check('fix217: enrichFromSecondSources Novi har fetch par max data ke liye (budget capped)',
     (function (): bool {
         $noviCalls = 0;
         Settings::set('apify_api_key', 'apify_api_TESTKEY1234');
@@ -11051,8 +11053,8 @@ check('fix56: enrichFromSecondSources skips Novi when TikWM filled EVERY core fi
         TikWmClient::setTransport(null);
         ApifyClient::setApiTransport(null);
         Settings::delete('apify_api_key');
-        return $noviCalled === false && $noviCalls === 0
-            && ($d['bio'] ?? '') === 'F56 bio' && ($attr['source_status']['novi'] ?? '') === 'skipped'
+        return $noviCalled === true && $noviCalls > 0
+            && ($d['bio'] ?? '') === 'F56 bio' && str_starts_with((string)($attr['source_status']['novi'] ?? ''), 'failed:')
             && ($attr['field_sources']['followers'] ?? '') === 'tikwm'
             && ($attr['source_status']['tikwm'] ?? '') === 'ok';
     })());
@@ -12686,7 +12688,7 @@ check('fix177: loading line full hide sab pages splash - reload/redirect/takeove
         && !str_contains($sw, 'self.skipWaiting()') && !str_contains($sw, 'self.clients.claim()')
         && str_contains($sw, "!res.redirected") && str_contains($sw, "c.put(path, res)")
         && str_contains($i, "if (\$path === '/') \$path = '/home'")
-        && str_contains($sw, 'insight-studio-v226')
+        && str_contains($sw, 'insight-studio-v227')
         && substr_count(file_get_contents(__DIR__ . '/../views/layout.php'), "className='fx130-dots'") === 1
         && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "document.querySelector('.fx130-dots')");
 })());
@@ -12701,7 +12703,7 @@ check('fix179: splash logo size har mobile fit real jaisa - any icon padding zya
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
         && str_contains(file_get_contents(__DIR__ . '/../views/auth/login.php'), '/app-icons/logo.png')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227');
 })());
 
 check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 chota', (function (): bool {
@@ -12714,7 +12716,7 @@ check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 c
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '93e770fa7bd8a8d58f026cc97f87b99f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227');
 })());
 
 check('fix181: app icon logo real size splash chota barqarar - any-512 manifest mein nahi, 320 bara, maskable-512 chota', (function (): bool {
@@ -12739,7 +12741,7 @@ check('fix181: app icon logo real size splash chota barqarar - any-512 manifest 
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227');
 })());
 
 
@@ -12758,7 +12760,7 @@ check('fix182: Chrome header loading line khatam - standalone display_override, 
         && str_contains($sw, 'event.preloadResponse')
         && str_contains($sw, "cache.match(req, { ignoreSearch: true })")
         && str_contains($sw, "cache.match('/home')")
-        && str_contains($sw, 'insight-studio-v226');
+        && str_contains($sw, 'insight-studio-v227');
 })());
 
 
@@ -12780,7 +12782,7 @@ check('fix183: Studio open seedha no slide, back par right slide - loading seque
         && str_contains($js, "sp.classList.add('fx154-studio-load', 'fx154-tabs')")
         && str_contains($js, "sp.classList.add('fx154-cards-on'); }, 600)")
         && str_contains($js, "}, 1000); // fix174 1s baad page open")
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227');
 })());
 
 check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (function (): bool {
@@ -12794,7 +12796,7 @@ check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (fu
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227');
 })());
 
 check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (function (): bool {
@@ -12810,7 +12812,7 @@ check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (fu
         && str_contains($css, '.fx185-avatar{position:absolute;left:19px;left:4.78cqw;top:92px;top:23.46cqw')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-head-real.jpg')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-list-real.jpg')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227');
 })());
 
 check('fix186: app icon logo real size splash chota barqarar manifest decouple', (function (): bool {
@@ -12826,7 +12828,7 @@ check('fix186: app icon logo real size splash chota barqarar manifest decouple',
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227');
 })());
 
 check('fix188: splash chota centre restore + app icon logo bara centre - sirf any icons, maskable khatam', (function (): bool {
@@ -12845,7 +12847,7 @@ check('fix188: splash chota centre restore + app icon logo bara centre - sirf an
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227');
 })());
 
 check('fix189: splash aur app icon ALAG systems - dono ke ink fraction + centre pin, ek bigde to test pakde', (function (): bool {
@@ -12900,7 +12902,7 @@ check('fix190: app icon logo mamuli minimum chota splash lock', (function (): bo
         && md5_file($dir . 'icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file($dir . 'icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file($dir . 'apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227');
 })());
 
 check('fix191: Studio header Posts LIVE tabs foran loading sirf neeche', (function (): bool {
@@ -12932,7 +12934,7 @@ check('fix192: app icon logo aur mamuli minimum chota splash lock', (function ()
         && md5_file($dir . 'icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file($dir . 'icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file($dir . 'apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227');
 })());
 
 check('fix194: editor save permanent har jagah - POST par SW+SPA cache purge, analytics exact match', (function (): bool {
@@ -12954,7 +12956,7 @@ check('fix194: editor save permanent har jagah - POST par SW+SPA cache purge, an
         && str_contains($sw, 'res.ok && !res.redirected')
         && str_contains($js, '__fxClearSpaCache')
         && str_contains($js, "method !== 'GET'")
-        && str_contains($sw, 'insight-studio-v226');
+        && str_contains($sw, 'insight-studio-v227');
 })());
 
 
@@ -13202,7 +13204,7 @@ check('fix195: SW saved token network-first fresh, clean URL cache', (function (
     $sw = file_get_contents(__DIR__ . '/../public/sw.js');
     return str_contains($sw, "url.searchParams.has('saved')")
         && str_contains($sw, "clean.searchParams.delete('saved')")
-        && str_contains($sw, 'insight-studio-v226');
+        && str_contains($sw, 'insight-studio-v227');
 })());
 check('fix195: player likes/saves edit mode mein toggle nahi, input tap sirf input', (function (): bool {
     $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
@@ -13235,8 +13237,8 @@ check('fix196: board details save bhi saved-token fresh view', (function (): boo
     return substr_count($idx, 'redirect(fx195_saved(') >= 8;
 })());
 check('fix196: CACHE v206 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v226'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v227'");
 })());
 
 // --- fix197 (2026-12-14): background audio band + thumbnail instant play ---
@@ -13258,8 +13260,8 @@ check('fix197: thumbnail click instant play, pause button show na ho', (function
         && str_contains($pf, 'st.userPaused = true; video.pause();');
 })());
 check('fix197: CACHE v207 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v226'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v227'");
 })());
 
 // --- fix198 (2026-12-14): full control admin panel + inbox search admin login ---
@@ -13323,12 +13325,12 @@ check('fix202: delta colour real blue correction green khatam + CACHE v212 + spl
         && str_contains($css, '.pa-delta.up .pa-tri{background:#0374d8}')
         && !str_contains($css, '#00a86b')
         && str_contains($css, '.pa-delta.down{color:#a0a4a8}')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix198: CACHE v209 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v226'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v227'");
 })());
 
 // --- fix199 (2026-12-14): admin har page har section har tab full control ---
@@ -13381,8 +13383,8 @@ check('fix199: page map har section + gates + inbox chat edit + splash lock', (f
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix199: CACHE v209 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v226'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v227'");
 })());
 
 
@@ -13406,8 +13408,8 @@ check('fix200: Save ke baad view mode mein Analytics card phir link hai', (funct
 check('fix200: input tap SPA navigate/prefetch nahi + CACHE v210 + splash lock', (function (): bool {
     $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
     return substr_count($js, "closest('input,textarea,select,[contenteditable]')") >= 2
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
-        && str_contains($js, "const SHELL_VERSION = 'insight-studio-v226'")
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
+        && str_contains($js, "const SHELL_VERSION = 'insight-studio-v227'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13426,8 +13428,8 @@ check('fix201: date mamuli bold + delta blue arrow/size ek jaisa + CACHE v212 + 
         && str_contains($css, '.pa-date-in{width:100%;box-sizing:border-box;margin:2px 0 8px;font-size:13px;font-weight:500')
         && str_contains($css, '.pa-delta.up{color:#0374d8}')
         && str_contains($css, '.pa-panel .pa-tile .pa-delta{font-size:13px;font-weight:600;line-height:15px;gap:4px}')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v226'")
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v227'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13501,8 +13503,8 @@ check('fix203: stored blob graph correction once, baqi user data + later edit pe
     }
 })());
 check('fix203: CACHE v213 + splash lock', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v226'")
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v227'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13592,8 +13594,8 @@ check('fix204: country/city add-remove Viewers+Followers save permanent, Other l
     }
 })());
 check('fix207: CACHE v217 + splash lock', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v226'")
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v227'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13641,7 +13643,7 @@ check('fix208: days right gap last bar + axis numbers exact viewers+followers', 
     return str_contains($css, '.pa-viewers-bars .pa-axis-label,.pa-followers-bars .pa-axis-label{fill:#595959;font-weight:500}')
         && str_contains($css, '.pa-viewers-bars .pa-axis-label,.pa-followers-bars .pa-axis-label{font-size:21px}')
         && str_contains($db, '_ma_fix208')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix206: Locations Other auto remainder 100 viewers+followers editor', (function (): bool {
@@ -13694,7 +13696,7 @@ check('fix209: seeds exact screenshots (studio ledger, overview 7d, viewers tile
     $db = file_get_contents(__DIR__ . '/../src/Database.php');
     $svc = file_get_contents(__DIR__ . '/../src/ProfileService.php');
     return str_contains($db, 'fix209_studio') && str_contains($svc, "19000")
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix209: stored blob correction once, age/locations untouched, later edit permanent', (function () use ($pdo): bool {
@@ -13806,7 +13808,7 @@ check('fix210: precision toolbar + fine/snap/add-between + axis editors wired', 
         && str_contains($v, 'name="vaxis_total') === false && str_contains($v, 'vaxis_total')
         && str_contains($v, 'faxis_net') && str_contains($v, 'vx_start') && str_contains($v, 'fx_start')
         && str_contains($css, '.pa-precision-btn.on')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13840,7 +13842,7 @@ check('fix212: graph editor reference screenshot overlay + auto-trace exact', (f
         && str_contains($v, 'pa-ref-img') && str_contains($v, 'function isLine')
         && str_contains($v, 'axisTopBot') && str_contains($v, 'Auto-trace exact')
         && str_contains($css, '.pa-ref-img') && str_contains($css, '.pa-ref-trace')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix213: profile pull sync preserves studio/analytics, header latest, board repoint', (function () use ($pdo, $wid, $uid): bool {
@@ -13873,7 +13875,7 @@ check('fix213: profile pull sync preserves studio/analytics, header latest, boar
         && $ref === 'profile:' . $newId . ':0' && $rep['boards_repointed'] === 1
         && str_contains($appJs, '&ajax=1&sync=1&job=')
         && !str_contains($show, 'sync=1')
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix214: prune without sync flag carries analytics blobs (profile73 reset)', (function () use ($pdo, $wid, $uid): bool {
@@ -13891,7 +13893,7 @@ check('fix214: prune without sync flag carries analytics blobs (profile73 reset)
         && $n['analytics_reviewed'] === '{"viewers":"y"}'
         && in_array($oldId, $rep['deleted'], true)
         && !str_contains($idx, 'syncReplace = (($_POST')
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix215: navigation pause par play overlay nahi, sirf user tap-pause par', (function (): bool {
@@ -13902,13 +13904,13 @@ check('fix215: navigation pause par play overlay nahi, sirf user tap-pause par',
         && fmt_views_headline(3456) === '3K' && fmt_views_headline(999) === '999' && fmt_views_headline(1400000) === '1.4M'
         && str_contains($js, 'delete v.dataset.fxUserPaused')
         && str_contains($js, "querySelectorAll('.tk-play, .pf-player-play')")
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v226')
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v227')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix216: loading line root khatam + instant navigation - latest tap foran, background abort, soft forms, SW har page cache-first', (function (): bool {
     $js = (string)file_get_contents(__DIR__ . '/../public/assets/js/app.js');
     $sw = (string)file_get_contents(__DIR__ . '/../public/sw.js');
-    return str_contains($js, 'fix216: loading line root khatam + instant navigation - v226')
+    return str_contains($js, 'fix216: loading line root khatam + instant navigation - v227')
         && str_contains($js, 'function abortBackground(exceptKey)')
         && str_contains($js, 'var seq = ++navSeq;')
         && str_contains($js, "priority: isBg ? 'low' : 'high'")
@@ -13916,11 +13918,37 @@ check('fix216: loading line root khatam + instant navigation - latest tap foran,
         && str_contains($js, 'el.requestSubmit()')
         && !str_contains($js, 'pending = { u: u')
         && !str_contains($js, 'location.reload()')
-        && str_contains($sw, "const CACHE = 'insight-studio-v226';")
+        && str_contains($sw, "const CACHE = 'insight-studio-v227';")
         && str_contains($sw, "['/home', '/friends', '/inbox', '/dashboard']")
         && str_contains($sw, 'har app page cache-first SWR')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
+check('fix217: max Apify scraping + budget cap + derived analytics, edited preserve', (function () use ($wid,$uid): bool {
+    $profile=['username'=>'maxuser','followers'=>1234,'videos'=>[
+      ['title'=>'Dance #fun','views'=>1000,'likes'=>100,'comments'=>10,'shares'=>5,'saves'=>7,'posted_at'=>date('Y-m-d H:i:s'),'video_id'=>'111','hashtags'=>['fun']],
+      ['title'=>'Old','views'=>500,'likes'=>50,'comments'=>2,'shares'=>1,'saves'=>1,'posted_at'=>date('Y-m-d H:i:s',time()-10*86400),'video_id'=>'222']]];
+    $d=ScrapeAnalytics::deriveProfile($profile,['overview'=>ProfileService::overviewSeed(),'viewers'=>ProfileService::viewersSeed(),'followers'=>ProfileService::followersSeed()]);
+    $merged=ScrapeAnalytics::mergeProfile($profile,['bio'=>'real bio','videos'=>[['video_id'=>'111','music'=>'Song'],['video_id'=>'333','title'=>'Extra']]]);
+    $comments=ScrapeAnalytics::mapComments([['videoId'=>'111','text'=>'great dance great','diggCount'=>9]]);
+    $attached=ScrapeAnalytics::attachComments($merged,$comments);
+    $api=(string)file_get_contents(__DIR__.'/../src/ApifyClient.php');
+    $prof=(string)file_get_contents(__DIR__.'/../src/ProfileService.php');
+    return ($d['studio']['studio_post_views']??0)===1000
+      && ($d['blobs']['overview_7d']['tiles'][0]['raw']??0)===1000
+      && ($d['blobs']['content_7d']['views'][0]['v']??0)===1000
+      && ($d['blobs']['followers_7d']['tiles'][0]['raw']??0)===1234
+      && !empty($d['blobs']['viewers_7d']['_derived'])
+      && ($merged['bio']??'')==='real bio' && count($merged['videos'])===3
+      && ($attached['videos'][0]['top_words'][0]['word']??'')==='great'
+      && ScrapeAnalytics::monthlyCapUsd()<=4.90
+      && ScrapeAnalytics::estimate('clockworks/tiktok-comments-scraper',['postURLs'=>array_fill(0,10,'x'),'commentsPerPost'=>10])<0.13
+      && str_contains($api,'clockworks/tiktok-profile-scraper')===false
+      && str_contains($api,'ScrapeAnalytics::PROFILE_ACTOR') && str_contains($api,'fetchComments')
+      && str_contains($api,'maxTotalChargeUsd') && str_contains($prof,'$needsNovi = true')
+      && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v227')
+      && md5_file(__DIR__.'/../public/app-icons/icon-splash-512.png')==='f1ec0f1c570c9d09c4b598bf0ea82a05';
+})());
+
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
 
