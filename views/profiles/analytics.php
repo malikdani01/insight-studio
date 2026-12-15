@@ -2392,6 +2392,7 @@ $fmtDateShort = function (string $d): string {
     });
     // bars
     var peakX = 0, peakTop = 0, peakV = 0;
+    var barRects = []; // fix207: selected blue bar click par move hota hai
     values.forEach(function (v, i) {
       if (!v || v <= 0) return;
       var cx = L + (i + 0.5) * slot;
@@ -2404,16 +2405,31 @@ $fmtDateShort = function (string $d): string {
       rect.setAttribute('rx', 2);
       rect.setAttribute('fill', i === peakIdx ? HOURS_DARK : HOURS_LIGHT);
       rect.style.cursor = 'pointer';
-      (function (idx, val, bx, btop) {
+      barRects.push(rect);
+      (function (idx, val, bx, btop, clickedRect) {
         rect.addEventListener('click', function () {
+          // fix207: pehle wala blue bar light, clicked bar blue.
+          barRects.forEach(function (r) { r.setAttribute('fill', HOURS_LIGHT); });
+          clickedRect.setAttribute('fill', HOURS_DARK);
           if (!tooltip) return;
-          var lab = labels.length > 10 ? labels[idx] + 'm' : labels[idx];
-          tooltip.innerHTML = '<b>' + escapeHtml(lab) + '</b>' + escapeHtml(fmtTooltip('post_views', val)) + (svg.id.indexOf('followers') > -1 ? ' followers' : '');
+          var lab = labels[idx];
+          if (labels.length > 10) lab = lab + 'm';
+          else if (!/\s/.test(String(lab))) {
+            var month = 'Dec';
+            for (var k = idx; k >= 0; k--) {
+              var parts = String(labels[k]).split(' ');
+              if (parts.length > 1) { month = parts[0]; break; }
+            }
+            lab = month + ' ' + lab;
+          }
+          // fix207: purana tooltip reverse - bold label, neeche quantity,
+          // bar ke upar centre, divider nahi (9am/1.3K, Dec 03 jaisa pehle).
+          tooltip.innerHTML = '<b>' + escapeHtml(lab) + '</b><br>' + escapeHtml(fmtTooltip('post_views', val)) + (svg.id.indexOf('followers') > -1 ? ' followers' : '');
           tooltip.hidden = false;
-          tooltip.style.left = Math.max(2, Math.min(80, bx / W * 100 + 3)) + '%';
-          tooltip.style.top = Math.max(0, (btop / H * 100) + 2) + '%';
+          tooltip.style.left = Math.max(6, Math.min(88, bx / W * 100)) + '%';
+          tooltip.style.top = Math.max(0, (btop / H * 100) - 22) + '%';
         });
-      })(i, v, cx, top);
+      })(i, v, cx, top, rect);
       svg.appendChild(rect);
       if (i === peakIdx) { peakX = cx; peakTop = top; peakV = v; }
     });
@@ -2431,10 +2447,10 @@ $fmtDateShort = function (string $d): string {
     });
     // Persistent peak tooltip (white box above the dark bar).
     if (tooltip && peakV > 0) {
-      tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b>' + escapeHtml(fmtTooltip('post_views', peakV));
+      tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b><br>' + escapeHtml(fmtTooltip('post_views', peakV));
       tooltip.hidden = false;
-      tooltip.style.left = Math.max(2, Math.min(80, peakX / W * 100 + 3)) + '%';
-      tooltip.style.top = Math.max(0, (peakTop / H * 100) + 2) + '%';
+      tooltip.style.left = Math.max(6, Math.min(88, peakX / W * 100)) + '%';
+      tooltip.style.top = Math.max(0, (peakTop / H * 100) - 22) + '%';
     } else if (tooltip) {
       tooltip.hidden = true;
     }
@@ -3065,6 +3081,7 @@ $fmtDateShort = function (string $d): string {
     });
     // bars
     var peakX = 0, peakTop = 0, peakV = 0;
+    var barRects = []; // fix207: selected blue bar click par move hota hai
     values.forEach(function (v, i) {
       if (!v || v <= 0) return;
       var cx = L + (i + 0.5) * slot;
@@ -3077,16 +3094,31 @@ $fmtDateShort = function (string $d): string {
       rect.setAttribute('rx', 2);
       rect.setAttribute('fill', i === peakIdx ? HOURS_DARK : HOURS_LIGHT);
       rect.style.cursor = 'pointer';
-      (function (idx, val, bx, btop) {
+      barRects.push(rect);
+      (function (idx, val, bx, btop, clickedRect) {
         rect.addEventListener('click', function () {
+          // fix207: pehle wala blue bar light, clicked bar blue.
+          barRects.forEach(function (r) { r.setAttribute('fill', HOURS_LIGHT); });
+          clickedRect.setAttribute('fill', HOURS_DARK);
           if (!tooltip) return;
-          var lab = labels.length > 10 ? labels[idx] + 'm' : labels[idx];
-          tooltip.innerHTML = '<b>' + escapeHtml(lab) + '</b>' + escapeHtml(fmtTooltip('post_views', val)) + (svg.id.indexOf('followers') > -1 ? ' followers' : '');
+          var lab = labels[idx];
+          if (labels.length > 10) lab = lab + 'm';
+          else if (!/\s/.test(String(lab))) {
+            var month = 'Dec';
+            for (var k = idx; k >= 0; k--) {
+              var parts = String(labels[k]).split(' ');
+              if (parts.length > 1) { month = parts[0]; break; }
+            }
+            lab = month + ' ' + lab;
+          }
+          // fix207: purana tooltip reverse - bold label, neeche quantity,
+          // bar ke upar centre, divider nahi (9am/1.3K, Dec 03 jaisa pehle).
+          tooltip.innerHTML = '<b>' + escapeHtml(lab) + '</b><br>' + escapeHtml(fmtTooltip('post_views', val)) + (svg.id.indexOf('followers') > -1 ? ' followers' : '');
           tooltip.hidden = false;
-          tooltip.style.left = Math.max(2, Math.min(80, bx / W * 100 + 3)) + '%';
-          tooltip.style.top = Math.max(0, (btop / H * 100) + 2) + '%';
+          tooltip.style.left = Math.max(6, Math.min(88, bx / W * 100)) + '%';
+          tooltip.style.top = Math.max(0, (btop / H * 100) - 22) + '%';
         });
-      })(i, v, cx, top);
+      })(i, v, cx, top, rect);
       svg.appendChild(rect);
       if (i === peakIdx) { peakX = cx; peakTop = top; peakV = v; }
     });
@@ -3104,10 +3136,10 @@ $fmtDateShort = function (string $d): string {
     });
     // Persistent peak tooltip (white box above the dark bar).
     if (tooltip && peakV > 0) {
-      tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b>' + escapeHtml(fmtTooltip('post_views', peakV)) + ' followers';
+      tooltip.innerHTML = '<b>' + escapeHtml(tipLabel) + '</b><br>' + escapeHtml(fmtTooltip('post_views', peakV)) + ' followers';
       tooltip.hidden = false;
-      tooltip.style.left = Math.max(2, Math.min(80, peakX / W * 100 + 3)) + '%';
-      tooltip.style.top = Math.max(0, (peakTop / H * 100) + 2) + '%';
+      tooltip.style.left = Math.max(6, Math.min(88, peakX / W * 100)) + '%';
+      tooltip.style.top = Math.max(0, (peakTop / H * 100) - 22) + '%';
     } else if (tooltip) {
       tooltip.hidden = true;
     }
