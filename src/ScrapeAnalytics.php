@@ -125,6 +125,8 @@ final class ScrapeAnalytics {
                 'likes' => is_numeric($it['diggCount'] ?? $it['likes'] ?? null) ? (int)($it['diggCount'] ?? $it['likes']) : 0,
                 'author' => (string)($it['uniqueId'] ?? $it['author'] ?? $it['user']['uniqueId'] ?? ''),
                 'region' => strtoupper((string)($it['region'] ?? $it['user']['region'] ?? '')),
+                'avatar' => (string)($it['avatar'] ?? $it['user']['avatar'] ?? $it['user']['avatarThumb'] ?? ''),
+                'date' => (string)($it['createTimeISO'] ?? $it['date'] ?? ''),
             ];
         }
         foreach ($byVideo as &$rows) usort($rows, fn($a,$b) => $b['likes'] <=> $a['likes']);

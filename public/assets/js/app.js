@@ -154,9 +154,10 @@
 // fix213: profile pull refresh preserve studio analytics edits - v223.
 // fix214: profile sync preserve actually profile73 reset bug - v224.
 // fix215: navigation pause par play overlay show na ho - v225.
+// fix218: comments sheet slide up video shrink top tap video slide down - v228.
 // fix217: max Apify public scraping + free-cap budget guard - v227.
 // fix216: loading line root khatam + instant navigation - v227.
-const SHELL_VERSION = 'insight-studio-v227';
+const SHELL_VERSION = 'insight-studio-v228';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -4089,4 +4090,66 @@ try { window.__fxPtrInit(); } catch (e) {}
     var st = document.getElementById('fetch-status');
     if (st) st.hidden = false;
   });
+})();
+
+/* fix218 comments sheet Home/Friends/Player: slide up + video shrink top; tap video = slide down. */
+(function(){
+  var wrap=null,currentKey='',currentCount=0,currentBtn=null;
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function fmt(n){n=+n||0;if(n>=1e6)return (n/1e6).toFixed(1).replace(/\.0$/,'')+'M';if(n>=1e3)return (n/1e3).toFixed(1).replace(/\.0$/,'')+'K';return String(n);}
+  function ensure(){
+    if(wrap&&document.body.contains(wrap))return wrap;
+    wrap=document.createElement('div');wrap.className='fx-comments-wrap';wrap.setAttribute('aria-hidden','true');
+    wrap.innerHTML='<button type="button" class="fx-comments-video-tap" aria-label="Close comments"></button>'
+      +'<section class="fx-comments-sheet" role="dialog" aria-modal="true" aria-label="Comments">'
+      +'<div class="fx-comments-head"><span class="fx-comments-title">Comments</span><button type="button" class="fx-comments-x" aria-label="Close">×</button></div>'
+      +'<div class="fx-comments-list"></div>'
+      +'<div class="fx-comments-input"><span class="fx-comment-av">?</span><div class="fx-comments-field"><input type="text" placeholder="Add comment..." aria-label="Add comment"><button type="button" class="fx-comments-send">Post</button></div></div></section>';
+    document.body.appendChild(wrap);
+    wrap.querySelector('.fx-comments-video-tap').addEventListener('click',close);
+    wrap.querySelector('.fx-comments-x').addEventListener('click',close);
+    wrap.querySelector('.fx-comments-send').addEventListener('click',post);
+    wrap.querySelector('input').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();post();}});
+    wrap.querySelector('.fx-comments-list').addEventListener('click',function(e){
+      var b=e.target.closest('.fx-comment-like');if(!b)return;b.classList.toggle('on');
+      var c=b.querySelector('span'),n=parseInt(b.dataset.likes||'0',10)+(b.classList.contains('on')?1:-1);c.textContent=fmt(Math.max(0,n));
+    });
+    return wrap;
+  }
+  function localComments(){try{return JSON.parse(localStorage.getItem('fx-comments:'+currentKey)||'[]');}catch(e){return[];}}
+  function row(c){
+    var name=c.author||'user',initial=esc(name.replace(/^@/,'').charAt(0).toUpperCase()||'?');
+    var av=c.avatar?'<img src="'+esc(c.avatar)+'" alt="" onerror="this.remove()">':initial;
+    return '<div class="fx-comment"><span class="fx-comment-av">'+av+'</span><div class="fx-comment-main">'
+      +'<div class="fx-comment-name">'+esc(name)+'</div><div class="fx-comment-text">'+esc(c.text)+'</div>'
+      +'<div class="fx-comment-meta"><span>'+esc(c.date?String(c.date).slice(0,10):'now')+'</span><span>Reply</span></div></div>'
+      +'<button type="button" class="fx-comment-like" data-likes="'+(+c.likes||0)+'" aria-label="Like comment"><svg viewBox="0 0 24 24"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg><span>'+fmt(c.likes)+'</span></button></div>';
+  }
+  function render(rows){
+    ensure();
+    wrap.querySelector('.fx-comments-title').textContent=fmt(currentCount)+' comments';
+    wrap.querySelector('.fx-comments-list').innerHTML=rows.length?rows.map(row).join(''):'<div class="fx-comments-empty">Be the first to comment</div>';
+  }
+  function open(btn){
+    currentBtn=btn;currentKey=btn.dataset.videoKey||'video';currentCount=parseInt(btn.dataset.commentsCount||'0',10)||0;
+    var rows=[];try{rows=JSON.parse(btn.dataset.comments||'[]');}catch(e){}
+    render(rows.concat(localComments()));
+    requestAnimationFrame(function(){document.body.classList.add('fx-comments-open');wrap.setAttribute('aria-hidden','false');});
+  }
+  function close(){document.body.classList.remove('fx-comments-open');if(wrap)wrap.setAttribute('aria-hidden','true');}
+  function post(){
+    var inp=wrap.querySelector('input'),text=inp.value.trim();if(!text)return;
+    var mine=localComments();mine.push({author:'you',text:text,likes:0,date:'now'});
+    try{localStorage.setItem('fx-comments:'+currentKey,JSON.stringify(mine));}catch(e){}
+    inp.value='';currentCount++;
+    var list=wrap.querySelector('.fx-comments-list'),empty=list.querySelector('.fx-comments-empty');if(empty)empty.remove();
+    list.insertAdjacentHTML('beforeend',row(mine[mine.length-1]));list.scrollTop=list.scrollHeight;
+    wrap.querySelector('.fx-comments-title').textContent=fmt(currentCount)+' comments';
+    if(currentBtn){var lab=currentBtn.querySelector('.tk-rail-count,.pf-player-rail-comments');if(lab)lab.textContent=fmt(currentCount);}
+  }
+  document.addEventListener('click',function(e){
+    var btn=e.target.closest&&e.target.closest('.fx-comments-open');
+    if(btn){e.preventDefault();e.stopPropagation();open(btn);}
+  },true);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
 })();

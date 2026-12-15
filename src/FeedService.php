@@ -219,6 +219,7 @@ final class FeedService {
             'liked' => !empty($v['liked']),
             'comments' => ProfileService::fmtCount($v['comments'] ?? null),
             'comments_raw' => (int)($v['comments'] ?? 0),
+            'comments_sample' => is_array($v['comments_sample'] ?? null) ? $v['comments_sample'] : [],
             'saves' => ProfileService::fmtCount($v['saves'] ?? null),
             'saves_raw' => (int)($v['saves'] ?? 0),
             'saved' => !empty($v['saved']),
