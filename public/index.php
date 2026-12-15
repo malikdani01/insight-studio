@@ -793,9 +793,13 @@ if ($path === '/profiles/generate' && $method === 'POST') {
     // old snapshot prune se PEHLE (prune old row delete kar sakta
     // hai), fresh snapshot create ke foran baad (fetched header).
     // Pencil fetch par sync flag nahi aata = full replace fresh.
-    $syncReplace = (($_POST['sync'] ?? '') === '1');
+    // fix214: preserve sync flag par depend NAHI karega — purana
+    // cached app.js (profile73 wala reload) sync=1 nahi bhejta tha
+    // aur analytics reset ho gaya. Ab replace_profile_id ho to
+    // hamesha snapshot; preserveOnSync khud same-username check
+    // karta hai, pencil se NAYA username = full fresh replace.
     $syncReplaceId = (int)($_POST['replace_profile_id'] ?? 0);
-    $syncOld = ($syncReplace && $syncReplaceId > 0) ? ProfileService::find($wid, $syncReplaceId) : null;
+    $syncOld = ($syncReplaceId > 0) ? ProfileService::find($wid, $syncReplaceId) : null;
     $id = ProfileService::createFromReview($wid, (int)$user['id'], $review);
     $syncFresh = $syncOld !== null ? ProfileService::find($wid, $id) : null;
     unset($_SESSION['profile_review']);

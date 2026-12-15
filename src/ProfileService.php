@@ -762,7 +762,7 @@ final class ProfileService {
         if ($ids === []) return $out;
         $ph = implode(',', array_fill(0, count($ids), '?'));
         $st = Database::pdo()->prepare(
-            "SELECT DISTINCT entity_id FROM audit_logs WHERE workspace_id=? AND entity_type='profile' AND action IN ('profile.edit','profile.studio.edit') AND entity_id IN ($ph)");
+            "SELECT DISTINCT entity_id FROM audit_logs WHERE workspace_id=? AND entity_type='profile' AND action IN ('profile.edit','profile.studio.edit','profile.analytics.edit','profile.player.edit') AND entity_id IN ($ph)");
         $st->execute(array_merge([$wsId], $ids));
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $eid) $out[(int)$eid] = true;
         return $out;
@@ -959,6 +959,31 @@ final class ProfileService {
             if ($src !== null) {
                 $updates[$f] = $src[$f];
                 $carried[$f] = (int)$src['id'];
+            }
+        }
+        // fix214: Profile Analytics blobs bhi carry — root cause of
+        // profile73 reset: prune sirf header/studio carry karta tha,
+        // analytics blobs (Overview/Content/Viewers/Followers har
+        // range) nayi profile par NULL reh jate thay aur seed/random
+        // dikhta tha, khaas taur par jab purana cached app.js sync=1
+        // flag nahi bhejta tha (fix213 preserve chalta hi nahi tha).
+        // Same-username generate/sync par newest duplicate ka
+        // non-empty blob hamesha carry hoga — user ke Editor Mode
+        // saved edits reload se kabhi reset nahi honge. Nayi profile
+        // ka apna blob hamesha khali hota hai (createFromReview
+        // analytics nahi likhta), is liye overwrite ka risk nahi.
+        $blobFields = ['analytics_reviewed'];
+        foreach (['overview', 'content', 'viewers', 'followers'] as $tab) {
+            foreach (['7d', '28d', '60d', '365d'] as $range) $blobFields[] = $tab . '_' . $range;
+        }
+        foreach ($blobFields as $f) {
+            if (!$isEmpty($new[$f] ?? null)) continue;
+            foreach ($dups as $d) {
+                if (!$isEmpty($d[$f] ?? null)) {
+                    $updates[$f] = $d[$f];
+                    $carried[$f] = (int)$d['id'];
+                    break;
+                }
             }
         }
         // Liked/saved flags are user actions, not fetch data — carry

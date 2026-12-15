@@ -152,7 +152,8 @@
 // fix208: days right gap axis numbers exact - v218.
 // fix212: graph editor reference screenshot overlay auto-trace exact - v222.
 // fix213: profile pull refresh preserve studio analytics edits - v223.
-const SHELL_VERSION = 'insight-studio-v223';
+// fix214: profile sync preserve actually profile73 reset bug - v224.
+const SHELL_VERSION = 'insight-studio-v224';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
