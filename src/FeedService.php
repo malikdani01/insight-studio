@@ -268,6 +268,39 @@ final class FeedService {
      * builds the pick (the active weekly Home set) and stores it.
      * Returns the item list (up to HOME_SET_COUNT).
      */
+    // fix211: share/deep link wali video Home feed ke TOP par pin —
+    // splash ke baad wahi video chalti hai, pehle wali Home videos
+    // neeche scroll mein (duplicate hata kar, total 10 hi rehta hai).
+    public static function pinnedHomeItems(int $wsId, int $profileId, int $videoIndex): ?array {
+        $profile = null;
+        foreach (self::allProfiles($wsId) as $p) if ((int)$p['id'] === $profileId) { $profile = $p; break; }
+        if ($profile === null) return null;
+        $vids = is_array($profile['videos'] ?? null) ? $profile['videos'] : [];
+        if (!isset($vids[$videoIndex]) || !is_array($vids[$videoIndex])) return null;
+        $pin = self::itemFromVideo($profile, $vids[$videoIndex], $videoIndex, false);
+        $rest = [];
+        foreach (self::feedItems($wsId, 'home') as $it) {
+            if ((int)($it['profile_id'] ?? 0) === $profileId && (int)($it['video_index'] ?? -1) === $videoIndex) continue;
+            if (($pin['video_id'] ?? '') !== '' && (string)($it['video_id'] ?? '') === (string)$pin['video_id']) continue;
+            $rest[] = $it;
+        }
+        return array_slice(array_merge([$pin], $rest), 0, 10);
+    }
+
+    // fix211: real TikTok video id se apni profile+video dhoondo
+    // (APK/deep-link resolver: tiktok.com link ka id yahan match hota hai).
+    public static function findByTkVid(int $wsId, string $tkVid): ?array {
+        $tkVid = trim($tkVid);
+        if ($tkVid === '') return null;
+        foreach (self::allProfiles($wsId) as $p) {
+            foreach ((is_array($p['videos'] ?? null) ? $p['videos'] : []) as $i => $v) {
+                if (is_array($v) && (string)($v['video_id'] ?? '') === $tkVid)
+                    return ['profile_id' => (int)$p['id'], 'video_index' => (int)$i];
+            }
+        }
+        return null;
+    }
+
     public static function feedItems(int $wsId, string $kind, ?string $day = null): array {
         $kind = $kind === 'friends' ? 'friends' : 'home';
         $day ??= date('Y-m-d');

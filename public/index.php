@@ -1173,7 +1173,7 @@ if (preg_match('#^/v/(\d+)/(\d+)$#', $path, $m) && $method === 'GET') {
     $vi = (int)$m[2];
     if (!isset($vids[$vi])) not_found();
     $v = $vids[$vi];
-    $target = '/profiles/' . (int)$m[1] . '?video=' . $vi . '&share=1';
+    $target = '/home?pin=' . (int)$m[1] . ':' . $vi . '&share=1'; // fix211: splash -> Home, linked video top pin
     $title = trim((string)($v['title'] ?? '')) !== '' ? (string)$v['title'] : 'TikTok';
     $thumb = (string)($v['cover'] ?? $v['thumbnail'] ?? '');
     header('Content-Type: text/html; charset=UTF-8');
@@ -1195,6 +1195,13 @@ if (preg_match('#^/v/(\d+)/(\d+)$#', $path, $m) && $method === 'GET') {
         . '<script>setTimeout(function(){location.replace(' . json_encode($target) . ')},900);</script>'
         . '</body></html>';
     exit;
+}
+// fix211: real TikTok video id wala link — /v/tk/{video_id} splash
+// ke baad Home par wahi video pin (APK tiktok.com link yahan bhejega).
+if (preg_match('#^/v/tk/([A-Za-z0-9_-]+)$#', $path, $m) && $method === 'GET') {
+    $hit = FeedService::findByTkVid($wid, (string)$m[1]);
+    if ($hit === null) redirect('/home');
+    redirect('/v/' . $hit['profile_id'] . '/' . $hit['video_index']);
 }
 if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     admin_gate('profile_enabled', 'Profile');
@@ -1466,7 +1473,14 @@ if ($path === '/home' && $method === 'GET') {
     FeedWarmupService::maybeRequestWarmup($wid);
     View::render('feed/home', ['hideChrome' => true, 'tab' => $tab,
         'themeColor' => '#000000',
-        'items' => FeedService::feedItems($wid, $tab === 'following' ? 'friends' : 'home'),
+        'items' => (function () use ($wid, $tab): array {
+            // fix211: ?pin={profile}:{video} share link wali video Home top pin.
+            if ($tab !== 'following' && preg_match('/^(\d+):(\d+)$/', (string)($_GET['pin'] ?? ''), $pm)) {
+                $pinned = FeedService::pinnedHomeItems($wid, (int)$pm[1], (int)$pm[2]);
+                if ($pinned !== null) return $pinned;
+            }
+            return FeedService::feedItems($wid, $tab === 'following' ? 'friends' : 'home');
+        })(),
         'ownAvatar' => $ownAvatar,
         // navfix: the shared nav's Profile link is /profiles/{id} only
         // when profileId is set — without it the user was sent to the
