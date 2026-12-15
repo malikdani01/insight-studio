@@ -1163,6 +1163,39 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/player-edit$#', $path, $m) && $me
     echo json_encode(['ok' => true]); exit;
 }
 
+// fix210: video share link — /v/{profile}/{video} splash (black +
+// logo + dots, real TikTok share-open jaisa) phir player deep-link.
+// Link preview ke liye OG title/thumbnail bhi.
+if (preg_match('#^/v/(\d+)/(\d+)$#', $path, $m) && $method === 'GET') {
+    $p = ProfileService::find($wid, (int)$m[1]);
+    if (!$p) not_found();
+    $vids = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+    $vi = (int)$m[2];
+    if (!isset($vids[$vi])) not_found();
+    $v = $vids[$vi];
+    $target = '/profiles/' . (int)$m[1] . '?video=' . $vi . '&share=1';
+    $title = trim((string)($v['title'] ?? '')) !== '' ? (string)$v['title'] : 'TikTok';
+    $thumb = (string)($v['cover'] ?? $v['thumbnail'] ?? '');
+    header('Content-Type: text/html; charset=UTF-8');
+    echo '<!DOCTYPE html><html lang="en" class="notranslate"><head><meta charset="UTF-8">'
+        . '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+        . '<title>' . e($title) . ' | TikTok</title>'
+        . '<meta property="og:title" content="' . e($title) . '">'
+        . '<meta property="og:type" content="video.other">'
+        . ($thumb !== '' ? '<meta property="og:image" content="' . e($thumb) . '">' : '')
+        . '<meta name="theme-color" content="#000000">'
+        . '<style>html,body{margin:0;height:100%;background:#000;color:#fff;font-family:system-ui,sans-serif}'
+        . '.sp{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px}'
+        . '.sp img{width:120px;height:120px;object-fit:contain}'
+        . '.dots{display:flex;gap:1px}.dots i{width:10px;height:10px;border-radius:50%;animation:sw .55s ease-in-out infinite}'
+        . '.dots i:nth-child(1){background:#25f4ee}.dots i:nth-child(2){background:#fe2c55;animation-delay:.27s}'
+        . '@keyframes sw{0%,100%{transform:scale(.85)}50%{transform:scale(1.15)}}</style></head>'
+        . '<body><div class="sp"><img src="/app-icons/icon-splash-512.png" alt="TikTok">'
+        . '<div class="dots"><i></i><i></i></div></div>'
+        . '<script>setTimeout(function(){location.replace(' . json_encode($target) . ')},900);</script>'
+        . '</body></html>';
+    exit;
+}
 if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     admin_gate('profile_enabled', 'Profile');
     $p = ProfileService::find($wid, (int)$m[1]);

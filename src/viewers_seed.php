@@ -23,6 +23,7 @@
 // hi hai — same 7-point Dec 7-13 graph, waisa hi rakha; New =
 // Total shape x New/Total ratio, Returning = Total - New).
 // _fix209 = one-time live stored-blob correction mark.
+// fix210: 28d chart_start/x_start Nov 16 (was Dec 7, 7d copy bug).
 return [
     '7d' => [
         'days' => 7,
@@ -404,9 +405,9 @@ return [
         '_graph_fix203' => true,
         '_fix209' => true,
         'date_label' => 'Nov 16 - Dec 13',
-        'chart_start' => '2026-12-07',
+        'chart_start' => '2026-11-16',
         'chart_end' => '2026-12-13',
-        'x_start' => 'Dec 7',
+        'x_start' => 'Nov 16',
         'x_end' => 'Dec 13',
         'y_axis_total' => [
             '3.3K',

@@ -4075,3 +4075,18 @@ img,video{max-width:100%}
    dark grey. Weight 500 mamuli step (real run mean 3.89 vs ours
    3.70). Hours+Days, Viewers+Followers sab ek jaisa. */
 .pa-viewers-bars .pa-axis-label,.pa-followers-bars .pa-axis-label{fill:#595959;font-weight:500}
+
+/* fix210 graph editor precision toolbar (editor only, view untouched) */
+.pa-precision{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
+.pa-precision-read{font-size:13px;font-weight:700;color:#111;min-width:92px}
+.pa-precision-val{width:84px;background:#f1f1f4;border:1px solid transparent;border-radius:10px;padding:8px 10px;font-family:inherit;font-size:14px;box-sizing:border-box}
+.pa-precision-step{background:#f1f1f4;border:1px solid transparent;border-radius:10px;padding:8px 6px;font-family:inherit;font-size:13px}
+.pa-precision-btn{background:#fff;border:1px solid #e5e5e5;border-radius:999px;padding:8px 13px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.pa-precision-btn.on{background:#0374d8;border-color:#0374d8;color:#fff}
+.pa-precision-sum{font-size:12px;color:#8a8a8a}
+.pa-dp-row.pa-dp-sel{background:#eef6fd;border-radius:12px}
+circle.pa-dot-sel{fill:#0374d8!important;stroke:#0374d8!important}
+
+/* fix210 share link toast */
+.tk-share-toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:9999;background:rgba(0,0,0,.88);color:#fff;font-size:14px;font-weight:600;border-radius:999px;padding:10px 18px;pointer-events:none}
+button.tk-share{background:none;border:0;color:inherit;font-family:inherit;cursor:pointer;padding:0}

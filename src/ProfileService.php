@@ -2728,6 +2728,15 @@ final class ProfileService {
             }
         }
         if ($d === null) $d = $seed;
+        // fix210: 28d x-axis bug repair — stored blob seed se Dec 7
+        // (7d copy) le aaya tha jabke range Nov 16 - Dec 13 hai.
+        // Sirf ye known-wrong combo correct hota hai; editor ki baqi
+        // saari data (tiles/series/axis/gender) preserve rehti hai.
+        if ($range === '28d' && ($d['date_label'] ?? '') === 'Nov 16 - Dec 13'
+            && ($d['x_start'] ?? '') === 'Dec 7') {
+            $d['x_start'] = 'Nov 16';
+            if (($d['chart_start'] ?? '') === '2026-12-07') $d['chart_start'] = '2026-11-16';
+        }
         $d['age'] = $d['age'] ?? $seed['age'];
         // fix78: the 365d seed never showed Age (null). Fill the
         // deterministic Temporary split (tempAgeSplit) instead of an
@@ -2882,6 +2891,14 @@ final class ProfileService {
     public static function updateViewers(int $id, string $range, array $input): array {
         $range = self::overviewRange($range);
         $seed = self::viewersSeed()[$range];
+        // fix210: current stored blob se shuru karo — pehle $data=$seed
+        // tha, har Editor Save axis/x-labels/chart dates seed par
+        // revert kar deta tha (28d x_start Dec 7 bug isi se wapas aata
+        // tha). Editor data preserve, sirf posted fields badalte hain.
+        $profStmt = Database::pdo()->prepare('SELECT * FROM profiles WHERE id=?');
+        $profStmt->execute([$id]);
+        $profRow0 = $profStmt->fetch(PDO::FETCH_ASSOC);
+        $current = $profRow0 ? self::viewersFor($profRow0, $range) : $seed;
         $errs = [];
         // --- Tiles (2) ---
         $tilesIn = $input['vtiles'] ?? [];
@@ -2911,14 +2928,15 @@ final class ProfileService {
         foreach (['total', 'new', 'returning'] as $key) {
             $text = trim((string)($seriesIn[$key] ?? ''));
             if ($text === '') {
-                $series[$key] = $seed['series'][$key];
+                $series[$key] = $current['series'][$key] ?? $seed['series'][$key];
                 continue;
             }
             $vals = [];
             $bad = false;
             foreach (array_map('trim', explode(',', $text)) as $p) {
-                if ($p === '' || !is_numeric($p) || (float)$p < 0) { $bad = true; break; }
-                $vals[] = (float)$p;
+                $pv = self::parseQuantity($p); // fix210: 3.7K bhi exact
+                if ($p === '' || $pv === null || $pv < 0) { $bad = true; break; }
+                $vals[] = $pv;
             }
             if ($bad || count($vals) < 2) {
                 $errs[] = 'The ' . $key . ' viewers series must have at least 2 numbers, each ≥ 0.';
@@ -2963,7 +2981,7 @@ final class ProfileService {
         // --- Locations (fix204 dynamic country/city rows) ---
         $locations = isset($input['locations']) && is_array($input['locations'])
             ? self::parseEditorLocations($input['locations'], is_array($input['cities'] ?? null) ? $input['cities'] : [], $errs)
-            : $seed['locations'];
+            : ($current['locations'] ?? $seed['locations']);
         // --- Most active times (shared: sentence + 19 hours + 7 days) ---
         $maIn = $input['most_active'] ?? [];
         $sentence = trim((string)($maIn['sentence'] ?? ''));
@@ -2998,12 +3016,43 @@ final class ProfileService {
         $row->execute([$id]);
         if (!$row->fetch()) return ['Profile not found.'];
         // Range blob (tiles/series/gender/age/locations) — per range.
-        $data = $seed;
+        // fix210: current preserve (axis/x/chart dates/creators/posts).
+        $data = $current;
+        unset($data['is_temp']);
         $data['tiles'] = $tiles;
         $data['series'] = $series;
         $data['gender'] = $gender;
         $data['age'] = $age;
         $data['locations'] = $locations;
+        // fix210: chart axis editor (Viewers mein pehle tha hi nahi —
+        // axis set kiye baghair graph exact banana mumkin nahi tha).
+        foreach (['vaxis_total' => 'y_axis_total', 'vaxis_new' => 'y_axis_new', 'vaxis_returning' => 'y_axis_returning'] as $inKey => $field) {
+            if (isset($input[$inKey]) && is_array($input[$inKey])) {
+                $axis = [];
+                foreach ([0, 1, 2] as $ai) {
+                    $v = trim((string)($input[$inKey][$ai] ?? ''));
+                    if ($v === '' || self::parseQuantity($v) === null || self::parseQuantity($v) < 0) $errs[] = 'Chart Y-axis labels must be numbers (e.g. 16.9K, 11.3K, 5.6K).';
+                    else $axis[] = $v;
+                }
+                if (count($axis) === 3) $data[$field] = $axis;
+            }
+        }
+        foreach (['vx_start' => 'x_start', 'vx_end' => 'x_end'] as $inKey => $field) {
+            if (isset($input[$inKey]) && trim((string)$input[$inKey]) !== '') {
+                $data[$field] = mb_substr(trim((string)$input[$inKey]), 0, 60);
+            }
+        }
+        if (isset($input['vchart_start']) && trim((string)$input['vchart_start']) !== '') {
+            $cs = trim((string)$input['vchart_start']);
+            $parts = explode('-', $cs);
+            if (count($parts) !== 3 || !checkdate((int)$parts[1], (int)$parts[2], (int)$parts[0])) {
+                $errs[] = 'Chart start date must be a valid date.';
+            } else {
+                $data['chart_start'] = $cs;
+                $data['chart_end'] = date('Y-m-d', strtotime($cs) + ((int)($seed['days'] ?? 7) - 1) * 86400);
+            }
+        }
+        if ($errs) return $errs;
         if (empty($data['y_axis_new'])) {
             $data['y_axis_new'] = self::viewersYAxis($series['new']);
         }
@@ -3211,6 +3260,11 @@ final class ProfileService {
     public static function updateFollowers(int $id, string $range, array $input): array {
         $range = self::overviewRange($range);
         $seed = self::followersSeed()[$range];
+        // fix210: current preserve (viewers wala hi bug yahan bhi tha).
+        $profStmt = Database::pdo()->prepare('SELECT * FROM profiles WHERE id=?');
+        $profStmt->execute([$id]);
+        $profRow0 = $profStmt->fetch(PDO::FETCH_ASSOC);
+        $current = $profRow0 ? self::followersFor($profRow0, $range) : $seed;
         $errs = [];
         // --- Tiles (2) ---
         $tilesIn = $input['ftiles'] ?? [];
@@ -3245,14 +3299,15 @@ final class ProfileService {
         foreach (['total', 'net'] as $key) {
             $text = trim((string)($seriesIn[$key] ?? ''));
             if ($text === '') {
-                $series[$key] = $seed['series'][$key];
+                $series[$key] = $current['series'][$key] ?? $seed['series'][$key];
                 continue;
             }
             $vals = [];
             $bad = false;
             foreach (array_map('trim', explode(',', $text)) as $p) {
-                if ($p === '' || !is_numeric($p) || ($key === 'total' && (float)$p < 0)) { $bad = true; break; }
-                $vals[] = (float)$p;
+                $pv = self::parseQuantity($p); // fix210: K/M exact
+                if ($p === '' || $pv === null || ($key === 'total' && $pv < 0)) { $bad = true; break; }
+                $vals[] = $pv;
             }
             if ($bad || count($vals) < 2) {
                 $errs[] = 'The ' . $key . ' followers series must have at least 2 numbers (one per day)' . ($key === 'total' ? ', each ≥ 0.' : '.');
@@ -3297,7 +3352,7 @@ final class ProfileService {
         // --- Locations (fix204 dynamic country/city rows) ---
         $locations = isset($input['flocations']) && is_array($input['flocations'])
             ? self::parseEditorLocations($input['flocations'], is_array($input['fcities'] ?? null) ? $input['fcities'] : [], $errs)
-            : $seed['locations'];
+            : ($current['locations'] ?? $seed['locations']);
         // --- Most active times (shared: sentence + 24 hours + 7 days) ---
         $maIn = $input['fmost_active'] ?? [];
         $sentence = trim((string)($maIn['sentence'] ?? ''));
@@ -3332,13 +3387,44 @@ final class ProfileService {
         $row->execute([$id]);
         if (!$row->fetch()) return ['Profile not found.'];
         // Range blob (tiles/series/gender/age/locations) — per range.
-        $data = $seed;
+        // fix210: current preserve + chart axis editor inputs.
+        $data = $current;
+        unset($data['is_temp']);
         $data['tiles'] = $tiles;
         $data['series'] = $series;
         $data['gender'] = $gender;
         $data['age'] = $age;
         $data['locations'] = $locations;
-        $data['y_axis_net'] = self::followersYAxisNet($series['net']);
+        foreach (['faxis_total' => ['y_axis_total', 3], 'faxis_net' => ['y_axis_net', 4]] as $inKey => [$field, $cnt]) {
+            if (isset($input[$inKey]) && is_array($input[$inKey])) {
+                $axis = [];
+                for ($ai = 0; $ai < $cnt; $ai++) {
+                    $v = trim((string)($input[$inKey][$ai] ?? ''));
+                    if ($v === '' || self::parseQuantity($v) === null) $errs[] = 'Chart Y-axis labels must be numbers (e.g. 6K, 4K, 2K).';
+                    else $axis[] = $v;
+                }
+                if (count($axis) === $cnt) $data[$field] = $axis;
+            }
+        }
+        foreach (['fx_start' => 'x_start', 'fx_end' => 'x_end'] as $inKey => $field) {
+            if (isset($input[$inKey]) && trim((string)$input[$inKey]) !== '') {
+                $data[$field] = mb_substr(trim((string)$input[$inKey]), 0, 60);
+            }
+        }
+        if (isset($input['fchart_start']) && trim((string)$input['fchart_start']) !== '') {
+            $cs = trim((string)$input['fchart_start']);
+            $parts = explode('-', $cs);
+            if (count($parts) !== 3 || !checkdate((int)$parts[1], (int)$parts[2], (int)$parts[0])) {
+                $errs[] = 'Chart start date must be a valid date.';
+            } else {
+                $data['chart_start'] = $cs;
+                $data['chart_end'] = date('Y-m-d', strtotime($cs) + ((int)($seed['days'] ?? 7) - 1) * 86400);
+            }
+        }
+        if ($errs) return $errs;
+        if (empty($data['y_axis_net'])) {
+            $data['y_axis_net'] = self::followersYAxisNet($series['net']);
+        }
         $dl = trim((string)($input['fdate_label'] ?? '')); if ($dl !== '') $data['date_label'] = $dl;
         $data['days'] = max(count($series['total']), count($series['net']));
         $data['_edited'] = true;

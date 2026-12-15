@@ -823,6 +823,30 @@
     return 'csrf=' + encodeURIComponent(csrf ? csrf.value : '') + extra;
   }
   items.forEach(function (item) {
+    var shareBtn = item.querySelector('.tk-share');
+    if (shareBtn && !shareBtn.dataset.fx210) {
+      shareBtn.dataset.fx210 = '1';
+      shareBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var url = location.origin + shareBtn.getAttribute('data-tk-share');
+        var done = function () {
+          var t = document.createElement('div');
+          t.className = 'tk-share-toast'; t.textContent = 'Link copied';
+          document.body.appendChild(t);
+          setTimeout(function () { t.remove(); }, 1800);
+        };
+        if (navigator.share) {
+          navigator.share({ title: 'TikTok', url: url }).catch(function () {});
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(done).catch(done);
+        } else {
+          var ta = document.createElement('textarea');
+          ta.value = url; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          ta.remove(); done();
+        }
+      });
+    }
     var heart = item.querySelector('.tk-heart');
     if (heart) heart.addEventListener('click', function () {
       var liked = item.getAttribute('data-tk-liked') === '1';

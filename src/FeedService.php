@@ -249,6 +249,8 @@ final class FeedService {
             'video_width' => (int)($v['video_width'] ?? 0),
             'video_height' => (int)($v['video_height'] ?? 0),
             'is_followed' => $isFollowed,
+            // fix210: apni video par avatar plus hide (real TikTok).
+            'is_own' => strcasecmp((string)($profile['username'] ?? ''), 'vaultclips9') === 0,
             // Photo posts (spec §1.3) render in the same feed; the fetch
             // returns videos only, so real items are never photos — the
             // branch exists for the renderer + the test seed only.

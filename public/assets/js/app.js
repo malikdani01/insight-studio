@@ -150,8 +150,8 @@
 // fix205: Most active times exact real viewers followers - v215.
 // fix206: most active hours days lined comparison exact - v216.
 // fix208: days right gap axis numbers exact - v218.
-// fix209: studio overview viewers data exact screenshots - v219.
-const SHELL_VERSION = 'insight-studio-v219';
+// fix210: graph editor precision exact drag add point + viewers 28d axis x labels - v220.
+const SHELL_VERSION = 'insight-studio-v220';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)

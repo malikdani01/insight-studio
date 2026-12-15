@@ -1261,7 +1261,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   // fix139: in-page back bhi history se — entry consume ho jaye,
   // warna agla system back khaali entry par rukta. popstate close
   // karta hai; deep-link (bina push) seedha close.
-  function fx139Back() { if (fx139Pushed) { fx139Pushed = false; history.back(); } else close(); }
+  function fx139Back() { if (/[?&]share=1/.test(window.location.search || '')) { window.location.href = '/home'; return; } if (fx139Pushed) { fx139Pushed = false; history.back(); } else close(); } // fix210: share link splash player se back = Home
   window.addEventListener('popstate', function () {
     if (!player.isConnected || player.hidden) return;
     window.__fxPlayerPop = Date.now();
@@ -1313,7 +1313,29 @@ $tempCls = function (string $field) use ($tempFields): string {
   try {
     var vq = /[?&]video=(\d+)/.exec(window.location.search || '');
     if (vq) open(parseInt(vq[1], 10), true);
+    // fix210: share link se aaye to splash dots player ke upar 500ms.
+    if (/[?&]share=1/.test(window.location.search || '')) {
+      var sp = document.createElement('div');
+      sp.className = 'fx130-dots'; sp.innerHTML = '<i></i><i></i>';
+      document.body.appendChild(sp);
+      setTimeout(function () { sp.remove(); }, 500);
+    }
   } catch (e) {}
+  // fix210: player stats share icon tap = share link copy/native share.
+  document.addEventListener('click', function (ev) {
+    var stat = ev.target.closest('.pf-player-stat');
+    if (!stat || !stat.querySelector('.pf-player-stat-ico')) return;
+    var url = location.origin + '/v/' + profileId + '/' + Math.max(0, activeIdx);
+    if (navigator.share) { navigator.share({ title: 'TikTok', url: url }).catch(function () {}); }
+    else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        var t = document.createElement('div');
+        t.className = 'tk-share-toast'; t.textContent = 'Link copied';
+        document.body.appendChild(t);
+        setTimeout(function () { t.remove(); }, 1800);
+      }).catch(function () {});
+    }
+  });
 })();
 
 </script>

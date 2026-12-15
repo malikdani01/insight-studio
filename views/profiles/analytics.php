@@ -426,7 +426,7 @@ $fmtDateShort = function (string $d): string {
                  redraws live, no typing quantities. View mode above
                  stays exact real TikTok. */ ?>
         <div class="pa-graph-sections">
-          <p class="pa-drag-hint">Drag the graph points up / down to change each graph — no typing needed.</p>
+          <p class="pa-drag-hint">Value = us din ki quantity (views / viewers / followers). Label = date. Pehle neeche Chart axis set karo (upar wali line ki value), phir dots drag karo — Fine ON = slow exact drag, +/- = exact step, value mein 3.7K bhi likh sakte ho.</p>
           <?php foreach ($ov['tiles'] as $i => $t): ?>
             <?php $key = $keys[$i]; ?>
             <section class="pa-graph-section" data-pa-graph="<?= e($key) ?>">
@@ -646,7 +646,7 @@ $fmtDateShort = function (string $d): string {
         </div>
       <?php else: ?>
         <div class="pa-graph-sections">
-          <p class="pa-drag-hint">Drag the graph points up / down to change each graph — no typing needed.</p>
+          <p class="pa-drag-hint">Value = us din ki quantity (views / viewers / followers). Label = date. Pehle neeche Chart axis set karo (upar wali line ki value), phir dots drag karo — Fine ON = slow exact drag, +/- = exact step, value mein 3.7K bhi likh sakte ho.</p>
           <?php foreach ([['total', 'Total viewers'], ['new', 'New viewers'], ['returning', 'Returning viewers']] as [$skey, $slabel]): ?>
             <section class="pa-graph-section" data-pa-vgraph="<?= e($skey) ?>">
               <h3 class="pa-graph-name"><?= e($slabel) ?></h3>
@@ -656,9 +656,10 @@ $fmtDateShort = function (string $d): string {
               <p class="pa-drag-hint">Drag dots to reshape. Edit label (date) and value per point.</p>
               <div class="pa-dp-cols"><span>LABEL (DATE)</span><span>VALUE</span><span></span></div>
               <div class="pa-dp-rows" data-pa-vrows="<?= e($skey) ?>">
-                <?php foreach (($viewers['series'][$skey] ?? []) as $pi => $pv): ?>
+                <?php $vCnt = count($viewers['series'][$skey] ?? []); foreach (($viewers['series'][$skey] ?? []) as $pi => $pv): ?>
+                  <?php /* fix210: points days se kam hon (28d ke 7 points) to dates poori range par phailti hain — pehla Nov 16, aakhri Dec 13. */ $vOff = $vCnt > 1 ? (int)round($pi * ((int)$viewers['days'] - 1) / ($vCnt - 1)) : 0; ?>
                   <div class="pa-dp-row">
-                    <input class="pa-dp-label" type="text" value="<?= e($fmtDateShort(date('Y-m-d', strtotime($viewers['chart_start'] . ' +' . $pi . ' days')))) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> label">
+                    <input class="pa-dp-label" type="text" value="<?= e($fmtDateShort(date('Y-m-d', strtotime($viewers['chart_start'] . ' +' . $vOff . ' days')))) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> label">
                     <input class="pa-dp-value" type="text" inputmode="decimal" value="<?= e(rtrim(rtrim(number_format((float)$pv, 4, '.', ''), '0'), '.')) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> value">
                     <span class="pa-dp-ctl"><button type="button" class="pa-dp-up" aria-label="Move point up">↑</button><button type="button" class="pa-dp-down" aria-label="Move point down">↓</button><button type="button" class="pa-dp-del" aria-label="Delete point">×</button></span>
                   </div>
@@ -676,6 +677,21 @@ $fmtDateShort = function (string $d): string {
             <textarea class="pa-in pa-series-input" id="vseries-<?= e($skey) ?>" name="series[<?= e($skey) ?>]" rows="2"><?= e($vSeriesVal($skey)) ?></textarea>
           <?php endforeach; ?>
           </details>
+          <h3 style="margin-top:16px">Chart axis (exact graph ke liye pehle ye set karo)</h3>
+          <p class="pa-series-hint">Y-axis = right side wali 3 lines ki values (top / middle / bottom), jaise real screenshot mein 16.9K / 11.3K / 5.6K. X-axis = graph ke neeche start / end date. Axis set karne ke baad dots drag karne se shape rescale nahi hoga.</p>
+          <?php foreach ([['vaxis_total', 'Total viewers Y-axis', $viewers['y_axis_total'] ?? []], ['vaxis_new', 'New viewers Y-axis', $viewers['y_axis_new'] ?? []], ['vaxis_returning', 'Returning viewers Y-axis', $viewers['y_axis_returning'] ?? ProfileService::viewersYAxis($viewers['series']['returning'] ?? [])]] as [$axName, $axLabel, $axVals]): ?>
+            <label class="pa-series-label"><?= e($axLabel) ?></label>
+            <span class="pa-axis-edit">
+              <?php foreach ([0, 1, 2] as $ai): ?><input class="pa-in pa-axis-in" type="text" name="<?= e($axName) ?>[<?= $ai ?>]" value="<?= e((string)($axVals[$ai] ?? '')) ?>" aria-label="<?= e($axLabel) ?> <?= $ai + 1 ?>"><?php endforeach; ?>
+            </span>
+          <?php endforeach; ?>
+          <label class="pa-series-label">X-axis (start / end)</label>
+          <span class="pa-axis-edit">
+            <input class="pa-in pa-axis-in" type="text" name="vx_start" value="<?= e((string)($viewers['x_start'] ?? '')) ?>" aria-label="Viewers X-axis start">
+            <input class="pa-in pa-axis-in" type="text" name="vx_end" value="<?= e((string)($viewers['x_end'] ?? '')) ?>" aria-label="Viewers X-axis end">
+          </span>
+          <label class="pa-series-label" for="pa-vchart-start">Chart start date</label>
+          <input class="pa-in" id="pa-vchart-start" type="date" name="vchart_start" value="<?= e((string)($viewers['chart_start'] ?? '')) ?>">
         </div>
       <?php endif; ?>
     </section>
@@ -928,7 +944,7 @@ $fmtDateShort = function (string $d): string {
         </div>
       <?php else: ?>
         <div class="pa-graph-sections">
-          <p class="pa-drag-hint">Drag the graph points up / down to change each graph — no typing needed.</p>
+          <p class="pa-drag-hint">Value = us din ki quantity (views / viewers / followers). Label = date. Pehle neeche Chart axis set karo (upar wali line ki value), phir dots drag karo — Fine ON = slow exact drag, +/- = exact step, value mein 3.7K bhi likh sakte ho.</p>
           <?php foreach ([['total', 'Total followers'], ['net', 'Net followers']] as [$skey, $slabel]): ?>
             <section class="pa-graph-section" data-pa-fgraph="<?= e($skey) ?>">
               <h3 class="pa-graph-name"><?= e($slabel) ?></h3>
@@ -938,9 +954,10 @@ $fmtDateShort = function (string $d): string {
               <p class="pa-drag-hint">Drag dots to reshape. Edit label (date) and value per point.</p>
               <div class="pa-dp-cols"><span>LABEL (DATE)</span><span>VALUE</span><span></span></div>
               <div class="pa-dp-rows" data-pa-frows="<?= e($skey) ?>">
-                <?php foreach (($followers['series'][$skey] ?? []) as $pi => $pv): ?>
+                <?php $fCnt = count($followers['series'][$skey] ?? []); foreach (($followers['series'][$skey] ?? []) as $pi => $pv): ?>
+                  <?php $fOff = $fCnt > 1 ? (int)round($pi * ((int)$followers['days'] - 1) / ($fCnt - 1)) : 0; ?>
                   <div class="pa-dp-row">
-                    <input class="pa-dp-label" type="text" value="<?= e($fmtDateShort(date('Y-m-d', strtotime($followers['chart_start'] . ' +' . $pi . ' days')))) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> label">
+                    <input class="pa-dp-label" type="text" value="<?= e($fmtDateShort(date('Y-m-d', strtotime($followers['chart_start'] . ' +' . $fOff . ' days')))) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> label">
                     <input class="pa-dp-value" type="text" inputmode="decimal" value="<?= e(rtrim(rtrim(number_format((float)$pv, 4, '.', ''), '0'), '.')) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> value">
                     <span class="pa-dp-ctl"><button type="button" class="pa-dp-up" aria-label="Move point up">↑</button><button type="button" class="pa-dp-down" aria-label="Move point down">↓</button><button type="button" class="pa-dp-del" aria-label="Delete point">×</button></span>
                   </div>
@@ -958,6 +975,23 @@ $fmtDateShort = function (string $d): string {
             <textarea class="pa-in pa-series-input" id="fseries-<?= e($skey) ?>" name="fseries[<?= e($skey) ?>]" rows="2"><?= e($fSeriesVal($skey)) ?></textarea>
           <?php endforeach; ?>
           </details>
+          <h3 style="margin-top:16px">Chart axis (exact graph ke liye pehle ye set karo)</h3>
+          <p class="pa-series-hint">Y-axis = right side wali lines ki values. X-axis = graph ke neeche start / end date.</p>
+          <label class="pa-series-label">Total followers Y-axis (top / middle / bottom)</label>
+          <span class="pa-axis-edit">
+            <?php foreach ([0, 1, 2] as $ai): ?><input class="pa-in pa-axis-in" type="text" name="faxis_total[<?= $ai ?>]" value="<?= e((string)(($followers['y_axis_total'] ?? [])[$ai] ?? '')) ?>" aria-label="Total followers Y-axis <?= $ai + 1 ?>"><?php endforeach; ?>
+          </span>
+          <label class="pa-series-label">Net followers Y-axis (4 lines)</label>
+          <span class="pa-axis-edit">
+            <?php foreach ([0, 1, 2, 3] as $ai): ?><input class="pa-in pa-axis-in" type="text" name="faxis_net[<?= $ai ?>]" value="<?= e((string)(($followers['y_axis_net'] ?? [])[$ai] ?? '')) ?>" aria-label="Net followers Y-axis <?= $ai + 1 ?>"><?php endforeach; ?>
+          </span>
+          <label class="pa-series-label">X-axis (start / end)</label>
+          <span class="pa-axis-edit">
+            <input class="pa-in pa-axis-in" type="text" name="fx_start" value="<?= e((string)($followers['x_start'] ?? '')) ?>" aria-label="Followers X-axis start">
+            <input class="pa-in pa-axis-in" type="text" name="fx_end" value="<?= e((string)($followers['x_end'] ?? '')) ?>" aria-label="Followers X-axis end">
+          </span>
+          <label class="pa-series-label" for="pa-fchart-start">Chart start date</label>
+          <input class="pa-in" id="pa-fchart-start" type="date" name="fchart_start" value="<?= e((string)($followers['chart_start'] ?? '')) ?>">
         </div>
       <?php endif; ?>
     </section>
@@ -1237,6 +1271,24 @@ $fmtDateShort = function (string $d): string {
     if (/M$/i.test(s)) return parseFloat(s) * 1000000;
     if (/K$/i.test(s)) return parseFloat(s) * 1000;
     return parseFloat(s);
+  }
+  // fix210: exact typed quantity — 3.7K = 3700, 1.2M, commas, $.
+  // Pehle K strip ho kar 3.7 ban jata tha, graph galat ho jata tha.
+  function parseQty(s) {
+    s = String(s === null || s === undefined ? '' : s).trim().replace(/,/g, '').replace(/^\$/, '');
+    var m = /^([+-]?[0-9]*\.?[0-9]+)([KMB])?$/i.exec(s);
+    if (!m) return 0;
+    var mult = m[2] ? { k: 1000, m: 1000000, b: 1000000000 }[m[2].toLowerCase()] : 1;
+    return parseFloat(m[1]) * mult;
+  }
+  // fix210: snap to axis gridline jab value us ke 1.5% ke andar ho.
+  function snapAxis(v, axisVals, section) {
+    if (!section || section.dataset.snap !== '1') return v;
+    var top = Math.max.apply(null, axisVals.concat([1]));
+    for (var i = 0; i < axisVals.length; i++) {
+      if (Math.abs(v - axisVals[i]) <= top * 0.015) return axisVals[i];
+    }
+    return v;
   }
   function fmtShortDate(iso) {
     var d = new Date(iso + 'T00:00:00');
@@ -1872,8 +1924,14 @@ $fmtDateShort = function (string $d): string {
         var T = 21, B = 272;
         var yC = Math.max(T, Math.min(B, py));
         var raw = (1 - (yC - T) / (B - T)) * drag.max;
+        // fix210 Fine: relative slow drag (1/10 speed) exact point ke liye.
+        var section = svgEl.closest('.pa-graph-section');
+        if (section && section.dataset.fine === '1' && drag.startVal !== undefined) {
+          raw = drag.startVal + (raw - drag.startRaw) / 10;
+        }
+        raw = snapAxis(raw, drag.axis.map(parseAxis), section);
         var step = metric === 'rewards' ? 0.01 : 1;
-        var v = Math.round(Math.max(0, Math.round(raw / step) * step) * 100) / 100;
+        var v = Math.round(Math.max(0, Math.min(drag.max, Math.round(raw / step) * step)) * 100) / 100;
         series[drag.idx] = v;
         drawGraph(svgEl, metric, drag.axis);
         syncSeriesInput(metric);
@@ -1901,7 +1959,9 @@ $fmtDateShort = function (string $d): string {
           if (Math.abs(x - px) < bestDx) { bestDx = Math.abs(x - px); best = i; }
         }
         var axis = axisForMetric(metric, series);
-        drag = { idx: best, axis: axis, max: parseAxis(axis[0]) || 1 };
+        drag = { idx: best, axis: axis, max: parseAxis(axis[0]) || 1, startVal: Number(series[best]) || 0 };
+        drag.startRaw = (1 - (Math.max(21, Math.min(272, (ev.clientY - rect.top) / rect.height * 320)) - 21) / (272 - 21)) * drag.max;
+        var sec210 = svgEl.closest('.pa-graph-section'); if (sec210) sec210.dataset.sel = best;
         ev.preventDefault();
         try { svgEl.setPointerCapture(ev.pointerId); } catch (e) {}
         move(ev);
@@ -1925,7 +1985,7 @@ $fmtDateShort = function (string $d): string {
       var rows = $$('[data-pa-rows="' + metric + '"] .pa-dp-row');
       var pts = rows.map(function (r) {
         return { label: r.querySelector('.pa-dp-label').value,
-                 value: parseFloat(String(r.querySelector('.pa-dp-value').value).replace(/[^0-9.\-]/g, '')) || 0 };
+                 value: parseQty(r.querySelector('.pa-dp-value').value) };
       });
       var hid = document.querySelector('[name="points_json[' + metric + ']"]');
       if (hid) hid.value = JSON.stringify(pts);
@@ -1962,17 +2022,24 @@ $fmtDateShort = function (string $d): string {
       syncPoints(metric);
       var addBtn = document.querySelector('[data-pa-add="' + metric + '"]');
       if (addBtn) addBtn.addEventListener('click', function () {
+        // fix210: selected point ke BAAD insert, value dono neighbours
+        // ka average (shape exact rehta hai), label agli date.
         var wrap = $('[data-pa-rows="' + metric + '"]');
-        var last = wrap.lastElementChild;
+        var rows210 = $$('.pa-dp-row', wrap);
+        var section = wrap.closest('.pa-graph-section');
+        var sel = section && section.dataset.sel !== undefined ? Math.min(+section.dataset.sel, rows210.length - 1) : rows210.length - 1;
+        var cur = rows210[sel], nxt = rows210[sel + 1];
+        var v210 = cur ? parseQty(cur.querySelector('.pa-dp-value').value) : 0;
+        if (cur && nxt) v210 = Math.round((v210 + parseQty(nxt.querySelector('.pa-dp-value').value)) / 2 * 100) / 100;
         var row = document.createElement('div');
         row.className = 'pa-dp-row';
         row.innerHTML = '<input class="pa-dp-label" type="text" value="" aria-label="New point label">'
-          + '<input class="pa-dp-value" type="text" inputmode="decimal" value="'
-          + (last ? last.querySelector('.pa-dp-value').value : '0') + '" aria-label="New point value">'
+          + '<input class="pa-dp-value" type="text" inputmode="decimal" value="' + v210 + '" aria-label="New point value">'
           + '<span class="pa-dp-ctl"><button type="button" class="pa-dp-up" aria-label="Move point up">↑</button>'
           + '<button type="button" class="pa-dp-down" aria-label="Move point down">↓</button>'
           + '<button type="button" class="pa-dp-del" aria-label="Delete point">×</button></span>';
-        wrap.appendChild(row);
+        if (nxt) wrap.insertBefore(row, nxt); else wrap.appendChild(row);
+        if (section) section.dataset.sel = sel + 1;
         bindRow(metric, row);
         syncPoints(metric); drawGraph($('#pa-chart-svg-' + metric), metric, null);
         row.querySelector('.pa-dp-label').focus();
@@ -2680,36 +2747,62 @@ $fmtDateShort = function (string $d): string {
     });
   });
 
-  /* fix107: Viewers Editor drag graphs (Total/New/Returning) —
-     drag dots + Add point, blue shade, syncs typed series. */
+  /* fix107 + fix210: Viewers Editor drag graphs (Total/New/Returning)
+     — stored axis par draw (view jaisa exact shape), axis inputs live,
+     Fine slow drag, gridline snap, Add point selected ke baad. */
   ['total','new','returning'].forEach(function(metric){
     var svg=document.getElementById('pa-vchart-svg-'+metric); if(!svg) return;
     var rowsWrap=document.querySelector('[data-pa-vrows="'+metric+'"]');
     var seriesIn=document.getElementById('vseries-'+metric);
-    function vals(){return [...rowsWrap.querySelectorAll('.pa-dp-value')].map(i=>parseFloat(i.value)||0)}
+    var section=svg.closest('.pa-graph-section');
+    function vals(){return [...rowsWrap.querySelectorAll('.pa-dp-value')].map(i=>parseQty(i.value))}
+    function axisVals(){
+      var name=metric==='total'?'vaxis_total':(metric==='new'?'vaxis_new':'vaxis_returning');
+      var ins=[0,1,2].map(i=>document.querySelector('[name="'+name+'['+i+']"]'));
+      if(ins[0]&&ins[0].value!=='')return ins.map(i=>i.value);
+      var d=VIEWERS[currentRange]||{};
+      return metric==='total'?(d.y_axis_total||[]):(metric==='new'?(d.y_axis_new||[]):(d.y_axis_returning||[]));
+    }
     function sync(){if(seriesIn)seriesIn.value=vals().join(', ')}
     function draw(){
-      var v=vals(),max=Math.max(...v,1)*1.15,W=560,H=320,pl=10,pr=60,pt=16,pb=34;
-      var X=i=>pl+i*(W-pl-pr)/Math.max(v.length-1,1), Y=x=>pt+(1-x/max)*(H-pt-pb);
+      var v=vals(),axis=axisVals(),max=parseAxis(axis[0])||Math.max(...v,1)*1.15;
+      var W=560,H=320,pl=8,pr=50,pt=21,pb=48,B=H-pb;
+      var X=i=>pl+i*(W-pl-pr)/Math.max(v.length-1,1), Y=x=>pt+(1-Math.max(0,x)/max)*(B-pt);
       var pts=v.map((x,i)=>X(i)+','+Y(x)).join(' ');
-      var axis=[max*7/8,max*7/12,max*7/24].map(a=>Math.round(a).toLocaleString());
+      var xs=(document.querySelector('[name="vx_start"]')||{}).value||(VIEWERS[currentRange]||{}).x_start||'';
+      var xe=(document.querySelector('[name="vx_end"]')||{}).value||(VIEWERS[currentRange]||{}).x_end||'';
+      var stepH=Math.max(1,Math.ceil(v.length/28));
       svg.innerHTML='<defs><linearGradient id="pa-vfill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.30"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
-       +[0,1,2].map(i=>{var y=pt+i*(H-pt-pb)/3;return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#c8c8c8" stroke-dasharray="4 1.7"/><text x="558" y="'+(y+4)+'" font-size="17" fill="#8a8a8a" text-anchor="end">'+axis[i]+'</text>'}).join('')
-       +'<polygon points="'+pl+','+(H-pb)+' '+pts+' '+(W-pr)+','+(H-pb)+'" fill="url(#pa-vfill-'+metric+')"/>'
-       +'<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+(H-pb)+'" y2="'+(H-pb)+'" stroke="#d6d6d6" stroke-width="1.3"/><polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>'
-       +v.map((x,i)=>'<circle class="pa-vdrag" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="14" fill="transparent" style="touch-action:none;cursor:grab"/><circle cx="'+X(i)+'" cy="'+Y(x)+'" r="8" fill="#fff" stroke="#0374d8" stroke-width="3" pointer-events="none"/>').join('');
-      svg.querySelectorAll('.pa-vdrag').forEach(function(dot){
-        dot.addEventListener('pointerdown',function(ev){
-          ev.preventDefault(); dot.setPointerCapture(ev.pointerId);
-          var move=function(e){var r=svg.getBoundingClientRect();var yy=(e.clientY-r.top)/r.height*H;
-            var val=Math.max(0,(1-(yy-pt)/(H-pt-pb))*max);
-            var inp=rowsWrap.querySelectorAll('.pa-dp-value')[+dot.dataset.i];
-            if(inp)inp.value=Math.round(val); sync(); draw();};
-          var up=function(){dot.removeEventListener('pointermove',move);dot.removeEventListener('pointerup',up)};
-          dot.addEventListener('pointermove',move); dot.addEventListener('pointerup',up);
-        });
-      });
+       +axis.map(function(a){var y=Y(parseAxis(a));return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" class="pa-gridline"/><text x="558" y="'+(y+8)+'" class="pa-axis-label" text-anchor="end">'+escapeHtml(a)+'</text>'}).join('')
+       +'<text x="'+pl+'" y="299" class="pa-axis-label pa-x-label">'+escapeHtml(xs)+'</text><text x="'+(W-pr-5)+'" y="299" class="pa-axis-label pa-x-label" text-anchor="end">'+escapeHtml(xe)+'</text>'
+       +'<polygon points="'+pl+','+B+' '+pts+' '+(W-pr)+','+B+'" fill="url(#pa-vfill-'+metric+')"/>'
+       +'<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+B+'" y2="'+B+'" class="pa-baseline"/><polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>'
+       +v.map((x,i)=>'<circle class="pa-vdrag" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="16" fill="transparent" style="touch-action:none;cursor:grab"/>'+((i%stepH===0||i===v.length-1)?'<circle class="pa-drag-dot" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="8"/>':'')).join('');
     }
+    function setVal(i,val){
+      var inp=rowsWrap.querySelectorAll('.pa-dp-value')[i];
+      if(inp){inp.value=Math.round(val); inp.dispatchEvent(new Event('input',{bubbles:true}));}
+    }
+    svg.addEventListener('pointerdown',function(ev){
+      var v=vals(); if(!v.length)return;
+      var axis=axisVals(),max=parseAxis(axis[0])||1,W=560,H=320,pl=8,pr=50,pt=21,B=H-48;
+      var r=svg.getBoundingClientRect(),px=(ev.clientX-r.left)/r.width*W;
+      var best=0,bd=1e9; v.forEach(function(_,i){var x=pl+i*(W-pl-pr)/Math.max(v.length-1,1);if(Math.abs(x-px)<bd){bd=Math.abs(x-px);best=i}});
+      if(section)section.dataset.sel=best;
+      var startRaw=(1-(Math.max(pt,Math.min(B,(ev.clientY-r.top)/r.height*H))-pt)/(B-pt))*max;
+      var startVal=v[best];
+      ev.preventDefault(); try{svg.setPointerCapture(ev.pointerId)}catch(e){}
+      var move=function(e){
+        var yy=(e.clientY-r.top)/r.height*H;
+        var raw=(1-(Math.max(pt,Math.min(B,yy))-pt)/(B-pt))*max;
+        if(section&&section.dataset.fine==='1')raw=startVal+(raw-startRaw)/10;
+        raw=snapAxis(raw,axis.map(parseAxis),section);
+        setVal(best,Math.max(0,Math.min(max,raw)));
+      };
+      var up=function(){svg.removeEventListener('pointermove',move);svg.removeEventListener('pointerup',up);svg.removeEventListener('pointercancel',up)};
+      svg.addEventListener('pointermove',move);svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+      move(ev);
+    });
     function bind(row){
       row.querySelector('.pa-dp-value').addEventListener('input',function(){sync();draw()});
       row.querySelector('.pa-dp-up').addEventListener('click',function(){var p=row.previousElementSibling;if(p)row.parentNode.insertBefore(row,p);sync();draw()});
@@ -2719,43 +2812,80 @@ $fmtDateShort = function (string $d): string {
     [...rowsWrap.querySelectorAll('.pa-dp-row')].forEach(bind);
     var add=document.querySelector('[data-pa-vadd="'+metric+'"]');
     if(add)add.addEventListener('click',function(){
-      var last=rowsWrap.lastElementChild,row=document.createElement('div');row.className='pa-dp-row';
-      row.innerHTML='<input class="pa-dp-label" type="text" value="" aria-label="New point label"><input class="pa-dp-value" type="text" inputmode="decimal" value="'+(last?last.querySelector('.pa-dp-value').value:'0')+'" aria-label="New point value"><span class="pa-dp-ctl"><button type="button" class="pa-dp-up">↑</button><button type="button" class="pa-dp-down">↓</button><button type="button" class="pa-dp-del">×</button></span>';
-      rowsWrap.appendChild(row);bind(row);sync();draw();
+      var rows=[...rowsWrap.querySelectorAll('.pa-dp-row')];
+      var sel=section&&section.dataset.sel!==undefined?Math.min(+section.dataset.sel,rows.length-1):rows.length-1;
+      var cur=rows[sel],nxt=rows[sel+1];
+      var nv=cur?parseQty(cur.querySelector('.pa-dp-value').value):0;
+      if(cur&&nxt)nv=Math.round((nv+parseQty(nxt.querySelector('.pa-dp-value').value))/2);
+      var row=document.createElement('div');row.className='pa-dp-row';
+      row.innerHTML='<input class="pa-dp-label" type="text" value="" aria-label="New point label"><input class="pa-dp-value" type="text" inputmode="decimal" value="'+nv+'" aria-label="New point value"><span class="pa-dp-ctl"><button type="button" class="pa-dp-up">↑</button><button type="button" class="pa-dp-down">↓</button><button type="button" class="pa-dp-del">×</button></span>';
+      if(nxt)rowsWrap.insertBefore(row,nxt);else rowsWrap.appendChild(row);
+      if(section)section.dataset.sel=sel+1;
+      bind(row);sync();draw();row.querySelector('.pa-dp-label').focus();
+    });
+    ['vaxis_total','vaxis_new','vaxis_returning','vx_start','vx_end'].forEach(function(n){
+      document.querySelectorAll('[name^="'+n+'"]').forEach(function(inp){inp.addEventListener('input',draw)});
     });
     sync();draw();
   });
-  /* fix111: Followers Editor drag graphs (Total/Net, Net negative) */
+  /* fix111 + fix210: Followers Editor drag graphs (Total/Net) —
+     stored axis, Fine, snap, Add point selected ke baad. */
   ['total','net'].forEach(function(metric){
     var svg=document.getElementById('pa-fchart-svg-'+metric); if(!svg) return;
     var rowsWrap=document.querySelector('[data-pa-frows="'+metric+'"]');
     var seriesIn=document.getElementById('fseries-'+metric);
-    function vals(){return [...rowsWrap.querySelectorAll('.pa-dp-value')].map(i=>parseFloat(i.value)||0)}
+    var section=svg.closest('.pa-graph-section');
+    function vals(){return [...rowsWrap.querySelectorAll('.pa-dp-value')].map(i=>parseQty(i.value))}
+    function axisVals(){
+      var name=metric==='total'?'faxis_total':'faxis_net';
+      var cnt=metric==='total'?3:4;
+      var ins=[]; for(var i=0;i<cnt;i++)ins.push(document.querySelector('[name="'+name+'['+i+']"]'));
+      if(ins[0]&&ins[0].value!=='')return ins.map(i=>i.value);
+      var d=FOLLOWERS[currentRange]||{};
+      return metric==='total'?(d.y_axis_total||[]):(d.y_axis_net||[]);
+    }
     function sync(){if(seriesIn)seriesIn.value=vals().join(', ')}
     function draw(){
-      var v=vals(),mx=Math.max(...v,1),mn=Math.min(...v,0),pad=(mx-mn)*0.15||1;mx+=pad;mn-=pad;
-      var W=560,H=320,pl=10,pr=60,pt=16,pb=34;
-      var X=i=>pl+i*(W-pl-pr)/Math.max(v.length-1,1), Y=x=>pt+(1-(x-mn)/(mx-mn))*(H-pt-pb);
+      var v=vals(),axis=axisVals();
+      var mx=parseAxis(axis[0]),mn=parseAxis(axis[axis.length-1]);
+      if(isNaN(mx)||isNaN(mn)||mx<=mn){mx=Math.max(...v,1)*1.15;mn=Math.min(...v,0);}
+      var W=560,H=320,pl=8,pr=50,pt=21,B=H-48;
+      var X=i=>pl+i*(W-pl-pr)/Math.max(v.length-1,1), Y=x=>pt+(1-(x-mn)/(mx-mn))*(B-pt);
       var pts=v.map((x,i)=>X(i)+','+Y(x)).join(' ');
-      var axis=[mx,(mx+mn)/2,mn].map(a=>Math.round(a).toLocaleString());
       var zeroY=Y(Math.max(mn,Math.min(mx,0)));
+      var xs=(document.querySelector('[name="fx_start"]')||{}).value||(FOLLOWERS[currentRange]||{}).x_start||'';
+      var xe=(document.querySelector('[name="fx_end"]')||{}).value||(FOLLOWERS[currentRange]||{}).x_end||'';
+      var stepH=Math.max(1,Math.ceil(v.length/28));
       svg.innerHTML='<defs><linearGradient id="pa-ffill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.30"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
-       +[0,1,2].map(i=>{var y=pt+i*(H-pt-pb)/2;return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#c8c8c8" stroke-dasharray="4 1.7"/><text x="558" y="'+(y+4)+'" font-size="17" fill="#8a8a8a" text-anchor="end">'+axis[i]+'</text>'}).join('')
+       +axis.map(function(a){var y=Y(parseAxis(a));return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" class="pa-gridline"/><text x="558" y="'+(y+8)+'" class="pa-axis-label" text-anchor="end">'+escapeHtml(a)+'</text>'}).join('')
+       +'<text x="'+pl+'" y="299" class="pa-axis-label pa-x-label">'+escapeHtml(xs)+'</text><text x="'+(W-pr-5)+'" y="299" class="pa-axis-label pa-x-label" text-anchor="end">'+escapeHtml(xe)+'</text>'
        +'<polygon points="'+pl+','+zeroY+' '+pts+' '+(W-pr)+','+zeroY+'" fill="url(#pa-ffill-'+metric+')"/>'
-       +'<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+(H-pb)+'" y2="'+(H-pb)+'" stroke="#d6d6d6" stroke-width="1.3"/><polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>'
-       +v.map((x,i)=>'<circle class="pa-fdrag" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="14" fill="transparent" style="touch-action:none;cursor:grab"/><circle cx="'+X(i)+'" cy="'+Y(x)+'" r="8" fill="#fff" stroke="#0374d8" stroke-width="3" pointer-events="none"/>').join('');
-      svg.querySelectorAll('.pa-fdrag').forEach(function(dot){
-        dot.addEventListener('pointerdown',function(ev){
-          ev.preventDefault(); dot.setPointerCapture(ev.pointerId);
-          var move=function(e){var r=svg.getBoundingClientRect();var yy=(e.clientY-r.top)/r.height*H;
-            var val=mn+(1-(yy-pt)/(H-pt-pb))*(mx-mn); if(metric==='total')val=Math.max(0,val);
-            var inp=rowsWrap.querySelectorAll('.pa-dp-value')[+dot.dataset.i];
-            if(inp)inp.value=Math.round(val); sync(); draw();};
-          var up=function(){dot.removeEventListener('pointermove',move);dot.removeEventListener('pointerup',up)};
-          dot.addEventListener('pointermove',move); dot.addEventListener('pointerup',up);
-        });
-      });
+       +'<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+B+'" y2="'+B+'" class="pa-baseline"/><polyline points="'+pts+'" fill="none" stroke="#0374d8" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>'
+       +v.map((x,i)=>'<circle class="pa-fdrag" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="16" fill="transparent" style="touch-action:none;cursor:grab"/>'+((i%stepH===0||i===v.length-1)?'<circle class="pa-drag-dot" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(x)+'" r="8"/>':'')).join('');
     }
+    svg.addEventListener('pointerdown',function(ev){
+      var v=vals(); if(!v.length)return;
+      var axis=axisVals(),mx=parseAxis(axis[0]),mn=parseAxis(axis[axis.length-1]);
+      if(isNaN(mx)||isNaN(mn)||mx<=mn){mx=Math.max(...v,1)*1.15;mn=Math.min(...v,0);}
+      var W=560,H=320,pl=8,pr=50,pt=21,B=H-48;
+      var r=svg.getBoundingClientRect(),px=(ev.clientX-r.left)/r.width*W;
+      var best=0,bd=1e9; v.forEach(function(_,i){var x=pl+i*(W-pl-pr)/Math.max(v.length-1,1);if(Math.abs(x-px)<bd){bd=Math.abs(x-px);best=i}});
+      if(section)section.dataset.sel=best;
+      var rawAt=function(e){var yy=(e.clientY-r.top)/r.height*H;return mn+(1-(Math.max(pt,Math.min(B,yy))-pt)/(B-pt))*(mx-mn)};
+      var startRaw=rawAt(ev),startVal=v[best];
+      ev.preventDefault(); try{svg.setPointerCapture(ev.pointerId)}catch(e){}
+      var move=function(e){
+        var raw=rawAt(e);
+        if(section&&section.dataset.fine==='1')raw=startVal+(raw-startRaw)/10;
+        raw=snapAxis(raw,axis.map(parseAxis),section);
+        var val=Math.max(mn,Math.min(mx,raw)); if(metric==='total')val=Math.max(0,val);
+        var inp=rowsWrap.querySelectorAll('.pa-dp-value')[best];
+        if(inp){inp.value=Math.round(val);inp.dispatchEvent(new Event('input',{bubbles:true}));}
+      };
+      var up=function(){svg.removeEventListener('pointermove',move);svg.removeEventListener('pointerup',up);svg.removeEventListener('pointercancel',up)};
+      svg.addEventListener('pointermove',move);svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+      move(ev);
+    });
     function bind(row){
       row.querySelector('.pa-dp-value').addEventListener('input',function(){sync();draw()});
       row.querySelector('.pa-dp-up').addEventListener('click',function(){var p=row.previousElementSibling;if(p)row.parentNode.insertBefore(row,p);sync();draw()});
@@ -2765,12 +2895,105 @@ $fmtDateShort = function (string $d): string {
     [...rowsWrap.querySelectorAll('.pa-dp-row')].forEach(bind);
     var add=document.querySelector('[data-pa-fadd="'+metric+'"]');
     if(add)add.addEventListener('click',function(){
-      var last=rowsWrap.lastElementChild,row=document.createElement('div');row.className='pa-dp-row';
-      row.innerHTML='<input class="pa-dp-label" type="text" value="" aria-label="New point label"><input class="pa-dp-value" type="text" inputmode="decimal" value="'+(last?last.querySelector('.pa-dp-value').value:'0')+'" aria-label="New point value"><span class="pa-dp-ctl"><button type="button" class="pa-dp-up">↑</button><button type="button" class="pa-dp-down">↓</button><button type="button" class="pa-dp-del">×</button></span>';
-      rowsWrap.appendChild(row);bind(row);sync();draw();
+      var rows=[...rowsWrap.querySelectorAll('.pa-dp-row')];
+      var sel=section&&section.dataset.sel!==undefined?Math.min(+section.dataset.sel,rows.length-1):rows.length-1;
+      var cur=rows[sel],nxt=rows[sel+1];
+      var nv=cur?parseQty(cur.querySelector('.pa-dp-value').value):0;
+      if(cur&&nxt)nv=Math.round((nv+parseQty(nxt.querySelector('.pa-dp-value').value))/2);
+      var row=document.createElement('div');row.className='pa-dp-row';
+      row.innerHTML='<input class="pa-dp-label" type="text" value="" aria-label="New point label"><input class="pa-dp-value" type="text" inputmode="decimal" value="'+nv+'" aria-label="New point value"><span class="pa-dp-ctl"><button type="button" class="pa-dp-up">↑</button><button type="button" class="pa-dp-down">↓</button><button type="button" class="pa-dp-del">×</button></span>';
+      if(nxt)rowsWrap.insertBefore(row,nxt);else rowsWrap.appendChild(row);
+      if(section)section.dataset.sel=sel+1;
+      bind(row);sync();draw();row.querySelector('.pa-dp-label').focus();
+    });
+    ['faxis_total','faxis_net','fx_start','fx_end'].forEach(function(n){
+      document.querySelectorAll('[name^="'+n+'"]').forEach(function(inp){inp.addEventListener('input',draw)});
     });
     sync();draw();
   });
+
+  /* fix210: precision toolbar har graph section mein — selected
+     point readout, exact value, step +/-, Fine slow drag, gridline
+     Snap, points sum (tile total se match check karne ke liye). */
+  if (PA_EDIT) {
+    $$('.pa-graph-section').forEach(function (section) {
+      var chart = section.querySelector('.pa-chart-edit');
+      if (!chart) return;
+      var bar = document.createElement('div');
+      bar.className = 'pa-precision';
+      bar.innerHTML = '<span class="pa-precision-read" aria-live="polite"></span>'
+        + '<input class="pa-precision-val" type="text" inputmode="decimal" aria-label="Selected point exact value">'
+        + '<select class="pa-precision-step" aria-label="Step size"><option value="1">±1</option><option value="10">±10</option><option value="100">±100</option><option value="1000">±1K</option></select>'
+        + '<button type="button" class="pa-precision-btn" data-pa-nudge="-1" aria-label="Decrease point">−</button>'
+        + '<button type="button" class="pa-precision-btn" data-pa-nudge="1" aria-label="Increase point">+</button>'
+        + '<button type="button" class="pa-precision-btn" data-pa-fine aria-pressed="false">Fine</button>'
+        + '<button type="button" class="pa-precision-btn" data-pa-snap aria-pressed="false">Snap</button>'
+        + '<span class="pa-precision-sum"></span>';
+      chart.after(bar);
+      var read = bar.querySelector('.pa-precision-read');
+      var valIn = bar.querySelector('.pa-precision-val');
+      var stepSel = bar.querySelector('.pa-precision-step');
+      var sumEl = bar.querySelector('.pa-precision-sum');
+      function rows() { return $$('.pa-dp-row', section); }
+      function selIdx() {
+        var n = rows().length;
+        var i = section.dataset.sel !== undefined ? +section.dataset.sel : 0;
+        return Math.max(0, Math.min(n - 1, i || 0));
+      }
+      function refresh() {
+        var rs = rows(); if (!rs.length) return;
+        var i = selIdx(); section.dataset.sel = i;
+        rs.forEach(function (r, j) { r.classList.toggle('pa-dp-sel', j === i); });
+        var label = rs[i].querySelector('.pa-dp-label').value || ('Point ' + (i + 1));
+        var v = parseQty(rs[i].querySelector('.pa-dp-value').value);
+        read.textContent = label + ' • ' + fmtCount(v);
+        if (document.activeElement !== valIn) valIn.value = v;
+        var sum = 0; rs.forEach(function (r) { sum += parseQty(r.querySelector('.pa-dp-value').value); });
+        sumEl.textContent = 'Sum ' + fmtCount(sum) + ' • ' + rs.length + ' points';
+        // selected dot highlight (editor svg circles data-i)
+        $$('circle[data-i]', section).forEach(function (c) {
+          c.classList.toggle('pa-dot-sel', +c.getAttribute('data-i') === i);
+        });
+      }
+      function setSelected(v) {
+        var rs = rows(); var i = selIdx(); if (!rs[i]) return;
+        var inp = rs[i].querySelector('.pa-dp-value');
+        inp.value = Math.round(v * 100) / 100;
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        refresh();
+      }
+      section.addEventListener('click', function (ev) {
+        var row = ev.target.closest('.pa-dp-row');
+        if (row) { section.dataset.sel = rows().indexOf(row); refresh(); }
+      });
+      section.addEventListener('input', function () { refresh(); });
+      var svgEl = section.querySelector('svg');
+      if (svgEl) svgEl.addEventListener('pointerdown', function () { setTimeout(refresh, 0); });
+      valIn.addEventListener('change', function () { setSelected(parseQty(valIn.value)); });
+      bar.querySelectorAll('[data-pa-nudge]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var rs = rows(); var i = selIdx();
+          var cur = parseQty(rs[i].querySelector('.pa-dp-value').value);
+          setSelected(cur + (+btn.getAttribute('data-pa-nudge')) * (+stepSel.value));
+        });
+      });
+      var fineBtn = bar.querySelector('[data-pa-fine]');
+      fineBtn.addEventListener('click', function () {
+        var on = section.dataset.fine !== '1';
+        section.dataset.fine = on ? '1' : '0';
+        fineBtn.classList.toggle('on', on);
+        fineBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      var snapBtn = bar.querySelector('[data-pa-snap]');
+      snapBtn.addEventListener('click', function () {
+        var on = section.dataset.snap !== '1';
+        section.dataset.snap = on ? '1' : '0';
+        snapBtn.classList.toggle('on', on);
+        snapBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      refresh();
+    });
+  }
   // Age running total (Editor Mode): buckets must total 100%.
   var ageTotal = $('#pa-viewers-age-total');
   if (ageTotal) {

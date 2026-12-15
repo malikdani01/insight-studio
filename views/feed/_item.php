@@ -113,11 +113,11 @@ $savesLabel = $savesRaw <= 0 ? '0' : (string)($item['saves'] ?? '');
     <span class="tk-photo-pill"><?= (int)($item['photo_index'] ?? 1) ?> / <?= (int)$item['photo_count'] ?></span>
   <?php endif; ?>
   <div class="tk-rail">
-    <span class="tk-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php if (!empty($item['author_avatar'])): ?><img src="<?= e((string)$item['author_avatar']) ?>" alt="" loading="eager" onerror="this.remove()"><?php endif; ?><?php if (empty($item['is_followed']) && ($feedKind ?? '') !== 'friends'): ?><span class="tk-rail-plus">+</span><?php endif; ?></span>
+    <span class="tk-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php if (!empty($item['author_avatar'])): ?><img src="<?= e((string)$item['author_avatar']) ?>" alt="" loading="eager" onerror="this.remove()"><?php endif; ?><?php if (empty($item['is_followed']) && empty($item['is_own']) && ($feedKind ?? '') !== 'friends'): ?><span class="tk-rail-plus">+</span><?php endif; ?></span>
     <button type="button" class="tk-rail-item tk-heart<?= !empty($item['liked']) ? ' tk-liked' : '' ?>" aria-label="Like video"><span class="tk-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="tk-rail-count tk-likes-count"><?= e((string)($item['likes'] ?? '')) ?></span></button>
     <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-comment" aria-hidden="true"></span><span class="tk-rail-count"><?= e($commentsLabel) ?></span></span>
     <button type="button" class="tk-rail-item tk-bookmark<?= !empty($item['saved']) ? ' tk-saved' : '' ?>" aria-label="Save video"><span class="tk-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="tk-rail-count tk-saves-count"><?= e($savesLabel) ?></span></button>
-    <span class="tk-rail-item"><span class="tk-rail-ico tk-ico-share" aria-hidden="true"><img src="/assets/img/rail-share-real.png" alt=""></span><span class="tk-rail-count"><?= e($sharesLabel) ?></span></span>
+    <button type="button" class="tk-rail-item tk-share" aria-label="Share video" data-tk-share="/v/<?= (int)($item['profile_id'] ?? 0) ?>/<?= (int)($item['video_index'] ?? 0) ?>"><span class="tk-rail-ico tk-ico-share" aria-hidden="true"><img src="/assets/img/rail-share-real.png" alt=""></span><span class="tk-rail-count"><?= e($sharesLabel) ?></span></button>
     <?php /* fix67: the spinning disc shows the REAL music cover
        stored as a local file (music_cover_path) when the fetch saved
        one; else the remote music_cover URL; else the empty disc. */ ?>
