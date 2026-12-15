@@ -453,7 +453,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <p class="small">No playable preview was returned for this link — the thumbnail above is the fetched cover image.</p>
     <?php endif; ?>
     <div class="kv">
-      <div><span class="k">Views</span><span class="v"><?= $review['views'] === null ? '—' : e(fmt_headline($review['views'])) ?></span></div>
+      <div><span class="k">Views</span><span class="v"><?= $review['views'] === null ? '—' : e(fmt_views_headline($review['views'])) ?></span></div>
       <div><span class="k">Likes</span><span class="v"><?= $review['likes'] === null ? '—' : e(fmt_headline($review['likes'])) ?></span></div>
       <div><span class="k">Comments</span><span class="v"><?= $review['comments'] === null ? '—' : e(fmt_headline($review['comments'])) ?></span></div>
       <div><span class="k">Shares</span><span class="v"><?= $review['shares'] === null ? '—' : e(fmt_headline($review['shares'])) ?></span></div>

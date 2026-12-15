@@ -153,7 +153,8 @@
 // fix212: graph editor reference screenshot overlay auto-trace exact - v222.
 // fix213: profile pull refresh preserve studio analytics edits - v223.
 // fix214: profile sync preserve actually profile73 reset bug - v224.
-const SHELL_VERSION = 'insight-studio-v224';
+// fix215: navigation pause par play overlay show na ho - v225.
+const SHELL_VERSION = 'insight-studio-v225';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3673,6 +3674,10 @@ try { window.__fxPtrInit(); } catch (e) {}
     document.querySelectorAll('video').forEach(function (v) {
       try {
         if (hard) v.dataset.fxDead = '1';
+        // fix215: navigation pause user-pause nahi hai - triangle hide.
+        delete v.dataset.fxUserPaused;
+        var wrap = v.closest('.tk-item, .pf-player-slide');
+        if (wrap) wrap.querySelectorAll('.tk-play, .pf-player-play').forEach(function (b) { b.hidden = true; });
         v.muted = true; v.removeAttribute('autoplay'); v.pause();
         if (hard) {
           v.removeAttribute('src');

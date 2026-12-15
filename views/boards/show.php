@@ -440,7 +440,7 @@ $hic = [
     <?php if ($postedLabel !== ''): ?><p class="bp-posted">Posted on <?= e($postedLabel) ?></p><?php endif; ?>
     <div class="bp-counts">
       <?php foreach ([['views','Views'],['likes','Likes'],['comments','Comments'],['shares','Shares'],['saves','Saves']] as [$f,$label]): ?>
-        <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><span class="bp-count-num"><?= ($m[$f] ?? null) === null || $m[$f] === '' ? '—' : e(fmt_headline($m[$f])) ?></span> <span class="bp-sr"><?= $label ?></span></div>
+        <div class="bp-count"><span class="bp-count-ic" aria-hidden="true"><?= $hic[$f] ?></span><span class="bp-count-num"><?= ($m[$f] ?? null) === null || $m[$f] === '' ? '—' : e($f === 'views' ? fmt_views_headline($m[$f]) : fmt_headline($m[$f])) ?></span> <span class="bp-sr"><?= $label ?></span></div>
       <?php endforeach; ?>
     </div>
     <?php /* Header counts: compact like the reference (1.4M / 11K / 66 /
@@ -559,7 +559,7 @@ $emptyTab = function (string $what) use ($board): string {
            chart below to that metric's 7-day trend (?tile=). The blue
            border + tint (class "first") moves to the tapped tile. */ ?>
       <?php $tileVals = [
-          'views' => metric_or_na($m['views'] ?? null, fn($v) => fmt_headline($v)),
+          'views' => metric_or_na($m['views'] ?? null, fn($v) => fmt_views_headline($v)),
           'total_play' => metric_or_na($m['total_play_time_s'] ?? null, fn($v) => fmt_play_time($v)),
           'avg_watch' => metric_or_na($m['avg_watch_time_s'] ?? null, fn($v) => fmt_duration($v)),
           'watched_full' => metric_or_na($m['watched_full_pct'] ?? null, fn($v) => rtrim(rtrim(number_format((float)$v, 2), '0'), '.') . '%'),

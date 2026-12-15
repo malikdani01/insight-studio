@@ -30,7 +30,7 @@ ck() { # ck "name" "expected-substring" "url" [extra curl args...]
 ck "login page loads" "Enter the" "http://localhost:8123/login"
 MANIFEST_OK=$(curl -s "http://localhost:8123/manifest.webmanifest" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name')=='TikTok' and d.get('short_name')=='TikTok' and d.get('display')=='standalone' and d.get('start_url')=='/home' and len(d.get('icons',[]))>=3 else 'bad')" 2>/dev/null)
 if [ "$MANIFEST_OK" = "ok" ]; then echo "PASS manifest is valid JSON"; pass=$((pass+1)); else echo "FAIL manifest is valid JSON"; fail=$((fail+1)); fi
-ck "service worker serves" "insight-studio-v224" "http://localhost:8123/sw.js"
+ck "service worker serves" "insight-studio-v225" "http://localhost:8123/sw.js"
 ICON_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/app-icons/icon-512.png")
 if [ "$ICON_CODE" = "200" ]; then echo "PASS PWA 512 icon serves 200"; pass=$((pass+1)); else echo "FAIL PWA 512 icon serves 200 (got $ICON_CODE)"; fail=$((fail+1)); fi
 FAV_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/favicon.ico")
@@ -140,7 +140,7 @@ ck "editor mode shows red Save" "Save" "http://localhost:8123/boards/1?mode=edit
 # Editor save (correction): views 5000 -> 6000 via the analysis endpoint.
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/1?mode=edit" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
 curl -s -b "$JAR" -c "$JAR" -o /dev/null -X POST -d "csrf=$CSRF&title=Smoke+board&metrics%5Bviews%5D=6000&metrics%5Blikes%5D=300" "http://localhost:8123/boards/1/analysis"
-ck "editor save shows corrected views" "6,000" "http://localhost:8123/boards/1"
+ck "editor save shows corrected views" "6K" "http://localhost:8123/boards/1"
 # Editor round-trip (Bug 1): distinct per-row values stay distinct —
 # one edit must never overwrite a whole list. Distinct traffic splits
 # (60/20/15/5) and distinct chart points (490000/350000/168000) are
@@ -259,7 +259,7 @@ VIEWER_GEMINI=$(curl -s -b "$JAR2" -c "$JAR2" "http://localhost:8123/admin/gemin
 if echo "$VIEWER_GEMINI" | grep -q "Forbidden"; then echo "PASS viewer GET /admin/gemini returns 403"; pass=$((pass+1)); else echo "FAIL viewer GET /admin/gemini returns 403"; fail=$((fail+1)); fi
 VIEWER_FORBIDDEN=$(curl -s -b "$JAR2" -c "$JAR2" -X POST -d "csrf=x&title=x&metrics%5Bviews%5D=1" "http://localhost:8123/boards/1/analysis")
 if echo "$VIEWER_FORBIDDEN" | grep -q "Forbidden"; then echo "PASS viewer analysis POST returns 403"; pass=$((pass+1)); else echo "FAIL viewer analysis POST returns 403 (got: $VIEWER_FORBIDDEN)"; fail=$((fail+1)); fi
-ck "board unchanged after viewer 403" "6,000" "http://localhost:8123/boards/1"
+ck "board unchanged after viewer 403" "6K" "http://localhost:8123/boards/1"
 # --- Full manual create: every Phase 2 section in one form POST (owner jar) ---
 CSRF=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/new" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
 FULL_LOC=$(curl -s -b "$JAR" -c "$JAR" -D - -o /dev/null -X POST \

@@ -97,6 +97,14 @@ function fmt_headline($v): string {
     if ($v >= 10000) return (string)(int)($v / 1000) . 'K';
     return number_format((int)$v);
 }
+/** Video analysis views real format: 3,456 -> 3K (truncate, TikTok jaisa). */
+function fmt_views_headline($v): string {
+    if ($v === null || $v === '') return '—';
+    $v = (float)$v;
+    if ($v >= 1000000) return trim_num($v / 1000000) . 'M';
+    if ($v >= 1000) return (string)(int)($v / 1000) . 'K';
+    return number_format((int)$v);
+}
 /**
  * Public URL for a stored thumbnail, or '' when there is nothing safe
  * to show. A thumbnail_path is only rendered as an <img> when the file

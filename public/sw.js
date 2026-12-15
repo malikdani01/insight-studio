@@ -371,13 +371,14 @@
 // fix212: graph editor reference screenshot overlay auto-trace exact - v222.
 // fix213: profile pull refresh preserve studio analytics edits - v223.
 // fix214: profile sync preserve actually profile73 reset bug - v224.
-const CACHE = 'insight-studio-v224';
+// fix215: navigation pause par play overlay show na ho - v225.
+const CACHE = 'insight-studio-v225';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=224',
-  '/assets/js/app.js?v=224',
+  '/assets/css/app.css?v=225',
+  '/assets/js/app.js?v=225',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',

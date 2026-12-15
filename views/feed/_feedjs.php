@@ -704,12 +704,11 @@
     video.addEventListener('canplay', function () { if (cover) cover.classList.add('tk-cover-hidden'); });
     // overlay (2026-12-07): NO progress bar in real TikTok Home —
     // the timeupdate progress-fill/knob updates are deleted with it.
-    video.addEventListener('play', function () { playBtn.hidden = true; item.classList.add('tk-playing'); });
-    // fix26 (P1): only show the play triangle on a REAL pause (the
-    // video has data). While it is still loading (readyState < 2) it
-    // is technically paused, but showing the triangle there made it
-    // look like a stuck paused video instead of a loading one.
-    video.addEventListener('pause', function () { if (!video.ended && video.readyState >= 2) playBtn.hidden = false; item.classList.remove('tk-playing'); });
+    video.addEventListener('play', function () { delete video.dataset.fxUserPaused; playBtn.hidden = true; item.classList.add('tk-playing'); });
+    // fix215: triangle sirf user ke khud tap-pause par. Navigation,
+    // scroll-away, minimize ya system pause peeche se pause karega,
+    // lekin play button show nahi hoga (Home -> Profile par bhi nahi).
+    video.addEventListener('pause', function () { playBtn.hidden = !(!video.ended && video.readyState >= 2 && video.dataset.fxUserPaused); item.classList.remove('tk-playing'); });
     video.addEventListener('ended', function () { item.classList.remove('tk-playing'); });
     video.addEventListener('ended', function () {
       if (looping) return;
@@ -727,11 +726,11 @@
         if ((item.getAttribute('data-tk-local') || '') !== '') { tryUrls(item); }
         else { delete item.dataset.tkAutoDl; goDownload(item); }
         safePlay(video);
-      } else if (video.paused) { safePlay(video); } else { video.pause(); }
+      } else if (video.paused) { delete video.dataset.fxUserPaused; playBtn.hidden = true; safePlay(video); } else { video.dataset.fxUserPaused = '1'; video.pause(); }
     });
     if (playBtn) playBtn.addEventListener('click', function (ev) {
       ev.stopPropagation();
-      if (video.paused) { safePlay(video); } else { video.pause(); }
+      if (video.paused) { delete video.dataset.fxUserPaused; playBtn.hidden = true; safePlay(video); } else { video.dataset.fxUserPaused = '1'; video.pause(); }
     });
     // cmpdec7 (P0-4): the blurred cover is the local thumbnail — if
     // it fails to load (a stale remote cover URL), retry once, then
