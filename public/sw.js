@@ -372,13 +372,14 @@
 // fix213: profile pull refresh preserve studio analytics edits - v223.
 // fix214: profile sync preserve actually profile73 reset bug - v224.
 // fix215: navigation pause par play overlay show na ho - v225.
-const CACHE = 'insight-studio-v225';
+// fix216: loading line root khatam + instant navigation - v226.
+const CACHE = 'insight-studio-v226';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=225',
-  '/assets/js/app.js?v=225',
+  '/assets/css/app.css?v=226',
+  '/assets/js/app.js?v=226',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -426,14 +427,20 @@ self.addEventListener('install', (event) => {
       // fix177: skipWaiting/clients.claim NAHI - naya worker open page
       // ko takeover karke controllerchange reload (Chrome loading
       // line) lata tha. Naya shell aglay app open par khud lagega.
-      .then(() => fetch('/home', { credentials: 'same-origin' }).then((res) => {
+      .then(async () => {
         // fix177: app open par Home HTML cache se instant - splash par
         // loading line ka mauqa nahi. Login redirect wala response
         // kabhi cache nahi (redirected check).
-        if (res.ok && !res.redirected && new URL(res.url).pathname === '/home') {
-          return caches.open(CACHE).then((c) => c.put('/home', res));
+        // fix216: Friends/Inbox/Dashboard bhi precache (sequential,
+        // server hammer nahi) - pehli tap bhi cache se instant.
+        const c = await caches.open(CACHE);
+        for (const path of ['/home', '/friends', '/inbox', '/dashboard']) {
+          try {
+            const res = await fetch(path, { credentials: 'same-origin' });
+            if (res.ok && !res.redirected && new URL(res.url).pathname === path) await c.put(path, res);
+          } catch (e) {}
         }
-      }).catch(() => {}))
+      })
   );
 });
 
@@ -518,10 +525,11 @@ async function fx194PurgeDataPages() {
     const cache = await caches.open(CACHE);
     for (const req of await cache.keys()) {
       const u = new URL(req.url);
-      if (u.pathname === '/home' || u.pathname === '/friends' || u.pathname === '/inbox' ||
-          u.pathname === '/dashboard' ||
-          /^\/profiles\/\d+(\/(studio|analytics))?$/.test(u.pathname) ||
-          /^\/boards(\/\d+)?$/.test(u.pathname)) {
+      // fix216: har cached HTML page purge (shell assets/offline
+      // rehte hain) - Save ke baad koi purani page wapas nahi.
+      if (!u.pathname.startsWith('/assets/') && !u.pathname.startsWith('/app-icons/') &&
+          u.pathname !== '/manifest.webmanifest' && u.pathname !== '/offline' &&
+          !u.pathname.startsWith('/favicon')) {
         await cache.delete(req);
       }
     }
@@ -577,10 +585,15 @@ self.addEventListener('fetch', (event) => {
     }).catch(() => caches.match(req).then((hit) => hit || caches.match('/offline'))));
     return;
   }
+  // fix216: har app page cache-first SWR (dashboard/search/boards/
+  // admin/settings/team/chat bhi) - cache hit par navigation
+  // network ka wait hi nahi karti, Chrome loading line ka mauqa
+  // khatam. Editor (mode=edit) fresh network-first rehta hai taake
+  // stale editor Save purane numbers wapas na likhe; login/setup/
+  // logout/api bhi network-first.
   var instantPage = (req.mode === 'navigate' || req.headers.get('x-spa') === '1') && !url.search.includes('mode=edit') &&
-    (url.pathname === '/home' || url.pathname === '/friends' || url.pathname === '/inbox' ||
-     /^\/profiles\/\d+(\/(studio|analytics))?$/.test(url.pathname) ||
-     /^\/boards\/\d+$/.test(url.pathname));
+    !/^\/(login|setup|logout|offline|api|assets|app-icons|storage)(\/|$)/.test(url.pathname) &&
+    url.pathname !== '/manifest.webmanifest' && url.pathname !== '/sw.js';
   if (instantPage) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);

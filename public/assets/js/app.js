@@ -154,7 +154,8 @@
 // fix213: profile pull refresh preserve studio analytics edits - v223.
 // fix214: profile sync preserve actually profile73 reset bug - v224.
 // fix215: navigation pause par play overlay show na ho - v225.
-const SHELL_VERSION = 'insight-studio-v225';
+// fix216: loading line root khatam + instant navigation - v226.
+const SHELL_VERSION = 'insight-studio-v226';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -584,8 +585,12 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   document.querySelectorAll('[data-confirm]').forEach((el) => {
     el.addEventListener('submit', (ev) => {
+      if (el.dataset.fxConfirmed) { delete el.dataset.fxConfirmed; return; } // fix216: confirmed submit soft-nav handler ko jaye, dobara dialog nahi
       ev.preventDefault();
-      showConfirmDialog(el.dataset.confirm, () => el.submit());
+      showConfirmDialog(el.dataset.confirm, () => {
+        el.dataset.fxConfirmed = '1';
+        if (el.requestSubmit) el.requestSubmit(); else el.submit();
+      });
     });
   });
 
@@ -3621,13 +3626,13 @@ try { window.__fxPtrInit(); } catch (e) {}
   // fix136 audit: sab main routes SPA - koi full reload/loading line nahi.
   // Sirf editor (mode=edit, app.js DOMContentLoaded init), logout/login/
   // setup/docs/assets/storage/api full navigation rahenge.
-  var OK = /^\/(home|friends|inbox(\/\d+)?|search|dashboard|settings|team|boards(\/new|\/\d+)?|profiles\/\d+(\/studio|\/analytics)?|admin(\/[a-z-]+)?)$/;
-  var cache = {}, busy = false, pending = null, refreshedAt = {};
+  var OK = /^\/(home|friends|inbox(\/\d+)?|search|dashboard|settings|team|boards(\/new|\/csv|\/\d+)?|profiles\/\d+(\/studio|\/analytics)?|admin(\/[a-z0-9-]+)?)$/;
+  var cache = {}, busy = false, refreshedAt = {}, bg = {}, bgGen = 0, navSeq = 0; // fix216: latest tap wins, background abortable
   // fix194: editor save permanent har jagah - koi bhi successful POST
   // (player-edit AJAX, like/save, sync) ya form Save SPA ke prefetched
   // purane pages clear kar de, warna save ke baad purane numbers wapas
   // dikhte thay. SW apni cached pages khud purge karta hai (sw.js).
-  window.__fxClearSpaCache = function () { cache = {}; refreshedAt = {}; };
+  window.__fxClearSpaCache = function () { cache = {}; refreshedAt = {}; Object.keys(bg).forEach(function (k) { try { bg[k].abort(); } catch (e) {} }); bg = {}; bgGen++; };
   var fx194Fetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
@@ -3649,17 +3654,36 @@ try { window.__fxPtrInit(); } catch (e) {}
     if (/^\/boards\/\d+$/.test(u.pathname) && /[?&]tab=/.test(u.search) && u.pathname === location.pathname) return null;
     return u;
   }
-  function load(u, force) {
+  // fix216: background prefetch/refresh user ki tap wali request se
+  // compete kar ke page slow karte thay (server + bandwidth dono).
+  // Background fetch abortable + low priority; user tap par sab
+  // background foran abort, sirf tap wala page high priority par.
+  function abortBackground(exceptKey) {
+    bgGen++;
+    Object.keys(bg).forEach(function (k) {
+      if (k === exceptKey) return;
+      try { bg[k].abort(); } catch (e) {}
+      delete bg[k];
+      if (k.indexOf('#') === -1) delete cache[k];
+    });
+  }
+  function load(u, force, isBg) {
     var key = u.pathname + u.search;
+    if (!isBg && bg[key]) delete bg[key]; // user intent: promote, abort nahi
     if (force) delete cache[key];
     if (!cache[key]) {
-      cache[key] = fetch(key, { credentials: 'same-origin', headers: { 'X-SPA': '1' } })
+      var ctl = (isBg && window.AbortController) ? new AbortController() : null;
+      if (ctl) bg[key] = ctl;
+      var init = { credentials: 'same-origin', headers: { 'X-SPA': '1' }, priority: isBg ? 'low' : 'high' };
+      if (ctl) init.signal = ctl.signal;
+      cache[key] = fetch(key, init)
         .then(function (r) {
+          if (bg[key] === ctl) delete bg[key];
           if (/\/login/.test(new URL(r.url).pathname)) throw new Error('spa-login');
           if (!r.ok) throw new Error('spa');
           return r.text();
         });
-      cache[key].catch(function () { delete cache[key]; });
+      cache[key].catch(function () { if (bg[key] === ctl) delete bg[key]; delete cache[key]; });
     }
     return cache[key];
   }
@@ -3725,9 +3749,12 @@ try { window.__fxPtrInit(); } catch (e) {}
   // dikhe (real recording user 16:07). Current page ka clone overlay
   // bana kar Profile neeche swap, overlay right slide + remove.
   function goStudioBack(u, push) {
-    if (busy) { pending = { u: u, push: push, isBack: true }; return; }
+    // fix216: queue nahi - latest tap foran, purani navigation stale.
+    var seq = ++navSeq;
+    abortBackground(u.pathname + u.search);
     busy = true;
     load(u).then(function (html) {
+      if (seq !== navSeq) return;
       var cur = document.querySelector('.app');
       var ov = document.createElement('div');
       ov.className = 'fx183-studio-back-ov'; ov.setAttribute('aria-hidden', 'true');
@@ -3740,47 +3767,48 @@ try { window.__fxPtrInit(); } catch (e) {}
       swap(html, u, push, true);
       document.body.appendChild(ov);
       requestAnimationFrame(function () { requestAnimationFrame(function () { ov.classList.add('out'); }); });
-      setTimeout(function () { ov.remove(); busy = false;
-        if (pending) { var p = pending; pending = null; go(p.u, p.push, p.isBack); }
-      }, 330);
-    }).catch(function () { busy = false; go(u, push, true); });
+      setTimeout(function () { ov.remove(); if (seq === navSeq) busy = false; }, 330);
+    }).catch(function () { if (seq === navSeq) { busy = false; go(u, push, true); } });
   }
   function go(u, push, isBack) {
-    // fix139: busy mein tap DROP ho jata tha (Profile tap gum, agli
-    // tap par purana page khulta tha). Ab latest tap queue hoti hai
-    // aur current navigation khatam hote hi chalti hai.
-    if (busy) { pending = { u: u, push: push, isBack: isBack }; return; }
+    // fix216: busy queue khatam - user ki latest tap hamesha foran
+    // chalti hai, purani slow navigation ka result stale ho kar
+    // swap nahi hota. Background prefetch/refresh tap par abort,
+    // taake server + bandwidth sirf tap walay page ko mile.
+    var seq = ++navSeq;
+    var key = u.pathname + u.search;
+    abortBackground(key);
     busy = true;
     load(u, !!u.__fxRetry).then(function (html) {
+      if (seq !== navSeq) return;
       swap(html, u, push, isBack); busy = false;
-      // fix135 instant back/data: cache se foran khula, background
-      // mein fresh copy cache kar lo taake agli dafa data naya ho.
-      // fix139: refresh throttle 60s — har nav par SWR + ye fetch
-      // mil kar server ko 4-5s wale pages se hammer karte thay.
-      var key = u.pathname + u.search;
+      // fix135/139: fresh copy background mein, 60s throttle.
+      // fix216: refresh low-priority + abortable - agli tap par
+      // foran band, tap wala page kabhi is ka wait nahi karta.
       var now = Date.now();
       if (!refreshedAt[key] || now - refreshedAt[key] > 60000) {
         refreshedAt[key] = now;
-        fetch(key, { credentials: 'same-origin', headers: { 'X-SPA': '1' } })
+        var ctl = window.AbortController ? new AbortController() : null;
+        if (ctl) bg[key + '#refresh'] = ctl;
+        var init = { credentials: 'same-origin', headers: { 'X-SPA': '1' }, priority: 'low' };
+        if (ctl) init.signal = ctl.signal;
+        fetch(key, init)
           .then(function (r) { return r.ok ? r.text() : null; })
           .then(function (fresh) { if (fresh) cache[key] = Promise.resolve(fresh); })
-          .catch(function () {});
+          .catch(function () {})
+          .then(function () { if (bg[key + '#refresh'] === ctl) delete bg[key + '#refresh']; });
       }
-      if (pending) { var p = pending; pending = null; go(p.u, p.push, p.isBack); }
     }).catch(function (err) {
-      // fix152: reload ke baad pehli SPA fetch fail/swap error par
-      // purana code location.href full navigation kar deta tha -
-      // Chrome ki loading line har page change par wapas. Ab ek
-      // fresh retry, phir bhi fail to wahi page par raho (line
-      // kabhi nahi); sirf login expiry par full navigation lazmi hai.
-      if (err && err.message === 'spa-login') { busy = false; pending = null; location.href = '/login'; return; }
+      if (seq !== navSeq) return;
+      // fix152: full navigation fallback kabhi nahi (loading line);
+      // ek fresh retry, phir wahi page. Sirf login expiry full nav.
+      if (err && err.message === 'spa-login') { busy = false; location.href = '/login'; return; }
       if (!u.__fxRetry) {
         u.__fxRetry = 1; busy = false;
-        setTimeout(function () { go(u, push, isBack); }, 350);
+        setTimeout(function () { if (seq === navSeq) go(u, push, isBack); }, 350);
         return;
       }
       busy = false;
-      if (pending) { var p2 = pending; pending = null; go(p2.u, p2.push, p2.isBack); }
     });
   }
   // fix177: soft refresh/go - reload/full navigation (Chrome loading
@@ -3813,32 +3841,93 @@ try { window.__fxPtrInit(); } catch (e) {}
       return true;
     } catch (e) { return false; }
   };
-  // fix135 data preload: page settle hone ke baad idle mein main
-  // pages ka data cache - tap par instant, line nahi. Slow/save-data
-  // connection par nahi (images se compete na kare).
+  // fix216: main pages pehle se cache - tap par instant, line
+  // nahi. Pehle idle callback (6s tak) + 400ms stagger tha, tap
+  // aksar cache-miss par network wait karti thi. Ab page settle
+  // hote hi sequential (ek ek karke, server hammer nahi) low
+  // priority prefetch; user tap par background abort ho jata hai.
+  // Slow/save-data connection par nahi.
   function idlePrefetch() {
     try {
       var c = navigator.connection;
       if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
     } catch (e) {}
-    // fix142: sab main pages pehle se cache - Home/Friends/Inbox/
-    // Profile/Studio/Analytics/Dashboard tap par instant.
     var urls = ['/home', '/friends', '/inbox', '/dashboard'];
-    document.querySelectorAll('a[href^="/profiles/"]').forEach(function (a) {
+    document.querySelectorAll('a[href^="/"]').forEach(function (a) {
       var u = eligible(a);
-      if (u && urls.indexOf(u.pathname) === -1) {
-        urls.push(u.pathname);
-        if (/^\/profiles\/\d+$/.test(u.pathname)) { urls.push(u.pathname + '/studio'); urls.push(u.pathname + '/analytics'); }
+      if (u) {
+        var k = u.pathname + u.search;
+        if (urls.indexOf(k) === -1 && k !== location.pathname + location.search) urls.push(k);
+        if (/^\/profiles\/\d+$/.test(u.pathname)) {
+          [u.pathname + '/studio', u.pathname + '/analytics'].forEach(function (x) {
+            if (urls.indexOf(x) === -1) urls.push(x);
+          });
+        }
       }
     });
-    urls.slice(0, 10).forEach(function (path, i) {
-      setTimeout(function () { load(new URL(path, location.href)).catch(function () {}); }, i * 400);
+    var gen = bgGen;
+    var chain = Promise.resolve();
+    urls.slice(0, 12).forEach(function (path) {
+      chain = chain.then(function () {
+        if (gen !== bgGen || document.hidden) return null;
+        if (cache[path]) return null;
+        return load(new URL(path, location.href), false, true).catch(function () {});
+      });
     });
   }
-  if ('requestIdleCallback' in window) requestIdleCallback(idlePrefetch, { timeout: 6000 });
-  else setTimeout(idlePrefetch, 3500);
-  document.addEventListener('fx:page', function () {
-    if ('requestIdleCallback' in window) requestIdleCallback(idlePrefetch, { timeout: 6000 });
+  setTimeout(idlePrefetch, 350);
+  document.addEventListener('fx:page', function () { setTimeout(idlePrefetch, 350); });
+  // fix216: GET/POST forms bhi soft - form submit full navigation
+  // hi Chrome loading line lata tha (Editor Save, search, chat,
+  // settings, admin). Fetch se submit, redirect wala fresh page
+  // swap, URL push - line ka mauqa hi nahi. Fetch/generate/login/
+  // setup/backup jaisay khaas flows full navigation rehte hain;
+  // un ke apne handlers pehle preventDefault karte hain.
+  document.addEventListener('submit', function (e) {
+    if (e.defaultPrevented) return;
+    var f = e.target;
+    if (!f || f.tagName !== 'FORM' || f.target === '_blank') return;
+    var method = (f.getAttribute('method') || 'get').toLowerCase();
+    var action;
+    try { action = new URL(f.getAttribute('action') || location.href, location.href); } catch (err) { return; }
+    if (action.origin !== location.origin) return;
+    if (/^\/(login|setup|logout|admin\/login|profiles\/(fetch|generate)|boards\/(fetch|generate|demo|csv)|admin\/backup)/.test(action.pathname)) return;
+    if (method === 'get') {
+      var gu = new URL(action.pathname, location.href);
+      try { new FormData(f).forEach(function (v, k) { if (typeof v === 'string') gu.searchParams.append(k, v); }); } catch (err) { return; }
+      if (!OK.test(gu.pathname)) return;
+      e.preventDefault();
+      stopVideos(false);
+      go(gu, true, false);
+      return;
+    }
+    if (method !== 'post') return;
+    e.preventDefault();
+    stopVideos(false);
+    var seq = ++navSeq;
+    abortBackground(null);
+    busy = true;
+    fetch(action.pathname + action.search, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'X-SPA': '1' }, body: new FormData(f), priority: 'high'
+    }).then(function (r) {
+      var finalU = new URL(r.url || action.href, location.href);
+      if (/\/login/.test(finalU.pathname)) { busy = false; location.href = '/login'; return null; }
+      return r.text().then(function (html) { return { html: html, finalU: finalU, ok: r.ok }; });
+    }).then(function (res) {
+      if (!res || seq !== navSeq) return;
+      busy = false;
+      if (!res.html || res.html.indexOf('class="app') === -1) return; // ajeeb response: wahi page, line kabhi nahi
+      var u = res.finalU;
+      u.searchParams.delete('saved'); // fix195 token URL mein nahi rehta
+      // Validation error par editor dobara render hota hai POST
+      // action URL par - editor URL (mode=edit) waisa hi rakho.
+      if (u.pathname === action.pathname && /[?&]mode=edit/.test(location.search)) {
+        u = new URL(location.pathname + location.search, location.href);
+      }
+      swap(res.html, u, true, false);
+      cache[u.pathname + u.search] = Promise.resolve(res.html);
+    }).catch(function () { if (seq === navSeq) busy = false; });
   });
   document.addEventListener('pointerdown', function (e) {
     if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; // fix200: editor input tap kabhi navigate/prefetch nahi
