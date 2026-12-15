@@ -883,6 +883,22 @@ final class BoardService {
      * as-is so validation rejects it — never silently guessed.
      */
     private static function normalizeAnalysisInput(array $input): array {
+        // fix220: real TikTok shows "Processing..." instead of a Total
+        // viewers number. Typing that exact text into the Total viewers
+        // (or its change) field must not fail numeric validation and
+        // reject the whole save — it means: no number yet, label
+        // 'Processing...'. '-'/'-%' likewise means no number.
+        foreach (['total_viewers', 'total_viewers_delta'] as $f) {
+            $v = trim((string)($input['metrics'][$f] ?? ''));
+            if (preg_match('/^processing\.?\.?\.?$/i', $v)) {
+                $input['metrics'][$f] = '';
+                $input['metrics']['total_viewers'] = '';
+                $input['metrics']['total_viewers_delta'] = '';
+                $input['metrics']['total_viewers_delta_label'] = 'Processing...';
+            } elseif (in_array($v, ['-', '-%'], true)) {
+                $input['metrics'][$f] = '';
+            }
+        }
         $numFields = ['views','likes','comments','shares','saves','new_followers',
             'total_viewers','total_viewers_delta',
             'watched_full_pct','avg_watched_pct'];
@@ -1537,7 +1553,9 @@ final class BoardService {
         try {
             // --- Views-over-time: 7 points over the first 7 days from
             // the posted date, weighted like a real launch spike. ---
-            if (empty($board['series']) && $views !== null && $views > 0) {
+            // fix220: a reviewed (user-saved) board never gets its views
+            // chart regenerated as placeholder decay, even if empty.
+            if (empty($board['series']) && empty($board['reviewed_at']) && $views !== null && $views > 0) {
                 $weights = [0.35, 0.25, 0.12, 0.10, 0.08, 0.06, 0.04];
                 $base = !empty($board['period_start']) ? strtotime((string)$board['period_start']) : time();
                 $pts = [];
@@ -1875,6 +1893,26 @@ final class BoardService {
                 $cur = [];
                 foreach ($input[$inKey] as $pt) $cur[] = (float)($pt[$isPct ? 'pct' : 'value'] ?? 0);
                 if (json_encode($cur) === json_encode(array_map('floatval', $vals))) continue;
+                // fix220 ROOT (graph regeneration): the typed textarea is
+                // PREFILLED with the stored points. When the user edits
+                // the data-point table or drags dots, the untouched
+                // textarea still holds the OLD (placeholder decay) values,
+                // which differ from the edited table — and the old code
+                // let typed win, regenerating the decay curve and losing
+                // the exact edited shape on every save. Typed values may
+                // only win when they were actually changed from the
+                // stored points AND (the typed field itself was touched
+                // OR the table still equals the stored points). An
+                // untouched prefill (= stored) never overwrites a
+                // table/drag edit.
+                $storedVals = [];
+                foreach (self::chartPoints($board, $kind) as $pt) $storedVals[] = (float)($pt[$isPct ? 'pct' : 'value'] ?? 0);
+                $typedChanged = json_encode($storedVals) !== json_encode(array_map('floatval', $vals));
+                $tableChanged = json_encode($storedVals) !== json_encode($cur);
+                $typedTouched = in_array('typed_values[' . $kind . ']', $touched, true)
+                    || in_array('typed_values.' . $kind, $touched, true);
+                if (!$typedChanged) continue;
+                if ($tableChanged && !$typedTouched) continue;
                 $rows = array_values($input[$inKey]);
                 $out = [];
                 foreach ($vals as $i => $v) {

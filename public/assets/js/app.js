@@ -157,7 +157,7 @@
 // fix218: comments sheet slide up video shrink top tap video slide down - v228.
 // fix217: max Apify public scraping + free-cap budget guard - v227.
 // fix216: loading line root khatam + instant navigation - v227.
-const SHELL_VERSION = 'insight-studio-v229';
+const SHELL_VERSION = 'insight-studio-v230';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -1541,6 +1541,8 @@ document.addEventListener('DOMContentLoaded', () => {
           });
         }
         markTouched(el);
+        const dpG = el.closest ? el.closest('.dp-group') : null;
+        if (dpG && dpG.dataset.kind) syncTyped(dpG.dataset.kind); // fix220
         // Posted-on and Updated-on are fully independent values: editing
         // one must never move the other (the old code copied posted_date
         // into metrics_updated_on on every keystroke).
@@ -1640,6 +1642,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (ins.length >= 2) rows.push({ a: ins[0].value, b: ins[1].value });
       });
       return rows;
+    };
+    // fix220: keep the prefilled typed-values textarea in sync with
+    // its data-point table. Untouched, it held the OLD placeholder
+    // values and overwrote table/drag edits on Save (graph decay
+    // regeneration). Server also guards this; sync keeps UI honest.
+    const syncTyped = (kind) => {
+      const map = { series: 'views', retention: 'retention', likes_series: 'likes' };
+      const tk = map[kind] || (kind && kind.indexOf('trend_') === 0 ? kind.slice(6) : null);
+      if (!tk) return;
+      const ta = document.getElementById('typed-' + tk);
+      if (ta) ta.value = readRows(kind).map((r) => r.b).filter((v) => v !== '').join(', ');
     };
     // REMAINING 2 (drift): a derived summary must be recomputed ONLY
     // when its curve rows change. A duration change rescales the chart
@@ -2882,6 +2895,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // are back in time order and the drag-dot data-i indexes match
       // their rows again.
       sortTableRows(kind);
+      syncTyped(kind); // fix220 drag shape must survive Save
       redrawChart(kind);
     };
     editor.addEventListener('pointerup', endDrag);
