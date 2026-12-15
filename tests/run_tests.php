@@ -475,10 +475,10 @@ check('p1: tempFill keeps every fetched vaultclips9 value and flags only the mis
 // the Step 1 random fills gave every profile a different roll (live:
 // 21.1K/-3/136, 1,269/43/372, 18.9K/-18/203), so the card never
 // matched real TikTok. The values stay Temporary placeholders.
-check('p7studio: tempFill seeds the Studio card with the ledger values (11000 / -1 / 49, +25% / 0% / -2%), still Temporary',
-    (int)($p1Filled[0]['studio_post_views'] ?? 0) === 11000 && (string)($p1Filled[0]['studio_post_views_delta'] ?? '') === '+25%'
-    && (int)($p1Filled[0]['studio_net_followers'] ?? 0) === -1 && (string)($p1Filled[0]['studio_net_followers_delta'] ?? '') === '0%'
-    && (int)($p1Filled[0]['studio_likes'] ?? 0) === 49 && (string)($p1Filled[0]['studio_likes_delta'] ?? '') === '-2%'
+check('p7studio: tempFill seeds the Studio card with the ledger values (19000 / 4 / 102, +73% / +0% / +112%, fix209 screenshot), still Temporary',
+    (int)($p1Filled[0]['studio_post_views'] ?? 0) === 19000 && (string)($p1Filled[0]['studio_post_views_delta'] ?? '') === '+73%'
+    && (int)($p1Filled[0]['studio_net_followers'] ?? 0) === 4 && (string)($p1Filled[0]['studio_net_followers_delta'] ?? '') === '+0%'
+    && (int)($p1Filled[0]['studio_likes'] ?? 0) === 102 && (string)($p1Filled[0]['studio_likes_delta'] ?? '') === '+112%'
     && in_array('studio_post_views', $p1Filled[1], true) && in_array('studio_net_followers', $p1Filled[1], true)
     && in_array('studio_likes', $p1Filled[1], true));
 // createFromReview + find round-trip, then the Edit Mode correction
@@ -544,9 +544,9 @@ check('p7studio: migrate() backfills random Temporary Studio values to the ledge
         $a = ProfileService::find($wid, $oldId);
         $b = ProfileService::find($wid, $userId);
         if ($a === null || $b === null) return false;
-        $aOk = (int)$a['studio_post_views'] === 11000 && (string)$a['studio_post_views_delta'] === '+25%'
-            && (int)$a['studio_net_followers'] === -1 && (string)$a['studio_net_followers_delta'] === '0%'
-            && (int)$a['studio_likes'] === 49 && (string)$a['studio_likes_delta'] === '-2%'
+        $aOk = (int)$a['studio_post_views'] === 19000 && (string)$a['studio_post_views_delta'] === '+73%'
+            && (int)$a['studio_net_followers'] === 4 && (string)$a['studio_net_followers_delta'] === '+0%'
+            && (int)$a['studio_likes'] === 102 && (string)$a['studio_likes_delta'] === '+112%'
             && in_array('studio_post_views', ProfileService::decodeTempFields($a), true)
             && ProfileService::isTemp($a);
         $bOk = (int)$b['studio_post_views'] === 3718 && (string)$b['studio_post_views_delta'] === '+59%'
@@ -629,11 +629,11 @@ check('p1: Studio Edit Mode renders the three number inputs + Save',
 // Step 7-studio: a never-edited (Temporary) profile renders the ledger
 // card — 11K ▲25% / -1 ▼0% / 49 ▼2% — the same numbers real TikTok shows.
 $p1StudioTempView = $renderStudio(array_merge($p1Filled[0], ['id' => $p1Id]), 'view');
-check('p7studio: Studio page renders the ledger card for a Temporary profile (11K ▲25% / -1 ▼0% / 49 ▼2%)',
-    str_contains($p1StudioTempView, '11K') && str_contains($p1StudioTempView, '-1')
-    && str_contains($p1StudioTempView, '▲') && str_contains($p1StudioTempView, '25%')
-    && str_contains($p1StudioTempView, '▼') && str_contains($p1StudioTempView, '0%')
-    && str_contains($p1StudioTempView, '2%'));
+check('p7studio: Studio page renders the ledger card for a Temporary profile (19K ▲73% / 4 ▲0% / 102 ▲112%, fix209)',
+    str_contains($p1StudioTempView, '19K') && str_contains($p1StudioTempView, '>4<')
+    && str_contains($p1StudioTempView, '▲') && str_contains($p1StudioTempView, '73%')
+    && str_contains($p1StudioTempView, '0%') && str_contains($p1StudioTempView, '102')
+    && str_contains($p1StudioTempView, '112%'));
 // Step 7-studio layout: the Analytics card is an <a> wrapping block
 // children — as inline it ignored its 12px margin, went full-bleed
 // (x=0) and cut the heading/numbers off at the left edge (user
@@ -899,14 +899,14 @@ check('p2: Overview seed has all 4 ranges with 6 tiles, 5 traffic rows, 6 series
     count($p2Seed) === 4 && isset($p2Seed['7d'], $p2Seed['28d'], $p2Seed['60d'], $p2Seed['365d'])
     && count($p2Seed['7d']['tiles']) === 6 && count($p2Seed['7d']['traffic']) === 5
     && count($p2Seed['7d']['series']) === 6);
-check('p2: Overview 7d seed matches the recording ledger (11.9K / 45 / 51 / 2 / 28 / $0.00, Nov 28 - Dec 4)',
-    ($p2Seed['7d']['tiles'][0]['raw'] ?? null) === 11900 && ($p2Seed['7d']['tiles'][1]['raw'] ?? null) === 45
-    && ($p2Seed['7d']['tiles'][2]['raw'] ?? null) === 51 && ($p2Seed['7d']['tiles'][3]['raw'] ?? null) === 2
-    && ($p2Seed['7d']['tiles'][4]['raw'] ?? null) === 28 && ($p2Seed['7d']['tiles'][5]['raw'] ?? null) === 0
-    && ($p2Seed['7d']['date_label'] ?? '') === 'Nov 28 - Dec 4'
+check('p2: Overview 7d seed matches the fix209 screenshot ledger (19.1K / 75 / 102 / 3 / 34 / $0.00, Dec 7 - Dec 13)',
+    ($p2Seed['7d']['tiles'][0]['raw'] ?? null) === 19100 && ($p2Seed['7d']['tiles'][1]['raw'] ?? null) === 75
+    && ($p2Seed['7d']['tiles'][2]['raw'] ?? null) === 102 && ($p2Seed['7d']['tiles'][3]['raw'] ?? null) === 3
+    && ($p2Seed['7d']['tiles'][4]['raw'] ?? null) === 34 && ($p2Seed['7d']['tiles'][5]['raw'] ?? null) === 0
+    && ($p2Seed['7d']['date_label'] ?? '') === 'Dec 7 - Dec 13'
     && ($p2Seed['7d']['traffic'][0]['label'] ?? '') === 'Search'
-    && abs((float)($p2Seed['7d']['traffic'][0]['pct'] ?? 0) - 98.6) < 0.01
-    && array_sum($p2Seed['7d']['series']['post_views']) === 11900);
+    && abs((float)($p2Seed['7d']['traffic'][0]['pct'] ?? 0) - 99.3) < 0.01
+    && array_sum($p2Seed['7d']['series']['post_views']) === 19140);
 check('p2: Overview 365d tiles carry no deltas (recording shows blank delta lines at 365d)',
     $p2Seed['365d']['tiles'][0]['delta_abs'] === null
     && $p2Seed['365d']['tiles'][0]['delta_pct'] === null
@@ -923,8 +923,8 @@ check('p2: overviewTileDisplay formats rewards as dollars and null as —',
 check('p2: overviewFor returns the seed (is_temp) when nothing is saved',
     (function () use ($p1Fixed): bool {
         $ov = ProfileService::overviewFor($p1Fixed, '7d');
-        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 11900
-            && ($ov['date_label'] ?? '') === 'Nov 28 - Dec 4';
+        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 19100
+            && ($ov['date_label'] ?? '') === 'Dec 7 - Dec 13';
     })());
 // Overview Editor Mode save: a valid 7d edit persists and clears Temporary for that range only.
 $p2Input = ['tiles' => [], 'traffic' => [], 'series' => []];
@@ -1002,9 +1002,9 @@ check('p2: Overview renders date pills, 6 Key-metrics tiles, chart, Traffic, Sea
     str_contains($p2AnView, '7 days') && str_contains($p2AnView, '28 days')
     && str_contains($p2AnView, '60 days') && str_contains($p2AnView, '365 days')
     && str_contains($p2AnView, 'Custom') && str_contains($p2AnView, 'Key metrics')
-    && str_contains($p2AnView, '11.9K') && str_contains($p2AnView, 'Nov 28 - Dec 4')
+    && str_contains($p2AnView, '19.1K') && str_contains($p2AnView, 'Dec 7 - Dec 13')
     && str_contains($p2AnView, 'pa-chart-svg') && str_contains($p2AnView, 'Traffic source')
-    && str_contains($p2AnView, '98.6%') && str_contains($p2AnView, 'Search queries')
+    && str_contains($p2AnView, '99.3%') && str_contains($p2AnView, 'Search queries')
     && str_contains($p2AnView, 'Each search query has low traffic at the moment')
     && str_contains($p2AnView, 'Want more traffic?')
     // fix101: Article link metrics exists ONLY as hidden skeleton card
@@ -1028,10 +1028,10 @@ check('fix79: Overview date pills render all 5 ranges with 7 days selected',
     str_contains($p2AnView, 'class="pa-pill on" data-pa-range="7d"')
     && str_contains($p2AnView, 'data-pa-range="28d"') && str_contains($p2AnView, 'data-pa-range="60d"')
     && str_contains($p2AnView, 'data-pa-range="365d"') && str_contains($p2AnView, 'data-pa-range="custom"'));
-check('fix79: Overview traffic renders 5 rows with bars (Search 98.6% first at 7d)',
+check('fix79: Overview traffic renders 5 rows with bars (Search 99.3% first at 7d, fix209)',
     substr_count($p2AnView, 'class="pa-traffic-row"') === 5
     && strpos($p2AnView, 'data-pa-traffic-label>Search<') < strpos($p2AnView, 'data-pa-traffic-label>Personal profile<')
-    && str_contains($p2AnView, 'style="width:98.6%"'));
+    && str_contains($p2AnView, 'style="width:99.3%"'));
 check('fix79: Overview chart uses the taller 560x320 viewBox (real chart ~195 CSS tall, not 128)',
     str_contains($p2AnView, '<svg id="pa-chart-svg" viewBox="0 0 560 320"'));
 check('fix79: Overview CSS matches real measurements (header 56, tiles tighter, traffic 14px, delta nowrap)',
@@ -1731,18 +1731,18 @@ check('p4: Viewers seed has all 4 ranges with tiles, series, gender, age (365d n
     && count($p4Seed['7d']['locations']) === 11 && count($p4Seed['7d']['most_active']['hours']) === 19
     && count($p4Seed['7d']['most_active']['days']) === 7 && count($p4Seed['7d']['creators']) === 4
     && count($p4Seed['7d']['posts']) === 7 && $p4Seed['365d']['age'] === null);
-check('p4: Viewers 7d ledger matches the frames (8.7K +3.9K +82.9% / 8.2K +4.4K +113.1%; Gender 43/55/2; Age 37.7/36.9/13.5/5.5/6.4; Egypt 12.9 top, Other 33.5 last)',
-    ($p4Seed['7d']['tiles'][0]['raw'] ?? null) === 8700 && ($p4Seed['7d']['tiles'][0]['delta_abs'] ?? '') === '+3.9K'
-    && ($p4Seed['7d']['tiles'][0]['delta_pct'] ?? '') === '+82.9%' && ($p4Seed['7d']['tiles'][1]['raw'] ?? null) === 8200
-    && ($p4Seed['7d']['tiles'][1]['delta_abs'] ?? '') === '+4.4K' && ($p4Seed['7d']['tiles'][1]['delta_pct'] ?? '') === '+113.1%'
-    && array_sum($p4Seed['7d']['series']['total']) === 12910 && array_sum($p4Seed['7d']['series']['new']) === 11270
-    && array_sum($p4Seed['7d']['series']['returning']) === 1640
-    && array_column($p4Seed['7d']['gender'], 'pct') == [43, 55, 2]
+check('p4: Viewers 7d ledger matches the fix209 screenshot (12.6K +2.4K +23.8% / 11K +2.7K +32.8%; Gender 45/53/2; Age 37.7/36.9/13.5/5.5/6.4; Egypt 12.9 top, Other 33.5 last)',
+    ($p4Seed['7d']['tiles'][0]['raw'] ?? null) === 12600 && ($p4Seed['7d']['tiles'][0]['delta_abs'] ?? '') === '+2.4K'
+    && ($p4Seed['7d']['tiles'][0]['delta_pct'] ?? '') === '+23.8%' && ($p4Seed['7d']['tiles'][1]['raw'] ?? null) === 11000
+    && ($p4Seed['7d']['tiles'][1]['delta_abs'] ?? '') === '+2.7K' && ($p4Seed['7d']['tiles'][1]['delta_pct'] ?? '') === '+32.8%'
+    && array_sum($p4Seed['7d']['series']['total']) === 14480 && array_sum($p4Seed['7d']['series']['new']) === 12630
+    && array_sum($p4Seed['7d']['series']['returning']) === 1850
+    && array_column($p4Seed['7d']['gender'], 'pct') == [45, 53, 2]
     && array_column($p4Seed['7d']['age'], 'pct') === [37.7, 36.9, 13.5, 5.5, 6.4]
     && ($p4Seed['7d']['locations'][0]['label'] ?? '') === 'Egypt' && abs((float)($p4Seed['7d']['locations'][0]['pct'] ?? 0) - 12.9) < 0.01
     && ($p4Seed['7d']['locations'][10]['label'] ?? '') === 'Other' && abs((float)($p4Seed['7d']['locations'][10]['pct'] ?? 0) - 33.5) < 0.01
     && abs(array_sum(array_column($p4Seed['7d']['locations'], 'pct')) - 100) < 0.01
-    && ($p4Seed['7d']['date_label'] ?? '') === 'Nov 28 - Dec 4'
+    && ($p4Seed['7d']['date_label'] ?? '') === 'Dec 7 - Dec 13'
     && ($p4Seed['7d']['most_active']['sentence'] ?? '') === 'In the last 7 days, your viewers were most active on Friday, between 9am to 10am.'
     && $p4Seed['7d']['most_active']['hours'][9] === 1280 && $p4Seed['7d']['most_active']['days'][4] === 262);
 check('p4: Viewers corrected ledger (28d Pakistan 18.6 not 18.4, US 17.6; 60d Pakistan 16.1 not 16.9; 365d Türkiye 14.6 not 14.4; Age 35–44 is 11.3 not 11.0)',
@@ -1754,8 +1754,8 @@ check('p4: Viewers corrected ledger (28d Pakistan 18.6 not 18.4, US 17.6; 60d Pa
     && abs(array_sum(array_column($p4Seed['28d']['age'], 'pct')) - 100) < 0.01
     && abs(array_sum(array_column($p4Seed['60d']['age'], 'pct')) - 100) < 0.01
     && ($p4Seed['365d']['tiles'][0]['delta_abs'] ?? null) === null && ($p4Seed['365d']['tiles'][1]['delta_abs'] ?? null) === null
-    && array_sum($p4Seed['28d']['series']['total']) === 75330 && array_sum($p4Seed['28d']['series']['new']) === 40620
-    && array_sum($p4Seed['60d']['series']['total']) === 287810 && array_sum($p4Seed['60d']['series']['new']) === 212530
+    && array_sum($p4Seed['28d']['series']['total']) === 14480 && array_sum($p4Seed['28d']['series']['new']) === 7800
+    && array_sum($p4Seed['60d']['series']['total']) === 265590 && array_sum($p4Seed['60d']['series']['new']) === 196050
     && array_sum($p4Seed['365d']['series']['total']) === 12300000 && array_sum($p4Seed['365d']['series']['new']) === 9200000);
 check('p4: Viewers cities match the frames (Egypt Cairo 56.6 / Alexandria 10.5 / Other 17.6; Pakistan 28d Khadro 85.6 — NOT Karachi; Romania 365d Iasi 10.0 — NOT Cluj-Napoca)',
     ($p4Seed['7d']['locations'][0]['cities'][0]['label'] ?? '') === 'Cairo' && abs((float)($p4Seed['7d']['locations'][0]['cities'][0]['pct'] ?? 0) - 56.6) < 0.01
@@ -1767,10 +1767,10 @@ check('p4: Viewers cities match the frames (Egypt Cairo 56.6 / Alexandria 10.5 /
 check('p4: viewersFor returns the seed (is_temp) when nothing is saved; 28d/365d New Y-axis is derived (never shown in the recording)',
     (function () use ($p1Fixed): bool {
         $v7 = ProfileService::viewersFor($p1Fixed, '7d');
-        if (($v7['is_temp'] ?? false) !== true || ($v7['tiles'][0]['raw'] ?? null) !== 8700) return false;
-        if (($v7['y_axis_new'] ?? []) !== ['2.8K', '1.9K', '933']) return false;
+        if (($v7['is_temp'] ?? false) !== true || ($v7['tiles'][0]['raw'] ?? null) !== 12600) return false;
+        if (($v7['y_axis_new'] ?? []) !== ['2.9K', '1.9K', '956']) return false;
         $v28 = ProfileService::viewersFor($p1Fixed, '28d');
-        if (($v28['y_axis_new'] ?? []) !== ['9.1K', '6.1K', '3K']) return false;
+        if (($v28['y_axis_new'] ?? []) !== ['1.8K', '1.2K', '590']) return false;
         $v365 = ProfileService::viewersFor($p1Fixed, '365d');
         if (($v365['y_axis_new'] ?? []) !== ['602.3K', '401.5K', '200.8K']) return false;
         // fix78: the 365d Age is no longer the honest empty state —
@@ -1819,7 +1819,7 @@ check('p4: a saved 7d Viewers is no longer Temporary, but 28d still is (per-rang
         if ($p4Saved === null) return false;
         $v7 = ProfileService::viewersFor($p4Saved, '7d');
         $v28 = ProfileService::viewersFor($p4Saved, '28d');
-        return ($v7['is_temp'] ?? true) === false && ($v7['tiles'][0]['raw'] ?? null) === 8800
+        return ($v7['is_temp'] ?? true) === false && ($v7['tiles'][0]['raw'] ?? null) === 12700
             && ($v28['is_temp'] ?? false) === true;
     })());
 check('p4: updateViewers rejects wrong day count; Age total != 100 bhi save (fix195 user rule)',
@@ -1844,7 +1844,7 @@ check('p4: Locations auto-sort desc on save with Other pinned last (Iraq 13% jum
         return ($locs[0]['label'] ?? '') === 'Iraq' && abs((float)($locs[0]['pct'] ?? 0) - 13.0) < 0.01
             && ($locs[count($locs) - 1]['label'] ?? '') === 'Other';
     })());
-check('p4: Gender Other auto remainder — editing Other does NOT adjust Female (Other auto 2, Female stays 55, fix206)',
+check('p4: Gender Other auto remainder — editing Other does NOT adjust Female (Other auto 2, Female stays 53, fix206+209)',
     (function () use ($p4Id, $p4Input, $wid): bool {
         $in = $p4Input;
         $in['gender'][2]['pct'] = '10';
@@ -1853,19 +1853,19 @@ check('p4: Gender Other auto remainder — editing Other does NOT adjust Female 
         if ($p === null) return false;
         $v = ProfileService::viewersFor($p, '7d');
         $g = $v['gender'] ?? [];
-        return abs((float)($g[2]['pct'] ?? 0) - 2) < 0.01 && abs((float)($g[1]['pct'] ?? 0) - 55) < 0.01;
+        return abs((float)($g[2]['pct'] ?? 0) - 2) < 0.01 && abs((float)($g[1]['pct'] ?? 0) - 53) < 0.01;
     })());
 // Viewers tab render (view mode, Viewers tab, 7d).
 $p4AnView = $renderAnalytics($p1Fixed, '7d', 'view', 'viewers');
-check('p4: Viewers tab renders Key metrics (8.7K/8.2K + deltas), the chart SVG, Gender/Age/Locations sub-tabs, and the donut',
+check('p4: Viewers tab renders Key metrics (12.6K/11K + deltas, fix209), the chart SVG, Gender/Age/Locations sub-tabs, and the donut',
     str_contains($p4AnView, 'data-pa-panel="viewers"') && str_contains($p4AnView, 'Total viewers')
-    && str_contains($p4AnView, '8.7K') && str_contains($p4AnView, '+3.9K') && str_contains($p4AnView, '+82.9%')
-    && str_contains($p4AnView, 'New viewers') && str_contains($p4AnView, '8.2K')
+    && str_contains($p4AnView, '12.6K') && str_contains($p4AnView, '+2.4K') && str_contains($p4AnView, '+23.8%')
+    && str_contains($p4AnView, 'New viewers') && str_contains($p4AnView, '11K')
     && str_contains($p4AnView, 'pa-viewers-chart-svg') && str_contains($p4AnView, 'Viewer insights')
     && str_contains($p4AnView, 'data-pa-viewers-sub="gender"') && str_contains($p4AnView, 'data-pa-viewers-sub="age"')
     && str_contains($p4AnView, 'data-pa-viewers-sub="locations"') && str_contains($p4AnView, 'class="donut"')
-    && str_contains($p4AnView, 'Male') && str_contains($p4AnView, '43%')
-    && str_contains($p4AnView, 'Female') && str_contains($p4AnView, '55%'));
+    && str_contains($p4AnView, 'Male') && str_contains($p4AnView, '45%')
+    && str_contains($p4AnView, 'Female') && str_contains($p4AnView, '53%'));
 check('p4: Viewers tab renders Locations top-5 + See more, Most active times (sentence + Hours/Days), Creators row, Posts list',
     str_contains($p4AnView, 'Egypt') && str_contains($p4AnView, '12.9%')
     && str_contains($p4AnView, 'See more') && str_contains($p4AnView, 'Most active times')
@@ -1933,7 +1933,7 @@ check('p4: Overview + Content still work after a Viewers save (seed rows, still 
         if ($p4Saved === null) return false;
         $ov = ProfileService::overviewFor($p4Saved, '7d');
         $c = ProfileService::contentFor($p4Saved, '7d');
-        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 11900
+        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 19100
             && ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) >= 3;
     })());
 // CDP-caught bugs (2026-12-06): (1) the Content sort-pill handler was
@@ -2162,9 +2162,9 @@ check('p5: Overview + Content + Viewers still work after a Followers save (seed 
         $ov = ProfileService::overviewFor($p5Saved, '7d');
         $c = ProfileService::contentFor($p5Saved, '7d');
         $v = ProfileService::viewersFor($p5Saved, '7d');
-        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 11900
+        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 19100
             && ($c['is_temp'] ?? false) === true && count($c['sorts']['views']) >= 3
-            && ($v['is_temp'] ?? false) === true && ($v['tiles'][0]['raw'] ?? null) === 8700;
+            && ($v['is_temp'] ?? false) === true && ($v['tiles'][0]['raw'] ?? null) === 12600;
     })());
 // Step-4-bug-1 class: every Followers handler is scoped to its own
 // panel (sub-pills, Most-active pills, tiles, sheet rows, date pills)
@@ -2208,7 +2208,7 @@ check('p5fix: updateOverview ignores a foreign vtiles[] and stores its own tiles
         $p = ProfileService::find($wid, $pxId);
         if ($p === null) return false;
         $ov = ProfileService::overviewFor($p, '7d');
-        return ($ov['tiles'][0]['raw'] ?? null) === 11900 && ($ov['tiles'][1]['raw'] ?? null) === 45;
+        return ($ov['tiles'][0]['raw'] ?? null) === 19100 && ($ov['tiles'][1]['raw'] ?? null) === 75;
     })());
 check('p5fix: updateViewers ignores a foreign tiles[] and stores its own vtiles[]',
     (function () use ($wid, $uid, $p1Review, $p4Input): bool {
@@ -2219,7 +2219,7 @@ check('p5fix: updateViewers ignores a foreign tiles[] and stores its own vtiles[
         $p = ProfileService::find($wid, $pxId);
         if ($p === null) return false;
         $v = ProfileService::viewersFor($p, '7d');
-        return ($v['tiles'][0]['raw'] ?? null) === 8800 && ($v['tiles'][1]['raw'] ?? null) === 8300;
+        return ($v['tiles'][0]['raw'] ?? null) === 12700 && ($v['tiles'][1]['raw'] ?? null) === 11100;
     })());
 
 // --- Profile Step 6 — Inspiration tab (spec §7, frames f_0436–f_0440) ---
@@ -2392,8 +2392,8 @@ check('p7: Overview + Viewers + Followers still work after a Content save (seed 
         $ov = ProfileService::overviewFor($p7Saved, '7d');
         $v = ProfileService::viewersFor($p7Saved, '7d');
         $f = ProfileService::followersFor($p7Saved, '7d');
-        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 11900
-            && ($v['is_temp'] ?? false) === true && ($v['tiles'][0]['raw'] ?? null) === 8700
+        return ($ov['is_temp'] ?? false) === true && ($ov['tiles'][0]['raw'] ?? null) === 19100
+            && ($v['is_temp'] ?? false) === true && ($v['tiles'][0]['raw'] ?? null) === 12600
             && ($f['is_temp'] ?? false) === true && ($f['tiles'][0]['raw'] ?? null) === 5229;
     })());
 
@@ -5249,7 +5249,7 @@ check('pwa: fix188 koi maskable icon nahi (splash maskable bara utha raha tha, s
     !$manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v218')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v219')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5934,7 +5934,7 @@ $shellHashes = [
     // fix198 (2026-12-14): full control admin panel + inbox search admin login - v208.
     'insight-studio-v210' => ['app.js' => '9cedba84817b3e58600e7ac06402546d', 'app.css' => '817ae80219cede40e5480dc31f8cdf04'],
     // fix208 (2026-12-15): days right gap axis numbers exact - v218.
-    'insight-studio-v218' => ['app.js' => 'dc92bfaa645b1cef6c16e3c9a288f253', 'app.css' => 'bc18407e6c3e46a5107836512955c8ad'],
+    'insight-studio-v219' => ['app.js' => 'f0cb32cf9f912b9dd3b5d37c2aeedb83', 'app.css' => 'bc18407e6c3e46a5107836512955c8ad'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -9038,8 +9038,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=218'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=219'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9077,8 +9077,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=218'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=219'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12673,7 +12673,7 @@ check('fix177: loading line full hide sab pages splash - reload/redirect/takeove
         && !str_contains($sw, 'self.skipWaiting()') && !str_contains($sw, 'self.clients.claim()')
         && str_contains($sw, "!res.redirected") && str_contains($sw, "c.put('/home', res)")
         && str_contains($i, "if (\$path === '/') \$path = '/home'")
-        && str_contains($sw, 'insight-studio-v218')
+        && str_contains($sw, 'insight-studio-v219')
         && substr_count(file_get_contents(__DIR__ . '/../views/layout.php'), "className='fx130-dots'") === 1
         && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "document.querySelector('.fx130-dots')");
 })());
@@ -12688,7 +12688,7 @@ check('fix179: splash logo size har mobile fit real jaisa - any icon padding zya
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
         && str_contains(file_get_contents(__DIR__ . '/../views/auth/login.php'), '/app-icons/logo.png')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219');
 })());
 
 check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 chota', (function (): bool {
@@ -12701,7 +12701,7 @@ check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 c
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '93e770fa7bd8a8d58f026cc97f87b99f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219');
 })());
 
 check('fix181: app icon logo real size splash chota barqarar - any-512 manifest mein nahi, 320 bara, maskable-512 chota', (function (): bool {
@@ -12726,7 +12726,7 @@ check('fix181: app icon logo real size splash chota barqarar - any-512 manifest 
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219');
 })());
 
 
@@ -12745,7 +12745,7 @@ check('fix182: Chrome header loading line khatam - standalone display_override, 
         && str_contains($sw, 'event.preloadResponse')
         && str_contains($sw, "cache.match(req, { ignoreSearch: true })")
         && str_contains($sw, "cache.match('/home')")
-        && str_contains($sw, 'insight-studio-v218');
+        && str_contains($sw, 'insight-studio-v219');
 })());
 
 
@@ -12767,7 +12767,7 @@ check('fix183: Studio open seedha no slide, back par right slide - loading seque
         && str_contains($js, "sp.classList.add('fx154-studio-load', 'fx154-tabs')")
         && str_contains($js, "sp.classList.add('fx154-cards-on'); }, 600)")
         && str_contains($js, "}, 1000); // fix174 1s baad page open")
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219');
 })());
 
 check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (function (): bool {
@@ -12781,7 +12781,7 @@ check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (fu
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219');
 })());
 
 check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (function (): bool {
@@ -12797,7 +12797,7 @@ check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (fu
         && str_contains($css, '.fx185-avatar{position:absolute;left:19px;left:4.78cqw;top:92px;top:23.46cqw')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-head-real.jpg')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-list-real.jpg')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219');
 })());
 
 check('fix186: app icon logo real size splash chota barqarar manifest decouple', (function (): bool {
@@ -12813,7 +12813,7 @@ check('fix186: app icon logo real size splash chota barqarar manifest decouple',
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219');
 })());
 
 check('fix188: splash chota centre restore + app icon logo bara centre - sirf any icons, maskable khatam', (function (): bool {
@@ -12832,7 +12832,7 @@ check('fix188: splash chota centre restore + app icon logo bara centre - sirf an
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219');
 })());
 
 check('fix189: splash aur app icon ALAG systems - dono ke ink fraction + centre pin, ek bigde to test pakde', (function (): bool {
@@ -12887,7 +12887,7 @@ check('fix190: app icon logo mamuli minimum chota splash lock', (function (): bo
         && md5_file($dir . 'icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file($dir . 'icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file($dir . 'apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219');
 })());
 
 check('fix191: Studio header Posts LIVE tabs foran loading sirf neeche', (function (): bool {
@@ -12919,7 +12919,7 @@ check('fix192: app icon logo aur mamuli minimum chota splash lock', (function ()
         && md5_file($dir . 'icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file($dir . 'icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file($dir . 'apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219');
 })());
 
 check('fix194: editor save permanent har jagah - POST par SW+SPA cache purge, analytics exact match', (function (): bool {
@@ -12941,7 +12941,7 @@ check('fix194: editor save permanent har jagah - POST par SW+SPA cache purge, an
         && str_contains($sw, 'res.ok && !res.redirected')
         && str_contains($js, '__fxClearSpaCache')
         && str_contains($js, "method !== 'GET'")
-        && str_contains($sw, 'insight-studio-v218');
+        && str_contains($sw, 'insight-studio-v219');
 })());
 
 
@@ -13189,7 +13189,7 @@ check('fix195: SW saved token network-first fresh, clean URL cache', (function (
     $sw = file_get_contents(__DIR__ . '/../public/sw.js');
     return str_contains($sw, "url.searchParams.has('saved')")
         && str_contains($sw, "clean.searchParams.delete('saved')")
-        && str_contains($sw, 'insight-studio-v218');
+        && str_contains($sw, 'insight-studio-v219');
 })());
 check('fix195: player likes/saves edit mode mein toggle nahi, input tap sirf input', (function (): bool {
     $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
@@ -13222,8 +13222,8 @@ check('fix196: board details save bhi saved-token fresh view', (function (): boo
     return substr_count($idx, 'redirect(fx195_saved(') >= 8;
 })());
 check('fix196: CACHE v206 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v218'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v219'");
 })());
 
 // --- fix197 (2026-12-14): background audio band + thumbnail instant play ---
@@ -13245,8 +13245,8 @@ check('fix197: thumbnail click instant play, pause button show na ho', (function
         && str_contains($pf, 'st.userPaused = true; video.pause();');
 })());
 check('fix197: CACHE v207 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v218'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v219'");
 })());
 
 // --- fix198 (2026-12-14): full control admin panel + inbox search admin login ---
@@ -13310,12 +13310,12 @@ check('fix202: delta colour real blue correction green khatam + CACHE v212 + spl
         && str_contains($css, '.pa-delta.up .pa-tri{background:#0374d8}')
         && !str_contains($css, '#00a86b')
         && str_contains($css, '.pa-delta.down{color:#a0a4a8}')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix198: CACHE v209 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v218'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v219'");
 })());
 
 // --- fix199 (2026-12-14): admin har page har section har tab full control ---
@@ -13368,8 +13368,8 @@ check('fix199: page map har section + gates + inbox chat edit + splash lock', (f
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix199: CACHE v209 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v218'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v219'");
 })());
 
 
@@ -13393,8 +13393,8 @@ check('fix200: Save ke baad view mode mein Analytics card phir link hai', (funct
 check('fix200: input tap SPA navigate/prefetch nahi + CACHE v210 + splash lock', (function (): bool {
     $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
     return substr_count($js, "closest('input,textarea,select,[contenteditable]')") >= 2
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
-        && str_contains($js, "const SHELL_VERSION = 'insight-studio-v218'")
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+        && str_contains($js, "const SHELL_VERSION = 'insight-studio-v219'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13413,8 +13413,8 @@ check('fix201: date mamuli bold + delta blue arrow/size ek jaisa + CACHE v212 + 
         && str_contains($css, '.pa-date-in{width:100%;box-sizing:border-box;margin:2px 0 8px;font-size:13px;font-weight:500')
         && str_contains($css, '.pa-delta.up{color:#0374d8}')
         && str_contains($css, '.pa-panel .pa-tile .pa-delta{font-size:13px;font-weight:600;line-height:15px;gap:4px}')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v218'")
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v219'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13424,9 +13424,9 @@ check('fix201: date mamuli bold + delta blue arrow/size ek jaisa + CACHE v212 + 
 check('fix203: viewers graph seed exact (series/axis/chart dates, tiles+date untouched)', (function (): bool {
     $seed = ProfileService::viewersSeed();
     $expect = [
-        '7d' => ['2026-12-06', '2026-12-12', 'Dec 6', 'Dec 12', ['3.2K', '2.2K', '1.1K'], 7, 1430, 2810, 12910],
-        '28d' => ['2026-11-15', '2026-12-12', 'Nov 15', 'Dec 12', ['16.9K', '11.3K', '5.6K'], 28, 11720, 2800, 75330],
-        '60d' => ['2026-10-14', '2026-12-12', 'Oct 14', 'Dec 12', ['32K', '21.4K', '10.7K'], 60, 28100, 2780, 287810],
+        '7d' => ['2026-12-07', '2026-12-13', 'Dec 7', 'Dec 13', ['3.3K', '2.2K', '1.1K'], 7, 1150, 2880, 14480],
+        '28d' => ['2026-12-07', '2026-12-13', 'Dec 7', 'Dec 13', ['3.3K', '2.2K', '1.1K'], 7, 1150, 2880, 14480],
+        '60d' => ['2026-10-15', '2026-12-13', 'Oct 15', 'Dec 13', ['22.4K', '14.9K', '7.5K'], 60, 14950, 2840, 265590],
     ];
     foreach ($expect as $range => [$cs, $ce, $xs, $xe, $axis, $n, $first, $last, $sum]) {
         $d = $seed[$range] ?? null;
@@ -13441,10 +13441,10 @@ check('fix203: viewers graph seed exact (series/axis/chart dates, tiles+date unt
             if (($d['series']['new'][$i] ?? 0) + ($d['series']['returning'][$i] ?? 0) !== $v) return false;
         }
     }
-    return ($seed['7d']['tiles'][0]['raw'] ?? null) === 8700
-        && ($seed['7d']['date_label'] ?? '') === 'Nov 28 - Dec 4'
-        && ($seed['28d']['tiles'][0]['raw'] ?? null) === 55900
-        && ($seed['60d']['tiles'][0]['raw'] ?? null) === 326100;
+    return ($seed['7d']['tiles'][0]['raw'] ?? null) === 12600
+        && ($seed['7d']['date_label'] ?? '') === 'Dec 7 - Dec 13'
+        && ($seed['28d']['tiles'][0]['raw'] ?? null) === 59000
+        && ($seed['60d']['tiles'][0]['raw'] ?? null) === 205900;
 })());
 check('fix203: stored blob graph correction once, baqi user data + later edit permanent', (function () use ($pdo): bool {
     $row = $pdo->query('SELECT id, viewers_7d, viewers_28d, viewers_60d FROM profiles ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
@@ -13488,8 +13488,8 @@ check('fix203: stored blob graph correction once, baqi user data + later edit pe
     }
 })());
 check('fix203: CACHE v213 + splash lock', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v218'")
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v219'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13579,8 +13579,8 @@ check('fix204: country/city add-remove Viewers+Followers save permanent, Other l
     }
 })());
 check('fix207: CACHE v217 + splash lock', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v218'")
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v219'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13628,7 +13628,7 @@ check('fix208: days right gap last bar + axis numbers exact viewers+followers', 
     return str_contains($css, '.pa-viewers-bars .pa-axis-label,.pa-followers-bars .pa-axis-label{fill:#595959;font-weight:500}')
         && str_contains($css, '.pa-viewers-bars .pa-axis-label,.pa-followers-bars .pa-axis-label{font-size:21px}')
         && str_contains($db, '_ma_fix208')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v218')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix206: Locations Other auto remainder 100 viewers+followers editor', (function (): bool {
@@ -13653,6 +13653,80 @@ check('fix206: Locations Other auto remainder 100 viewers+followers editor', (fu
     foreach ($locs as $l) if ($l['label'] === 'Pakistan') $pak = $l;
     return $other['label'] === 'Other' && $other['pct'] === 44.5
         && $pak !== null && end($pak['cities'])['pct'] === 40.0;
+})());
+
+// --- fix209 (2026-12-15): Studio + Overview 7d + Viewers 7/28/60 exact screenshots ---
+check('fix209: seeds exact screenshots (studio ledger, overview 7d, viewers tiles/date/axis/gender)', (function (): bool {
+    $ov = ProfileService::overviewSeed()['7d'];
+    if (($ov['date_label'] ?? '') !== 'Dec 7 - Dec 13' || ($ov['y_axis'] ?? []) !== ['4.9K', '3.3K', '1.6K']
+        || ($ov['tiles'][0]['display'] ?? '') !== '19.1K' || ($ov['tiles'][0]['delta_abs'] ?? '') !== '+8.1K'
+        || ($ov['tiles'][1]['raw'] ?? null) !== 75 || ($ov['tiles'][2]['raw'] ?? null) !== 102
+        || abs((float)($ov['traffic'][0]['pct'] ?? 0) - 99.3) >= 0.01 || empty($ov['_fix209'])) return false;
+    $v = ProfileService::viewersSeed();
+    $expect = [
+        '7d' => ['Dec 7 - Dec 13', '12.6K', '+2.4K', '11K', '+2.7K', ['3.3K', '2.2K', '1.1K']],
+        '28d' => ['Nov 16 - Dec 13', '59K', '-50.8K', '31.8K', '-30.6K', ['3.3K', '2.2K', '1.1K']],
+        '60d' => ['Oct 15 - Dec 13', '205.9K', '-846.5K', '152K', '-257.8K', ['22.4K', '14.9K', '7.5K']],
+    ];
+    foreach ($expect as $r => [$date, $t0, $d0, $t1, $d1, $axis]) {
+        $d = $v[$r];
+        if (($d['date_label'] ?? '') !== $date || ($d['tiles'][0]['display'] ?? '') !== $t0
+            || ($d['tiles'][0]['delta_abs'] ?? '') !== $d0 || ($d['tiles'][1]['display'] ?? '') !== $t1
+            || ($d['tiles'][1]['delta_abs'] ?? '') !== $d1 || ($d['y_axis_total'] ?? []) !== $axis
+            || array_column($d['gender'], 'pct') != [45, 53, 2] || empty($d['_fix209'])) return false;
+        foreach ($d['series']['total'] as $i => $val) {
+            if (($d['series']['new'][$i] ?? 0) + ($d['series']['returning'][$i] ?? 0) !== $val) return false;
+        }
+    }
+    $db = file_get_contents(__DIR__ . '/../src/Database.php');
+    $svc = file_get_contents(__DIR__ . '/../src/ProfileService.php');
+    return str_contains($db, 'fix209_studio') && str_contains($svc, "19000")
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v219')
+        && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
+})());
+check('fix209: stored blob correction once, age/locations untouched, later edit permanent', (function () use ($pdo): bool {
+    $row = $pdo->query('SELECT id, overview_7d, viewers_7d, viewers_28d, viewers_60d FROM profiles ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+    if (!$row) return false;
+    $pid = (int)$row['id'];
+    try {
+        $ovSeed = ProfileService::overviewSeed()['7d'];
+        $ov = $ovSeed; unset($ov['_fix209']);
+        $ov['tiles'][0]['raw'] = 424242; $ov['date_label'] = 'Old date';
+        $pdo->prepare('UPDATE profiles SET overview_7d=? WHERE id=?')->execute([json_encode($ov), $pid]);
+        $vSeed = ProfileService::viewersSeed();
+        foreach (['7d', '28d', '60d'] as $r) {
+            $blob = $vSeed[$r]; unset($blob['_fix209']);
+            $blob['tiles'][0]['raw'] = 424242; $blob['date_label'] = 'Old date';
+            $blob['gender'][0]['pct'] = 44; $blob['age'][0]['pct'] = 11.1;
+            $blob['locations'][0]['label'] = 'Userland'; $blob['_edited'] = true;
+            $pdo->prepare("UPDATE profiles SET viewers_{$r}=? WHERE id=?")->execute([json_encode($blob), $pid]);
+        }
+        Database::migrate();
+        $p = $pdo->query('SELECT * FROM profiles WHERE id=' . $pid)->fetch(PDO::FETCH_ASSOC);
+        $ovNow = ProfileService::overviewFor($p, '7d');
+        if (($ovNow['tiles'][0]['raw'] ?? null) !== 19100 || ($ovNow['date_label'] ?? '') !== 'Dec 7 - Dec 13'
+            || empty($ovNow['_fix209'])) return false;
+        foreach (['7d', '28d', '60d'] as $r) {
+            $d = ProfileService::viewersFor($p, $r);
+            if (($d['tiles'][0]['raw'] ?? null) !== $vSeed[$r]['tiles'][0]['raw']
+                || ($d['date_label'] ?? '') !== $vSeed[$r]['date_label']
+                || (float)($d['gender'][0]['pct'] ?? 0) !== 45.0
+                || (float)($d['age'][0]['pct'] ?? 0) !== 11.1
+                || ($d['locations'][0]['label'] ?? '') !== 'Userland'
+                || empty($d['_fix209'])) return false;
+        }
+        // Later user edit (mark present) must survive migrate.
+        $blob = json_decode((string)$p['viewers_7d'], true);
+        $blob['tiles'][0]['raw'] = 777777; $blob['date_label'] = 'User new date';
+        $pdo->prepare('UPDATE profiles SET viewers_7d=? WHERE id=?')->execute([json_encode($blob), $pid]);
+        Database::migrate();
+        $p2 = $pdo->query('SELECT * FROM profiles WHERE id=' . $pid)->fetch(PDO::FETCH_ASSOC);
+        $d2 = ProfileService::viewersFor($p2, '7d');
+        return ($d2['tiles'][0]['raw'] ?? null) === 777777 && ($d2['date_label'] ?? '') === 'User new date';
+    } finally {
+        $pdo->prepare('UPDATE profiles SET overview_7d=?, viewers_7d=?, viewers_28d=?, viewers_60d=? WHERE id=?')
+            ->execute([$row['overview_7d'], $row['viewers_7d'], $row['viewers_28d'], $row['viewers_60d'], $pid]);
+    }
 })());
 
 echo "\n{$passed} passed, {$failed} failed.\n";

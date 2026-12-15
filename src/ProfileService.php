@@ -466,12 +466,12 @@ final class ProfileService {
         // disagreed with the Overview tab (11.9K). The ledger values
         // are still Temporary placeholders until the user corrects
         // them in Studio Editor Mode.
-        $fill('studio_post_views', 11000);
-        $fill('studio_post_views_delta', '+25%');
-        $fill('studio_net_followers', -1);
-        $fill('studio_net_followers_delta', '0%');
-        $fill('studio_likes', 49);
-        $fill('studio_likes_delta', '-2%');
+        $fill('studio_post_views', 19000);
+        $fill('studio_post_views_delta', '+73%');
+        $fill('studio_net_followers', 4);
+        $fill('studio_net_followers_delta', '+0%');
+        $fill('studio_likes', 102);
+        $fill('studio_likes_delta', '+112%');
         return [$f, array_values(array_unique($temp))];
     }
 

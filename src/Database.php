@@ -223,9 +223,9 @@ final class Database {
         // users table is missing, i.e. first setup.)
         if (in_array('studio_post_views', $pcols, true)) {
             $studioLedger = [
-                'studio_post_views' => 11000, 'studio_post_views_delta' => '+25%',
-                'studio_net_followers' => -1, 'studio_net_followers_delta' => '0%',
-                'studio_likes' => 49, 'studio_likes_delta' => '-2%',
+                'studio_post_views' => 19000, 'studio_post_views_delta' => '+73%',
+                'studio_net_followers' => 4, 'studio_net_followers_delta' => '+0%',
+                'studio_likes' => 102, 'studio_likes_delta' => '+112%',
             ];
             foreach (self::pdo()->query('SELECT id, temp_fields, studio_post_views, studio_post_views_delta, studio_net_followers, studio_net_followers_delta, studio_likes, studio_likes_delta FROM profiles')->fetchAll() as $prow) {
                 $ptemp = json_decode((string)($prow['temp_fields'] ?? ''), true);
@@ -301,6 +301,67 @@ final class Database {
                     $fx208Data['_ma_fix208'] = true;
                     self::pdo()->prepare("UPDATE profiles SET {$fx208Col}=? WHERE id=?")
                         ->execute([json_encode($fx208Data), $fx208Row['id']]);
+                }
+            }
+        }
+
+        // fix209 (2026-12-15): Studio + Overview 7d + Viewers
+        // 7d/28d/60d exact from the user's real TikTok screenshots
+        // 97083-97087 (user: Editor Mode mein edit karke exact kar
+        // do). Stored blobs seed ko override karte hain, is liye
+        // one-time correction: Overview/Viewers blobs mein sirf
+        // screenshot wale fields (date/tiles/deltas/axis/graph/
+        // gender/traffic) seed se set, _fix209 mark — baad ke
+        // Editor Mode edits kabhi overwrite nahi honge (seeds
+        // mark carry karte hain). Age/Locations/Most active/
+        // Creators/Posts untouched. Studio card columns ka koi
+        // blob mark nahi, is liye settings flag one-time gate hai;
+        // flag ke baad Studio Editor edits permanent rahenge.
+        // No backup request: migrate() boot par restore ke baad
+        // re-apply karta hai jab tak marked data backup mein na ho.
+        if (in_array('studio_post_views', $pcols, true)) {
+            self::pdo()->exec("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT (datetime('now')))");
+            $fx209Flag = self::pdo()->query("SELECT value FROM settings WHERE key='fix209_studio'")->fetchColumn();
+            if ($fx209Flag === false) {
+                self::pdo()->exec("UPDATE profiles SET studio_post_views=19000, studio_post_views_delta='+73%', studio_net_followers=4, studio_net_followers_delta='+0%', studio_likes=102, studio_likes_delta='+112%'");
+                self::pdo()->prepare("INSERT INTO settings (key, value) VALUES ('fix209_studio', '1') ON CONFLICT(key) DO UPDATE SET value='1'")
+                    ->execute();
+            }
+        }
+        if (in_array('overview_7d', $pcols, true) && is_file(APP_ROOT . '/src/overview_seed.php')) {
+            $fx209Ov = (require APP_ROOT . '/src/overview_seed.php')['7d'] ?? null;
+            if (is_array($fx209Ov)) {
+                $fx209Rows = self::pdo()->query("SELECT id, overview_7d AS blob FROM profiles WHERE overview_7d IS NOT NULL AND overview_7d != ''")->fetchAll();
+                foreach ($fx209Rows as $fx209Row) {
+                    $fx209Data = json_decode((string)$fx209Row['blob'], true);
+                    if (!is_array($fx209Data) || !empty($fx209Data['_fix209'])) continue;
+                    foreach (['date_label', 'chart_start', 'chart_end', 'x_start', 'x_end', 'y_axis', 'tiles', 'traffic', 'series'] as $fx209Key) {
+                        $fx209Data[$fx209Key] = $fx209Ov[$fx209Key] ?? null;
+                    }
+                    unset($fx209Data['chart_labels'], $fx209Data['series_labels']);
+                    $fx209Data['_fix209'] = true;
+                    self::pdo()->prepare("UPDATE profiles SET overview_7d=? WHERE id=?")
+                        ->execute([json_encode($fx209Data), $fx209Row['id']]);
+                }
+            }
+        }
+        if (in_array('viewers_7d', $pcols, true) && is_file(APP_ROOT . '/src/viewers_seed.php')) {
+            $fx209Seed = require APP_ROOT . '/src/viewers_seed.php';
+            foreach (['7d', '28d', '60d'] as $fx209Range) {
+                $fx209Col = 'viewers_' . $fx209Range;
+                if (!in_array($fx209Col, $pcols, true)) continue;
+                $fx209Src = $fx209Seed[$fx209Range] ?? null;
+                if (!is_array($fx209Src)) continue;
+                $fx209Rows = self::pdo()->query("SELECT id, {$fx209Col} AS blob FROM profiles WHERE {$fx209Col} IS NOT NULL AND {$fx209Col} != ''")->fetchAll();
+                foreach ($fx209Rows as $fx209Row) {
+                    $fx209Data = json_decode((string)$fx209Row['blob'], true);
+                    if (!is_array($fx209Data) || !empty($fx209Data['_fix209'])) continue;
+                    foreach (['date_label', 'chart_start', 'chart_end', 'x_start', 'x_end', 'y_axis_total', 'y_axis_new', 'tiles', 'series', 'gender'] as $fx209Key) {
+                        $fx209Data[$fx209Key] = $fx209Src[$fx209Key] ?? null;
+                    }
+                    $fx209Data['_fix209'] = true;
+                    self::pdo()->prepare("UPDATE profiles SET {$fx209Col}=? WHERE id=?")
+                        ->execute([json_encode($fx209Data), $fx209Row['id']]);
                 }
             }
         }
