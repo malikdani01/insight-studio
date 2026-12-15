@@ -102,7 +102,15 @@ function fmt_views_headline($v): string {
     if ($v === null || $v === '') return '—';
     $v = (float)$v;
     if ($v >= 1000000) return trim_num($v / 1000000) . 'M';
-    if ($v >= 1000) return (string)(int)($v / 1000) . 'K';
+    if ($v >= 10000) return (string)(int)($v / 1000) . 'K';
+    return number_format((int)$v); // fix219 header: 2,568 full
+}
+/** Key metrics Video views tile: 2,568 -> 2.6K, 2,216 -> 2.2K. */
+function fmt_views_tile($v): string {
+    if ($v === null || $v === '') return '—';
+    $v=(float)$v;
+    if ($v >= 1000000) return trim_num($v/1000000).'M';
+    if ($v >= 1000) return trim_num(round($v/100)/10).'K';
     return number_format((int)$v);
 }
 /**
@@ -200,7 +208,7 @@ function fmt_play_time($s): string {
         if ($h < 100) return "{$h}h:" . str_pad((string)$m, 2, '0', STR_PAD_LEFT) . 'm:' . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT) . 's';
         return "{$h}h:" . str_pad((string)$m, 2, '0', STR_PAD_LEFT) . 'm';
     }
-    return "{$m}m:" . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT) . 's';
+    return "0h:" . str_pad((string)$m, 2, '0', STR_PAD_LEFT) . 'm:' . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT) . 's'; // fix219 real 0h:22m:36s
 }
 /** Human-readable source label. Never claim manual/demo data is TikTok-verified. */
 function source_label(string $type, string $storedLabel = ''): string {

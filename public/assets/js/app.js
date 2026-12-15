@@ -157,7 +157,7 @@
 // fix218: comments sheet slide up video shrink top tap video slide down - v228.
 // fix217: max Apify public scraping + free-cap budget guard - v227.
 // fix216: loading line root khatam + instant navigation - v227.
-const SHELL_VERSION = 'insight-studio-v228';
+const SHELL_VERSION = 'insight-studio-v229';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -2230,7 +2230,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // Round 45: trendMax takes the kind — the views chart's axis
         // carries 1/7 headroom (27.8K for a 24,300 data max), the
         // per-series charts use the data max.
-        const max = trendMax(vals, trendName);
+        let yOver0 = []; try { yOver0 = JSON.parse(svg.dataset.yLabels || '[]'); } catch (e) {}
+        const axisTop = parseFloat(String(yOver0[0] || '').replace(/[^0-9.]/g, ''));
+        const max = axisTop > 0 ? axisTop : trendMax(vals, trendName); // fix219 exact axis scale
         const vb = svg.viewBox.baseVal;
         const W = vb.width || 640, H = vb.height || 180, pad = 8;
         const xs = sorted.map((_, i) => pad + (i / (sorted.length - 1)) * (W - 2 * pad - CHART_RM));
@@ -2760,7 +2762,9 @@ document.addEventListener('DOMContentLoaded', () => {
       // the line's other vertices jumped with it. trendMax takes
       // the kind, so the frozen scale carries the views 8/7 headroom
       // (Round 45); the retention/likes branch never reads it.
-      drag.max0 = trendMax(rows.map(r => parseFloat(r.b) || 0), kind);
+      let yOverD = []; try { yOverD = JSON.parse(svg.dataset.yLabels || '[]'); } catch (e) {}
+      const axisTopD = parseFloat(String(yOverD[0] || '').replace(/[^0-9.]/g, ''));
+      drag.max0 = axisTopD > 0 ? axisTopD : trendMax(rows.map(r => parseFloat(r.b) || 0), kind); // fix219
       // Round 36: the hit circle stays under the finger for the whole
       // drag — it is moved with its dot below, so the touch never
       // leaves the touch-action:none element and the page never

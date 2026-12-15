@@ -166,7 +166,7 @@ $audEditor = function (string $kind, array $rows, array $defaults = [], bool $te
         $grid = $reorder ? ' style="grid-template-columns:28px 24px 24px minmax(0,1fr) 88px"' : '';
         $out .= '<div class="ed-row"' . $grid . '><button type="button" class="ed-del" title="Delete row">✕</button>' . $move
             . '<input class="in ed-label' . $tc . '" name="audience[' . e($kind) . '][label][]" value="' . e((string)($r['label'] ?? '')) . '" placeholder="Label">'
-            . '<input class="in ed-val' . $tc . '" name="audience[' . e($kind) . '][pct][]" type="text" inputmode="decimal" value="' . e($fmtN($r['pct'] ?? null)) . '" placeholder="0">'
+            . '<input class="in ed-val' . $tc . '" name="audience[' . e($kind) . '][pct][]" type="text" inputmode="decimal" value="' . e((isset($r['pct']) && is_numeric($r['pct']) && (float)$r['pct'] < 0) ? '-' : $fmtN($r['pct'] ?? null)) . '" placeholder="0">'
             . '<div class="ed-bar"><div class="ed-bar-fill" style="width:' . e((string)$w) . '%"></div></div></div>';
     }
     $out .= '<button type="button" class="btn btn-addrow dp-add" data-table="' . e($kind) . '">+ Add row</button></div>';
@@ -559,7 +559,7 @@ $emptyTab = function (string $what) use ($board): string {
            chart below to that metric's 7-day trend (?tile=). The blue
            border + tint (class "first") moves to the tapped tile. */ ?>
       <?php $tileVals = [
-          'views' => metric_or_na($m['views'] ?? null, fn($v) => fmt_views_headline($v)),
+          'views' => metric_or_na($m['views'] ?? null, fn($v) => fmt_views_tile($v)),
           'total_play' => metric_or_na($m['total_play_time_s'] ?? null, fn($v) => fmt_play_time($v)),
           'avg_watch' => metric_or_na($m['avg_watch_time_s'] ?? null, fn($v) => fmt_duration($v)),
           'watched_full' => metric_or_na($m['watched_full_pct'] ?? null, fn($v) => rtrim(rtrim(number_format((float)$v, 2), '0'), '.') . '%'),
@@ -675,7 +675,7 @@ $emptyTab = function (string $what) use ($board): string {
 <div class="bp-card bp-search-card">
   <div class="bp-card-head"><h2>Search queries</h2><span class="bp-info" title="Search queries">ⓘ</span><?= $edit ? $provBadge(['search']) : '' ?></div>
   <?php if (!empty($board['search'])): ?><?= Chart::bars($board['search'], false, true) ?>
-  <?php elseif (!$edit): ?><p class="bp-sub">Each search query has low traffic at the moment. <span class="na"><?= e(na()) ?></span></p><?php endif; ?>
+  <?php elseif (!$edit): ?><p class="bp-sub">Each search query has low traffic at the moment. Information will be available once at least 1 query has enough traffic.</p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $dpTable('search', $board['search'], 'Query', '%', 'label', 'pct', 'text', BoardService::sectionIsTemporary($src, ['search']), false) ?>
     <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="search">+ Add query</button>
@@ -738,6 +738,7 @@ $emptyTab = function (string $what) use ($board): string {
       $deltaCls = $deltaVal > 0 ? '' : ($deltaVal < 0 ? ' bp-delta-neg' : ' bp-delta-zero'); ?>
       <p class="bp-delta<?= $deltaCls ?>"><?php if ($deltaVal != 0): ?><span class="bp-delta-ic" aria-hidden="true"><?= $deltaVal > 0 ? '↑' : '↓' ?></span> <?php endif; ?><span class="bp-delta-txt"><?= $deltaSign ?><?= e(fmt_axis(abs($deltaVal))) ?> (<?= e($deltaLabel) ?>)</span></p>
     <?php endif; ?>
+  <?php elseif (!$edit && ($m['total_viewers_delta_label'] ?? '') === 'Processing...'): ?><p class="bp-sub">Processing...</p>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <div class="grid2">
@@ -758,10 +759,11 @@ $emptyTab = function (string $what) use ($board): string {
     $hasVt = !empty($vt);
   ?>
   <?php if ($hasVt): foreach ([['New viewers', 'Returning viewers'], ['Non-followers', 'Followers']] as [$a, $b]): $rows = $pick($a, $b); if ($rows): ?>
+    <?php $neg = (float)$rows[0]['pct'] < 0; ?>
     <div class="bp-seg">
-      <div class="bp-seg-head"><span><?= e($trimPct($rows[0]['pct'])) ?></span> <span><?= count($rows) > 1 ? e($trimPct($rows[1]['pct'])) : '' ?></span></div>
-      <div class="bp-seg-bar"><span class="bp-seg-a" style="width:<?= e((string)max(0, min(100, (float)$rows[0]['pct']))) ?>%"></span><?php if (count($rows) > 1): ?><span class="bp-seg-b<?= ((float)$rows[0]['pct'] > 0 && (float)$rows[1]['pct'] > 0) ? ' bp-seg-cut' : '' ?>" style="width:<?= e((string)max(0, min(100, (float)$rows[1]['pct']))) ?>%"></span><?php endif; ?></div>
-      <div class="bp-seg-labels"><span><?= e($rows[0]['label']) ?></span> <span><?= count($rows) > 1 ? e($rows[1]['label']) : '' ?></span></div>
+      <div class="bp-seg-head"><span><?= $neg ? '-%' : e($trimPct($rows[0]['pct'])) ?></span> <span><?= count($rows) > 1 ? ((float)$rows[1]['pct'] < 0 ? '-%' : e($trimPct($rows[1]['pct']))) : '' ?></span></div>
+      <div class="bp-seg-bar"><span class="bp-seg-a" style="width:<?= $neg ? '50' : e((string)max(0, min(100, (float)$rows[0]['pct']))) ?>%<?= $neg ? ';background:#e5e5e5' : '' ?>"></span><?php if (count($rows) > 1): ?><span class="bp-seg-b<?= ((float)$rows[0]['pct'] > 0 && (float)$rows[1]['pct'] > 0) ? ' bp-seg-cut' : '' ?>" style="width:<?= $neg ? '50' : e((string)max(0, min(100, (float)$rows[1]['pct']))) ?>%<?= $neg ? ';background:#e5e5e5' : '' ?>"></span><?php endif; ?></div>
+      <div class="bp-seg-labels"><span><?= $neg ? '-' : e($rows[0]['label']) ?></span> <span><?= count($rows) > 1 ? ($neg ? '-' : e($rows[1]['label'])) : '' ?></span></div>
       <?php // The pcts sit in the head row above their labels, so the
         // page text would read "83% 17% New viewers Returning viewers"
         // with no label/value pairing — this visually-hidden line pairs

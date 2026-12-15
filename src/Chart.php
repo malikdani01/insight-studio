@@ -59,6 +59,10 @@ final class Chart {
         // (it cancels out of the grid math); only the labels and the
         // dots' heights do.
         if ($fmt === 'views') $max = $max * 8 / 7;
+        // fix219: corrected top axis (30/20/10, 21/14/7) is the scale,
+        // so exact saved points keep exact shape after reload.
+        $axisTop = isset($labels['y'][0]) ? parse_human((string)$labels['y'][0]) : null;
+        if ($axisTop !== null && $axisTop > 0) $max = (float)$axisTop;
         $pad = 8;
         // Round 50: the right margin for the y-axis label column —
         // Round 48 set it to 78 (last dot 554/640, labels at W-25),

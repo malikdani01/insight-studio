@@ -715,8 +715,8 @@ final class BoardService {
                 || (($m['avg_watched_pct'] ?? null) !== null && ($m['avg_watched_pct'] ?? '') !== '')
                 || (($m['most_stopped_at'] ?? '') !== ''),
             'traffic' => !empty($aud['traffic']),
-            'search' => !empty($board['search']),
-            'total_viewers' => ($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== '',
+            'search' => !empty($board['search']) || !empty($board['reviewed_at']), // fix219 empty search state persists
+            'total_viewers' => (($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== '') || (($m['total_viewers_delta_label'] ?? '') === 'Processing...'),
             'viewer_types' => !empty($aud['viewer_type']),
             'gender' => !empty($aud['gender']),
             'age' => !empty($aud['age']),
@@ -940,7 +940,8 @@ final class BoardService {
         }
         foreach (['gender','age','location','traffic','viewer_type'] as $k) {
             foreach (($input['audience'][$k] ?? []) as $i => $r) {
-                if (($r['pct'] ?? '') !== '') {
+                if ($k === 'viewer_type' && in_array(trim((string)($r['pct'] ?? '')), ['-', '-%'], true)) $input['audience'][$k][$i]['pct'] = -1; // fix219 -%
+                elseif (($r['pct'] ?? '') !== '') {
                     $v = parse_human($r['pct']);
                     if ($v !== null) $input['audience'][$k][$i]['pct'] = $v;
                 }
@@ -1081,7 +1082,7 @@ final class BoardService {
         foreach ([['New viewers', 'Returning viewers'], ['Followers', 'Non-followers']] as $pair) {
             foreach ($vt as $r) {
                 if (in_array($r['label'] ?? '', $pair, true) && ($r['pct'] ?? '') !== '') {
-                    if (!is_numeric($r['pct']) || (float)$r['pct'] < 0 || (float)$r['pct'] > 100) { $errs[] = implode(' + ', $pair) . ': each % must be 0–100.'; break; }
+                    if (!is_numeric($r['pct']) || ((float)$r['pct'] < 0 && (float)$r['pct'] !== -1.0) || (float)$r['pct'] > 100) { $errs[] = implode(' + ', $pair) . ': each % must be 0–100.'; break; }
                 }
             }
         }
@@ -1516,7 +1517,7 @@ final class BoardService {
         if (empty($board['series'])) return true;
         if (empty($board['retention'])) return true;
         if (empty($board['audience']['traffic'] ?? [])) return true;
-        if (empty($board['search'])) return true;
+        if (empty($board['search']) && empty($board['reviewed_at'])) return true; // fix219
         return false;
     }
 
@@ -1608,10 +1609,10 @@ final class BoardService {
                 $fillMetrics['watched_full_pct'] = 1.0;
             }
             if (($m['new_followers'] ?? null) === null) $fillMetrics['new_followers'] = 0;
-            if (($m['total_viewers'] ?? null) === null && $views !== null && $views > 0) {
+            if (($m['total_viewers'] ?? null) === null && empty($board['reviewed_at']) && $views !== null && $views > 0) { // fix219 Processing persists
                 $fillMetrics['total_viewers'] = (int)round($views * 0.85);
             }
-            if (($m['total_viewers_delta'] ?? null) === null && $views !== null && $views > 0) {
+            if (($m['total_viewers_delta'] ?? null) === null && empty($board['reviewed_at']) && $views !== null && $views > 0) {
                 $fillMetrics['total_viewers_delta'] = (int)round($views * 0.01);
                 $fillMetrics['total_viewers_delta_label'] = 'vs 1d ago';
             }
@@ -1699,6 +1700,7 @@ final class BoardService {
             $st = $pdo->prepare('INSERT INTO audience_breakdown (board_id, kind, label, pct, sort_order) VALUES (?,?,?,?,?)');
             foreach ($audFill as $kind => $rows) {
                 if (!empty($aud[$kind])) continue;
+                if ($kind === 'viewer_type' && !empty($board['reviewed_at'])) continue; // fix219 -% persists
                 foreach ($rows as $i => $r) $st->execute([$id, $kind, $r['label'], $r['pct'], $i]);
                 $filled[] = $audLabels[$kind]; $prov[] = 'audience.' . $kind;
             }
@@ -1710,14 +1712,14 @@ final class BoardService {
             }
             // --- Search queries + top words from the video title words. ---
             $words = self::titleWords((string)($board['title'] ?? ''), 5);
-            if ($words && empty($board['search'])) {
+            if ($words && empty($board['search']) && empty($board['reviewed_at'])) { // fix219 empty search persists
                 $pcts = [5.0, 3.0, 2.0, 1.5, 1.0];
                 $rows = [];
                 foreach ($words as $i => $w) $rows[] = ['label' => $w, 'pct' => $pcts[$i] ?? 1.0];
                 self::saveSearch($id, $rows);
                 $filled[] = 'search queries'; $prov[] = 'search';
             }
-            if ($words && empty($board['words'])) {
+            if ($words && empty($board['words']) && empty($board['reviewed_at'])) { // fix219 empty top words persists
                 $cnts = [12, 8, 5, 3, 2];
                 $rows = [];
                 foreach ($words as $i => $w) $rows[] = ['word' => $w, 'cnt' => $cnts[$i] ?? 1];
@@ -2152,6 +2154,7 @@ final class BoardService {
                         $idx = [];
                         foreach ($aud['viewer_type'] as $i => $r) if (in_array(trim((string)$r['label']), $pair, true)) $idx[trim((string)$r['label'])] = $i;
                         if (count($idx) !== 2) continue;
+                        if ((float)$aud['viewer_type'][$idx[$pair[0]]]['pct'] < 0 || (float)$aud['viewer_type'][$idx[$pair[1]]]['pct'] < 0) continue; // fix219 -% pair
                         [$a, $b] = $pair;
                         $aChanged = !isset($storedVt[$a]) || (float)$aud['viewer_type'][$idx[$a]]['pct'] !== $storedVt[$a];
                         $bChanged = !isset($storedVt[$b]) || (float)$aud['viewer_type'][$idx[$b]]['pct'] !== $storedVt[$b];
