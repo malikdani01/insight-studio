@@ -273,6 +273,37 @@ final class Database {
                 }
             }
         }
+        // fix208 (2026-12-15): Most active Days last bar missing tha
+        // (seed days[6]=0) — right side last light-blue bar ke baad
+        // bara khali gap, real TikTok mein 7th bar y-axis labels ke
+        // paas hai (97078: last bar right 322.6 CSS, labels 344.4).
+        // Stored blob seed ko override karta hai, is liye one-time:
+        // sirf jab last day 0 ho aur baqi din nonzero hon, last =
+        // pichla din (Temporary, Editor Mode mein correct ho sakta
+        // hai). _ma_fix208 mark ke baad later Editor edits (0 bhi)
+        // kabhi overwrite nahi honge. Viewers + Followers dono.
+        foreach (['viewers', 'followers'] as $fx208Kind) {
+            foreach (['7d', '28d', '60d', '365d'] as $fx208Range) {
+                $fx208Col = $fx208Kind . '_' . $fx208Range;
+                if (!in_array($fx208Col, $pcols, true)) continue;
+                $fx208Rows = self::pdo()->query("SELECT id, {$fx208Col} AS blob FROM profiles WHERE {$fx208Col} IS NOT NULL AND {$fx208Col} != ''")->fetchAll();
+                foreach ($fx208Rows as $fx208Row) {
+                    $fx208Data = json_decode((string)$fx208Row['blob'], true);
+                    if (!is_array($fx208Data) || !empty($fx208Data['_ma_fix208'])) continue;
+                    $fx208Days = $fx208Data['most_active']['days'] ?? null;
+                    if (is_array($fx208Days) && count($fx208Days) === 7
+                        && (float)($fx208Days[6] ?? 0) <= 0 && (float)($fx208Days[5] ?? 0) > 0) {
+                        $fx208Data['most_active']['days'][6] = $fx208Days[5];
+                        if (isset($fx208Data['most_active']['days_peak'])) {
+                            $fx208Data['most_active']['days_peak'] = array_search(max($fx208Data['most_active']['days']), $fx208Data['most_active']['days'], true);
+                        }
+                    }
+                    $fx208Data['_ma_fix208'] = true;
+                    self::pdo()->prepare("UPDATE profiles SET {$fx208Col}=? WHERE id=?")
+                        ->execute([json_encode($fx208Data), $fx208Row['id']]);
+                }
+            }
+        }
         // Profile Step 8-thumb — small grid thumbnails (240px JPEG q70):
         // the profile grid used to serve 25 full-size covers (live:
         // 4.19 MB total, worst a 1080x1454 PNG at 1.13 MB) and on a

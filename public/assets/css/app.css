@@ -4068,3 +4068,10 @@ img,video{max-width:100%}
    label, neeche quantity, divider nahi (9am/1.3K aur Dec 03 wala). */
 .pa-viewers-bar-tooltip,.pa-followers-bar-tooltip{transform:translateX(-50%);text-align:center;font-size:12px;line-height:1.4;padding:6px 10px;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.18)}
 .pa-viewers-bar-tooltip b,.pa-followers-bar-tooltip b{font-weight:700}
+/* fix208: Most active axis numbers/letters exact real (97078 days +
+   97071 hours measured): digit ink 21 shot px = 9.2 CSS both,
+   stroke run 3 shot px both (size 21u=12.9 CSS + weight pehle se
+   exact), lekin colour ours #8e8e93 halka tha, real core ~#595959
+   dark grey. Weight 500 mamuli step (real run mean 3.89 vs ours
+   3.70). Hours+Days, Viewers+Followers sab ek jaisa. */
+.pa-viewers-bars .pa-axis-label,.pa-followers-bars .pa-axis-label{fill:#595959;font-weight:500}

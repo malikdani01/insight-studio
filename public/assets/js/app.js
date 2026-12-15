@@ -149,8 +149,8 @@
 // fix201: key metrics date save permanent - v212 (SHELL bump).
 // fix205: Most active times exact real viewers followers - v215.
 // fix206: most active hours days lined comparison exact - v216.
-// fix207: tooltip reverse purana selected bar blue move - v217.
-const SHELL_VERSION = 'insight-studio-v217';
+// fix208: days right gap axis numbers exact - v218.
+const SHELL_VERSION = 'insight-studio-v218';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
