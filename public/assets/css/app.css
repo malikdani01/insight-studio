@@ -4090,3 +4090,16 @@ circle.pa-dot-sel{fill:#0374d8!important;stroke:#0374d8!important}
 /* fix210 share link toast */
 .tk-share-toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:9999;background:rgba(0,0,0,.88);color:#fff;font-size:14px;font-weight:600;border-radius:999px;padding:10px 18px;pointer-events:none}
 button.tk-share{background:none;border:0;color:inherit;font-family:inherit;cursor:pointer;padding:0}
+
+/* fix212 reference screenshot overlay + auto-trace (editor only) */
+.pa-ref-host{position:relative;overflow:hidden}
+.pa-ref-img{position:absolute;left:0;top:0;width:100%;height:auto;pointer-events:none;transform-origin:0 0;z-index:3}
+.pa-ref{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
+.pa-ref-btn{background:#fff;border:1px solid #e5e5e5;border-radius:999px;padding:8px 13px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;color:#111}
+.pa-ref-btn:disabled{opacity:.45;cursor:default}
+.pa-ref-pick{background:#eef6fd;border-color:#bcd9f5}
+.pa-ref-trace{background:#0374d8;border-color:#0374d8;color:#fff}
+.pa-ref-sliders{display:flex;flex-wrap:wrap;gap:10px;width:100%}
+.pa-ref-sliders label{font-size:12px;color:#555;display:flex;align-items:center;gap:6px}
+.pa-ref-sliders input[type=range]{width:104px;accent-color:#0374d8}
+.pa-ref-status{font-size:12.5px;color:#8a8a8a;margin:2px 0 0;width:100%}

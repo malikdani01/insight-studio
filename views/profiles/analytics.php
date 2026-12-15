@@ -2994,6 +2994,224 @@ $fmtDateShort = function (string $d): string {
       refresh();
     });
   }
+  /* fix212: reference screenshot overlay + auto-trace — real TikTok
+     screenshot graph ke upar halka (transparent) lagao, sliders se
+     align karo (real wali blue line hamari gridlines par), phir
+     Auto-trace dabao: system screenshot ki blue line ko har point
+     par parh kar exact quantity khud set kar deta hai. Drag/Add
+     point se phir bhi mamuli correction ho sakti hai. Screenshot
+     sirf phone par rehta hai, upload/save nahi hota. */
+  if (PA_EDIT) {
+    $$('.pa-graph-section').forEach(function (section) {
+      var chart = section.querySelector('.pa-chart-edit');
+      if (!chart) return;
+      chart.classList.add('pa-ref-host');
+      var key = section.getAttribute('data-pa-graph') || section.getAttribute('data-pa-vgraph') || section.getAttribute('data-pa-fgraph') || 'graph';
+      var kind = section.hasAttribute('data-pa-vgraph') ? 'v' : (section.hasAttribute('data-pa-fgraph') ? 'f' : 'o');
+      var bar = document.createElement('div');
+      bar.className = 'pa-ref';
+      bar.innerHTML = '<label class="pa-ref-btn pa-ref-pick">Reference screenshot<input type="file" accept="image/*" data-pa-ref-file hidden></label>'
+        + '<button type="button" class="pa-ref-btn" data-pa-ref-fit disabled>Auto fit</button>'
+        + '<button type="button" class="pa-ref-btn pa-ref-trace" data-pa-ref-trace disabled>Auto-trace exact</button>'
+        + '<button type="button" class="pa-ref-btn" data-pa-ref-undo disabled>Undo</button>'
+        + '<button type="button" class="pa-ref-btn" data-pa-ref-clear disabled>Clear</button>'
+        + '<span class="pa-ref-sliders">'
+        + '<label>Halka<input type="range" min="10" max="90" value="45" data-pa-ref-opacity></label>'
+        + '<label>Size<input type="range" min="40" max="320" value="100" data-pa-ref-scale></label>'
+        + '<label>Left/Right<input type="range" min="-260" max="260" value="0" data-pa-ref-x></label>'
+        + '<label>Up/Down<input type="range" min="-320" max="320" value="0" data-pa-ref-y></label>'
+        + '</span>'
+        + '<p class="pa-ref-status">Real screenshot lagao, sliders se blue line ko hamari lines par align karo, phir Auto-trace dabao — har point ki exact quantity khud set ho jayegi. Phir Save karo.</p>';
+      var prec = section.querySelector('.pa-precision');
+      if (prec) prec.after(bar); else chart.after(bar);
+      var fileIn = bar.querySelector('[data-pa-ref-file]');
+      var fitBtn = bar.querySelector('[data-pa-ref-fit]');
+      var traceBtn = bar.querySelector('[data-pa-ref-trace]');
+      var undoBtn = bar.querySelector('[data-pa-ref-undo]');
+      var clearBtn = bar.querySelector('[data-pa-ref-clear]');
+      var status = bar.querySelector('.pa-ref-status');
+      var sOp = bar.querySelector('[data-pa-ref-opacity]');
+      var sSc = bar.querySelector('[data-pa-ref-scale]');
+      var sX = bar.querySelector('[data-pa-ref-x]');
+      var sY = bar.querySelector('[data-pa-ref-y]');
+      var img = null, imgUrl = null, prevVals = null;
+      var storeKey = 'pa-ref-align-' + kind + '-' + key;
+      try {
+        var saved = JSON.parse(localStorage.getItem(storeKey) || 'null');
+        if (saved) { sOp.value = saved.o; sSc.value = saved.s; sX.value = saved.x; sY.value = saved.y; }
+      } catch (e) {}
+      function applyAlign() {
+        if (!img) return;
+        img.style.opacity = (+sOp.value) / 100;
+        img.style.transform = 'translate(' + (+sX.value) + 'px,' + (+sY.value) + 'px) scale(' + ((+sSc.value) / 100) + ')';
+        try { localStorage.setItem(storeKey, JSON.stringify({ o: sOp.value, s: sSc.value, x: sX.value, y: sY.value })); } catch (e) {}
+      }
+      [sOp, sSc, sX, sY].forEach(function (s) { s.addEventListener('input', applyAlign); });
+      fileIn.addEventListener('change', function () {
+        var f = fileIn.files && fileIn.files[0];
+        if (!f) return;
+        if (imgUrl) URL.revokeObjectURL(imgUrl);
+        imgUrl = URL.createObjectURL(f);
+        if (!img) {
+          img = document.createElement('img');
+          img.className = 'pa-ref-img';
+          img.alt = '';
+          chart.appendChild(img);
+        }
+        img.onload = function () {
+          fitBtn.disabled = false; traceBtn.disabled = false; clearBtn.disabled = false;
+          status.textContent = 'Screenshot lag gaya. Auto fit dabao, phir sliders se blue line align karke Auto-trace dabao.';
+          autoFit();
+        };
+        img.src = imgUrl;
+      });
+      clearBtn.addEventListener('click', function () {
+        if (img) { img.remove(); img = null; }
+        if (imgUrl) { URL.revokeObjectURL(imgUrl); imgUrl = null; }
+        fileIn.value = '';
+        fitBtn.disabled = true; traceBtn.disabled = true; clearBtn.disabled = true;
+        status.textContent = 'Reference hata diya. Graph values waisi hi hain.';
+      });
+      // Blue line pixel? Real line #0374d8 jaisi saturated blue.
+      function isLine(r, g, b) { return b > 140 && r < 95 && g > 60 && g < 180 && b > r + 70; }
+      function canvasData() {
+        if (!img || !img.naturalWidth) return null;
+        var nw = img.naturalWidth, nh = img.naturalHeight;
+        var scale = Math.min(1, 1200 / nw);
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(nw * scale); cv.height = Math.round(nh * scale);
+        var cx2 = cv.getContext('2d');
+        cx2.drawImage(img, 0, 0, cv.width, cv.height);
+        return { data: cx2.getImageData(0, 0, cv.width, cv.height).data, w: cv.width, h: cv.height, nw: nw, nh: nh };
+      }
+      function lineBBox(cd) {
+        // Full screenshot mein neeche donut bhi blue hota hai —
+        // pehle upar wale 65% hisse mein graph line dhoondo.
+        function scan(yMax) {
+          var minX = 1e9, maxX = -1, minY = 1e9, maxY = -1;
+          for (var y = 0; y < yMax; y++) {
+            for (var x = 0; x < cd.w; x++) {
+              var i = (y * cd.w + x) * 4;
+              if (isLine(cd.data[i], cd.data[i + 1], cd.data[i + 2])) {
+                if (x < minX) minX = x; if (x > maxX) maxX = x;
+                if (y < minY) minY = y; if (y > maxY) maxY = y;
+              }
+            }
+          }
+          return { minX: minX, maxX: maxX, minY: minY, maxY: maxY };
+        }
+        var bb = scan(Math.floor(cd.h * 0.65));
+        if (bb.maxX - bb.minX < cd.w * 0.4) bb = scan(cd.h);
+        var minX = bb.minX, maxX = bb.maxX, minY = bb.minY, maxY = bb.maxY;
+        if (maxX < 0) return null;
+        var fx = cd.nw / cd.w, fy = cd.nh / cd.h;
+        return { l: minX * fx, r: maxX * fx, t: minY * fy, b: maxY * fy };
+      }
+      function plotGeom() {
+        var r = chart.getBoundingClientRect();
+        return { W: r.width, H: r.height, pl: 8 / 560 * r.width, pr: 510 / 560 * r.width, pt: 21 / 320 * r.height, B: 272 / 320 * r.height };
+      }
+      function autoFit() {
+        var cd = canvasData(); if (!cd) return;
+        var bb = lineBBox(cd);
+        if (!bb) { status.textContent = 'Screenshot mein blue graph line nahi mili — graph wala hissa clear screenshot lagao.'; return; }
+        var g = plotGeom();
+        // Line ke left/right ko plot left/right par, neeche wali
+        // satah (baseline) ko plot baseline par rakho.
+        var dispW = (g.pr - g.pl) / Math.max(1, (bb.r - bb.l)) * cd.nw;
+        var sc = dispW / g.W;
+        var dispH = dispW * cd.nh / cd.nw;
+        sSc.value = Math.max(40, Math.min(320, Math.round(sc * 100)));
+        var realSc = (+sSc.value) / 100;
+        var realW = g.W * realSc, realH = realW * cd.nh / cd.nw;
+        sX.value = Math.max(-260, Math.min(260, Math.round(g.pl - bb.l / cd.nw * realW)));
+        sY.value = Math.max(-320, Math.min(320, Math.round(g.B - bb.b / cd.nh * realH)));
+        applyAlign();
+        status.textContent = 'Auto fit ho gaya. Blue line hamari line se upar/neeche ho to Up/Down aur Size slider se mamuli align karke Auto-trace dabao.';
+      }
+      fitBtn.addEventListener('click', autoFit);
+      function axisTopBot() {
+        var names = kind === 'v' ? ['vaxis_' + key] : (kind === 'f' ? ['faxis_' + key] : []);
+        var vals = $$('.pa-dp-row .pa-dp-value', section).map(function (i) { return parseQty(i.value); });
+        var top = null, bot = 0;
+        if (kind === 'o') {
+          var ins = [0, 1, 2].map(function (i) { return document.querySelector('[name="chart_labels[' + key + '][y_axis][' + i + ']"]'); });
+          if (ins[0] && ins[0].value !== '') top = parseAxis(ins[0].value);
+        } else {
+          var a0 = document.querySelector('[name="' + names[0] + '[0]"]');
+          if (a0 && a0.value !== '') top = parseAxis(a0.value);
+          if (kind === 'f' && key === 'net') {
+            var a3 = document.querySelector('[name="faxis_net[3]"]');
+            if (a3 && a3.value !== '') bot = parseAxis(a3.value);
+          }
+        }
+        if (!top || isNaN(top)) top = Math.max.apply(null, vals.concat([1])) * 1.15;
+        return { top: top, bot: bot };
+      }
+      traceBtn.addEventListener('click', function () {
+        var cd = canvasData(); if (!cd) return;
+        var rows = $$('.pa-dp-row', section);
+        var n = rows.length; if (!n) return;
+        var g = plotGeom();
+        var sc = (+sSc.value) / 100, ox = +sX.value, oy = +sY.value;
+        var dispW = g.W * sc, dispH = dispW * cd.nh / cd.nw;
+        var ab = axisTopBot();
+        var fx = cd.w / cd.nw, fy = cd.h / cd.nh;
+        var out = [], found = 0;
+        for (var pi = 0; pi < n; pi++) {
+          var cxPx = g.pl + (n <= 1 ? 0 : (g.pr - g.pl) * pi / (n - 1));
+          var ix = (cxPx - ox) / dispW * cd.nw * fx;
+          var ys = [];
+          for (var dx = -2; dx <= 2; dx++) {
+            var col = Math.round(ix) + dx;
+            if (col < 0 || col >= cd.w) continue;
+            for (var y = 0; y < cd.h; y++) {
+              var cyPx = oy + (y / fy) / cd.nh * dispH;
+              if (cyPx < g.pt - 6 || cyPx > g.B + 6) continue;
+              var i = (y * cd.w + col) * 4;
+              if (isLine(cd.data[i], cd.data[i + 1], cd.data[i + 2])) ys.push(cyPx);
+            }
+          }
+          if (!ys.length) { out.push(null); continue; }
+          ys.sort(function (a, b) { return a - b; });
+          var med = ys[Math.floor(ys.length / 2)];
+          var t = (g.B - med) / Math.max(1, (g.B - g.pt));
+          out.push(Math.max(ab.bot, Math.min(ab.top, ab.bot + t * (ab.top - ab.bot))));
+          found++;
+        }
+        if (!found) { status.textContent = 'Blue line align nahi hui — sliders se line ko graph area ke andar lao, phir Auto-trace dabao.'; return; }
+        // Khali points padosi values se bharo (line wahan patli thi).
+        for (var a = 0; a < n; a++) {
+          if (out[a] !== null) continue;
+          var l = a - 1; while (l >= 0 && out[l] === null) l--;
+          var r2 = a + 1; while (r2 < n && out[r2] === null) r2++;
+          if (l >= 0 && r2 < n) out[a] = out[l] + (out[r2] - out[l]) * (a - l) / (r2 - l);
+          else if (l >= 0) out[a] = out[l];
+          else if (r2 < n) out[a] = out[r2];
+          else out[a] = 0;
+        }
+        prevVals = rows.map(function (r) { return r.querySelector('.pa-dp-value').value; });
+        undoBtn.disabled = false;
+        rows.forEach(function (r, i) {
+          var inp = r.querySelector('.pa-dp-value');
+          inp.value = Math.round(out[i]);
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        status.textContent = 'Auto-trace ho gaya — ' + n + ' points exact set. Shape check karke Save karo. Pasand na aaye to Undo dabao.';
+      });
+      undoBtn.addEventListener('click', function () {
+        if (!prevVals) return;
+        $$('.pa-dp-row', section).forEach(function (r, i) {
+          if (prevVals[i] === undefined) return;
+          var inp = r.querySelector('.pa-dp-value');
+          inp.value = prevVals[i];
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        prevVals = null; undoBtn.disabled = true;
+        status.textContent = 'Trace wapas le liya — purani values aa gayin.';
+      });
+    });
+  }
   // Age running total (Editor Mode): buckets must total 100%.
   var ageTotal = $('#pa-viewers-age-total');
   if (ageTotal) {

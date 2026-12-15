@@ -368,14 +368,14 @@
 // fix205: Most active times exact real viewers followers - v215.
 // fix206: most active hours days lined comparison exact - v216.
 // fix208: days right gap axis numbers exact - v218.
-// fix211: home vid pin data-tk-vid own video - v221.
-const CACHE = 'insight-studio-v221';
+// fix212: graph editor reference screenshot overlay auto-trace exact - v222.
+const CACHE = 'insight-studio-v222';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=221',
-  '/assets/js/app.js?v=221',
+  '/assets/css/app.css?v=222',
+  '/assets/js/app.js?v=222',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',

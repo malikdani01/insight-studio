@@ -150,8 +150,8 @@
 // fix205: Most active times exact real viewers followers - v215.
 // fix206: most active hours days lined comparison exact - v216.
 // fix208: days right gap axis numbers exact - v218.
-// fix211: home vid pin data-tk-vid own video - v221.
-const SHELL_VERSION = 'insight-studio-v221';
+// fix212: graph editor reference screenshot overlay auto-trace exact - v222.
+const SHELL_VERSION = 'insight-studio-v222';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
