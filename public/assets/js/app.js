@@ -151,7 +151,8 @@
 // fix206: most active hours days lined comparison exact - v216.
 // fix208: days right gap axis numbers exact - v218.
 // fix212: graph editor reference screenshot overlay auto-trace exact - v222.
-const SHELL_VERSION = 'insight-studio-v222';
+// fix213: profile pull refresh preserve studio analytics edits - v223.
+const SHELL_VERSION = 'insight-studio-v223';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
@@ -3441,7 +3442,10 @@ window.__fxPtrInit = function () {
        hote hi mark, taake fetch/reload ke baad dobara pull par
        spinner/reload na aaye. App dobara khulne par nayi session. */
     try { sessionStorage.setItem('fx153-profile-sync', '1'); sessionStorage.setItem('fx134-ptr', '1'); } catch (e) {}
-    /* fix151: Profile pull-refresh = real latest re-fetch. Sirf
+    /* fix213: pull-refresh = sync=1 — sirf profile page sensing
+       (videos/header latest); Studio/Analytics/board edits server
+       preserve karta hai. Pencil fetch sync nahi bhejta = full fresh.
+       fix151: Profile pull-refresh = real latest re-fetch. Sirf
        reload se purana data hi aata tha; ab wahi username dobara
        fetch (nayi video top, quantities, avatar, captions,
        thumbnails sab latest), complete par generate +
@@ -3465,7 +3469,7 @@ window.__fxPtrInit = function () {
           fetch('/profiles/fetch/status?job=' + jobId, { credentials: 'same-origin' }).then(function (x) { return x.json(); }).then(function (d) {
             if (d.status === 'complete') {
               clearInterval(poll);
-              pfPost('/profiles/generate', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&job=' + jobId + '&replace_profile_id=' + encodeURIComponent(pfId)).then(function (g) {
+              pfPost('/profiles/generate', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&sync=1&job=' + jobId + '&replace_profile_id=' + encodeURIComponent(pfId)).then(function (g) {
                 if (g.ok && g.data.ok && g.data.redirect) { if (!(window.__fxGo && window.__fxGo(g.data.redirect))) location.href = g.data.redirect; } else pfFail(); // fix177: SPA soft nav, loading line nahi
               }).catch(pfFail);
             } else if (d.status === 'failed' || d.ok === false) { clearInterval(poll); pfFail(); }

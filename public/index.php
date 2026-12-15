@@ -789,7 +789,15 @@ if ($path === '/profiles/generate' && $method === 'POST') {
         }
         redirect('/boards/new?tab=profile');
     }
+    // fix213: pull-refresh sync (sync=1, sirf app.js profile pull) —
+    // old snapshot prune se PEHLE (prune old row delete kar sakta
+    // hai), fresh snapshot create ke foran baad (fetched header).
+    // Pencil fetch par sync flag nahi aata = full replace fresh.
+    $syncReplace = (($_POST['sync'] ?? '') === '1');
+    $syncReplaceId = (int)($_POST['replace_profile_id'] ?? 0);
+    $syncOld = ($syncReplace && $syncReplaceId > 0) ? ProfileService::find($wid, $syncReplaceId) : null;
     $id = ProfileService::createFromReview($wid, (int)$user['id'], $review);
+    $syncFresh = $syncOld !== null ? ProfileService::find($wid, $id) : null;
     unset($_SESSION['profile_review']);
     // fix55: a new Generate supersedes older same-username profiles —
     // carry the user's corrected values into the new profile, then
@@ -818,6 +826,15 @@ if ($path === '/profiles/generate' && $method === 'POST') {
     // must NOT reshuffle the feed.
     // fix125: pencil popup — Generate replaces the old profile in place.
     $replaceId = (int)($_POST['replace_profile_id'] ?? 0);
+    // fix213: sync par Studio/Analytics/board edits preserve, profile
+    // header/videos fetched latest — old delete se pehle carry.
+    if ($syncOld !== null && $syncFresh !== null && $replaceId === $syncReplaceId && $replaceId !== $id) {
+        try {
+            $pres = ProfileService::preserveOnSync($wid, $syncOld, $syncFresh, $id);
+            Audit::log($wid, (int)$user['id'], 'profile.sync.preserve', 'profile', $id,
+                'pull-refresh sync from profile ' . $replaceId . ': preserved [' . implode(',', $pres['preserved']) . '], boards repointed ' . (int)$pres['boards_repointed']);
+        } catch (Throwable $e) { error_log('fix213 preserve failed: ' . $e->getMessage()); }
+    }
     if ($replaceId > 0 && $replaceId !== $id) {
         try {
             $rep = ProfileService::deleteReplacedProfile($wid, $replaceId, $id);

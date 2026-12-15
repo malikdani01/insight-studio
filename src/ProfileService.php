@@ -1101,6 +1101,93 @@ final class ProfileService {
         return $report;
     }
 
+    /** fix213: Profile pull-refresh (sync) preserve — user rule
+        2026-12-15: pull-down sensing sirf PROFILE page refresh kare
+        (videos quantities/captions, followers/following/likes, name,
+        avatar — fetched latest). TikTok Studio quantities, Profile
+        Analytics (Overview/Content/Viewers/Followers har range) aur
+        Video Analytics boards jo user ne Editor Mode mein correct
+        karke Save kiye hain, woh reload/change NA hon — jaisay hain
+        waisay hi nayi profile par carry hon. Pencil se naya username
+        fetch (sync flag nahi) = purana full-replace behaviour, sab
+        fresh. $old = replace se PEHLE ka snapshot (prune old row
+        delete kar sakta hai), $fresh = createFromReview ke foran
+        baad ka snapshot (fetched header values, prune carry se pehle).
+        Sirf same-username sync par chalta hai. */
+    public static function preserveOnSync(int $wsId, array $old, array $fresh, int $newId): array {
+        $report = ['preserved' => [], 'boards_repointed' => 0];
+        $oldId = (int)($old['id'] ?? 0);
+        if ($oldId <= 0 || $oldId === $newId) return $report;
+        if (self::normUsername((string)($old['username'] ?? '')) !== self::normUsername((string)($fresh['username'] ?? ''))) return $report;
+        $pdo = Database::pdo();
+        $cols = [];
+        foreach ($pdo->query('PRAGMA table_info(profiles)')->fetchAll(PDO::FETCH_ASSOC) as $r) $cols[$r['name']] = true;
+        // Studio + Profile Analytics blobs + reviewed stamps + badge:
+        // user-corrected, sync inhein kabhi overwrite nahi karega.
+        $preserve = ['badge_count', 'analytics_reviewed',
+            'studio_post_views', 'studio_post_views_delta', 'studio_net_followers',
+            'studio_net_followers_delta', 'studio_likes', 'studio_likes_delta'];
+        foreach (['overview', 'content', 'viewers', 'followers'] as $tab) {
+            foreach (['7d', '28d', '60d', '365d'] as $range) $preserve[] = $tab . '_' . $range;
+        }
+        $updates = [];
+        foreach ($preserve as $f) {
+            if (!isset($cols[$f]) || !array_key_exists($f, $old)) continue;
+            $updates[$f] = $old[$f];
+            $report['preserved'][] = $f;
+        }
+        // Profile header = fetched latest (prune ka edited-carry sync
+        // par nahi chalega — sensing ka matlab hi latest real hai).
+        foreach (['display_name', 'bio', 'avatar_path', 'avatar_url', 'following',
+                  'followers', 'likes', 'video_count', 'verified'] as $f) {
+            if (isset($cols[$f]) && array_key_exists($f, $fresh)) $updates[$f] = $fresh[$f];
+        }
+        // Temp markers: fresh fetch ke markers, lekin preserved studio
+        // fields purani profile par corrected thay to marker hata do.
+        $temp = self::decodeTempFields($fresh);
+        $oldTemp = self::decodeTempFields($old);
+        foreach (['studio_post_views', 'studio_post_views_delta', 'studio_net_followers',
+                  'studio_net_followers_delta', 'studio_likes', 'studio_likes_delta'] as $f) {
+            if (!in_array($f, $oldTemp, true)) $temp = array_values(array_diff($temp, [$f]));
+        }
+        $updates['temp_fields'] = json_encode($temp);
+        $updates['is_temp'] = $temp === [] ? 0 : 1;
+        $set = []; $vals = [];
+        foreach ($updates as $col => $val) { $set[] = $col . '=?'; $vals[] = $val; }
+        $set[] = "updated_at=datetime('now')";
+        $vals[] = $newId; $vals[] = $wsId;
+        $pdo->prepare('UPDATE profiles SET ' . implode(', ', $set) . ' WHERE id=? AND workspace_id=?')->execute($vals);
+        // Video Analytics boards: purani profile ref nayi par repoint,
+        // video_id se match (nayi video top par aane se index shift
+        // ho sakta hai — board wahi video dikhaye jo pehle tha).
+        $oldVideos = self::decodeVideos($old);
+        $newRow = self::find($wsId, $newId);
+        $newVideos = $newRow ? self::decodeVideos($newRow) : [];
+        $idxByVid = [];
+        foreach ($newVideos as $i => $v) {
+            if (is_array($v) && !empty($v['video_id'])) $idxByVid[(string)$v['video_id']] = $i;
+        }
+        $bst = $pdo->prepare("SELECT id, profile_video_ref FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL AND profile_video_ref LIKE ?");
+        $bst->execute([$wsId, 'profile:' . $oldId . ':%']);
+        foreach ($bst->fetchAll(PDO::FETCH_ASSOC) as $b) {
+            if (!preg_match('/^profile:\d+:(\d+)$/', (string)$b['profile_video_ref'], $m)) continue;
+            $idx = (int)$m[1];
+            $vid = (string)($oldVideos[$idx]['video_id'] ?? '');
+            if ($vid !== '' && isset($idxByVid[$vid])) $idx = $idxByVid[$vid];
+            $pdo->prepare('UPDATE analytics_boards SET profile_video_ref=? WHERE id=? AND workspace_id=?')
+                ->execute(['profile:' . $newId . ':' . $idx, (int)$b['id'], $wsId]);
+            $report['boards_repointed']++;
+        }
+        // Admin main-profile selection bhi nayi profile par le jao.
+        try {
+            if (AdminControl::text('main_profile_id') === (string)$oldId) {
+                Settings::set('admin_main_profile_id', (string)$newId);
+            }
+        } catch (Throwable) {}
+        Backup::requestBackup();
+        return $report;
+    }
+
     /**
      * fix44 (2026-12-08) — profiles whose rail avatar has no usable
      * LOCAL file (avatar_path empty, or the file gone/invalid), so the
