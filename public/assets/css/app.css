@@ -1195,7 +1195,12 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
    height ~98 CSS exact. Sirf Top words empty scoped, Likes sub same. */
 .bp-eng-card .bp-topwords-empty{font-size:clamp(12.5px,3.31vw,13px); line-height:1.5}
 .bp-likes-card .bp-video, .bp-likes-card .bp-video-ph{border-radius:0}
-.bp-likes-card .bp-range{height:4px; margin:10px 40px 0 18px; width:calc(100% - 58px);
+/* fix237: progress line LEFT se lambi — thumb centre graph baseline
+   ke left edge (10/640 = 1.5625%) par, real jaisa (real dot centre
+   x77 = graph left x77 shot px; ours centre x127, track x161 vs
+   baseline x71). Right side bilkul unchanged (margin-right 40px).
+   margin-left = baseline offset - half thumb (14px). */
+.bp-likes-card .bp-range{height:4px; margin:10px 40px 0 calc(1.5625% - 14px); width:calc(98.4375% - 26px);
   background:linear-gradient(to right, var(--bp-fill) 0 var(--fill,0%), #d4d4d4 var(--fill,0%))}
 .bp-likes-card .bp-range::-webkit-slider-runnable-track{height:4px;
   background:linear-gradient(to right, var(--bp-fill) 0 var(--fill,0%), #d4d4d4 var(--fill,0%))}
@@ -4223,3 +4228,16 @@ button.fx-comments-open{background:none;border:0;font-family:inherit;cursor:poin
 .fx124-skel.fx138-board-skel .row .b{flex:1;height:93.5px}
 .fx124-skel.fx138-board-skel .fx227-one .b{flex:0 0 calc(50% - 4.8px)}
 .fx124-skel.fx138-board-skel .wide{height:260px;margin-top:20px}
+
+/* fix236 (user 2026-12-16): More insights loading = second screenshot
+   (97488) exact overlay, 1s, phir instant data. Root: skeleton AUR
+   board-page dono slide-in .28s karte thay - slide ke dauran skeleton
+   right shift hota tha, left uncovered hisse mein peeche wale real
+   tabs/stats dikh kar skeleton ke stats/tabs se merge/overlap hote
+   thay, Engagement cut dikhta tha. Ab koi slide/animation nahi:
+   skeleton pehle frame se full-width opaque, tabs/Key metrics andar
+   clear exact, stats apni jagah tabs se upar, phir instant data. */
+.fx124-skel.fx138-board-skel{animation:none;transform:none;left:0;right:0;width:auto;z-index:890}
+html.fx227-board-loading .board-page{animation:none;transform:none}
+.fx124-skel.fx138-board-skel .fx234-tabs{overflow:visible}
+.fx124-skel.fx138-board-skel .fx234-tabs a{flex:0 0 auto}

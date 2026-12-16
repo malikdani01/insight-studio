@@ -386,14 +386,14 @@
 // fix232: profile editor auto-reopen root - v242.
 // fix233: More insights 404 root - resolver/board cache-first nahi - v243.
 // fix234: skeleton overlap self-contained + delta minimum - v244.
-// fix235: A32 For You default + editor Save CSRF retry - v245.
-const CACHE = 'insight-studio-v245';
+// fix235: A32 For You default + editor Save CSRF retry - v247.
+const CACHE = 'insight-studio-v247';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=245',
-  '/assets/js/app.js?v=245',
+  '/assets/css/app.css?v=247',
+  '/assets/js/app.js?v=247',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',

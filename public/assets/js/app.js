@@ -164,8 +164,8 @@
 // fix232: profile editor auto-reopen root - v242.
 // fix233: More insights 404 root - resolver hamesha, stale self-heal - v243.
 // fix234: skeleton overlap + delta minimum - v244.
-// fix235: A32 For You default + editor Save CSRF retry - v245.
-const SHELL_VERSION = 'insight-studio-v245';
+// fix237: likes progress line left equal - v247.
+const SHELL_VERSION = 'insight-studio-v247';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
