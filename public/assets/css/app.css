@@ -828,6 +828,10 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
 .bp-card.bp-search-card{margin:0 -5.5px 8px; border-radius:8px; padding:clamp(12px,4vw,16px) clamp(14px,4.1vw,16.5px) 15px}
 .bp-search-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:800} /* Round 63: STAYS 800 — same measure-and-decide as Traffic sources (essentially equal to real's) */
 .bp-search-card .bp-card-head{margin-bottom:19px}
+/* fix222 lined: empty Search queries real text 13.5px/1.28 #858585 (spec medium corrected: real lighter), heading gap
+   ink 18 shot px (ours was 61); bars state keeps 19px head gap. */
+.bp-search-empty .bp-card-head{margin-bottom:0}
+.bp-search-empty .bp-sub{font-size:13.5px; line-height:1.28; color:#858585}
 /* Percentage curves (retention/likes/shares): axis labels are 20
    units like the views chart (measured pair 4: ~10px rendered), not
    the shared 11-unit default. */

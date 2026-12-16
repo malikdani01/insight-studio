@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS analytics_boards (
   period_end TEXT,
   metrics_updated_on TEXT,
   custom_text TEXT,
+  trend_note_visible INTEGER DEFAULT 1,
   -- Round 61: "View data for other posts" — 3 random thumbnails,
   -- picked at board creation (6 Inspiration thumbs + the board's own
   -- thumbnail) and stored as JSON, fixed per board (never re-picked

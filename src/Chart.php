@@ -206,8 +206,8 @@ final class Chart {
         // Round 48 set it to 70 (last point 560/640), which left a
         // ~10 CSS px gap on the demo data (last point t=47, not at
         // duration) while real TikTok's line ends ~2-3 CSS px left of
-        // the labels. The labels (x=622) and gridlines (x2=630) stay
-        // as they are — they already match real (labels' left 85.3%
+        // the labels. The labels (x=622) stay; fix222 gridlines stop at
+        // plotR=562 before labels (labels' left 85.3%
         // vs real 85.7% of the card, right 93.0% vs 92.9%). The line
         // can only move right by 2: the Editor-Mode dot (r=5) must
         // stay left of the "100%" label's left edge (567.9), so a
@@ -277,11 +277,14 @@ final class Chart {
             }
         }
         $grid = '';
+        // fix222: gridlines stop at plot right edge (562/640), before
+        // pct labels (end 622, left ~568) — real gap ~8 shot px.
+        $plotR = $w - $pad - $rm;
         $yOver = $labels['y'] ?? [];
         $yLabels = '';
         foreach ($lines as $li => $v) {
             $gy = $y((float)$v);
-            $grid .= sprintf('<line x1="10" y1="%.1f" x2="%d" y2="%.1f" class="chart-grid"/>', $gy, $w - 10, $gy);
+            $grid .= sprintf('<line x1="10" y1="%.1f" x2="%d" y2="%.1f" class="chart-grid"/>', $gy, $plotR, $gy);
             // Axis labels sit ~4 units inside the plot's right edge, like
             // real TikTok (measured: label right edge ~4px left of the
             // last data point's x), not flush with the svg edge.
@@ -321,8 +324,9 @@ final class Chart {
         // chart-point (no drag, no hit circle), and the empty frame
         // has no line. y1=26 is y(top) for any top (H-30-(H-56)=26);
         // y2 is the area baseline (h-26).
-        // fix221 Likes only: three lines — dashed 40/20 + solid baseline, equal gaps, above progress
-        if ($id === 'likes') $grid .= sprintf('<line x1="10" y1="%.1f" x2="%d" y2="%.1f" class="chart-axis-line"/>', $y(0), $w - 10, $y(0));
+        // fix221/222: dashed pct lines + solid baseline (retention
+        // 100/50 and Likes auto steps), all stopping at plotR.
+        $grid .= sprintf('<line x1="10" y1="%.1f" x2="%d" y2="%.1f" class="chart-axis-line"/>', $y(0), $plotR, $y(0));
         $playhead = $has
             ? sprintf('<line class="chart-playhead-line" x1="%d" y1="26" x2="%d" y2="%d"/>', $pad, $pad, $h - 26)
             : '';

@@ -2312,7 +2312,7 @@ final class BoardService {
             $metaKeys = [
                 'title' => 'board.title', 'description' => 'board.description',
                 'period_start' => 'board.posted_date', 'metrics_updated_on' => 'board.metrics_updated_on',
-                'custom_text' => 'board.custom_text', 'thumbnail_path' => 'board.thumbnail_path',
+                'custom_text' => 'board.custom_text', 'trend_note_visible' => 'board.trend_note_visible', 'thumbnail_path' => 'board.thumbnail_path',
                 'video_path' => 'board.video_path',
             ];
             $metaVals = [];
@@ -2337,6 +2337,10 @@ final class BoardService {
                 $metaVals['metrics_updated_on'] = (($input['metrics_updated_mode'] ?? '') === 'realtime' || $updatedOn === '') ? null : $updatedOn;
             }
             if (array_key_exists('custom_text', $input)) $metaVals['custom_text'] = trim((string)$input['custom_text']) !== '' ? trim((string)$input['custom_text']) : null;
+            // fix222: 7-days trend note tick/untick (hidden present marker
+            // distinguishes unticked checkbox from field not submitted).
+            if (array_key_exists('trend_note_visible', $input) || !empty($input['trend_note_visible_present']))
+                $metaVals['trend_note_visible'] = !empty($input['trend_note_visible']) ? 1 : 0;
             if (array_key_exists('thumbnail_path', $input)) $metaVals['thumbnail_path'] = (string)$input['thumbnail_path'];
             if (array_key_exists('video_path', $input)) $metaVals['video_path'] = (string)$input['video_path'];
             foreach ($metaVals as $f => $v) {

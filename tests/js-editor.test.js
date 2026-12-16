@@ -465,8 +465,8 @@ function buildEditor() {
   // dots are appended in date order (Aug 4, Aug 6, Oct 9) and
   // dots[1] is row 2, not row 1.
   const dot = dots.find((c) => c.getAttribute('data-i') === '1');
-  dot.dispatchEvent(makeEvent('pointerdown', { target: dot, clientX: 320, clientY: 90, pointerId: 1 }));
-  dot.dispatchEvent(makeEvent('pointermove', { target: dot, clientX: 320, clientY: 86, pointerId: 1 }));
+  dot.dispatchEvent(makeEvent('pointerdown', { target: dot, clientX: 577, clientY: 90, pointerId: 1 }));
+  dot.dispatchEvent(makeEvent('pointermove', { target: dot, clientX: 577, clientY: 86, pointerId: 1 }));
   dot.dispatchEvent(makeEvent('pointerup', { target: dot, pointerId: 1 }));
   const afterDrag = f.sRows.map((tr) => tr.querySelectorAll('input')[1].value);
   check('bug6-drag-js: dragging a views dot changes only its own row',
@@ -2599,7 +2599,7 @@ function buildLikesEditor() {
   check('r36-js: the hit circle moves with its dot during the drag (no mid-drag page scroll)',
     hits[1].getAttribute('cx') === dotsMid[1].getAttribute('cx')
     && hits[1].getAttribute('cy') === dotsMid[1].getAttribute('cy')
-    && hits[1].getAttribute('cx') === '292.5',
+    && hits[1].getAttribute('cx') === '320.0', // fix222 dot follows finger left/right too
     'hit cx/cy=' + hits[1].getAttribute('cx') + '/' + hits[1].getAttribute('cy')
     + ' dot cx/cy=' + dotsMid[1].getAttribute('cx') + '/' + dotsMid[1].getAttribute('cy'));
   hits[1].dispatchEvent(makeEvent('pointerup', { target: hits[1], pointerId: 1 }));

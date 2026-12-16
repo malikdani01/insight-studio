@@ -589,9 +589,12 @@ $emptyTab = function (string $what) use ($board): string {
         <?php else: ?><p><span class="na">Not available</span> — no <?= e($def['label']) ?> trend was provided for this board.</p><?php endif; ?>
       </div>
       <?php endforeach; ?>
-      <div class="bp-note">Chart shows the data trend during the first 7 days after posting.</div>
+      <?php if (($board['trend_note_visible'] ?? 1) != 0): ?><div class="bp-note">Chart shows the data trend during the first 7 days after posting.</div><?php endif; ?>
     <?php endif; ?>
     <?php if ($edit): ?>
+      <?php $trendNoteOn = ($board['trend_note_visible'] ?? 1) != 0; ?>
+      <div class="bp-note" data-trend-note-preview<?= $trendNoteOn ? '' : ' hidden' ?>>Chart shows the data trend during the first 7 days after posting.</div>
+      <p class="small" style="margin-top:10px"><label><input type="hidden" name="trend_note_visible_present" value="1"><input type="checkbox" name="trend_note_visible" value="1" data-trend-note-toggle<?= $trendNoteOn ? ' checked' : '' ?>> Show 7-days trend note under views graph</label></p>
       <div class="row between"><h3 style="margin-top:14px">Data points</h3>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="series">+ Add point</button></div>
       <p class="small">Drag dots to reshape. Edit label (date/time) and views value per point.</p>
@@ -672,7 +675,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php endif; ?>
 
 <?php if ($sec['search'] || $edit): ?>
-<div class="bp-card bp-search-card">
+<div class="bp-card bp-search-card<?= empty($board['search']) ? ' bp-search-empty' : '' ?>">
   <div class="bp-card-head"><h2>Search queries</h2><span class="bp-info" title="Search queries">ⓘ</span><?= $edit ? $provBadge(['search']) : '' ?></div>
   <?php if (!empty($board['search'])): ?><?= Chart::bars($board['search'], false, true) ?>
   <?php elseif (!$edit): ?><p class="bp-sub">Each search query has low traffic at the moment. Information will be available once at least 1 query has enough traffic.</p><?php endif; ?>

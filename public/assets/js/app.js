@@ -157,9 +157,17 @@
 // fix218: comments sheet slide up video shrink top tap video slide down - v228.
 // fix217: max Apify public scraping + free-cap budget guard - v227.
 // fix216: loading line root khatam + instant navigation - v227.
-const SHELL_VERSION = 'insight-studio-v231';
+const SHELL_VERSION = 'insight-studio-v232';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
+  // fix222: trend-note tick/untick live preview; hidden note leaves
+  // flow so card height auto-adjusts.
+  document.addEventListener('change', (ev) => {
+    const t = ev.target.closest && ev.target.closest('[data-trend-note-toggle]');
+    if (!t) return;
+    const note = document.querySelector('[data-trend-note-preview]');
+    if (note) note.hidden = !t.checked;
+  });
   // Round 59: the "Saved." toast (show.php renders it after ?saved=1)
   // used to stay forever — ?saved=1 stayed in the URL so every reload
   // re-showed it, and there was no auto-hide. Now: (a) strip ?saved=1
@@ -2807,7 +2815,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!row) return;
       const ins = row.querySelectorAll('input');
       if (drag.svg.dataset.chart === 'views') {
-        // Vertical drag only: label is edited in the table. 0-based
+        // fix222: drag all directions — up/down value, left/right
+        // moves the value to another slot (labels stay). 0-based
         // scale, matching Chart::area. Geometry comes from the svg's
         // own viewBox (Round 35): the server renders 640x336, so the
         // old hardcoded 156/140/160 (H=180) dragged the wrong values
@@ -2832,6 +2841,25 @@ document.addEventListener('DOMContentLoaded', () => {
         const q = Math.max(0, Math.round(raw / step));
         const per = step === 0.1 ? 10 : (step === 0.01 ? 100 : 1);
         drag.rows[drag.idx].b = String(q / per);
+        // fix222 left/right: target slot from finger x; reorder value.
+        const xC = Math.max(8, Math.min(cW - 8 - CHART_RM, x));
+        const sorted0 = sortViewsDisplay(drag.rows);
+        const pos0 = sorted0.findIndex((r) => r.dom === drag.idx);
+        if (sorted0.length > 1 && pos0 >= 0) {
+          const target = Math.max(0, Math.min(sorted0.length - 1,
+            Math.round((xC - 8) / (cW - 16 - CHART_RM) * (sorted0.length - 1))));
+          if (target !== pos0) {
+            const vals = sorted0.map((r) => drag.rows[r.dom].b);
+            const moved = vals.splice(pos0, 1)[0];
+            vals.splice(target, 0, moved);
+            sorted0.forEach((r, i) => { drag.rows[r.dom].b = vals[i]; });
+            drag.idx = sorted0[target].dom;
+          }
+        }
+        g.querySelectorAll('tbody tr, .ed-row').forEach((rEl, i) => {
+          const inp = rEl.querySelectorAll('input')[1];
+          if (inp && drag.rows[i]) inp.value = drag.rows[i].b;
+        });
         // Same time-sorted display order as redrawChart (round 17):
         // the line must not jump when the drag starts on an
         // out-of-order table. The dragged dot is found by its DOM
@@ -2848,14 +2876,13 @@ document.addEventListener('DOMContentLoaded', () => {
         // then a jump. On release, endDrag → redrawChart settles
         // the dot onto the snapped value.
         const pos = sorted.findIndex((r) => r.dom === drag.idx);
-        if (pos >= 0) pts[pos].y = yC;
+        if (pos >= 0) { pts[pos].x = xC; pts[pos].y = yC; }
         moveDotLine(drag.svg, pts, cH - 20);
         if (pos >= 0) {
           drag.dot.setAttribute('cx', pts[pos].x.toFixed(1));
           drag.dot.setAttribute('cy', pts[pos].y.toFixed(1));
           if (drag.hit) { drag.hit.setAttribute('cx', pts[pos].x.toFixed(1)); drag.hit.setAttribute('cy', pts[pos].y.toFixed(1)); }
         }
-        if (ins[1]) ins[1].value = drag.rows[drag.idx].b;
       } else {
         const duration = parseFloat(drag.svg.dataset.duration) || 0;
         // Section matching 1: curve height comes from the svg's own

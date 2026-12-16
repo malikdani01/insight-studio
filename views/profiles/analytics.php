@@ -1930,6 +1930,20 @@ $fmtDateShort = function (string $d): string {
           raw = drag.startVal + (raw - drag.startRaw) / 10;
         }
         raw = snapAxis(raw, drag.axis.map(parseAxis), section);
+        // fix222 left/right: move value to target date slot.
+        var px = (ev.clientX - rect.left) / rect.width * 560;
+        if (series.length > 1) {
+          var target = Math.max(0, Math.min(series.length - 1, Math.round((px - 8) / (510 - 8) * (series.length - 1))));
+          if (target !== drag.idx) {
+            var moved = series.splice(drag.idx, 1)[0];
+            series.splice(target, 0, moved);
+            drag.idx = target;
+            if (section) section.dataset.sel = target;
+            $$('[data-pa-rows="' + metric + '"] .pa-dp-row').forEach(function (rEl, i) {
+              var inp = rEl.querySelector('.pa-dp-value'); if (inp) inp.value = series[i];
+            });
+          }
+        }
         var step = metric === 'rewards' ? 0.01 : 1;
         var v = Math.round(Math.max(0, Math.min(drag.max, Math.round(raw / step) * step)) * 100) / 100;
         series[drag.idx] = v;
@@ -2797,6 +2811,11 @@ $fmtDateShort = function (string $d): string {
         var raw=(1-(Math.max(pt,Math.min(B,yy))-pt)/(B-pt))*max;
         if(section&&section.dataset.fine==='1')raw=startVal+(raw-startRaw)/10;
         raw=snapAxis(raw,axis.map(parseAxis),section);
+        // fix222 left/right reorder value slot
+        var vv=vals(),px=(e.clientX-r.left)/r.width*W;
+        if(vv.length>1){var target=Math.max(0,Math.min(vv.length-1,Math.round((px-pl)/(W-pl-pr)*(vv.length-1))));
+          if(target!==best){var moved=vv.splice(best,1)[0];vv.splice(target,0,moved);best=target;if(section)section.dataset.sel=best;
+            rowsWrap.querySelectorAll('.pa-dp-value').forEach(function(inp,i){inp.value=vv[i]});}}
         setVal(best,Math.max(0,Math.min(max,raw)));
       };
       var up=function(){svg.removeEventListener('pointermove',move);svg.removeEventListener('pointerup',up);svg.removeEventListener('pointercancel',up)};
@@ -2878,6 +2897,11 @@ $fmtDateShort = function (string $d): string {
         var raw=rawAt(e);
         if(section&&section.dataset.fine==='1')raw=startVal+(raw-startRaw)/10;
         raw=snapAxis(raw,axis.map(parseAxis),section);
+        // fix222 left/right reorder value slot
+        var vv=vals(),px=(e.clientX-r.left)/r.width*W;
+        if(vv.length>1){var target=Math.max(0,Math.min(vv.length-1,Math.round((px-pl)/(W-pl-pr)*(vv.length-1))));
+          if(target!==best){var moved=vv.splice(best,1)[0];vv.splice(target,0,moved);best=target;if(section)section.dataset.sel=best;
+            rowsWrap.querySelectorAll('.pa-dp-value').forEach(function(inp,i){inp.value=vv[i]});}}
         var val=Math.max(mn,Math.min(mx,raw)); if(metric==='total')val=Math.max(0,val);
         var inp=rowsWrap.querySelectorAll('.pa-dp-value')[best];
         if(inp){inp.value=Math.round(val);inp.dispatchEvent(new Event('input',{bubbles:true}));}
