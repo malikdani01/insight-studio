@@ -157,7 +157,8 @@
 // fix218: comments sheet slide up video shrink top tap video slide down - v228.
 // fix217: max Apify public scraping + free-cap budget guard - v227.
 // fix216: loading line root khatam + instant navigation - v227.
-const SHELL_VERSION = 'insight-studio-v236';
+// fix227: board skeleton real exact har More insights click - v237.
+const SHELL_VERSION = 'insight-studio-v237';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -3386,16 +3387,25 @@ window.__fxPageInit = function (isBack) {
     s.className = 'fx124-skel' + (hero ? ' fx138-board-skel' : '');
     // fix138: skeleton boxes sections/columns ke upar exact fit -
     // hero thumb, posted line, stats row, tabs bar, tiles 2-col, chart.
+    // fix227 (real 97488 vs ours 97489, 899x2048/2.288): hero
+    // 80x107.1, posted 187.9x17, 5 stat circles 20x20 + labels
+    // 33.7x16.6, tabs + Key metrics heading/updated real text
+    // visible, white card tiles 167x93.5 (2+2+1) + chart box.
     s.innerHTML = hero
-      ? '<div class="b hero"></div><div class="b posted"></div><div class="b stats"></div><div class="b tabsbar"></div>' +
+      ? '<div class="fx227-top"><div class="b hero"></div><div class="b posted"></div>' +
+        '<div class="fx227-stats">' +
+        '<div><i></i><span></span></div><div><i></i><span></span></div><div><i></i><span></span></div><div><i></i><span></span></div><div><i></i><span></span></div>' +
+        '</div></div><div class="fx227-card">' +
         '<div class="row"><div class="b"></div><div class="b"></div></div>' +
-        '<div class="row"><div class="b"></div><div class="b"></div></div><div class="b wide"></div>'
+        '<div class="row"><div class="b"></div><div class="b"></div></div>' +
+        '<div class="row fx227-one"><div class="b"></div></div><div class="b wide"></div></div>'
       : '<div class="row"><div class="b"></div><div class="b"></div></div>' +
         '<div class="b wide"></div><div class="row"><div class="b"></div><div class="b"></div></div>';
+    if (hero) document.documentElement.classList.add('fx227-board-loading');
     document.body.appendChild(s);
     setTimeout(function () {
       s.classList.add('out');
-      setTimeout(function () { s.remove(); }, hero ? 130 : 320);
+      setTimeout(function () { s.remove(); document.documentElement.classList.remove('fx227-board-loading'); }, hero ? 130 : 320);
     }, ms);
   }
   // fix135: splash layout.php mein inline single hai - yahan dusri nahi.
@@ -3434,15 +3444,13 @@ window.__fxPageInit = function (isBack) {
     }
   }
   if (/\/analytics$/.test(path) && !edit && !/[?&]tab=content/.test(location.search)) window.__fxAnalyticsSkel(1600, /[?&]tab=(followers|viewers)/.test(location.search) ? (location.search.match(/[?&]tab=(followers|viewers)/)||[])[1] : null); // fix162 Content instant, Viewers/Followers real skeleton
-  // fix138: Video analysis load sirf PEHLI dafa per video (board id).
-  // Tabs Overview/Viewers/Engagement par kabhi load nahi; dusri video
-  // (dusra board) khule to uski ek dafa load. Session mein yaad rakho.
+  // fix227 (user 2026-12-16): Video analysis loading HAR More
+  // insights click par - back karke dobara click ho to dobara
+  // real skeleton. fix138 ka per-video once gate khatam. Board
+  // ke andar tabs par skeleton nahi (tab swap page init nahi
+  // chalata); Editor Mode par bhi nahi.
   var bm = path.match(/^\/boards\/(\d+)$/);
-  if (bm && !edit) {
-    var seen = false;
-    try { seen = !!sessionStorage.getItem('fx138-board-' + bm[1]); sessionStorage.setItem('fx138-board-' + bm[1], '1'); } catch (e) {}
-    if (!seen) skeleton(true, 1600);
-  }
+  if (bm && !edit) skeleton(true, 1600);
 };
 try { window.__fxPageInit(); } catch (e) {}
 
