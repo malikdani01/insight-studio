@@ -103,8 +103,14 @@ final class Auth {
     public static function loginByKey(string $key): ?string {
         $pdo = Database::pdo();
         $key = trim($key);
+        // fix238: exact typed key first (manual keys are case-sensitive),
+        // then the canonical generated-key form (lowercase / spaces /
+        // missing dashes from a phone keyboard still opens the same key).
+        $normalized = AccessKeys::normalizeGenerated($key);
+        $candidates = [$key];
+        if ($normalized !== null && $normalized !== $key) $candidates[] = $normalized;
         $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-        $prefix = substr($key, 0, 8);
+        $prefix = substr($normalized ?? $key, 0, 8);
         // Rate limit: 5 failed attempts per key-prefix + IP in 15 minutes.
         // The prefix (not the full key) is what login_attempts records.
         $st = $pdo->prepare(
@@ -117,16 +123,40 @@ final class Auth {
         $ok = false;
         $row = null;
         if ($key !== '') {
-            $st = $pdo->prepare('SELECT * FROM access_keys WHERE key_hash=?');
-            $st->execute([AccessKeys::hashKey($key)]);
-            $row = $st->fetch() ?: null;
-            if ($row && $row['status'] === 'active') {
-                $exp = $row['expires_at'] ?? null;
-                if ($exp === null || $exp === '') {
-                    $ok = true;
-                } else {
-                    $expNorm = strlen((string)$exp) === 10 ? $exp . ' 23:59:59' : (string)$exp;
-                    $ok = $expNorm >= gmdate('Y-m-d H:i:s');
+            foreach ($candidates as $candidate) {
+                $st = $pdo->prepare('SELECT * FROM access_keys WHERE key_hash=?');
+                $st->execute([AccessKeys::hashKey($candidate)]);
+                $found = $st->fetch() ?: null;
+                if (!$found) continue;
+                $row = $found;
+                if ($found['status'] === 'active') {
+                    $exp = $found['expires_at'] ?? null;
+                    if ($exp === null || $exp === '') {
+                        $ok = true;
+                    } else {
+                        $expNorm = strlen((string)$exp) === 10 ? $exp . ' 23:59:59' : (string)$exp;
+                        $ok = $expNorm >= gmdate('Y-m-d H:i:s');
+                    }
+                }
+                if ($ok) break;
+            }
+            // fix238 owner-key restore: if the old key row is missing /
+            // revoked / expired in the current DB, the operator can set
+            // OWNER_ACCESS_KEY_HASH (SHA-256 only, never the plaintext)
+            // in the host env. A typed key matching that hash is
+            // re-attached to the existing fetched-profile workspace —
+            // no new profile, no re-fetch. Without the env hash this
+            // branch can never fire, so revocation stays meaningful.
+            if (!$ok) {
+                $restoreHash = strtolower(trim(envv('OWNER_ACCESS_KEY_HASH', '')));
+                $restoreKey = $normalized ?? $key;
+                if (preg_match('/^[a-f0-9]{64}$/', $restoreHash)
+                    && hash_equals($restoreHash, AccessKeys::hashKey($restoreKey))) {
+                    $restored = AccessKeys::restoreOwnerKey($restoreKey);
+                    if ($restored) {
+                        $row = $restored;
+                        $ok = true;
+                    }
                 }
             }
         }

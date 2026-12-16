@@ -30,6 +30,117 @@ final class AccessKeys {
         return substr($key, 0, 8);
     }
 
+    /**
+     * fix238: generated keys are uppercase IS-XXXX-XXXX-XXXX-XXXX.
+     * Phone keyboards / copy-paste can lowercase them or insert spaces;
+     * normalize only that exact generated shape. Manual keys stay
+     * case-sensitive because Auth tries the exact typed key first.
+     */
+    public static function normalizeGenerated(string $key): ?string {
+        $v = strtoupper(trim($key));
+        $v = str_replace(["\u{2010}", "\u{2011}", "\u{2012}", "\u{2013}", "\u{2014}", "\u{2212}"], '-', $v);
+        $v = preg_replace('/\s+/', '', $v) ?? $v;
+        if (preg_match('/^IS-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/', $v)) {
+            return $v;
+        }
+        if (preg_match('/^IS([A-HJ-NP-Z2-9]{16})$/', $v, $m)) {
+            return 'IS-' . implode('-', str_split($m[1], 4));
+        }
+        return null;
+    }
+
+    /**
+     * fix238: restore a known owner key into the EXISTING workspace.
+     *
+     * This is only called by Auth when the typed key's SHA-256 hash
+     * exactly matches the operator-set OWNER_ACCESS_KEY_HASH env var.
+     * The plaintext is never stored/logged; only its hash + prefix are
+     * written, exactly like a normal key. Crucially this does not
+     * create a new workspace/profile or require a fresh fetch: when a
+     * fetched profile already exists, the key is attached to that
+     * profile's workspace (and its existing owner/admin when present).
+     */
+    public static function restoreOwnerKey(string $key): ?array {
+        $key = self::normalizeGenerated($key) ?? trim($key);
+        if ($key === '' || self::validateManual($key) !== null) return null;
+        $pdo = Database::pdo();
+        $hash = self::hashKey($key);
+        $ownTx = !$pdo->inTransaction();
+        if ($ownTx) $pdo->beginTransaction();
+        try {
+            $st = $pdo->prepare('SELECT * FROM access_keys WHERE key_hash=?');
+            $st->execute([$hash]);
+            $row = $st->fetch() ?: null;
+            if ($row) {
+                $wid = (int)$row['workspace_id'];
+                $uid = (int)$row['user_id'];
+                $pdo->prepare("UPDATE access_keys SET key_prefix=?, role='owner', status='active', expires_at=NULL WHERE id=?")
+                    ->execute([self::prefix($key), (int)$row['id']]);
+            } else {
+                $hasProfiles = (int)$pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='profiles'")->fetchColumn() === 1;
+                $hasBoards = (int)$pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='analytics_boards'")->fetchColumn() === 1;
+                $profileCount = $hasProfiles
+                    ? "(SELECT COUNT(*) FROM profiles p WHERE p.workspace_id=w.id)"
+                    : '0';
+                $boardCount = $hasBoards
+                    ? "(SELECT COUNT(*) FROM analytics_boards b WHERE b.workspace_id=w.id AND b.deleted_at IS NULL)"
+                    : '0';
+                $candidate = $pdo->query(
+                    "SELECT w.id AS workspace_id, {$profileCount} AS profile_count, {$boardCount} AS board_count
+                     FROM workspaces w
+                     ORDER BY profile_count DESC, board_count DESC, w.id ASC
+                     LIMIT 1"
+                )->fetch() ?: null;
+                if ($candidate) {
+                    $wid = (int)$candidate['workspace_id'];
+                } else {
+                    $pdo->prepare("INSERT INTO workspaces (name, slug, timezone) VALUES ('Studio','studio',?)")
+                        ->execute([defined('APP_TZ') ? APP_TZ : 'UTC']);
+                    $wid = (int)$pdo->lastInsertId();
+                }
+                $st = $pdo->prepare(
+                    "SELECT u.id, u.display_name, u.email
+                     FROM workspace_members m JOIN users u ON u.id=m.user_id
+                     WHERE m.workspace_id=? AND m.role IN ('owner','admin')
+                     ORDER BY CASE m.role WHEN 'owner' THEN 0 ELSE 1 END, u.id ASC
+                     LIMIT 1");
+                $st->execute([$wid]);
+                $owner = $st->fetch() ?: null;
+                if ($owner) {
+                    $uid = (int)$owner['id'];
+                    $holderName = (string)$owner['display_name'];
+                    $holderEmail = (string)$owner['email'];
+                } else {
+                    $holderName = 'Owner';
+                    $holderEmail = '';
+                    $uid = Auth::createUser('key-' . bin2hex(random_bytes(6)) . '@insight.local', $holderName);
+                }
+                $pdo->prepare(
+                    'INSERT INTO access_keys (workspace_id, user_id, holder_name, holder_email, key_hash, key_prefix, role, status, expires_at, created_by)
+                     VALUES (?,?,?,?,?,?,?,?,NULL,?)'
+                )->execute([$wid, $uid, $holderName, $holderEmail, $hash, self::prefix($key), 'owner', 'active', $uid]);
+            }
+            $st = $pdo->prepare('SELECT id FROM workspace_members WHERE workspace_id=? AND user_id=?');
+            $st->execute([$wid, $uid]);
+            if ($st->fetch()) {
+                $pdo->prepare("UPDATE workspace_members SET role='owner' WHERE workspace_id=? AND user_id=?")
+                    ->execute([$wid, $uid]);
+            } else {
+                $pdo->prepare("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?,?,'owner')")
+                    ->execute([$wid, $uid]);
+            }
+            $st = $pdo->prepare('SELECT * FROM access_keys WHERE key_hash=?');
+            $st->execute([$hash]);
+            $restored = $st->fetch() ?: null;
+            if ($ownTx) $pdo->commit();
+            if ($ownTx && $restored) Backup::requestBackup();
+            return $restored ?: null;
+        } catch (Throwable) {
+            if ($ownTx && $pdo->inTransaction()) $pdo->rollBack();
+            return null;
+        }
+    }
+
     /** Validate a manual key: 8-64 chars, A-Z a-z 0-9 - _ only. */
     public static function validateManual(string $key): ?string {
         if (strlen($key) < 8 || strlen($key) > 64) return 'Key must be 8–64 characters.';

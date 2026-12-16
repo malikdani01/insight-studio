@@ -120,3 +120,15 @@ brought back the board, its values, the key and both media files, and
 the same key still signed in. A clean-copy boot (fresh deploy
 equivalent) restored the same way. The PHP suite also covers the full
 round-trip (`tests/run_tests.php`, the `s3:` checks).
+
+
+## Owner access-key restore (fix238)
+
+If the old owner key stops working because its row is missing/revoked in
+the current database but the fetched profile/workspace still exists, set
+`OWNER_ACCESS_KEY_HASH` in the host environment to the SHA-256 hash of
+that key (never the plaintext key), redeploy, and sign in with the same
+key once. The key is re-attached to the existing profile workspace — no
+new profile and no re-fetch. Remove the env var afterwards. A fresh,
+empty migrated database (no active key/profile/board) also restores from
+backup on boot instead of stranding the old key.

@@ -26,8 +26,11 @@ declare(strict_types=1);
 // - bin/restore.php (called by docker-entrypoint.sh BEFORE migrate):
 //   if the local DB is missing/empty/unreadable AND a backup is
 //   configured, clones the backup repo and copies the snapshot +
-//   uploads back into storage/. If the local DB is usable it is left
-//   alone — local data is always authoritative when present.
+//   uploads back into storage/. fix238: a merely-migrated FRESH DB
+//   (usable tables, but zero active keys / profiles / boards) is
+//   also restored over — otherwise one failed first restore made
+//   every later boot skip the backup and the old access key stayed
+//   invalid forever. A local DB with real data is left alone.
 // - The repo contains ONLY app.sqlite + uploads/ + backup.json. It
 //   NEVER contains .env, credentials, or the app code. The database
 //   holds access-key SHA-256 hashes (never plaintext keys), and the
@@ -142,6 +145,41 @@ final class Backup {
         }
     }
 
+    /**
+     * fix238: distinguish a fresh migrated DB from real local data.
+     * Counts only; never reads key hashes or profile contents.
+     */
+    public static function dbState(?string $path = null): array {
+        $path = $path ?? (defined('DB_PATH') ? DB_PATH : '');
+        $state = ['usable' => false, 'active_keys' => 0, 'profiles' => 0, 'boards' => 0, 'empty' => false];
+        if ($path === '' || !self::isLocalDbUsable($path)) return $state;
+        try {
+            $pdo = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $has = static function (string $table) use ($pdo): bool {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?");
+                $st->execute([$table]);
+                return (int)$st->fetchColumn() === 1;
+            };
+            $state['usable'] = true;
+            if ($has('access_keys')) {
+                $state['active_keys'] = (int)$pdo->query("SELECT COUNT(*) FROM access_keys WHERE status='active'")->fetchColumn();
+            }
+            if ($has('profiles')) {
+                $state['profiles'] = (int)$pdo->query('SELECT COUNT(*) FROM profiles')->fetchColumn();
+            }
+            if ($has('analytics_boards')) {
+                $cols = [];
+                foreach ($pdo->query('PRAGMA table_info(analytics_boards)')->fetchAll(PDO::FETCH_ASSOC) as $r) $cols[] = $r['name'];
+                $where = in_array('deleted_at', $cols, true) ? ' WHERE deleted_at IS NULL' : '';
+                $state['boards'] = (int)$pdo->query('SELECT COUNT(*) FROM analytics_boards' . $where)->fetchColumn();
+            }
+            $state['empty'] = $state['active_keys'] === 0 && $state['profiles'] === 0 && $state['boards'] === 0;
+            return $state;
+        } catch (Throwable) {
+            return $state;
+        }
+    }
+
     public static function localCounts(): array {
         $boards = 0; $keys = 0;
         try {
@@ -174,6 +212,7 @@ final class Backup {
             'config_error' => self::configError(),
             'repo_host' => self::repoHost(),
             'local_db_usable' => self::isLocalDbUsable(),
+            'local_db_empty' => self::dbState()['empty'],
             'repo_present' => is_dir(self::repoDir() . '/.git'),
             'last_backup' => $last,
             'local' => self::localCounts(),
@@ -303,16 +342,22 @@ final class Backup {
 
     /**
      * Restore the backup snapshot into storage/. With $force=false (boot)
-     * it only runs when the local DB is missing/unreadable — usable local
-     * data is always authoritative. With $force=true (Admin button) it
-     * replaces local data with the backup (confirmed by the admin).
+     * it runs when the local DB is missing/unreadable OR fresh-empty
+     * (fix238: migrated tables but no active key/profile/board — the
+     * state left behind when a first restore failed and migrate then
+     * created a usable shell; skipping restore there stranded the old
+     * access key). Usable local data with real rows is authoritative.
+     * With $force=true (Admin button) it replaces local data with the
+     * backup (confirmed by the admin).
      * Returns ['ok'=>bool,'message'=>string,'restored'=>bool,...]. Never throws.
      */
     public static function runRestore(bool $force = false): array {
         if (!self::isConfigured()) {
             return ['ok' => false, 'message' => 'Backup is not configured: ' . (self::configError() ?? ''), 'restored' => false];
         }
-        if (self::isLocalDbUsable() && !$force) {
+        $localState = self::dbState();
+        $localEmpty = $localState['usable'] && $localState['empty'];
+        if ($localState['usable'] && !$localEmpty && !$force) {
             return ['ok' => true, 'message' => 'Local database is already present — nothing to restore.', 'restored' => false];
         }
         $lock = self::takeLock();
@@ -344,6 +389,13 @@ final class Backup {
             }
             if (!self::isLocalDbUsable($tmp . '/app.sqlite')) {
                 return ['ok' => false, 'message' => 'The backup repository has no usable database to restore.', 'restored' => false];
+            }
+            // fix238: over a fresh-empty local shell, only a backup that
+            // actually carries an active access key may replace it. An
+            // empty/keyless backup must not erase the local shell and
+            // loop the same broken state on every boot.
+            if (!$force && $localEmpty && self::dbState($tmp . '/app.sqlite')['active_keys'] === 0) {
+                return ['ok' => true, 'message' => 'Local database is empty and the backup has no active access key — nothing restored.', 'restored' => false];
             }
             $meta = [];
             if (is_file($tmp . '/backup.json')) {

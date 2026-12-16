@@ -27,3 +27,6 @@ services:
         sync: false
       - key: BACKUP_TOKEN
         sync: false
+      # fix238 owner-key restore: SHA-256 hash only (never plaintext).
+      - key: OWNER_ACCESS_KEY_HASH
+        sync: false
