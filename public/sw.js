@@ -391,13 +391,14 @@
 // fix237: Likes progress line left graph barabar - v247.
 // fix238: access key restore + fresh-empty DB backup restore - v248.
 // fix239: home friends inbox always ready - v249.
-const CACHE = 'insight-studio-v249';
+// fix240: instant stored + loading line har route se khatam - v250.
+const CACHE = 'insight-studio-v250';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=249',
-  '/assets/js/app.js?v=249',
+  '/assets/css/app.css?v=250',
+  '/assets/js/app.js?v=250',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -452,7 +453,7 @@ self.addEventListener('install', (event) => {
         // fix216: Friends/Inbox/Dashboard bhi precache (sequential,
         // server hammer nahi) - pehli tap bhi cache se instant.
         const c = await caches.open(CACHE);
-        for (const path of ['/home?tab=foryou', '/home', '/friends', '/inbox', '/dashboard']) {
+        for (const path of ['/home?tab=foryou', '/home', '/friends', '/inbox', '/dashboard', '/search']) // fix240 search bhi precache {
           try {
             const res = await fetch(path, { credentials: 'same-origin' });
             if (res.ok && !res.redirected && new URL(res.url).pathname === path) await c.put(path, res);

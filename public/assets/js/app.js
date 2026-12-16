@@ -166,7 +166,8 @@
 // fix234: skeleton overlap + delta minimum - v244.
 // fix237: likes progress line left equal - v247.
 // fix239: home friends inbox always ready - v249 (app.js SHELL_VERSION bump only).
-const SHELL_VERSION = 'insight-studio-v249';
+// fix240: instant stored + loading line har route se khatam - v250.
+const SHELL_VERSION = 'insight-studio-v250';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -646,6 +647,18 @@ document.addEventListener('DOMContentLoaded', () => {
           }).catch(() => {});
       };
       setTimeout(syncPermanentVideos, 4000); // fix129: pehli video/icons ko bandwidth pehle
+      // fix240: soft login/fetch/generate ke baad bhi weekly bundle
+      // phone cache mein sync ho (pehle sirf full page load par hota
+      // tha - soft login par Home videos stored nahi hoti theen).
+      // Throttle 60s: har page swap par server hammer nahi, cache
+      // hit wali urls SW khud skip kar deta hai (haftay mein ek dafa
+      // download, phir stored).
+      let fx240SyncAt = Date.now();
+      document.addEventListener('fx:page', () => {
+        if (Date.now() - fx240SyncAt < 60000) return;
+        fx240SyncAt = Date.now();
+        setTimeout(syncPermanentVideos, 1500);
+      });
       // fix148: naya shell (CSS/JS) phone par foran dikhe - controller
       // badle to ek dafa reload (per version guard), Editor Mode mein
       // kabhi nahi taake unsaved kaam na jaye. fix147 phone par cache
@@ -3742,7 +3755,11 @@ try { window.__fxPtrInit(); } catch (e) {}
   // fix231: More insights resolver (/profiles/{id}/videos/{i}/insights)
   // OK list mein nahi tha - click full navigation, Chrome blue loading
   // line har dafa. Ab SPA fetch redirect follow karke board swap.
-  var OK = /^\/(home|friends|inbox(\/\d+)?|search|dashboard|settings|team|boards(\/new|\/csv|\/\d+)?|profiles\/\d+(\/studio|\/analytics|\/videos\/\d+\/insights)?|admin(\/[a-z0-9-]+)?)$/;
+  // fix240: settings subpages + admin gehray routes bhi SPA - pehle
+  // /settings/profile, /settings/theme, /admin/backup/restore jaisay
+  // links full navigation thay (Chrome loading line). Logout bhi
+  // soft (neeche click handler), editor entry prerender (neeche).
+  var OK = /^\/(home|friends|inbox(\/\d+)?|search|dashboard|login|setup|settings(\/(profile|theme))?|team|boards(\/new|\/csv|\/\d+)?|profiles\/\d+(\/studio|\/analytics|\/videos\/\d+\/insights)?|admin(\/[a-z0-9-]+)*)$/;
   var cache = {}, busy = false, refreshedAt = {}, bg = {}, bgGen = 0, navSeq = 0, finals = {}; // fix216 latest tap wins; fix231 redirect final URL
   // fix194: editor save permanent har jagah - koi bhi successful POST
   // (player-edit AJAX, like/save, sync) ya form Save SPA ke prefetched
@@ -3950,7 +3967,16 @@ try { window.__fxPtrInit(); } catch (e) {}
       if (seq !== navSeq) return;
       // fix152: full navigation fallback kabhi nahi (loading line);
       // ek fresh retry, phir wahi page. Sirf login expiry full nav.
-      if (err && err.message === 'spa-login') { busy = false; location.href = '/login'; return; }
+      if (err && err.message === 'spa-login') {
+        // fix240: session expiry par bhi full navigation/loading line
+        // nahi - login page fetch karke soft swap.
+        busy = false;
+        fetch('/login', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-SPA': '1' } })
+          .then(function (r) { return r.ok ? r.text() : null; })
+          .then(function (html) { if (html) { window.__fxClearSpaCache(); swap(html, new URL('/login', location.href), true, false); } })
+          .catch(function () {});
+        return;
+      }
       if (!u.__fxRetry) {
         u.__fxRetry = 1; busy = false;
         setTimeout(function () { if (seq === navSeq) go(u, push, isBack); }, 350);
@@ -4001,22 +4027,29 @@ try { window.__fxPtrInit(); } catch (e) {}
       if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
     } catch (e) {}
     var urls = ['/home', '/friends', '/inbox', '/dashboard'];
+    // fix240: Profile + Studio + Analytics sab se pehle prefetch
+    // (bottom-nav profile link se id milta hai) - pehle ye anchor
+    // scan ke aakhir mein aate thay aur 12-cap par cut ho jate thay,
+    // Profile/Studio/Analytics tap network wait karti thi.
+    document.querySelectorAll('a[href^="/profiles/"]').forEach(function (a) {
+      var u = eligible(a);
+      if (u && /^\/profiles\/\d+$/.test(u.pathname)) {
+        [u.pathname, u.pathname + '/studio', u.pathname + '/analytics'].forEach(function (x) {
+          if (urls.indexOf(x) === -1 && x !== location.pathname + location.search) urls.push(x);
+        });
+      }
+    });
     document.querySelectorAll('a[href^="/"]').forEach(function (a) {
       var u = eligible(a);
       if (u && /\/videos\/\d+\/insights$/.test(u.pathname)) u = null; // fix231 resolver background prefetch nahi
       if (u) {
         var k = u.pathname + u.search;
         if (urls.indexOf(k) === -1 && k !== location.pathname + location.search) urls.push(k);
-        if (/^\/profiles\/\d+$/.test(u.pathname)) {
-          [u.pathname + '/studio', u.pathname + '/analytics'].forEach(function (x) {
-            if (urls.indexOf(x) === -1) urls.push(x);
-          });
-        }
       }
     });
     var gen = bgGen;
     var chain = Promise.resolve();
-    urls.slice(0, 12).forEach(function (path) {
+    urls.slice(0, 14).forEach(function (path) {
       chain = chain.then(function () {
         if (gen !== bgGen || document.hidden) return null;
         if (cache[path]) return null;
@@ -4040,7 +4073,13 @@ try { window.__fxPtrInit(); } catch (e) {}
     var action;
     try { action = new URL(f.getAttribute('action') || location.href, location.href); } catch (err) { return; }
     if (action.origin !== location.origin) return;
-    if (/^\/(login|setup|logout|admin\/login|profiles\/(fetch|generate)|boards\/(fetch|generate|demo|csv)|admin\/backup)/.test(action.pathname)) return;
+    // fix240: login/setup/admin-login/fetch/generate/backup forms
+    // bhi soft submit - pehle ye full navigation thay, har click par
+    // Chrome loading line. Fetch/generate ka apna loading UI button
+    // par rehta hai, redirect wala page swap ho jata hai. Profile
+    // fetch ka ajax handler pehle preventDefault kar deta hai (upar
+    // defaultPrevented check), woh waisa hi rehta hai.
+    if (/^\/logout$/.test(action.pathname)) return;
     if (method === 'get') {
       var gu = new URL(action.pathname, location.href);
       try { new FormData(f).forEach(function (v, k) { if (typeof v === 'string') gu.searchParams.append(k, v); }); } catch (err) { return; }
@@ -4067,7 +4106,8 @@ try { window.__fxPtrInit(); } catch (e) {}
         headers: { 'X-SPA': '1' }, body: new FormData(f), priority: 'high'
       }).then(function (r) {
         var finalU = new URL(r.url || action.href, location.href);
-        if (/\/login/.test(finalU.pathname)) { busy = false; location.href = '/login'; return null; }
+        // fix240: login par land hona (ghalat key / session expiry)
+        // bhi soft swap - full navigation/loading line kabhi nahi.
         return r.text().then(function (html) { return { html: html, finalU: finalU, ok: r.ok, status: r.status }; });
       });
     };
@@ -4111,16 +4151,58 @@ try { window.__fxPtrInit(); } catch (e) {}
       }
     }).catch(function () { if (seq === navSeq) { busy = false; f.submit(); } });
   });
+  // fix240: Editor Mode entry full navigation hai (editor init
+  // DOMContentLoaded par direct bind hota hai, SPA swap par drag/
+  // preview dead ho jata) - lekin loading line wahan bhi nahi
+  // chahiye. Pointerdown par speculation-rules prerender: editor
+  // page peeche fresh load + init ho jata hai, click par instant
+  // activate - Chrome progress line ka mauqa hi nahi. Prerender na
+  // ho sakay to normal navigation fallback waisa hi hai. Har URL
+  // ek dafa hi prerender (numbers fresh, stale editor kabhi nahi).
+  var fx240Prerendered = {};
+  function fx240PrerenderEditor(a) {
+    try {
+      if (!a || !HTMLScriptElement.supports || !HTMLScriptElement.supports('speculationrules')) return;
+      var u = new URL(a.href, location.href);
+      if (u.origin !== location.origin || !/[?&]mode=edit/.test(u.search)) return;
+      var key = u.pathname + u.search;
+      if (fx240Prerendered[key]) return;
+      fx240Prerendered[key] = 1;
+      var sc = document.createElement('script');
+      sc.type = 'speculationrules';
+      sc.textContent = JSON.stringify({ prerender: [{ source: 'list', urls: [key], eagerness: 'immediate' }] });
+      document.head.appendChild(sc);
+    } catch (e) {}
+  }
   document.addEventListener('pointerdown', function (e) {
     if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; // fix200: editor input tap kabhi navigate/prefetch nahi
     var a = e.target.closest && e.target.closest('a[href]');
+    fx240PrerenderEditor(a);
     var u = eligible(a);
     if (u) load(u).catch(function () {});
+  }, { passive: true });
+  document.addEventListener('mouseover', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (a) fx240PrerenderEditor(a);
   }, { passive: true });
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; // fix200: quantity edit tap redirect nahi
     var a = e.target.closest && e.target.closest('a[href]');
+    // fix240: logout bhi soft - fetch karke login page swap, full
+    // navigation/loading line nahi. SPA cache clear taake purani
+    // signed-in pages wapas na aayen.
+    if (a && a.getAttribute('href') === '/logout') {
+      e.preventDefault();
+      stopVideos(false);
+      window.__fxClearSpaCache();
+      fetch('/logout', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-SPA': '1' } })
+        .then(function (r) { return r.text(); })
+        .then(function (html) {
+          if (html && html.indexOf('class="app') !== -1) swap(html, new URL('/login', location.href), true, false);
+        }).catch(function () {});
+      return;
+    }
     var u = eligible(a);
     if (!u) return;
     if (u.pathname === location.pathname && u.search === location.search) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
