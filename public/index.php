@@ -160,6 +160,27 @@ function store_upload(string $field, array $allowed, int $maxBytes): ?string {
 // ThumbnailStore (src/ThumbnailStore.php) — the fetch route below
 // calls it, and the PHP suite tests it directly.
 
+// fix248 speed: GET page/API par session lock FORAN release.
+// Pehle lock poori request (handler ki saari queries + render) tak
+// rehta tha: idle prefetch chain ki har request agli tap wali
+// request ko queue mein rok deti thi - Profile/thumbnail/More
+// insights tap par page seconds baad khulta tha. Ab auth restore +
+// CSRF token + flash drain ke baad lock chhod dete hain, saari
+// requests parallel chalti hain. Jin GET routes ko session WRITE
+// chahiye (fetch review, editor, login/setup/logout) woh pehle
+// jaisay hi rehte hain. Loading screen/skeleton bilkul untouched.
+if ($method === 'GET' && session_status() === PHP_SESSION_ACTIVE
+    && (($_GET['mode'] ?? '') !== 'edit')
+    && !in_array($path, ['/boards/new', '/login', '/setup', '/admin/login', '/logout'], true)
+    && !str_starts_with($path, '/profiles/fetch')) {
+    try {
+        if (empty($_SESSION['uid'])) Auth::user(); // remember-token restore pehle
+        Csrf::token(); // token persist ho jaye, phir lock release
+        flashes(); // drain static mein, layout wahi list dikhayega
+        session_write_close();
+    } catch (Throwable) { /* lock reh jaye to purana behaviour */ }
+}
+
 // ---------- Public routes ----------
 if ($path === '/manifest.webmanifest') {
     header('Content-Type: application/manifest+json');

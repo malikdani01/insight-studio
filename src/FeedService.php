@@ -450,6 +450,20 @@ final class FeedService {
         $summary = ['home' => 0, 'pool_profiles' => 0, 'inbox' => 0,
             'inherited' => false, 'reactivated' => false, 'queued' => 0];
         try {
+            // fix248 speed fast-path: pichle 5 minute mein full ready
+            // (Home 10 + Inbox + pool 10) verify ho chuka ho to heavy
+            // check (seedPool + saare profiles decode + Inbox ensure)
+            // har Home/Friends/Inbox request par dobara nahi chalega.
+            // Full na ho to cache kabhi set nahi hota - heal har dafa.
+            try {
+                $st = Database::pdo()->prepare('SELECT value FROM settings WHERE key=?');
+                $st->execute(['fix248_ready_' . $wsId . '_' . $day]);
+                $ts = (int)($st->fetchColumn() ?: 0);
+                if ($ts > 0 && time() - $ts < 300) {
+                    return ['home' => self::HOME_SET_COUNT, 'pool_profiles' => self::HOME_SET_COUNT,
+                        'inbox' => 1, 'inherited' => false, 'reactivated' => false, 'queued' => 0];
+                }
+            } catch (Throwable) {}
             PoolService::seedPool($wsId);
             $set = self::activeHomeSet($wsId, $day);
             $count = $set === null ? 0 : count(self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : []));
@@ -480,6 +494,18 @@ final class FeedService {
             $summary['pool_profiles'] = count(self::readyPoolProfileMap($wsId));
             if ($summary['pool_profiles'] < self::HOME_SET_COUNT) {
                 $summary['queued'] = self::queueMissingPoolForReady($wsId, $userId);
+            }
+            if ($count >= self::HOME_SET_COUNT && $summary['inbox'] > 0
+                && $summary['pool_profiles'] >= self::HOME_SET_COUNT) {
+                try {
+                    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS settings (
+                        key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '',
+                        updated_at TEXT NOT NULL DEFAULT (datetime('now')))");
+                    Database::pdo()->prepare(
+                        "INSERT INTO settings (key, value, updated_at) VALUES (?,?,datetime('now'))
+                         ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')")
+                        ->execute(['fix248_ready_' . $wsId . '_' . $day, (string)time()]);
+                } catch (Throwable) {}
             }
             if ($summary['inherited'] || $summary['reactivated']) {
                 try { Backup::requestBackup(); } catch (Throwable) {}

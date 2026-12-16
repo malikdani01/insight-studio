@@ -172,7 +172,7 @@
 // fix244: empty Home/Friends cache poison khatam, SW syntax root - v254.
 // fix245: For You default cold-open/session-restore par bhi, STEM kabhi default nahi - v255.
 // fix246: thumbnail/poster instant medium variant, broken alt kabhi nahi - v256.
-const SHELL_VERSION = 'insight-studio-v256';
+const SHELL_VERSION = 'insight-studio-v257';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -4169,7 +4169,7 @@ try { window.__fxPtrInit(); } catch (e) {}
     });
     var gen = bgGen;
     var chain = Promise.resolve();
-    urls.slice(0, 14).forEach(function (path) {
+    urls.slice(0, 8) /* fix248: sirf essential pages pehle, baaki tap/pointerdown par - lambi prefetch chain server ko busy rakh kar tap slow karti thi */.forEach(function (path) {
       chain = chain.then(function () {
         if (gen !== bgGen || document.hidden) return null;
         if (cache[path]) return null;

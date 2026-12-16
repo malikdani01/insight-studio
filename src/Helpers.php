@@ -9,7 +9,12 @@ function redirect(string $path): never {
     exit;
 }
 function flash(string $type, string $msg): void {
+    // fix248: GET par session lock jaldi release ho jata hai; flash
+    // us ke baad aaye to session mukhtasir reopen karke persist karo.
+    $reopen = session_status() !== PHP_SESSION_ACTIVE && session_id() !== '';
+    if ($reopen) { try { Auth::startSession(); } catch (Throwable) {} }
     $_SESSION['flash'][] = ['type' => $type, 'msg' => $msg];
+    if ($reopen && session_status() === PHP_SESSION_ACTIVE) session_write_close();
 }
 /**
  * Drain the queued flash messages. Idempotent within one request:

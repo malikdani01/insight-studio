@@ -11,8 +11,8 @@ FROM php:8.3-apache
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libsqlite3-dev libjpeg-dev libpng-dev libwebp-dev curl ca-certificates python3 ffmpeg git \
     && docker-php-ext-configure gd --with-jpeg --with-webp \
-    && docker-php-ext-install pdo_sqlite gd \
-    && a2enmod rewrite \
+    && docker-php-ext-install pdo_sqlite gd opcache \
+    && a2enmod rewrite deflate expires headers \
     && rm -rf /var/lib/apt/lists/*
 
 # fix65 (2026-12-09) — Render Free caps the container at 512 MB and
