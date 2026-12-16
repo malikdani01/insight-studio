@@ -376,14 +376,14 @@
 // fix217: max Apify public scraping + free-cap budget guard - v227.
 // fix216: loading line root khatam + instant navigation - v227.
 // fix219: exact graph axis, 2.6K/2.2K, 0h play, Processing/-% , empty persist - v229.
-// fix222: retention gridlines stop before pct labels - v232.
-const CACHE = 'insight-studio-v232';
+// fix223: trend-note untick passthrough - v233.
+const CACHE = 'insight-studio-v233';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=232',
-  '/assets/js/app.js?v=232',
+  '/assets/css/app.css?v=233',
+  '/assets/js/app.js?v=233',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',

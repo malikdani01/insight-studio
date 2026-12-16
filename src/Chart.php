@@ -239,7 +239,7 @@ final class Chart {
             $sorted = $points;
             usort($sorted, fn($a, $b) => (float)$a['t'] <=> (float)$b['t']);
             foreach ($sorted as $p) $xy[] = [$x((float)$p['t']), $y((float)$p['pct'])];
-            $xy = self::smoothCurve($xy, $h);
+            if ($id !== 'likes') $xy = self::smoothCurve($xy, $h); // fix223 Likes sharp spikes, no curve (real)
         }
         $line = $xy ? implode(' ', array_map(fn($pt) => sprintf('%.1f,%.1f', $pt[0], $pt[1]), $xy)) : '';
         $area = $xy ? sprintf('%.1f,%.1f ', $xy[0][0], $h - 26) . $line . sprintf(' %.1f,%.1f', $xy[count($xy) - 1][0], $h - 26) : '';

@@ -157,7 +157,7 @@
 // fix218: comments sheet slide up video shrink top tap video slide down - v228.
 // fix217: max Apify public scraping + free-cap budget guard - v227.
 // fix216: loading line root khatam + instant navigation - v227.
-const SHELL_VERSION = 'insight-studio-v232';
+const SHELL_VERSION = 'insight-studio-v233';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -178,19 +178,26 @@ document.addEventListener('DOMContentLoaded', () => {
   try { const fx195u = new URL(window.location.href);
     if (fx195u.searchParams.has('saved')) { fx195u.searchParams.delete('saved');
       window.history.replaceState(null, '', fx195u.pathname + fx195u.search + fx195u.hash); } } catch (e) {}
-  const toast = document.querySelector('.bp-toast');
-  if (toast) {
-    const toastUrl = new URL(window.location.href);
-    if (toastUrl.searchParams.has('saved')) {
-      toastUrl.searchParams.delete('saved');
-      window.history.replaceState(null, '', toastUrl.pathname + toastUrl.search + toastUrl.hash);
-    }
+  // fix223: Saved popup 1s me disappear, kabhi stuck nahi — SPA soft
+  // submit swap par DOMContentLoaded dobara nahi chalta, is liye fx:page
+  // par bhi arm karo; CSS animation fallback bhi hai.
+  const fx223Toast = () => {
+    const toast = document.querySelector('.bp-toast');
+    if (!toast || toast.dataset.fx223) return;
+    toast.dataset.fx223 = '1';
+    try { const toastUrl = new URL(window.location.href);
+      if (toastUrl.searchParams.has('saved')) {
+        toastUrl.searchParams.delete('saved');
+        window.history.replaceState(null, '', toastUrl.pathname + toastUrl.search + toastUrl.hash);
+      } } catch (e) {}
     toast.style.transition = 'opacity .3s ease';
     window.setTimeout(() => {
       toast.style.opacity = '0';
       window.setTimeout(() => { toast.remove(); }, 350);
-    }, 1200);
-  }
+    }, 1000);
+  };
+  fx223Toast();
+  document.addEventListener('fx:page', fx223Toast);
   // fix204: Locations editor — country/city add/remove (Viewers +
   // Followers, har range ka apna editor form). Delegated hai, SPA
   // swap ke baad bhi chalta hai; har change par input names dobara
@@ -2357,7 +2364,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const W = vb.width || 640, H = vb.height || 200, pad = 10;
       const X = (t) => pad + Math.min(1, Math.max(0, t / duration)) * (W - 2 * pad - CURVE_RM);
       const Y = (p) => H - 30 - (Math.min(100, Math.max(0, p)) / 100) * (H - 56);
-      const smooth = smoothCurvePts(rows.map(r => [X(r.t), Y(r.pct)]), H);
+      const smooth = curveId === 'likes' ? rows.map(r => [X(r.t), Y(r.pct)]) : smoothCurvePts(rows.map(r => [X(r.t), Y(r.pct)]), H); // fix223 Likes sharp spikes
       const line = smooth.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
       const poly = svg.querySelector('.chart-line');
       if (poly) poly.setAttribute('points', line);

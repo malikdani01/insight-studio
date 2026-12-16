@@ -1814,6 +1814,11 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
         'posted_date' => trim($_POST['posted_date'] ?? ''),
         'posted_time' => trim($_POST['posted_time'] ?? ''),
         'metrics_updated_on' => trim($_POST['metrics_updated_on'] ?? ''),
+        // fix221/222 editor selects + tick: without these passthroughs the
+        // whitelist silently dropped them and untick/realtime never saved.
+        'metrics_updated_mode' => trim($_POST['metrics_updated_mode'] ?? ''),
+        'trend_note_visible_present' => trim($_POST['trend_note_visible_present'] ?? ''),
+        'trend_note_visible' => trim($_POST['trend_note_visible'] ?? ''),
         'custom_text' => trim($_POST['custom_text'] ?? ''),
         'metrics' => $_POST['metrics'] ?? [],
         'series' => $zip2($_POST['series'] ?? [], 'label', 'value'),

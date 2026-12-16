@@ -2172,7 +2172,7 @@ final class BoardService {
                     $rows = [];
                     foreach (($input['audience'][$k] ?? []) as $r) {
                         if (($r['label'] ?? '') === '') continue;
-                        if (($r['pct'] ?? '') === '' && strtolower(trim((string)$r['label'])) !== 'other') continue; // fix206 Other auto
+                        if (($r['pct'] ?? '') === '' && strtolower(trim((string)$r['label'])) !== 'other' && $k !== 'traffic') continue; // fix206 Other auto; fix223 traffic 0% rows show after save
                         if (($r['pct'] ?? '') === '') $r['pct'] = '0';
                         $rows[] = ['label' => trim($r['label']), 'pct' => (float)$r['pct']];
                     }
