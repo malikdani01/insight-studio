@@ -181,6 +181,8 @@ class TikWmClient {
         if ($mt !== '') $out['music'] = $ma !== '' ? $mt . ' — ' . $ma : $mt;
         $mCover = $music['cover'] ?? $music['cover_large'] ?? $music['cover_hd'] ?? '';
         if (is_string($mCover) && trim($mCover) !== '') $out['music_cover'] = trim($mCover);
+        $mId = $music['id'] ?? $music['music_id'] ?? '';
+        if ((is_string($mId) || is_numeric($mId)) && trim((string)$mId) !== '') $out['music_id'] = trim((string)$mId);
         $region = $v['region'] ?? '';
         if (is_string($region)) { $region = strtoupper(trim($region)); if (preg_match('/^[A-Z]{2}$/', $region)) $out['region'] = $region; }
         $an = is_string($author['unique_id'] ?? null) ? trim((string)$author['unique_id']) : '';

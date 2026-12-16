@@ -1546,16 +1546,21 @@ if ($path === '/home' && $method === 'GET') {
     // warm-up so the reels play instantly instead of each showing
     // "Loading video…" — a no-op when everything is already warm.
     FeedWarmupService::maybeRequestWarmup($wid);
+    // fix258: order server par final, phir actual hero preload.
+    $homeItems = (function () use ($wid, $tab): array {
+        if ($tab !== 'following' && preg_match('/^(\d+):(\d+)$/', (string)($_GET['pin'] ?? ''), $pm)) {
+            $pinned = FeedService::pinnedHomeItems($wid, (int)$pm[1], (int)$pm[2]);
+            if ($pinned !== null) return $pinned;
+        }
+        return FeedService::feedItems($wid, $tab === 'following' ? 'friends' : 'home');
+    })();
+    $isPin = $tab !== 'following' && preg_match('/^\d+:\d+$/', (string)($_GET['pin'] ?? ''));
+    $homeItems = FeedService::orderForOpen($homeItems, null, !$isPin);
+    $_SESSION['fx142_feed_order'] = array_map(
+        fn($it) => (int)($it['profile_id'] ?? 0) . ':' . (int)($it['video_index'] ?? 0), $homeItems);
     View::render('feed/home', ['hideChrome' => true, 'tab' => $tab,
-        'themeColor' => '#000000',
-        'items' => (function () use ($wid, $tab): array {
-            // fix211: ?pin={profile}:{video} share link wali video Home top pin.
-            if ($tab !== 'following' && preg_match('/^(\d+):(\d+)$/', (string)($_GET['pin'] ?? ''), $pm)) {
-                $pinned = FeedService::pinnedHomeItems($wid, (int)$pm[1], (int)$pm[2]);
-                if ($pinned !== null) return $pinned;
-            }
-            return FeedService::feedItems($wid, $tab === 'following' ? 'friends' : 'home');
-        })(),
+        'themeColor' => '#000000', 'headPreloads' => FeedService::heroPreloads($homeItems),
+        'items' => $homeItems,
         'ownAvatar' => $ownAvatar,
         // navfix: the shared nav's Profile link is /profiles/{id} only
         // when profileId is set — without it the user was sent to the
@@ -1574,9 +1579,11 @@ if ($path === '/friends' && $method === 'GET') {
     $own = FeedService::ownProfile($wid);
     // fix54: same visit-triggered warm-up as /home (see above).
     FeedWarmupService::maybeRequestWarmup($wid);
+    $friendItems = FeedService::orderForOpen(FeedService::feedItems($wid, 'friends'),
+        is_array($_SESSION['fx142_feed_order'] ?? null) ? $_SESSION['fx142_feed_order'] : null, false);
     View::render('feed/friends', ['hideChrome' => true,
-        'themeColor' => '#000000',
-        'items' => FeedService::feedItems($wid, 'friends'),
+        'themeColor' => '#000000', 'headPreloads' => FeedService::heroPreloads($friendItems),
+        'items' => $friendItems,
         'ownAvatar' => (function () use ($own): string {
             if ($own === null) return '';
             $a = thumb_src((string)($own['avatar_path'] ?? ''));

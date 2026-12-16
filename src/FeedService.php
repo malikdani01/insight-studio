@@ -816,6 +816,7 @@ final class FeedService {
             // cover reliably. '' when the source gave no disc cover:
             // the empty spinning disc is the honest fallback.
             'music_cover_path' => (string)($v['music_cover_path'] ?? ''),
+            'music_id' => (string)($v['music_id'] ?? ''),
             'play_urls' => $playUrls,
             'local_path' => (string)($v['local_path'] ?? ''),
             'video_url' => (string)($v['video_url'] ?? ''),
@@ -863,7 +864,7 @@ final class FeedService {
             if (($pin['video_id'] ?? '') !== '' && (string)($it['video_id'] ?? '') === (string)$pin['video_id']) continue;
             $rest[] = $it;
         }
-        return array_slice(array_merge([$pin], $rest), 0, 10);
+        return self::refreshMusicCovers($wsId, array_slice(array_merge([$pin], $rest), 0, 10));
     }
 
     // fix211: real TikTok video id se apni profile+video dhoondo
@@ -897,7 +898,7 @@ final class FeedService {
             // pool baad mein aaye to usi din dobara build. Full 10
             // stored se serve; short stored sirf tab jab fresh build
             // behtar na ho (fix53/54 stored behaviour safe).
-            if (count($stored) >= self::HOME_SET_COUNT) return self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $stored))));
+            if (count($stored) >= self::HOME_SET_COUNT) return self::refreshMusicCovers($wsId, self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $stored)))));
         }
         $items = self::buildDay($wsId, $kind, $day, '');
         if (count($items) <= count($stored)) $items = $stored;
@@ -926,7 +927,100 @@ final class FeedService {
         // same refresh — otherwise the FIRST visit after a regen shows
         // a silhouette for an avatar-less re-fetch (profile 19) while
         // the SECOND visit shows the photo (stored payload path).
-        return self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $items))));
+        return self::refreshMusicCovers($wsId, self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $items)))));
+    }
+
+
+    /** fix258: music disc candidate stored data se. Exact video,
+        phir music_id, phir exact music title/author. Local file
+        candidate remote se pehle; fake/avatar/video cover kabhi nahi. */
+    public static function refreshMusicCovers(int $wsId, array $items): array {
+        $byVideo=[]; $byMusicId=[]; $byMusic=[];
+        $norm=static fn(string $x): string => mb_strtolower(trim(preg_replace('/\s+/u',' ',$x) ?? $x));
+        foreach (self::allProfiles($wsId) as $p) {
+            foreach ((is_array($p['videos'] ?? null) ? $p['videos'] : []) as $v) {
+                if (!is_array($v)) continue;
+                $path=(string)($v['music_cover_path'] ?? '');
+                $local=$path!=='' && thumb_src($path)!=='';
+                $remote=trim((string)($v['music_cover'] ?? ''));
+                if (!$local && $remote==='') continue;
+                $cand=['music_cover_path'=>$local?$path:'','music_cover'=>$remote,
+                    'music_id'=>(string)($v['music_id'] ?? ''),'local'=>$local];
+                $put=static function(array &$map,string $key) use ($cand): void {
+                    if ($key==='' ) return;
+                    if (!isset($map[$key]) || ($cand['local'] && empty($map[$key]['local']))) $map[$key]=$cand;
+                };
+                $put($byVideo,(string)($v['video_id'] ?? ''));
+                $put($byVideo,(string)($v['video_url'] ?? ''));
+                $put($byMusicId,(string)($v['music_id'] ?? ''));
+                $put($byMusic,$norm((string)($v['music'] ?? '')));
+            }
+        }
+        foreach ($items as &$it) {
+            if (!is_array($it)) continue;
+            $path=(string)($it['music_cover_path'] ?? '');
+            if ($path!=='' && thumb_src($path)!=='') continue;
+            $cand=$byVideo[(string)($it['video_id'] ?? '')]
+                ?? $byVideo[(string)($it['video_url'] ?? '')]
+                ?? $byMusicId[(string)($it['music_id'] ?? '')]
+                ?? $byMusic[$norm((string)($it['music'] ?? ''))] ?? null;
+            if ($cand===null) continue;
+            if (($cand['music_cover_path'] ?? '')!=='') $it['music_cover_path']=$cand['music_cover_path'];
+            if (trim((string)($it['music_cover'] ?? ''))==='' && ($cand['music_cover'] ?? '')!=='')
+                $it['music_cover']=$cand['music_cover'];
+            if (trim((string)($it['music_id'] ?? ''))==='' && ($cand['music_id'] ?? '')!=='')
+                $it['music_id']=$cand['music_id'];
+        }
+        unset($it);
+        return $items;
+    }
+
+    /** fix258: shuffle server par, first byte se pehle. Pehle JS
+        HTML first ko preload karke phir shuffle se doosri lazy-cover
+        video first bana deta tha = black frame. Home fresh shuffle,
+        Friends session order; first local+cover+disc ready rotate. */
+    public static function orderForOpen(array $items, ?array $sessionOrder=null, bool $shuffle=false): array {
+        $items=array_values(array_filter($items,'is_array'));
+        if (count($items)<2) return $items;
+        if (!$shuffle && is_array($sessionOrder) && count($sessionOrder)===count($items)) {
+            $by=[]; foreach($items as $it) $by[(int)($it['profile_id']??0).':'.(int)($it['video_index']??0)]=$it;
+            $sorted=[]; foreach($sessionOrder as $k) if(isset($by[(string)$k])) $sorted[]=$by[(string)$k];
+            if(count($sorted)===count($items)) $items=$sorted;
+        } elseif ($shuffle) {
+            $before=array_map(fn($it)=>(int)($it['profile_id']??0).':'.(int)($it['video_index']??0),$items);
+            for($try=0;$try<12;$try++){ shuffle($items);
+                $after=array_map(fn($it)=>(int)($it['profile_id']??0).':'.(int)($it['video_index']??0),$items);
+                if($after!==$before) break;
+            }
+        }
+        $readyAt=-1; $localAt=-1;
+        foreach($items as $i=>$it){
+            $local=(string)($it['local_path']??'')!=='';
+            if($local && $localAt<0) $localAt=$i;
+            $disc=(string)($it['music_cover_path']??'')!=='' || (string)($it['music_cover']??'')!=='';
+            if($local && (string)($it['cover']??'')!=='' && $disc){$readyAt=$i;break;}
+        }
+        $at=$readyAt>=0?$readyAt:$localAt;
+        if($at>0) $items=array_merge(array_slice($items,$at),array_slice($items,0,$at));
+        return array_values($items);
+    }
+
+    /** fix258: actual first item ke head preloads. */
+    public static function heroPreloads(array $items): array {
+        $it=$items[0] ?? null; if(!is_array($it)) return [];
+        $out=[]; $seen=[];
+        $add=static function(string $as,string $href) use (&$out,&$seen): void {
+            $href=trim($href); if($href===''||isset($seen[$as.'|'.$href]))return;
+            $seen[$as.'|'.$href]=true; $out[]=['as'=>$as,'href'=>$href];
+        };
+        $add('image',(string)($it['cover']??''));
+        $local=(string)($it['local_path']??'');
+        if($local!=='') $add('video',$local);
+        $disc=thumb_src((string)($it['music_cover_path']??''));
+        if($disc==='') $disc=(string)($it['music_cover']??'');
+        $add('image',$disc);
+        $add('image',(string)($it['author_avatar']??''));
+        return $out;
     }
 
     /**

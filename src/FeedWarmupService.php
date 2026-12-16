@@ -68,6 +68,9 @@ final class FeedWarmupService {
         while the warm-up yields to a running fetch (fix65). Tests
         set it to 1 so the wait branches run in ~seconds. */
     public static int $yieldSleepSeconds = 10;
+    /** fix258 test seams: music-cover image store / free TikWM lookup. */
+    public static $musicCoverFetcher = null;
+    public static $musicInfoFetcher = null;
 
     public static function videoDir(): string {
         return self::$videoDir ?? (APP_ROOT . '/storage/profile-videos');
@@ -277,6 +280,77 @@ final class FeedWarmupService {
         return ['ready' => $total - count($missing), 'total' => $total, 'missing' => count($missing)];
     }
 
+
+    /** fix258: Home set items jin ka disc cover local/remote dono
+        missing hai, ya remote hai lekin local file nahi (permanent
+        cache ke liye local store chahiye). */
+    public static function missingMusicCoverTargets(int $wsId, ?string $day=null): array {
+        $day ??= self::today();
+        $items=FeedService::feedItems($wsId,'home',$day);
+        $out=[]; $seen=[];
+        foreach($items as $it){
+            $path=(string)($it['music_cover_path']??'');
+            if($path!=='' && thumb_src($path)!=='') continue;
+            $key=(int)($it['profile_id']??0).':'.(int)($it['video_index']??0);
+            if(isset($seen[$key]))continue; $seen[$key]=true;
+            $out[]=['profile_id'=>(int)($it['profile_id']??0),'index'=>(int)($it['video_index']??0),
+                'video_id'=>(string)($it['video_id']??''),'video_url'=>(string)($it['video_url']??''),
+                'author_username'=>(string)($it['author_username']??''),
+                'music'=>(string)($it['music']??''),'music_id'=>(string)($it['music_id']??''),
+                'music_cover'=>(string)($it['music_cover']??'')];
+        }
+        return $out;
+    }
+
+    /** fix258: blank disc heal — stored candidate pehle (render
+        refresh), phir remote local-store, phir FREE TikWM one-video
+        music cover. Apify spend/fake image kabhi nahi. */
+    public static function healMusicCovers(int $wsId, ?string $day=null): array {
+        $day ??= self::today(); $healed=0; $failed=0;
+        foreach(self::missingMusicCoverTargets($wsId,$day) as $t){
+            try{
+                $remote=trim((string)$t['music_cover']); $musicId=trim((string)$t['music_id']);
+                $music=trim((string)$t['music']);
+                if($remote===''){
+                    $url=(string)$t['video_url'];
+                    if($url==='' && $t['video_id']!=='' && $t['author_username']!=='')
+                        $url='https://www.tiktok.com/@'.$t['author_username'].'/video/'.$t['video_id'];
+                    if($url!==''){
+                        $res=self::$musicInfoFetcher!==null ? (self::$musicInfoFetcher)($url) : TikWmClient::videoInfo($url);
+                        $d=is_array($res['data']??null)?$res['data']:[];
+                        if(($res['ok']??false)===true){
+                            $remote=trim((string)($d['music_cover']??''));
+                            if($musicId==='')$musicId=trim((string)($d['music_id']??''));
+                            if($music==='')$music=trim((string)($d['music']??''));
+                        }
+                    }
+                }
+                if($remote===''){ $failed++; continue; }
+                $path=self::$musicCoverFetcher!==null ? (self::$musicCoverFetcher)($remote)
+                    : ThumbnailStore::fetchToStorage($remote,0);
+                if($path===null || $path===''){ $failed++; continue; }
+                $profile=ProfileService::find($wsId,(int)$t['profile_id']);
+                if($profile===null){$failed++;continue;}
+                $videos=is_array($profile['videos']??null)?$profile['videos']:[];
+                $idx=(int)$t['index'];
+                if(!isset($videos[$idx])||!is_array($videos[$idx])){$failed++;continue;}
+                $videos[$idx]['music_cover']=$remote;
+                $videos[$idx]['music_cover_path']=$path;
+                if($musicId!=='')$videos[$idx]['music_id']=$musicId;
+                if(trim((string)($videos[$idx]['music']??''))===''&&$music!=='')$videos[$idx]['music']=$music;
+                Database::pdo()->prepare('UPDATE profiles SET videos=? WHERE id=? AND workspace_id=?')
+                    ->execute([json_encode(array_values($videos)),(int)$t['profile_id'],$wsId]);
+                FeedService::clearAllProfilesCache(); unset(self::$profilesCache[$wsId]);
+                $healed++;
+            }catch(Throwable){$failed++;}
+        }
+        if($healed>0){
+            try{FeedService::invalidateToday($wsId,$day);}catch(Throwable){}
+            try{Backup::requestBackup();}catch(Throwable){}
+        }
+        return ['healed'=>$healed,'failed'=>$failed];
+    }
+
     // ---- run rows ----------------------------------------------------------
 
     public static function latestRun(int $wsId, ?string $day = null): ?array {
@@ -375,7 +449,7 @@ final class FeedWarmupService {
         // spawns the warm-up after it finishes (runJob, fix64), so
         // the videos still warm — just after the fetch, not during.
         if (FetchJobService::hasRunningJob($wsId)) return false;
-        if (self::missingTargets($wsId, $day) === []) return false;
+        if (self::missingTargets($wsId, $day) === [] && self::missingMusicCoverTargets($wsId, $day) === []) return false;
         return self::requestWarmup($wsId);
     }
 
@@ -492,7 +566,12 @@ final class FeedWarmupService {
             $done = $total - count($missing);
             $failed = 0; $skipped = 0;
             if ($missing === []) {
-                return ['ok' => true, 'total' => $total, 'done' => $done, 'failed' => 0, 'skipped' => 0, 'ran' => false];
+                if (FetchJobService::hasRunningJob($wsId)) {
+                    return ['ok' => false, 'total' => $total, 'done' => $done, 'failed' => 0, 'skipped' => 0, 'ran' => false, 'error' => 'fetch_running'];
+                }
+                $coverHeal = self::healMusicCovers($wsId, $day); // fix258 blank disc
+                return ['ok' => true, 'total' => $total, 'done' => $done, 'failed' => 0, 'skipped' => 0,
+                    'ran' => $coverHeal['healed'] > 0, 'music_covers_healed' => $coverHeal['healed']];
             }
             // fix65 — never START downloading while a fetch job is
             // running: the two workers would each hold a PHP process
@@ -510,6 +589,7 @@ final class FeedWarmupService {
             if ($runId === null) {
                 return ['ok' => false, 'total' => $total, 'done' => $done, 'failed' => 0, 'skipped' => 0, 'ran' => false, 'error' => 'already_running'];
             }
+            $coverHeal = self::healMusicCovers($wsId, $day); // fix258
             $cutShort = false;
             foreach ($missing as $t) {
                 if (time() >= $deadline) { $cutShort = true; break; }
@@ -529,7 +609,7 @@ final class FeedWarmupService {
             }
             self::finishRun($runId, $cutShort ? 'stopped early: time bound reached — the rest warm on the next run' : '');
             error_log('Insight Studio feed warm-up: workspace ' . $wsId . ' day ' . $day . ' — ' . $done . '/' . $total . ' ready, ' . $failed . ' failed, ' . $skipped . ' skipped.');
-            return ['ok' => true, 'total' => $total, 'done' => $done, 'failed' => $failed, 'skipped' => $skipped, 'ran' => true];
+            return ['ok' => true, 'total' => $total, 'done' => $done, 'failed' => $failed, 'skipped' => $skipped, 'ran' => true, 'music_covers_healed' => $coverHeal['healed'] ?? 0];
         } catch (Throwable $e) {
             error_log('Insight Studio feed warm-up failed: ' . $e->getMessage());
             return ['ok' => false, 'total' => 0, 'done' => 0, 'failed' => 0, 'skipped' => 0, 'ran' => false, 'error' => 'worker_error'];

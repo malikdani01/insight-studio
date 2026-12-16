@@ -179,7 +179,8 @@
 // fix255: board header/tabs full width + Save par Temporary clear - v264.
 // fix256: backup restore shallow clone + anti-clobber, deploy par videos/profile safe - v265.
 // fix257: restored 1-unplayable set first-open playable heal - v266.
-const SHELL_VERSION = 'insight-studio-v266';
+// fix258: server hero order/preload + music disc heal - v267.
+const SHELL_VERSION = 'insight-studio-v267';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
