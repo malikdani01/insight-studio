@@ -1556,8 +1556,12 @@ if ($path === '/home' && $method === 'GET') {
     })();
     $isPin = $tab !== 'following' && preg_match('/^\d+:\d+$/', (string)($_GET['pin'] ?? ''));
     $homeItems = FeedService::orderForOpen($homeItems, null, !$isPin);
+    // fix259: session order video key se — Friends Home wala hi
+    // set/order dikhaye, profile remap par bhi.
     $_SESSION['fx142_feed_order'] = array_map(
-        fn($it) => (int)($it['profile_id'] ?? 0) . ':' . (int)($it['video_index'] ?? 0), $homeItems);
+        fn($it) => (string)($it['video_id'] ?? '') !== '' ? 'v:' . (string)$it['video_id']
+            : ((string)($it['video_url'] ?? '') !== '' ? 'u:' . (string)$it['video_url']
+            : (int)($it['profile_id'] ?? 0) . ':' . (int)($it['video_index'] ?? 0)), $homeItems);
     View::render('feed/home', ['hideChrome' => true, 'tab' => $tab,
         'themeColor' => '#000000', 'headPreloads' => FeedService::heroPreloads($homeItems),
         'items' => $homeItems,

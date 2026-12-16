@@ -614,7 +614,10 @@ final class FeedService {
                     $fastSet = self::activeHomeSet($wsId, $day);
                     $fastItems = $fastSet === null ? [] : self::refreshLocalPaths($wsId,
                         self::usableHomeItems(is_array($fastSet['items'] ?? null) ? $fastSet['items'] : []));
-                    if (count($fastItems) >= 5 && self::playableCount($fastItems) >= 5) {
+                    // fix259: blank music disc wala set fast-path
+                    // ready nahi — full path cover heal/replace kare.
+                    if (count($fastItems) >= 5 && self::playableCount($fastItems) >= 5
+                        && self::blankDiscCount($fastItems) === 0) {
                         self::setBusyTimeout($prevBusy); // fix254 restore
                         return ['home' => count($fastItems), 'playable' => self::playableCount($fastItems),
                             'pool_profiles' => self::HOME_SET_COUNT, 'inbox' => 1,
@@ -664,6 +667,7 @@ final class FeedService {
                     max(0, 5 - $count));
             }
             if ($count >= self::HOME_SET_COUNT && $summary['playable'] >= 5 && $summary['inbox'] > 0
+                && self::blankDiscCount($finalItems) === 0
                 && $summary['pool_profiles'] >= self::HOME_SET_COUNT) {
                 try {
                     Database::pdo()->exec("CREATE TABLE IF NOT EXISTS settings (
@@ -898,10 +902,28 @@ final class FeedService {
             // pool baad mein aaye to usi din dobara build. Full 10
             // stored se serve; short stored sirf tab jab fresh build
             // behtar na ho (fix53/54 stored behaviour safe).
-            if (count($stored) >= self::HOME_SET_COUNT) return self::refreshMusicCovers($wsId, self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $stored)))));
+            // fix259: full day-cache mein blank music disc ho to woh
+            // final nahi — set heal (stored/TikWM cover, warna full-
+            // cover candidate se replace) ke baad rebuild. Friends
+            // cache ka order Home cache se alag ho to bhi rebuild,
+            // taake Friends = Home wahi set, wahi order.
+            $storedStale = self::blankDiscCount($stored) > 0;
+            if (!$storedStale && $kind === 'friends' && count($stored) >= self::HOME_SET_COUNT) {
+                $hst = $pdo->prepare(
+                    'SELECT payload FROM feed_days WHERE workspace_id=? AND day=? AND kind=?');
+                $hst->execute([$wsId, $day, 'home']);
+                $hrow = $hst->fetch(PDO::FETCH_ASSOC);
+                $hst->closeCursor();
+                $homeStored = ($hrow && ($hrow['payload'] ?? '') !== '')
+                    ? self::usableHomeItems(json_decode((string)$hrow['payload'], true) ?: []) : [];
+                if (count($homeStored) >= self::HOME_SET_COUNT
+                    && array_column($homeStored, 'video_id') !== array_column($stored, 'video_id'))
+                    $storedStale = true;
+            }
+            if (!$storedStale && count($stored) >= self::HOME_SET_COUNT) return self::refreshMusicCovers($wsId, self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $stored)))));
         }
         $items = self::buildDay($wsId, $kind, $day, '');
-        if (count($items) <= count($stored)) $items = $stored;
+        if ($items === [] || (empty($storedStale) && count($items) <= count($stored))) $items = $stored;
         // fix254: payload cache-write best-effort hai (bestEffortWrite) —
         // writer lock ho to bhi videos serve hongi, fatal/hang kabhi
         // nahi; identical payload dobara likhna bhi skip (pool fill ke
@@ -983,8 +1005,23 @@ final class FeedService {
         $items=array_values(array_filter($items,'is_array'));
         if (count($items)<2) return $items;
         if (!$shuffle && is_array($sessionOrder) && count($sessionOrder)===count($items)) {
-            $by=[]; foreach($items as $it) $by[(int)($it['profile_id']??0).':'.(int)($it['video_index']??0)]=$it;
-            $sorted=[]; foreach($sessionOrder as $k) if(isset($by[(string)$k])) $sorted[]=$by[(string)$k];
+            // fix259: Friends = Home wahi set, wahi order. Session
+            // order video_id/video_url se bhi match ho (profile clone/
+            // remap ya duplicate profile:index par purana match fail
+            // ho kar Friends reorder kar deta tha).
+            $by=[]; foreach($items as $it){
+                $by[(int)($it['profile_id']??0).':'.(int)($it['video_index']??0)]=$it;
+                if((string)($it['video_id']??'')!=='') $by['v:'.(string)$it['video_id']]=$it;
+                if((string)($it['video_url']??'')!=='') $by['u:'.(string)$it['video_url']]=$it;
+            }
+            $sorted=[]; $used=[];
+            foreach($sessionOrder as $k){
+                $k=(string)$k; if(!isset($by[$k])) continue;
+                $vk=(string)($by[$k]['video_id']??''); if($vk==='')$vk=(string)($by[$k]['video_url']??'');
+                if($vk!=='' && isset($used[$vk])) continue;
+                if($vk!=='') $used[$vk]=true;
+                $sorted[]=$by[$k];
+            }
             if(count($sorted)===count($items)) $items=$sorted;
         } elseif ($shuffle) {
             $before=array_map(fn($it)=>(int)($it['profile_id']??0).':'.(int)($it['video_index']??0),$items);
@@ -1479,6 +1516,95 @@ final class FeedService {
         return $n;
     }
 
+    /** fix259: music disc asal mein dikhega ya blank grey rahega —
+        local cover file maujood ho ya real remote music_cover ho.
+        Dono na hon to blank disc (live Arnaldo Mangini). Fake/avatar/
+        video-cover fallback kabhi nahi. */
+    private static function itemHasMusicCover(array $it): bool {
+        $path = (string)($it['music_cover_path'] ?? '');
+        if ($path !== '' && thumb_src($path) !== '') return true;
+        return trim((string)($it['music_cover'] ?? '')) !== '';
+    }
+
+    private static function blankDiscCount(array $items): int {
+        $n = 0;
+        foreach ($items as $it) if (is_array($it) && !self::itemHasMusicCover($it)) $n++;
+        return $n;
+    }
+
+    /** fix259: healed set persist + day-cache invalidate + backup.
+        Writer lock par best-effort (fix254): in-memory healed set
+        serve hoga, agli visit dobara persist try karegi. */
+    private static function persistHealedSet(int $wsId, array $row, array $merged, string $label): bool {
+        $accounts = [];
+        foreach ($merged as $it) {
+            $u = strtolower(trim((string)($it['author_username'] ?? '')));
+            if ($u !== '' && !in_array($u, $accounts, true)) $accounts[] = $u;
+        }
+        $rowId = (int)($row['id'] ?? 0);
+        $start = (string)($row['set_start'] ?? date('Y-m-d'));
+        $end = (string)($row['set_end'] ?? date('Y-m-d', strtotime($start . ' +' . (self::HOME_SET_DAYS - 1) . ' days')));
+        $persisted = self::bestEffortWrite(static function () use ($wsId, $rowId, $start, $end, $accounts, $merged): void {
+            if ($rowId > 0) {
+                Database::pdo()->prepare('UPDATE feed_home_sets SET accounts=?, payload=? WHERE id=?')
+                    ->execute([json_encode($accounts), json_encode(array_values($merged)), $rowId]);
+            } else {
+                Database::pdo()->prepare(
+                    'INSERT INTO feed_home_sets (workspace_id, set_start, set_end, accounts, payload) VALUES (?,?,?,?,?)
+                     ON CONFLICT(workspace_id, set_start) DO UPDATE SET
+                     set_end=excluded.set_end, accounts=excluded.accounts, payload=excluded.payload')
+                    ->execute([$wsId, $start, $end, json_encode($accounts), json_encode(array_values($merged))]);
+            }
+        }, $label);
+        self::bestEffortWrite(static function () use ($wsId, $start): void {
+            self::invalidateToday($wsId, $start);
+            self::invalidateToday($wsId, date('Y-m-d'));
+        }, $label . ' invalidate');
+        if ($persisted) {
+            self::$lastHealChanged = true;
+            try { Backup::requestBackup(); } catch (Throwable) {}
+        }
+        return $persisted;
+    }
+
+    /** fix259 LAST fixing: blank music disc set mein na rahe.
+        Pehle stored exact-video/music-id/title candidate se real
+        cover (refreshMusicCovers; TikWM heal warm-up mein pehle se
+        hai). Phir bhi blank ho to usi position par stored playable
+        full-cover (music cover + video cover + avatar) candidate
+        replace — baaki items/order bilkul untouched, fake cover
+        kabhi nahi. Candidate na mile to item waisa hi (warm-up
+        TikWM retry jaari, jhooti image nahi).
+        Returns [items, changed]. */
+    private static function healBlankDiscItems(int $wsId, array $items): array {
+        if (self::blankDiscCount($items) === 0) return [$items, false];
+        $refreshed = self::refreshMusicCovers($wsId, $items);
+        $changed = $refreshed !== $items;
+        $items = $refreshed;
+        $blankAt = [];
+        foreach ($items as $i => $it) if (!self::itemHasMusicCover($it)) $blankAt[] = $i;
+        if ($blankAt === []) return [$items, $changed];
+        $exclude = [];
+        foreach ($items as $it) {
+            foreach ([(string)($it['video_id'] ?? ''), (string)($it['video_url'] ?? '')] as $k)
+                if ($k !== '') $exclude[$k] = true;
+        }
+        $cands = self::storedHealCandidates($wsId, $exclude,
+            max(self::HOME_SET_COUNT, count($blankAt) * 3), true, true);
+        // Full-cover pehle: playable + music cover + video cover + avatar.
+        $full = array_values(array_filter($cands, fn($it) =>
+            (string)($it['cover'] ?? '') !== '' && (string)($it['author_avatar'] ?? '') !== ''));
+        $rest = array_values(array_filter($cands, fn($it) =>
+            (string)($it['cover'] ?? '') === '' || (string)($it['author_avatar'] ?? '') === ''));
+        $pool = array_merge($full, $rest);
+        foreach ($blankAt as $i) {
+            if ($pool === []) break;
+            $items[$i] = array_shift($pool); // usi position par replace
+            $changed = true;
+        }
+        return [array_values($items), $changed];
+    }
+
     /** fix257: doosre workspace ka candidate profile current mein
         clone (missing ho tab hi; existing kabhi overwrite nahi) —
         canonical data first response par kaam aaye, re-fetch nahi. */
@@ -1524,7 +1650,7 @@ final class FeedService {
         Playable-on-disk + full data (avatar/cover/music cover) pehle,
         distinct account pehle, phir usi account ki aur videos —
         taake pehli response par hi 5-10 scrollable playable hon. */
-    private static function storedHealCandidates(int $wsId, array $excludeKeys, int $limit = 10, bool $playableOnly = false): array {
+    private static function storedHealCandidates(int $wsId, array $excludeKeys, int $limit = 10, bool $playableOnly = false, bool $requireMusicCover = false): array {
         $poolUsers = [];
         foreach (PoolService::ACCOUNTS as [$u]) $poolUsers[strtolower($u)] = true;
         try {
@@ -1565,6 +1691,10 @@ final class FeedService {
                 if (($item['music'] ?? '') !== '') $score++;
                 if (($item['title'] ?? '') !== '') $score++;
                 if ($playableOnly && !self::itemPlayableOnDisk($item)) continue;
+                // fix259: blank-disc replacement candidate ka disc
+                // cover asal mein maujood ho — blank se blank replace
+                // kabhi nahi.
+                if ($requireMusicCover && !self::itemHasMusicCover($item)) continue;
                 $cands[] = ['item' => $item, 'username' => $u, 'src_ws' => $srcWs,
                     'profile' => $p, 'playable' => self::itemPlayableOnDisk($item),
                     'pool' => isset($poolUsers[$u]), 'score' => $score,
@@ -1618,6 +1748,12 @@ final class FeedService {
         $hasPhoto = false;
         foreach ($items as $it) if (!empty($it['is_photo'])) { $hasPhoto = true; break; }
         if (!$hasPhoto && count($items) >= 5 && $playable >= 5) {
+            // fix259: playable full set mein bhi blank music disc ho
+            // sakta hai (live 10 playable, 1 blank) — pehle cover
+            // heal/replace, phir persist+backup. Blank na ho to set
+            // bilkul untouched (locked).
+            [$items, $discChanged] = self::healBlankDiscItems($wsId, $items);
+            if ($discChanged) self::persistHealedSet($wsId, $row, $items, 'home set heal259 disc');
             $row['items'] = array_values($items);
             return $row;
         }
@@ -1647,34 +1783,20 @@ final class FeedService {
             array_merge($playExisting, $playCands, $unplayExisting, $unplayCands), false),
             0, self::HOME_SET_COUNT);
         if (count($merged) <= count($items) && self::playableCount($merged) <= $playable) {
+            // fix259: merge behtar na ho tab bhi blank disc heal try.
+            [$items, $discChanged] = self::healBlankDiscItems($wsId, $items);
+            if ($discChanged) self::persistHealedSet($wsId, $row, $items, 'home set heal259 disc');
             $row['items'] = array_values($items);
             return $row;
         }
+        // fix259: merged set mein blank disc na jaye.
+        [$merged] = self::healBlankDiscItems($wsId, $merged);
+        self::persistHealedSet($wsId, $row, $merged, 'home set heal257');
         $accounts = [];
         foreach ($merged as $it) {
             $u = strtolower(trim((string)($it['author_username'] ?? '')));
             if ($u !== '' && !in_array($u, $accounts, true)) $accounts[] = $u;
         }
-        $rowId = (int)($row['id'] ?? 0);
-        $start = (string)($row['set_start'] ?? date('Y-m-d'));
-        $end = (string)($row['set_end'] ?? date('Y-m-d', strtotime($start . ' +' . (self::HOME_SET_DAYS - 1) . ' days')));
-        $persisted = self::bestEffortWrite(static function () use ($wsId, $rowId, $start, $end, $accounts, $merged): void {
-            if ($rowId > 0) {
-                Database::pdo()->prepare('UPDATE feed_home_sets SET accounts=?, payload=? WHERE id=?')
-                    ->execute([json_encode($accounts), json_encode(array_values($merged)), $rowId]);
-            } else {
-                Database::pdo()->prepare(
-                    'INSERT INTO feed_home_sets (workspace_id, set_start, set_end, accounts, payload) VALUES (?,?,?,?,?)
-                     ON CONFLICT(workspace_id, set_start) DO UPDATE SET
-                     set_end=excluded.set_end, accounts=excluded.accounts, payload=excluded.payload')
-                    ->execute([$wsId, $start, $end, json_encode($accounts), json_encode(array_values($merged))]);
-            }
-        }, 'home set heal257');
-        self::bestEffortWrite(static function () use ($wsId, $start): void {
-            self::invalidateToday($wsId, $start);
-            self::invalidateToday($wsId, date('Y-m-d'));
-        }, 'home set heal257 invalidate');
-        if ($persisted) self::$lastHealChanged = true;
         $row['accounts'] = $accounts;
         $row['items'] = array_values($merged);
         return $row;
