@@ -178,7 +178,8 @@
 // fix254: database locked fatal root, read-path writes best-effort - v263.
 // fix255: board header/tabs full width + Save par Temporary clear - v264.
 // fix256: backup restore shallow clone + anti-clobber, deploy par videos/profile safe - v265.
-const SHELL_VERSION = 'insight-studio-v265';
+// fix257: restored 1-unplayable set first-open playable heal - v266.
+const SHELL_VERSION = 'insight-studio-v266';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -654,10 +655,10 @@ document.addEventListener('DOMContentLoaded', () => {
           .then((data) => {
             if (!data || !Array.isArray(data.urls)) return;
             const worker = navigator.serviceWorker.controller || reg.active || reg.waiting || reg.installing;
-            if (worker) worker.postMessage({ type: 'SYNC_PERMANENT_VIDEOS', urls: data.urls });
+            if (worker) worker.postMessage({ type: 'SYNC_PERMANENT_VIDEOS', urls: data.urls, complete: data.missing === 0 }); // fix257 complete bundle par hi prune
           }).catch(() => {});
       };
-      setTimeout(syncPermanentVideos, 4000); // fix129: pehli video/icons ko bandwidth pehle
+      setTimeout(syncPermanentVideos, 1500); // fix257: first paint ke baad background warm, block nahi
       // fix240: soft login/fetch/generate ke baad bhi weekly bundle
       // phone cache mein sync ho (pehle sirf full page load par hota
       // tha - soft login par Home videos stored nahi hoti theen).

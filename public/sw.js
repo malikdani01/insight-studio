@@ -394,13 +394,13 @@
 // fix240: instant stored + loading line har route se khatam - v250.
 // fix241: loading mein Key metrics/Updated lines hide, white blank - v251.
 // fix244: empty Home/Friends HTML cache kabhi serve/store nahi - v254.
-const CACHE = 'insight-studio-v265';
+const CACHE = 'insight-studio-v266';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=265',
-  '/assets/js/app.js?v=265',
+  '/assets/css/app.css?v=266',
+  '/assets/js/app.js?v=266',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -542,7 +542,13 @@ self.addEventListener('message', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(VIDEO_CACHE);
     const keep = new Set(wanted);
-    for (const req of await cache.keys()) if (!keep.has(req.url)) await cache.delete(req); // purani profile delete
+    // fix257: prune sirf COMPLETE bundle par (weekly/new profile).
+    // Server list incomplete ho (files abhi warm ho rahi hon) to
+    // phone par stored videos kabhi delete nahi — reopen par wahi
+    // cache se instant play, reload nahi.
+    if (data.complete === true) {
+      for (const req of await cache.keys()) if (!keep.has(req.url)) await cache.delete(req);
+    }
     for (const url of wanted) { // sequential: phone/server par burst nahi
       if (await cache.match(url)) continue;
       try { const res = await fetch(url, { credentials: 'same-origin' }); if (res.ok) await cache.put(url, res); } catch (e) {}

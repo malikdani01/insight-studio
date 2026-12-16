@@ -47,6 +47,9 @@ final class FeedService {
     /** fix239 test seam: ensureAlwaysReady queue bana sakta hai, lekin
         PHP suite real pool worker spawn na kare. */
     public static bool $readySpawnDisabled = false;
+    /** fix257: topUp heal ne set badla ho to ensureAlwaysReady backup
+        request kare (persisted set + playable files backup mein jayen). */
+    private static bool $lastHealChanged = false;
     public static function clearAllProfilesCache(): void { self::$allCache = []; }
 
     /** fix254: read-path cache/heal writes best-effort hain —
@@ -261,6 +264,7 @@ final class FeedService {
             if (!is_array($it)) continue;
             $u = strtolower(trim((string)($it['author_username'] ?? '')));
             if ($u === '' || $u === 'vaultclips9') continue;
+            if (!empty($it['is_photo'])) continue; // fix257: Home/Friends sirf playable videos, images bilkul nahi
             $hasPlayable = (string)($it['video_id'] ?? '') !== ''
                 || (string)($it['video_url'] ?? '') !== ''
                 || (string)($it['local_path'] ?? '') !== ''
@@ -520,9 +524,11 @@ final class FeedService {
         worker spawn throttle bypass karke revive hota hai. Apify
         cap fetch ke andar hi reserve hota hai, aur pool fetch
         light/TikWM-fallback hai (fix249), credit burn nahi hota. */
-    private static function queueMissingPoolForReady(int $wsId, int $userId): int {
+    private static function queueMissingPoolForReady(int $wsId, int $userId, int $minNeed = 0): int {
         $have = count(self::readyPoolProfileMap($wsId));
-        $need = self::HOME_SET_COUNT - $have;
+        // fix257: pool profiles 10 hon lekin Home playable <5 ho to bhi
+        // missing pool accounts queue hon (stored heal ke baad bhi kami).
+        $need = max(self::HOME_SET_COUNT - $have, $minNeed);
         if ($need <= 0) return 0;
         $uid = self::readyUserId($wsId, $userId);
         if ($uid <= 0 || !class_exists('FetchJobService')) return 0;
@@ -579,8 +585,9 @@ final class FeedService {
     /** fix239 entry point — Home/Friends/Inbox routes + boot warm-up. */
     public static function ensureAlwaysReady(int $wsId, int $userId = 0, ?string $day = null): array {
         $day ??= date('Y-m-d');
-        $summary = ['home' => 0, 'pool_profiles' => 0, 'inbox' => 0,
-            'inherited' => false, 'reactivated' => false, 'queued' => 0];
+        $summary = ['home' => 0, 'playable' => 0, 'pool_profiles' => 0, 'inbox' => 0,
+            'inherited' => false, 'reactivated' => false, 'healed' => false, 'queued' => 0];
+        self::$lastHealChanged = false;
         // fix254: heal writes read path par hain — writer lock ho to
         // 60s hang/fatal kabhi nahi; 1s mein fail, agli visit heal
         // dobara try karegi. User-data writes ka 60s timeout waisa hi.
@@ -601,9 +608,19 @@ final class FeedService {
                 $st->execute(['fix248_ready_' . $wsId . '_' . $day]);
                 $ts = (int)($st->fetchColumn() ?: 0);
                 if ($ts > 0 && time() - $ts < 300) {
-                    self::setBusyTimeout($prevBusy); // fix254 restore
-                    return ['home' => self::HOME_SET_COUNT, 'pool_profiles' => self::HOME_SET_COUNT,
-                        'inbox' => 1, 'inherited' => false, 'reactivated' => false, 'queued' => 0];
+                    // fix257: fast-path sirf tab jab set asal mein
+                    // playable ho — deploy file wipe ke baad purana
+                    // ready-cache 1-unplayable ko ready nahi keh sakta.
+                    $fastSet = self::activeHomeSet($wsId, $day);
+                    $fastItems = $fastSet === null ? [] : self::refreshLocalPaths($wsId,
+                        self::usableHomeItems(is_array($fastSet['items'] ?? null) ? $fastSet['items'] : []));
+                    if (count($fastItems) >= 5 && self::playableCount($fastItems) >= 5) {
+                        self::setBusyTimeout($prevBusy); // fix254 restore
+                        return ['home' => count($fastItems), 'playable' => self::playableCount($fastItems),
+                            'pool_profiles' => self::HOME_SET_COUNT, 'inbox' => 1,
+                            'inherited' => false, 'reactivated' => false,
+                            'healed' => self::$lastHealChanged, 'queued' => 0];
+                    }
                 }
             } catch (Throwable) {}
             PoolService::seedPool($wsId);
@@ -629,15 +646,24 @@ final class FeedService {
                     $count = count($historical);
                 }
             }
+            // fix257: inherit/historical ke baad final set dobara lo
+            // (topUp heal stored candidates se playable top-up karta hai).
+            $set = self::activeHomeSet($wsId, $day);
+            $finalItems = $set === null ? [] : self::refreshLocalPaths($wsId,
+                self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : []));
+            $count = count($finalItems);
+            $summary['playable'] = self::playableCount($finalItems);
+            $summary['healed'] = self::$lastHealChanged;
             if (class_exists('InboxService')) {
                 $summary['inbox'] = InboxService::ensureReady($wsId);
             }
             $summary['home'] = $count;
             $summary['pool_profiles'] = count(self::readyPoolProfileMap($wsId));
-            if ($summary['pool_profiles'] < self::HOME_SET_COUNT) {
-                $summary['queued'] = self::queueMissingPoolForReady($wsId, $userId);
+            if ($summary['pool_profiles'] < self::HOME_SET_COUNT || $count < 5) {
+                $summary['queued'] = self::queueMissingPoolForReady($wsId, $userId,
+                    max(0, 5 - $count));
             }
-            if ($count >= self::HOME_SET_COUNT && $summary['inbox'] > 0
+            if ($count >= self::HOME_SET_COUNT && $summary['playable'] >= 5 && $summary['inbox'] > 0
                 && $summary['pool_profiles'] >= self::HOME_SET_COUNT) {
                 try {
                     Database::pdo()->exec("CREATE TABLE IF NOT EXISTS settings (
@@ -649,7 +675,7 @@ final class FeedService {
                         ->execute(['fix248_ready_' . $wsId . '_' . $day, (string)time()]);
                 } catch (Throwable) {}
             }
-            if ($summary['inherited'] || $summary['reactivated']) {
+            if ($summary['inherited'] || $summary['reactivated'] || $summary['healed']) {
                 try { Backup::requestBackup(); } catch (Throwable) {}
             }
         } catch (Throwable $e) {
@@ -1263,7 +1289,8 @@ final class FeedService {
             $videos = is_array($c['profile']['videos'] ?? null) ? $c['profile']['videos'] : [];
             $pool = [];
             foreach ($videos as $i => $v) {
-                if (!is_array($v)) continue;
+                if (!is_array($v) || !empty($v['is_photo'])) continue; // fix257 images nahi
+                if ((float)($v['duration_s'] ?? 0) <= 0 && (string)($v['local_path'] ?? '') === '' && empty($v['play_urls'])) continue;
                 $key = PoolService::videoKey($v);
                 if ($key === '') continue;
                 $pool[] = ['index' => (int)$i, 'video' => $v, 'used' => isset($prevVideoKeys[$key])];
@@ -1338,6 +1365,227 @@ final class FeedService {
         return self::pickHomeSet($wsId, $day, self::latestHomeSetRow($wsId));
     }
 
+    /** fix257: item asal mein play hoga ya nahi — sirf local file
+        on-disk proof hai. video_id/video_url/play_urls honay par bhi
+        CDN expire ho sakta hai (live FRANCE 24 "Unable to play
+        media"): usableHomeItems usay playable count karta tha, is
+        liye 1-video set heal hi nahi hota tha. */
+    private static function itemPlayableOnDisk(array $it): bool {
+        $local = (string)($it['local_path'] ?? '');
+        if ($local === '' || !str_starts_with($local, '/storage/profile-videos/')) return false;
+        $fname = substr($local, strlen('/storage/profile-videos/'));
+        return (bool)preg_match('#^[A-Za-z0-9._-]+$#', $fname)
+            && is_file(Backup::videosDir() . '/' . $fname)
+            && (int)@filesize(Backup::videosDir() . '/' . $fname) > 0;
+    }
+
+    private static function playableCount(array $items): int {
+        $n = 0;
+        foreach ($items as $it) if (is_array($it) && self::itemPlayableOnDisk($it)) $n++;
+        return $n;
+    }
+
+    /** fix257: doosre workspace ka candidate profile current mein
+        clone (missing ho tab hi; existing kabhi overwrite nahi) —
+        canonical data first response par kaam aaye, re-fetch nahi. */
+    private static function cloneProfileInto(int $wsId, array $p): ?array {
+        $uid = self::readyUserId($wsId, 0);
+        if ($uid <= 0) return null;
+        $pdo = Database::pdo();
+        $cols = [];
+        try {
+            foreach ($pdo->query('PRAGMA table_info(profiles)')->fetchAll(PDO::FETCH_ASSOC) as $c) {
+                if (($c['name'] ?? '') !== 'id') $cols[] = (string)$c['name'];
+            }
+        } catch (Throwable) { return null; }
+        if ($cols === []) return null;
+        $vals = [];
+        foreach ($cols as $c) {
+            $vals[] = $c === 'workspace_id' ? $wsId
+                : ($c === 'user_id' ? $uid
+                : ($c === 'videos' ? (is_string($p['videos'] ?? null) ? $p['videos'] : json_encode($p['videos'] ?? []))
+                : ($p[$c] ?? null)));
+        }
+        // fix254: clone write bhi best-effort — writer lock par Home
+        // fatal/hang kabhi nahi, candidate item phir bhi serve hoga.
+        $newId = 0;
+        $ok = self::bestEffortWrite(static function () use ($pdo, $cols, $vals, &$newId): void {
+            $pdo->prepare('INSERT INTO profiles (' . implode(',', $cols) . ') VALUES ('
+                . implode(',', array_fill(0, count($cols), '?')) . ')')->execute($vals);
+            $newId = (int)$pdo->lastInsertId();
+        }, 'heal257 profile clone');
+        if (!$ok || $newId <= 0) return null;
+        $p['id'] = $newId;
+        $p['workspace_id'] = $wsId;
+        self::clearAllProfilesCache();
+        return $p;
+    }
+
+    /** fix257: stored candidates — current workspace ke saaray
+        non-own profiles (pool pehle), phir doosre workspaces
+        (canonical). Sirf active-pool-naye-account wali purani top-up
+        restored snapshot par fail thi: set mein FRANCE 24 tha, baaki
+        stored profiles ya to pool-status/settings se bahar thay ya
+        unki doosri videos kabhi consider hi nahi hoti theen.
+        Playable-on-disk + full data (avatar/cover/music cover) pehle,
+        distinct account pehle, phir usi account ki aur videos —
+        taake pehli response par hi 5-10 scrollable playable hon. */
+    private static function storedHealCandidates(int $wsId, array $excludeKeys, int $limit = 10, bool $playableOnly = false): array {
+        $poolUsers = [];
+        foreach (PoolService::ACCOUNTS as [$u]) $poolUsers[strtolower($u)] = true;
+        try {
+            $st = Database::pdo()->prepare(
+                "SELECT username FROM feed_pool WHERE workspace_id=? AND status='active'");
+            $st->execute([$wsId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $poolUsers[strtolower((string)$u)] = true;
+        } catch (Throwable) {}
+        $settings = self::profileSettings($wsId);
+        $profiles = [];
+        foreach (self::allProfiles($wsId) as $p) $profiles[] = [$wsId, $p];
+        $currentByUser = [];
+        foreach (self::allProfiles($wsId) as $p) {
+            $currentByUser[strtolower(trim((string)($p['username'] ?? '')))] = $p;
+        }
+        $cands = [];
+        foreach ($profiles as [$srcWs, $p]) {
+            $u = strtolower(trim((string)($p['username'] ?? '')));
+            if ($u === '' || $u === 'vaultclips9') continue;
+            if ($srcWs === $wsId) {
+                $s = $settings[(int)$p['id']] ?? ['include_home' => true];
+                if (empty($s['include_home'])) continue;
+            }
+            $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
+            foreach ($videos as $i => $v) {
+                if (!is_array($v) || !empty($v['is_photo'])) continue;
+                if ((float)($v['duration_s'] ?? 0) <= 0
+                    && (string)($v['local_path'] ?? '') === ''
+                    && empty($v['play_urls'])) continue; // static/image post
+                $key = PoolService::videoKey($v);
+                if ($key === '' || isset($excludeKeys[$key])) continue;
+                $item = self::itemFromVideo($p, $v, (int)$i, false);
+                $item = self::refreshLocalPaths($wsId, [$item])[0];
+                $score = 0;
+                if (($item['author_avatar'] ?? '') !== '') $score += 2;
+                if (($item['cover'] ?? '') !== '') $score += 2;
+                if (($item['music_cover_path'] ?? '') !== '' || ($item['music_cover'] ?? '') !== '') $score += 2;
+                if (($item['music'] ?? '') !== '') $score++;
+                if (($item['title'] ?? '') !== '') $score++;
+                if ($playableOnly && !self::itemPlayableOnDisk($item)) continue;
+                $cands[] = ['item' => $item, 'username' => $u, 'src_ws' => $srcWs,
+                    'profile' => $p, 'playable' => self::itemPlayableOnDisk($item),
+                    'pool' => isset($poolUsers[$u]), 'score' => $score,
+                    'pid' => (int)$p['id'], 'index' => (int)$i, 'key' => $key];
+            }
+        }
+        usort($cands, static function (array $a, array $b) use ($wsId): int {
+            return [$b['playable'], $b['pool'], $b['src_ws'] === $wsId, $b['score'], $b['pid'], -$b['index']]
+                <=> [$a['playable'], $a['pool'], $a['src_ws'] === $wsId, $a['score'], $a['pid'], -$a['index']];
+        });
+        // Selection: distinct account pehle, phir baaki videos.
+        $picked = []; $seenKey = []; $seenUser = [];
+        foreach ([true, false] as $distinctPass) {
+            foreach ($cands as $c) {
+                if (isset($seenKey[$c['key']])) continue;
+                if ($distinctPass && isset($seenUser[$c['username']])) continue;
+                $seenKey[$c['key']] = true;
+                $seenUser[$c['username']] = true;
+                $picked[] = $c;
+                if (count($picked) >= $limit) break 2;
+            }
+        }
+        // Doosre workspace ke picked profiles clone/remap karo taake
+        // profile_id current workspace ka ho (player/Profile sahi).
+        $out = [];
+        foreach ($picked as $c) {
+            $item = $c['item'];
+            if ($c['src_ws'] !== $wsId) {
+                $cur = $currentByUser[$c['username']] ?? null;
+                if ($cur === null) {
+                    $cur = self::cloneProfileInto($wsId, $c['profile']);
+                    if ($cur !== null) $currentByUser[$c['username']] = $cur;
+                }
+                if ($cur !== null) $item['profile_id'] = (int)$cur['id'];
+            }
+            $out[] = $item;
+        }
+        return $out;
+    }
+
+    /** fix257: set <5 ho ya playable-on-disk <5 ho to stored
+        candidates se pehli response se pehle heal — playable existing
+        pehle (order waisa), phir playable candidates, phir baaki.
+        Persist + feed_days invalidate; backup ensureAlwaysReady
+        request karta hai ($lastHealChanged). Koi stored candidate na
+        ho to set waisa hi (queue/warm-up async, fake kabhi nahi). */
+    private static function healHomeSetPlayable(int $wsId, array $row): array {
+        $items = self::usableHomeItems(is_array($row['items'] ?? null) ? $row['items'] : []);
+        $items = self::refreshLocalPaths($wsId, $items);
+        $playable = self::playableCount($items);
+        $hasPhoto = false;
+        foreach ($items as $it) if (!empty($it['is_photo'])) { $hasPhoto = true; break; }
+        if (!$hasPhoto && count($items) >= 5 && $playable >= 5) {
+            $row['items'] = array_values($items);
+            return $row;
+        }
+        $exclude = [];
+        foreach ($items as $it) {
+            $k = (string)($it['video_id'] ?? '');
+            if ($k === '') $k = (string)($it['video_url'] ?? '');
+            if ($k !== '') $exclude[$k] = true;
+        }
+        // fix257: count>=5 par sirf playable candidates (unplayable se
+        // set churn/clone kabhi nahi — already-fixed set safe); count<5
+        // par playable pehle, phir stored unplayable se scrollable top-up.
+        $cands = count($items) >= 5
+            ? self::storedHealCandidates($wsId, $exclude, self::HOME_SET_COUNT - $playable, true)
+            : self::storedHealCandidates($wsId, $exclude, self::HOME_SET_COUNT - count($items), false);
+        if ($cands === []) { $row['items'] = array_values($items); return $row; }
+        $playExisting = array_values(array_filter($items, fn($it) => self::itemPlayableOnDisk($it)));
+        $unplayExisting = array_values(array_filter($items, fn($it) => !self::itemPlayableOnDisk($it)));
+        $playCands = array_values(array_filter($cands, fn($it) => self::itemPlayableOnDisk($it)));
+        $unplayCands = array_values(array_filter($cands, fn($it) => !self::itemPlayableOnDisk($it)));
+        // fix257 live: FRANCE 24 static/image post tha, video element
+        // hi nahi — playable candidates kaafi hon to photo/static item
+        // set mein na rahe (playable count mein kabhi tha hi nahi).
+        $unplayExisting = array_values(array_filter($unplayExisting,
+            fn($it) => empty($it['is_photo'])));
+        $merged = array_slice(self::dedupeItems(
+            array_merge($playExisting, $playCands, $unplayExisting, $unplayCands), false),
+            0, self::HOME_SET_COUNT);
+        if (count($merged) <= count($items) && self::playableCount($merged) <= $playable) {
+            $row['items'] = array_values($items);
+            return $row;
+        }
+        $accounts = [];
+        foreach ($merged as $it) {
+            $u = strtolower(trim((string)($it['author_username'] ?? '')));
+            if ($u !== '' && !in_array($u, $accounts, true)) $accounts[] = $u;
+        }
+        $rowId = (int)($row['id'] ?? 0);
+        $start = (string)($row['set_start'] ?? date('Y-m-d'));
+        $end = (string)($row['set_end'] ?? date('Y-m-d', strtotime($start . ' +' . (self::HOME_SET_DAYS - 1) . ' days')));
+        $persisted = self::bestEffortWrite(static function () use ($wsId, $rowId, $start, $end, $accounts, $merged): void {
+            if ($rowId > 0) {
+                Database::pdo()->prepare('UPDATE feed_home_sets SET accounts=?, payload=? WHERE id=?')
+                    ->execute([json_encode($accounts), json_encode(array_values($merged)), $rowId]);
+            } else {
+                Database::pdo()->prepare(
+                    'INSERT INTO feed_home_sets (workspace_id, set_start, set_end, accounts, payload) VALUES (?,?,?,?,?)
+                     ON CONFLICT(workspace_id, set_start) DO UPDATE SET
+                     set_end=excluded.set_end, accounts=excluded.accounts, payload=excluded.payload')
+                    ->execute([$wsId, $start, $end, json_encode($accounts), json_encode(array_values($merged))]);
+            }
+        }, 'home set heal257');
+        self::bestEffortWrite(static function () use ($wsId, $start): void {
+            self::invalidateToday($wsId, $start);
+            self::invalidateToday($wsId, date('Y-m-d'));
+        }, 'home set heal257 invalidate');
+        if ($persisted) self::$lastHealChanged = true;
+        $row['accounts'] = $accounts;
+        $row['items'] = array_values($merged);
+        return $row;
+    }
+
     /** Append newly-eligible pool accounts to an under-full set
         (fewer than HOME_SET_COUNT items) — a pool account fetched
         mid-week (auto-generate) enters the feed instead of waiting
@@ -1348,7 +1596,10 @@ final class FeedService {
         week. Returns the (possibly grown) decoded row. */
     private static function topUpHomeSet(int $wsId, array $row): array {
         $items = is_array($row['items'] ?? null) ? $row['items'] : [];
-        if (count($items) >= self::HOME_SET_COUNT) return $row;
+        // fix257: full count bhi heal maang sakta hai (10 items lekin
+        // playable-on-disk <5 = scroll/play fail) — heal khud decide
+        // karta hai, healthy set untouched wapas aata hai.
+        if (count($items) >= self::HOME_SET_COUNT) return self::healHomeSetPlayable($wsId, $row);
         $inSet = array_map('strval', is_array($row['accounts'] ?? null) ? $row['accounts'] : []);
         $settings = self::profileSettings($wsId);
         $fresh = [];
@@ -1363,7 +1614,8 @@ final class FeedService {
             $videos = is_array($profile['videos'] ?? null) ? $profile['videos'] : [];
             $pool = [];
             foreach ($videos as $i => $v) {
-                if (!is_array($v)) continue;
+                if (!is_array($v) || !empty($v['is_photo'])) continue; // fix257 images nahi
+                if ((float)($v['duration_s'] ?? 0) <= 0 && (string)($v['local_path'] ?? '') === '' && empty($v['play_urls'])) continue;
                 if (PoolService::videoKey($v) === '') continue;
                 $pool[] = ['index' => (int)$i, 'video' => $v];
             }
@@ -1371,7 +1623,7 @@ final class FeedService {
             $pick = $pool[array_rand($pool)];
             $fresh[] = ['item' => self::itemFromVideo($profile, $pick['video'], $pick['index'], false), 'username' => $username];
         }
-        if ($fresh === []) return $row;
+        if ($fresh === []) return self::healHomeSetPlayable($wsId, $row); // fix257 stored candidates
         shuffle($fresh);
         $room = self::HOME_SET_COUNT - count($items);
         foreach (array_slice($fresh, 0, $room) as $a) {
@@ -1386,7 +1638,7 @@ final class FeedService {
         }, 'home set top-up'); // fix254 lock par fatal nahi, grown set in-memory serve
         $row['accounts'] = $inSet;
         $row['items'] = array_values($items);
-        return $row;
+        return self::healHomeSetPlayable($wsId, $row); // fix257 playable<5 to stored heal
     }
 
     /** Current Home set summary (Admin page / tests): count, week
