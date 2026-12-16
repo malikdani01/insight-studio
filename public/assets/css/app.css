@@ -422,8 +422,19 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
    7px top / 16px bottom padding (top:67px). Sticky needs a scrolling
    ancestor without overflow:hidden — html/body use overflow-x:clip
    (see above) precisely so this keeps working. */
-.bp-head{display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px; margin:0;
-  position:sticky; top:0; z-index:20; background:var(--bp-page-bg); padding:7px 0 16px}
+/* fix255 (user 2026-12-16): Video analysis ka upar wala tab (header +
+   Inspiration/Overview/Viewers/Engagement) FULL WIDTH - screen ke dono
+   kinaron tak, side gap bilkul nahi. Root: .board-page ki side padding
+   clamp(10px,3.5vw,14px) ke andar sticky header/tabs thay, to scroll
+   par Key metrics wala card dono side strips se header ke peeche
+   guzarta dikhta tha (real TikTok mein header poori width cover karta
+   hai). Fix: header/tabs ko utni hi negative margin se full-bleed karo
+   aur utni hi padding wapas do - background/border kinaron tak, lekin
+   back arrow/title/pill/tabs ki position bilkul waisi hi. Key metrics
+   aur neeche wale sections LOCKED - bilkul nahi chhede. */
+.bp-head{display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px;
+  margin:0 calc(-1 * clamp(10px,3.5vw,14px));
+  position:sticky; top:0; z-index:20; background:var(--bp-page-bg); padding:7px clamp(10px,3.5vw,14px) 16px}
 /* Section matching 1: the title is centred on the SCREEN, not in the
    space left over after the back button — the two 1fr side columns
    are equal, so the middle column sits dead centre. Back stays left,
@@ -598,7 +609,10 @@ label.bp-thumb-edit-ph .bp-thumb-tap{position:static; background:none; font-size
 .bp-count-num{font-weight:500; font-size:clamp(12px,3.6vw,14px); color:var(--bp-count-num); overflow-wrap:anywhere; line-height:1.2}
 .bp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 .bp-tabs{display:flex; gap:0; border-bottom:1px solid var(--border);
-  margin:2px 0 8px; padding:0 1px; overflow-x:auto; scrollbar-width:none;
+  /* fix255: full-bleed (upar .bp-head wala note) - margin side padding
+     jitni negative, padding utni + asal 1px wapas; tabs ki position aur
+     underline bilkul waisi, sirf background + border kinaron tak. */
+  margin:2px calc(-1 * clamp(10px,3.5vw,14px)) 8px; padding:0 calc(clamp(10px,3.5vw,14px) + 1px); overflow-x:auto; scrollbar-width:none;
   /* Round 56 (2026-12-05): margin-top 15px -> 2px — the STUCK tab gap
      (title ink bottom -> tabs ink top) measured 52 shot px on the user's
      phone vs 41 on real TikTok (21:46 + 22:13:11 pairs, same 52/41 in

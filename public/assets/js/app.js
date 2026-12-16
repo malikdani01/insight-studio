@@ -176,7 +176,9 @@
 // fix252: Profile nav resolver /profile - fetch form redirect root khatam - v261.
 // fix253: verified badge blue circle + white tick exact 12px - v262.
 // fix254: database locked fatal root, read-path writes best-effort - v263.
-const SHELL_VERSION = 'insight-studio-v263';
+// fix255: board header/tabs full width + Save par Temporary clear - v264.
+// fix256: backup restore shallow clone + anti-clobber, deploy par videos/profile safe - v265.
+const SHELL_VERSION = 'insight-studio-v265';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves

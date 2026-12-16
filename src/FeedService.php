@@ -1008,9 +1008,14 @@ final class FeedService {
                 if ($key === '') $key = (string)($it['video_url'] ?? '');
                 if ($key !== '' && isset($byKey[$key])) $local = $byKey[$key];
             }
+            // fix256: item ka apna stored local_path bhi candidate hai
+            // (backup restore DB+files saath lata hai; profile row mein
+            // path miss ho to bhi on-disk file playable rahe). Neeche
+            // is_file check stale path ko phir bhi clear karta hai.
+            if ($local === '') $local = (string)($it['local_path'] ?? '');
             if ($local !== '' && str_starts_with($local, '/storage/profile-videos/')) {
                 $fname = substr($local, strlen('/storage/profile-videos/'));
-                if (preg_match('#^[A-Za-z0-9._-]+$#', $fname) && is_file(APP_ROOT . '/storage/profile-videos/' . $fname)) {
+                if (preg_match('#^[A-Za-z0-9._-]+$#', $fname) && is_file(Backup::videosDir() . '/' . $fname)) {
                     $it['local_path'] = $local;
                     continue;
                 }

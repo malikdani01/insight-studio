@@ -1821,8 +1821,9 @@ final class ProfileService {
     /**
      * Save whole-profile edits (pencil / hamburger Edit Mode). Only the
      * listed fields are writable; every saved value clears that field's
-     * temp flag (its provenance flips to user-entered). is_temp clears
-     * entirely once no temp field remains. Badge count accepts an int
+     * temp flag (its provenance flips to user-entered). fix255: a
+     * successful Save clears ALL temp markers (is_temp=0) so the
+     * Temporary pill/labels vanish instantly and the screen is clear. Badge count accepts an int
      * or the "9+" overflow form (stored as text then, hence the cast).
      * Returns validation errors (empty = saved).
      */
@@ -1885,7 +1886,18 @@ final class ProfileService {
             $set[] = 'videos=?'; $vals[] = json_encode($videos);
         }
         $temp = array_values(array_diff($temp, ['badge_count']));
-        $vals[] = $temp === [] ? 0 : 1;
+        // fix255 (user 2026-12-16): Editor Mode ON + Save = Temporary
+        // pill/labels INSTANTLY khatam, screen bilkul clear (recording
+        // mein fake na lage). Root: profile Save sirf profile fields ke
+        // markers hatata tha; studio_* markers (fetch par hamesha temp)
+        // reh jatay thay, to correct karke Save karne ke baad bhi
+        // profile par Temporary pill dikhta rehta tha. Ab successful
+        // Save saaray markers clear karta hai - values waisi hi rehti
+        // hain, sirf label/pill jata hai. Board Draft (reviewed_at) aur
+        // Profile Analytics pill (analytics_reviewed) pehle hi Save par
+        // clear hotay thay.
+        $temp = [];
+        $vals[] = 0;
         $set[] = 'is_temp=?';
         $vals[] = json_encode($temp);
         $set[] = 'temp_fields=?';
@@ -1919,6 +1931,10 @@ final class ProfileService {
         if (!$profile) return ['Profile not found.'];
         $temp = self::decodeTempFields($profile);
         $temp = array_values(array_diff($temp, ['studio_post_views', 'studio_post_views_delta', 'studio_net_followers', 'studio_net_followers_delta', 'studio_likes', 'studio_likes_delta']));
+        // fix255: Studio Editor Save par bhi saaray Temporary markers
+        // clear (upar update() wala note) - profile pill + studio note
+        // dono instantly gayab, screen clear.
+        $temp = [];
         Database::pdo()->prepare("UPDATE profiles SET studio_post_views=?, studio_post_views_delta=?, studio_net_followers=?, studio_net_followers_delta=?, studio_likes=?, studio_likes_delta=?, is_temp=?, temp_fields=?, updated_at=datetime('now') WHERE id=?")
             ->execute([
                 $nums['studio_post_views'], trim((string)($input['studio_post_views_delta'] ?? '')),

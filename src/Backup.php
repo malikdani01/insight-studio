@@ -46,6 +46,22 @@ final class Backup {
     private const BRANCH = 'main';
     private const PUSH_TIMEOUT_S = 90;
     private const PUSH_ATTEMPTS = 3;
+    // fix256: clone gets its own, longer budget. The old code applied
+    // the 90s push timeout to EVERY git command, including the boot
+    // restore clone of the FULL backup history (a new binary sqlite +
+    // uploads snapshot per backup commit, so the repo only grows).
+    // fix68 already measured that clone at ~90s / ~140 MB on
+    // 2026-12-09; once it crossed 90s every deploy's restore was
+    // killed by `timeout`, printed "FAIL: Could not reach the backup
+    // repository", and the app booted on a fresh empty DB — Home/
+    // Friends empty, own profile gone, Profile tap on the fetch
+    // form, exactly as if no fix had ever shipped. Restore/backup
+    // only ever need the LATEST snapshot, so clones are now shallow
+    // (--depth 1: tree only, no history) with a 300s budget.
+    private const CLONE_TIMEOUT_S = 300;
+    // fix256: how far back the restore may walk when the latest
+    // snapshot is empty-ish (see runRestore history fallback).
+    private const HISTORY_FALLBACK_COMMITS = 100;
 
     // ---- configuration -------------------------------------------------
     // Read live from the environment (envv) — not from constants — so
@@ -106,6 +122,26 @@ final class Backup {
         return APP_ROOT . '/storage/uploads';
     }
 
+    /**
+     * fix256: warmed video files (Home set + own top-10) ARE backed
+     * up now, bounded. Before, only uploads/ were snapshotted, so
+     * every deploy wiped storage/profile-videos/ and the first open
+     * showed posters/data with unplayable videos while the warm-up
+     * re-downloaded 20 files sequentially (5-10 min; expired CDN
+     * play_urls do not play either). The user's lock: deploy must
+     * never remove loaded videos — first open populated AND
+     * playable. Bounds keep the repo sane: per-file and total caps,
+     * newest first; unchanged files are not re-pushed by git.
+     */
+    public static function videosDir(): string {
+        $d = trim(envv('BACKUP_VIDEOS_DIR', ''));
+        if ($d !== '') return $d;
+        return APP_ROOT . '/storage/profile-videos';
+    }
+
+    private const VIDEO_FILE_CAP_BYTES = 31457280;   // 30 MB per file
+    private const VIDEO_TOTAL_CAP_BYTES = 157286400; // 150 MB total
+
     public static function repoDir(): string {
         return self::workDir() . '/.backup-repo';
     }
@@ -120,6 +156,33 @@ final class Backup {
 
     private static function markerPath(): string {
         return self::workDir() . '/.backup-last.json';
+    }
+
+    /**
+     * fix256: written when a configured boot restore FAILS (clone
+     * unreachable / no usable snapshot). While it exists and the local
+     * DB is still an empty shell, runBackup refuses to push — the
+     * reproduced data-loss path was: restore fails on deploy -> fresh
+     * empty DB -> owner-key/pool writes fire requestBackup -> the
+     * near-empty DB overwrites the good backup in the repo. Cleared
+     * by a successful restore, or when local data is present so no
+     * restore was needed.
+     */
+    private static function restoreFailedPath(): string {
+        return self::workDir() . '/.restore-failed.json';
+    }
+
+    private static function markRestoreFailed(string $message): void {
+        try {
+            $dir = self::workDir();
+            if (!is_dir($dir)) mkdir($dir, 0775, true);
+            file_put_contents(self::restoreFailedPath(),
+                json_encode(['at' => gmdate('c'), 'message' => $message], JSON_PRETTY_PRINT) . "\n");
+        } catch (Throwable) { /* marker is protective, never fatal */ }
+    }
+
+    private static function clearRestoreFailed(): void {
+        @unlink(self::restoreFailedPath());
     }
 
     private static function logPath(): string {
@@ -181,11 +244,15 @@ final class Backup {
     }
 
     public static function localCounts(): array {
-        $boards = 0; $keys = 0;
+        $boards = 0; $keys = 0; $profiles = 0;
         try {
             $pdo = Database::pdo();
             $boards = (int)$pdo->query('SELECT COUNT(*) FROM analytics_boards WHERE deleted_at IS NULL')->fetchColumn();
             $keys = (int)$pdo->query("SELECT COUNT(*) FROM access_keys WHERE status='active'")->fetchColumn();
+            // fix256: profiles join the counts so backup.json can prove
+            // a snapshot carries the fetched profiles, and the
+            // anti-clobber guard can compare like with like.
+            $profiles = (int)$pdo->query('SELECT COUNT(*) FROM profiles')->fetchColumn();
         } catch (Throwable) {
             // Unusable DB — counts stay 0; the caller reports usability separately.
         }
@@ -194,7 +261,7 @@ final class Backup {
         if (is_dir($up)) foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($up, FilesystemIterator::SKIP_DOTS)) as $f) {
             if ($f->isFile()) { $files++; $bytes += $f->getSize(); }
         }
-        return ['boards' => $boards, 'keys' => $keys, 'uploads' => $files, 'upload_bytes' => $bytes];
+        return ['boards' => $boards, 'keys' => $keys, 'profiles' => $profiles, 'uploads' => $files, 'upload_bytes' => $bytes];
     }
 
     /** Last successful backup, from the marker written after each push (null = none yet). */
@@ -214,6 +281,7 @@ final class Backup {
             'local_db_usable' => self::isLocalDbUsable(),
             'local_db_empty' => self::dbState()['empty'],
             'repo_present' => is_dir(self::repoDir() . '/.git'),
+            'restore_failed' => is_file(self::restoreFailedPath()),
             'last_backup' => $last,
             'local' => self::localCounts(),
         ];
@@ -256,18 +324,58 @@ final class Backup {
             if (!self::isLocalDbUsable()) {
                 return ['ok' => false, 'message' => 'Local database is missing or unreadable — nothing to back up.', 'committed' => false];
             }
+            $counts = self::localCounts();
+            // fix256 anti-clobber (1/2): boot restore failed and the
+            // local DB is still an empty shell — never push it over
+            // the backup repo. The good snapshot stays untouched
+            // until a restore succeeds or real data exists locally.
+            if (is_file(self::restoreFailedPath()) && $counts['boards'] === 0 && $counts['profiles'] === 0) {
+                self::log('backup: refused — restore failed at boot and local DB is empty; good backup preserved.');
+                return ['ok' => false, 'message' => 'Backup refused: the boot restore failed and the local database is empty — pushing now would overwrite the good backup. Restore first.', 'committed' => false];
+            }
             $repo = self::ensureRepo();
             if (!$repo['ok']) return $repo + ['committed' => false];
+            // fix256 anti-clobber (2/2): compare against the snapshot
+            // already in the repo before touching it. A local DB that
+            // lost every board/profile/key the backup still holds is
+            // a failed-restore shell, not a legit edit — refuse.
+            $prevPath = self::repoDir() . '/backup.json';
+            $prev = [];
+            if (is_file($prevPath)) $prev = json_decode((string)file_get_contents($prevPath), true) ?: [];
+            $prevBoards = (int)($prev['boards'] ?? 0);
+            $prevProfiles = (int)($prev['profiles'] ?? 0);
+            $prevKeys = (int)($prev['keys'] ?? 0);
+            if (($prevBoards > 0 && $counts['boards'] === 0)
+                || ($prevProfiles > 0 && $counts['profiles'] === 0)
+                || ($prevKeys > 0 && $counts['keys'] === 0)) {
+                self::log("backup: refused — local boards/profiles/keys {$counts['boards']}/{$counts['profiles']}/{$counts['keys']}"
+                    . " would overwrite backup {$prevBoards}/{$prevProfiles}/{$prevKeys}.");
+                return ['ok' => false, 'message' => 'Backup refused: the local database is empty where the existing backup still holds data — pushing would destroy it. Restore first.', 'committed' => false];
+            }
             // 1. Consistent DB snapshot (VACUUM INTO, not a raw file copy —
             //    a raw copy taken mid-write can be corrupt).
             $snap = self::snapshotDb();
             if ($snap === null) {
                 return ['ok' => false, 'message' => 'Could not snapshot the database.', 'committed' => false];
             }
-            $counts = self::localCounts();
             copy($snap, self::repoDir() . '/app.sqlite');
             // 2. Mirror uploads into the repo.
             $up = self::syncUploads(self::repoDir() . '/uploads');
+            // 2b. fix256: mirror warmed video files (bounded) so the
+            // first open after a deploy is playable, not minutes of
+            // warm-up. Partial warm-up must not delete the repo's
+            // fuller set: mirror only when local holds at least as
+            // many videos as the previous snapshot (weekly rotation
+            // is same-count), otherwise keep the repo copy as-is.
+            $prevVideos = (int)($prev['videos'] ?? 0);
+            $localVideos = self::videoCounts(self::videosDir());
+            if ($prevVideos === 0 || $localVideos['files'] >= $prevVideos) {
+                $vid = self::syncVideos(self::repoDir() . '/profile-videos', self::videosDir());
+                self::writeVideoManifest();
+            } else {
+                $vid = ['files' => $prevVideos, 'bytes' => (int)($prev['video_bytes'] ?? 0)];
+                self::log("backup: kept repo videos ({$prevVideos}) — local warm-up partial ({$localVideos['files']}).");
+            }
             // 3. Metadata — compare DATA (no timestamps) against the last
             //    committed backup.json. Timestamps alone must never cause
             //    a commit: backed_up_at has second resolution, so two
@@ -276,14 +384,16 @@ final class Backup {
             $data = [
                 'boards' => $counts['boards'],
                 'keys' => $counts['keys'],
+                'profiles' => $counts['profiles'],
                 'uploads' => $up['files'],
                 'upload_bytes' => $up['bytes'],
+                'videos' => $vid['files'],
+                'video_bytes' => $vid['bytes'],
+                'videos_manifest_sha256' => is_file(self::repoDir() . '/profile-videos-manifest.json')
+                    ? hash_file('sha256', self::repoDir() . '/profile-videos-manifest.json') : '',
                 'db_sha256' => hash_file('sha256', $snap),
                 'app_head' => self::appHead(),
             ];
-            $prev = [];
-            $prevPath = self::repoDir() . '/backup.json';
-            if (is_file($prevPath)) $prev = json_decode((string)file_get_contents($prevPath), true) ?: [];
             $same = true;
             foreach ($data as $k => $v) { if (($prev[$k] ?? null) !== $v) { $same = false; break; } }
             if ($same) {
@@ -320,7 +430,7 @@ final class Backup {
                 $push = self::git(['push', '-u', 'origin', self::BRANCH], self::repoDir());
                 if ($push['code'] === 0) { $pushed = true; break; }
                 $lastErr = self::shortErr($push['out']);
-                self::git(['pull', '--rebase', 'origin', self::BRANCH], self::repoDir());
+                self::git(['pull', '--rebase', 'origin', self::BRANCH], self::repoDir(), self::CLONE_TIMEOUT_S);
             }
             if (!$pushed) {
                 return ['ok' => false, 'message' => 'Backup push failed: ' . $lastErr, 'committed' => true];
@@ -358,6 +468,7 @@ final class Backup {
         $localState = self::dbState();
         $localEmpty = $localState['usable'] && $localState['empty'];
         if ($localState['usable'] && !$localEmpty && !$force) {
+            self::clearRestoreFailed();
             return ['ok' => true, 'message' => 'Local database is already present — nothing to restore.', 'restored' => false];
         }
         $lock = self::takeLock();
@@ -376,19 +487,37 @@ final class Backup {
         // a cheap `git fetch` instead of a second full clone.
         $keepTmp = false;
         try {
-            $clone = self::git(['clone', self::repoUrl(), $tmp], self::workDir());
+            // fix256: shallow clone (latest snapshot tree only) with
+            // the long clone budget + one retry — the full-history
+            // clone under the 90s push timeout is what silently
+            // emptied Home/Friends/Profile on every deploy.
+            $clone = self::cloneShallow($tmp);
             if ($clone['code'] !== 0 || !is_dir($tmp . '/.git')) {
-                return ['ok' => false, 'message' => 'Could not reach the backup repository: ' . self::shortErr($clone['out']), 'restored' => false];
+                $msg = 'Could not reach the backup repository: ' . self::shortErr($clone['out']);
+                if (!$force) self::markRestoreFailed($msg);
+                return ['ok' => false, 'message' => $msg, 'restored' => false];
             }
             // Point the checkout at origin/main explicitly: the remote HEAD
             // may name another branch (e.g. master on a fresh bare repo),
             // in which case a plain clone checks out nothing.
             $co = self::git(['checkout', '-q', '-B', self::BRANCH, 'origin/' . self::BRANCH], $tmp);
-            if ($co['code'] !== 0) {
-                return ['ok' => false, 'message' => 'The backup repository has no usable database to restore.', 'restored' => false];
+            if ($co['code'] !== 0 || !self::isLocalDbUsable($tmp . '/app.sqlite')) {
+                $msg = 'The backup repository has no usable database to restore.';
+                if (!$force) self::markRestoreFailed($msg);
+                return ['ok' => false, 'message' => $msg, 'restored' => false];
             }
-            if (!self::isLocalDbUsable($tmp . '/app.sqlite')) {
-                return ['ok' => false, 'message' => 'The backup repository has no usable database to restore.', 'restored' => false];
+            // fix256 history fallback: if the LATEST snapshot is an
+            // empty shell (no profiles, no boards — the state a
+            // failed-restore boot used to push over the good backup),
+            // walk the repo history back to the newest snapshot that
+            // still carries real data and restore THAT. Data is never
+            // fabricated; it is the user's own earlier backup.
+            $snapState = self::dbState($tmp . '/app.sqlite');
+            if ($snapState['profiles'] === 0 && $snapState['boards'] === 0) {
+                $recovered = self::checkoutRichestSnapshot($tmp);
+                if ($recovered) {
+                    self::log('restore: latest snapshot was empty — recovered an earlier snapshot from backup history.');
+                }
             }
             // fix238: over a fresh-empty local shell, only a backup that
             // actually carries an active access key may replace it. An
@@ -412,6 +541,16 @@ final class Backup {
             if (is_dir($tmp . '/uploads')) {
                 self::syncUploads(self::uploadsDir(), $tmp . '/uploads');
             }
+            // fix256: warmed video files back too — first open after
+            // deploy plays instantly; warm-up only fills gaps.
+            $videosVerified = true;
+            if (is_dir($tmp . '/profile-videos')) {
+                self::syncVideos(self::videosDir(), $tmp . '/profile-videos');
+                $videosVerified = self::verifyVideoManifest($tmp);
+                if (!$videosVerified) {
+                    self::log('restore: video files restored but manifest verification FAILED — warm-up will re-download gaps.');
+                }
+            }
             Database::reset();
             // fix68 — keep this clone as .backup-repo (see above) so
             // the first post-boot backup reuses it (fetch, not clone).
@@ -421,11 +560,13 @@ final class Backup {
             if (!is_dir($repoDir . '/.git') && @rename($tmp, $repoDir)) {
                 $keepTmp = true;
             }
+            self::clearRestoreFailed();
             self::log('restore: restored backup'
                 . (isset($meta['backed_up_at']) ? ' from ' . $meta['backed_up_at'] : '')
                 . ' (' . ($meta['boards'] ?? '?') . ' boards).');
             return ['ok' => true, 'message' => 'Backup restored.', 'restored' => true,
-                'boards' => $meta['boards'] ?? null, 'backed_up_at' => $meta['backed_up_at'] ?? null];
+                'boards' => $meta['boards'] ?? null, 'backed_up_at' => $meta['backed_up_at'] ?? null,
+                'videos_verified' => $videosVerified ?? true];
         } catch (Throwable $e) {
             self::log('restore: FAILED: ' . $e->getMessage());
             return ['ok' => false, 'message' => 'Restore failed: ' . $e->getMessage(), 'restored' => false];
@@ -433,6 +574,37 @@ final class Backup {
             self::releaseLock($lock);
             if (!$keepTmp) self::rmDir($tmp);
         }
+    }
+
+    /**
+     * fix256: in a shallow restore clone whose tip snapshot is an
+     * empty shell, deepen the history (bounded) and check out the
+     * newest commit whose snapshot still holds profiles or boards.
+     * Returns true when the working tree now holds that snapshot.
+     * backup.json counts are the cheap filter; the snapshot DB state
+     * is verified before accepting a candidate.
+     */
+    private static function checkoutRichestSnapshot(string $tmp): bool {
+        self::git(['fetch', '--deepen=' . self::HISTORY_FALLBACK_COMMITS, 'origin', self::BRANCH],
+            $tmp, self::CLONE_TIMEOUT_S);
+        $log = self::git(['log', 'origin/' . self::BRANCH, '--format=%H',
+            '-n', (string)self::HISTORY_FALLBACK_COMMITS], $tmp);
+        if ($log['code'] !== 0) return false;
+        $shas = array_filter(array_map('trim', explode("\n", $log['out'])));
+        array_shift($shas); // tip already known empty
+        foreach ($shas as $sha) {
+            if (!preg_match('/^[a-f0-9]{40}$/', $sha)) continue;
+            $show = self::git(['show', $sha . ':backup.json'], $tmp);
+            $meta = $show['code'] === 0 ? (json_decode($show['out'], true) ?: []) : [];
+            if ((int)($meta['boards'] ?? 0) === 0 && (int)($meta['profiles'] ?? 0) === 0) continue;
+            $co = self::git(['checkout', '-q', '-f', $sha], $tmp, self::CLONE_TIMEOUT_S);
+            if ($co['code'] !== 0) continue;
+            $state = self::dbState($tmp . '/app.sqlite');
+            if ($state['usable'] && ($state['profiles'] > 0 || $state['boards'] > 0)) return true;
+        }
+        // Nothing richer found: return the tree to the tip snapshot.
+        self::git(['checkout', '-q', '-f', 'origin/' . self::BRANCH], $tmp, self::CLONE_TIMEOUT_S);
+        return false;
     }
 
     // ---- internals ----------------------------------------------------------
@@ -464,12 +636,17 @@ final class Backup {
         chmod(self::credPath(), 0600);
     }
 
-    /** Run git with safe env + credential helper. Returns ['code'=>int,'out'=>string]. */
-    private static function git(array $args, ?string $cwd = null): array {
+    /**
+     * Run git with safe env + credential helper. Returns
+     * ['code'=>int,'out'=>string]. fix256: per-command timeout —
+     * clones/fetches that move the snapshot tree get CLONE_TIMEOUT_S,
+     * everything else keeps the 90s push budget.
+     */
+    private static function git(array $args, ?string $cwd = null, ?int $timeoutS = null): array {
         self::ensureCredentials();
         $cmd = ['env', 'HOME=' . self::workDir(), 'GIT_CONFIG_NOSYSTEM=1', 'GIT_TERMINAL_PROMPT=0'];
         if (self::hasTimeout()) $cmd[] = 'timeout';
-        if (self::hasTimeout()) $cmd[] = (string)self::PUSH_TIMEOUT_S;
+        if (self::hasTimeout()) $cmd[] = (string)($timeoutS ?? self::PUSH_TIMEOUT_S);
         $cmd[] = 'git';
         $cmd[] = '-c';
         $cmd[] = 'core.quotepath=off';
@@ -492,19 +669,36 @@ final class Backup {
         return $has;
     }
 
+    /**
+     * fix256: shallow-clone the backup repo (latest snapshot tree
+     * only, no history) with one retry on transient failure. The
+     * full-history clone outgrew the old 90s timeout and silently
+     * broke every deploy's restore.
+     */
+    private static function cloneShallow(string $dest): array {
+        $last = ['code' => 1, 'out' => 'unknown error'];
+        for ($i = 0; $i < 2; $i++) {
+            if (is_dir($dest)) self::rmDir($dest);
+            $last = self::git(['clone', '--depth', '1', self::repoUrl(), $dest],
+                self::workDir(), self::CLONE_TIMEOUT_S);
+            if ($last['code'] === 0 && is_dir($dest . '/.git')) return $last;
+        }
+        return $last;
+    }
+
     /** Clone (or refresh) the backup repo in storage/.backup-repo, on branch main. */
     private static function ensureRepo(): array {
         $dir = self::repoDir();
         $url = self::repoUrl();
         if (!is_dir($dir . '/.git')) {
-            if (is_dir($dir)) self::rmDir($dir);
-            $clone = self::git(['clone', $url, $dir], self::workDir());
+            $clone = self::cloneShallow($dir);
             if ($clone['code'] !== 0 || !is_dir($dir . '/.git')) {
                 return ['ok' => false, 'message' => 'Could not reach the backup repository: ' . self::shortErr($clone['out'])];
             }
         } else {
             self::git(['remote', 'set-url', 'origin', $url], $dir);
-            self::git(['fetch', 'origin'], $dir);
+            // Stay shallow: fetch only the tip tree, never the history.
+            self::git(['fetch', '--depth', '1', 'origin'], $dir, self::CLONE_TIMEOUT_S);
         }
         // Deterministic branch: main. If origin/main exists, track it;
         // otherwise (empty repo) start an unborn main.
@@ -599,6 +793,92 @@ final class Backup {
         if ($lines !== false && count($lines) > 200) {
             file_put_contents($p, implode("\n", array_slice($lines, -200)) . "\n");
         }
+    }
+
+    /**
+     * fix256: mirror warmed video files into/out of the repo,
+     * bounded (newest first, per-file + total caps). Same exact-
+     * mirror semantics as syncUploads within the selected set.
+     * Returns ['files'=>int,'bytes'=>int] of the selected set.
+     */
+    private static function syncVideos(string $dst, string $src): array {
+        if (!is_dir($dst)) mkdir($dst, 0775, true);
+        $candidates = [];
+        if (is_dir($src)) foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($src, FilesystemIterator::SKIP_DOTS)) as $f) {
+            if (!$f->isFile()) continue;
+            if ($f->getSize() > self::VIDEO_FILE_CAP_BYTES) continue;
+            $candidates[] = ['rel' => substr($f->getPathname(), strlen($src) + 1),
+                'path' => $f->getPathname(), 'size' => $f->getSize(), 'mtime' => $f->getMTime()];
+        }
+        usort($candidates, static fn($a, $b) => $b['mtime'] <=> $a['mtime']);
+        $selected = [];
+        $bytes = 0;
+        foreach ($candidates as $c) {
+            if ($bytes + $c['size'] > self::VIDEO_TOTAL_CAP_BYTES) continue;
+            $selected[$c['rel']] = $c;
+            $bytes += $c['size'];
+        }
+        foreach ($selected as $rel => $c) {
+            $target = $dst . '/' . $rel;
+            $td = dirname($target);
+            if (!is_dir($td)) mkdir($td, 0775, true);
+            if (!is_file($target) || filesize($target) !== $c['size'] || filemtime($target) !== $c['mtime']) {
+                copy($c['path'], $target);
+                touch($target, $c['mtime']);
+            }
+        }
+        if (is_dir($dst)) foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dst, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $f) {
+            $rel = substr($f->getPathname(), strlen($dst) + 1);
+            if ($f->isFile() && !isset($selected[$rel])) unlink($f->getPathname());
+            elseif ($f->isDir() && !isset($selected[$rel])) @rmdir($f->getPathname());
+        }
+        return ['files' => count($selected), 'bytes' => $bytes];
+    }
+
+    /**
+     * fix256 manifest: per-file rel/size/sha256 for the repo's
+     * profile-videos snapshot, written next to backup.json so a
+     * restore drill can prove count/bytes/hash, not just presence.
+     */
+    private static function writeVideoManifest(): array {
+        $dir = self::repoDir() . '/profile-videos';
+        $files = [];
+        if (is_dir($dir)) foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $f) {
+            if (!$f->isFile()) continue;
+            $files[] = ['path' => substr($f->getPathname(), strlen($dir) + 1),
+                'bytes' => $f->getSize(), 'sha256' => hash_file('sha256', $f->getPathname())];
+        }
+        usort($files, static fn($a, $b) => strcmp($a['path'], $b['path']));
+        $manifest = ['count' => count($files),
+            'bytes' => array_sum(array_column($files, 'bytes')), 'files' => $files];
+        file_put_contents(self::repoDir() . '/profile-videos-manifest.json',
+            json_encode($manifest, JSON_PRETTY_PRINT) . "\n");
+        return $manifest;
+    }
+
+    /** Verify restored video files against the snapshot manifest. */
+    private static function verifyVideoManifest(string $snapshotRoot): bool {
+        $path = $snapshotRoot . '/profile-videos-manifest.json';
+        if (!is_file($path)) return true; // pre-fix256 snapshot: nothing to verify
+        $manifest = json_decode((string)file_get_contents($path), true) ?: [];
+        foreach (($manifest['files'] ?? []) as $f) {
+            $local = self::videosDir() . '/' . (string)($f['path'] ?? '');
+            if (!is_file($local) || filesize($local) !== (int)($f['bytes'] ?? -1)
+                || hash_file('sha256', $local) !== (string)($f['sha256'] ?? '')) {
+                self::log('restore: video manifest mismatch for ' . (string)($f['path'] ?? '?'));
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Count/bytes of video files currently in a directory (bounded set). */
+    private static function videoCounts(string $dir): array {
+        $files = 0; $bytes = 0;
+        if (is_dir($dir)) foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $f) {
+            if ($f->isFile() && $f->getSize() <= self::VIDEO_FILE_CAP_BYTES) { $files++; $bytes += $f->getSize(); }
+        }
+        return ['files' => $files, 'bytes' => $bytes];
     }
 
     private static function rmDir(string $dir): void {
