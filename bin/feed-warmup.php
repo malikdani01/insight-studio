@@ -53,6 +53,10 @@ foreach ($wsIds as $wsId) {
     $wsId = (int)$wsId;
     if ($wsId <= 0) continue;
     error_log('Insight Studio feed warm-up: workspace ' . $wsId . ' — starting');
+    // fix239: deploy/boot par pehle Home/Friends/Inbox ready content
+    // heal karo (canonical inherit / historical set / missing pool
+    // auto-fetch queue), phir videos warm karo.
+    FeedService::ensureAlwaysReady($wsId);
     $res = FeedWarmupService::runWarmup($wsId);
     error_log('Insight Studio feed warm-up: workspace ' . $wsId . ' — '
         . (int)($res['done'] ?? 0) . '/' . (int)($res['total'] ?? 0) . ' ready, '

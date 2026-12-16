@@ -1676,14 +1676,15 @@ final class ProfileService {
         // reading it after that hook would return an inbox id, not
         // this profile's id.
         $id = (int)$pdo->lastInsertId();
-        // Step 9: a profile fetch re-randomizes the Inbox roster (the
-        // demo chats' people change on every fetch, per the user's
-        // brief). Never throws — a roster failure must not break the
-        // profile creation that just succeeded. Runs BEFORE the backup
+        // fix239: profile fetch Inbox ko change nahi karta — existing
+        // roster stable rehta hai, sirf empty seed / 10 pool contacts
+        // pehli dafa complete honay par ensureReady complete karta hai.
+        // Never throws — a roster failure must not break the profile
+        // creation that just succeeded. Runs BEFORE the backup
         // hook: with BACKUP_SYNC=1 (tests) the backup snapshots inline,
         // and the snapshot must already contain the roster rows, or
         // the next backup run would see changes and not be a no-op.
-        try { InboxService::regenerateOnFetch($wsId); } catch (Throwable) {}
+        try { InboxService::ensureReady($wsId); } catch (Throwable) {}
         // Step 3: a profile was created — back it up (fire-and-forget;
         // no-op when backup is not configured). Without this, a profile
         // created live is lost on the next deploy/restart: the boot

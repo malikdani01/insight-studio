@@ -14,10 +14,11 @@ declare(strict_types=1);
 // fetched profiles. The Clipping World thread is the thread documented
 // in the Step 9 spec §4 (also from his recording). Everything else is
 // a minimal demo thread built from the row's own preview text.
-// The roster re-randomizes on every profile fetch (called from
-// ProfileService::createFromReview): the demo personas are re-sampled
-// and re-shuffled, unread counts re-rolled, and the profile-based rows
-// re-derived from the freshly fetched profiles.
+// fix239: roster har profile fetch par re-randomize NAHI hota. User
+// rule hai Inbox har key/profile mein waisa hi ready rahe: existing
+// roster stable hai, sirf empty roster seed hota hai, aur jab 10 pool
+// contacts pehli dafa complete hon to roster ek dafa complete hota hai.
+// Demo personas/unread deterministic hain.
 // fix36 (2026-12-08): the profile-based rows are the feed pool's
 // real contacts (PoolService::poolContacts) — one row per pool
 // username, max 10, real avatar + real name, "shared a video ·
@@ -51,6 +52,36 @@ final class InboxService {
         // so a seeding failure falls through to whatever rows exist.
         try { self::ensureSeeded($wsId); } catch (Throwable) {}
         try { return self::refreshContactAvatars($wsId, self::rowsFor($wsId)); } catch (Throwable) { return []; }
+    }
+
+
+    /** fix239: Inbox hamesha ready, existing roster hamesha stable.
+        Empty ho to seed; 10 pool contacts complete ho jayen aur roster
+        mein na hon to sirf tab complete rebuild; warna rows untouched. */
+    public static function ensureReady(int $wsId): int {
+        try {
+            $rows = self::list($wsId);
+            $contacts = PoolService::poolContacts($wsId);
+            if (count($contacts) >= PoolService::CONTACT_COUNT) {
+                $present = [];
+                foreach ($rows as $r) {
+                    if (($r['row_kind'] ?? '') === 'chat' && ($r['avatar_kind'] ?? '') === 'photo') {
+                        $present[strtolower(trim((string)($r['name'] ?? '')))] = true;
+                    }
+                }
+                $missing = 0;
+                foreach ($contacts as $c) {
+                    if (!isset($present[strtolower(trim((string)($c['name'] ?? '')))])) $missing++;
+                }
+                if ($missing > 0) {
+                    self::regenerateOnFetch($wsId);
+                    $rows = self::rowsFor($wsId);
+                }
+            }
+            return count($rows);
+        } catch (Throwable) {
+            try { return count(self::rowsFor($wsId)); } catch (Throwable) { return 0; }
+        }
     }
 
     /**
@@ -227,10 +258,10 @@ final class InboxService {
     }
 
     /**
-     * Rebuild the roster (called on every profile fetch, from
-     * ProfileService::createFromReview). Fixed system/pinned rows stay;
-     * profile-based rows re-derive from the fetched profiles; demo
-     * personas are re-sampled + re-shuffled and unread counts re-rolled.
+     * Rebuild the roster (fix239: sirf empty seed / pehli dafa 10 pool
+     * contacts complete honay par; har fetch par nahi). Fixed
+     * system/pinned rows stay; profile-based rows re-derive from the
+     * fetched profiles; demo personas deterministic order/unread.
      * Rows the user has already read stay read when their identity
      * (name) survives the rebuild — a name shared by several rows
      * (the three GAMING rows) counts as read only when ALL of them
@@ -390,17 +421,17 @@ final class InboxService {
             'preview' => 'Keep chatting to unlock a St…', 'time' => 'Nov 19', 'unread' => 5, 'right_kind' => 'pill',
             'row_kind' => 'chat', 'pinned' => 0, 'muted' => 0, 'online' => 0, 'live_ring' => 0,
             'messages' => self::clippingWorldThread($cover, $firstVideo)]);
-        // Demo personas: re-sampled + re-shuffled on every fetch.
-        // The Cyrillic group is a FIXED row above now — exclude it
-        // from the pool so it cannot appear twice. (s9corr)
+        // Demo personas: fix239 deterministic order (har profile/key
+        // mein Inbox waisa hi). The Cyrillic group is a FIXED row
+        // above now — exclude it from the pool so it cannot appear
+        // twice. (s9corr)
         $pool = array_values(array_filter(self::DEMO_PERSONAS,
             fn($d) => ($d['name'] ?? '') !== 'Групата на тошко 🔥 5'));
-        shuffle($pool);
         $target = 17; // 15–20 chats; 17 keeps the list inside the target band.
         $need = max(0, $target - count($rows));
         $taken = array_slice($pool, 0, $need);
-        foreach ($taken as $d) {
-            $unread = random_int(0, 3) === 0 ? random_int(1, 5) : 0;
+        foreach ($taken as $di => $d) {
+            $unread = $di === 0 ? 2 : 0; // fix239 deterministic
             $add(['name' => $d['name'], 'avatar_kind' => $d['kind'], 'avatar_url' => '', 'avatar_text' => $d['text'],
                 'preview' => $d['preview'], 'time' => $d['time'], 'unread' => $unread,
                 'right_kind' => $unread > 0 ? 'pill' : 'camera',

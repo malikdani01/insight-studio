@@ -44,6 +44,9 @@ final class FeedService {
         CLI/tests/workers/POST hamesha fresh parhte hain, taake
         likhne ke baad purana data kabhi na mile. */
     private static array $allCache = [];
+    /** fix239 test seam: ensureAlwaysReady queue bana sakta hai, lekin
+        PHP suite real pool worker spawn na kare. */
+    public static bool $readySpawnDisabled = false;
     public static function clearAllProfilesCache(): void { self::$allCache = []; }
     /** All profiles in this workspace, videos decoded, oldest first. */
     public static function allProfiles(int $wsId): array {
@@ -105,6 +108,374 @@ final class FeedService {
         Database::pdo()->prepare(
             'DELETE FROM feed_pool_days WHERE workspace_id=? AND day=?')
             ->execute([$wsId, $day]);
+    }
+
+
+    // ---------- fix239: Home / Friends / Inbox always ready ----------
+    //
+    // User rule (2026-12-16): key gum/new key/new profile/deploy jo bhi
+    // ho, Home ke 10 videos, Friends ke wahi 10 aur Inbox hamesha ready
+    // rahen. Pehle ye teeno sirf current workspace ke pool profiles par
+    // depend karte thay: fresh/restored workspace mein sirf own profile
+    // fetch hota tha, pool profiles na hon to Home empty, aur empty day
+    // payload cache ho kar us din dobara build bhi nahi hota tha.
+    // ensureAlwaysReady() har Home/Friends/Inbox route + boot warm-up
+    // par chalta hai aur isi order mein heal karta hai:
+    //   1. dusre workspace ka canonical pool/Home set/Inbox inherit
+    //      (profiles clone + ids remap; own analytics/profile kabhi
+    //      copy nahi hota, sirf pool ready content),
+    //   2. current workspace ka purana full Home set reactivate,
+    //   3. phir bhi pool profiles 10 se kam hon to sirf utne missing
+    //      pool accounts auto-fetch queue (poore 29 nahi, Apify cap
+    //      protect karne ke liye), worker background mein.
+    // Inbox existing ho to kabhi regenerate nahi hota; sirf empty ho
+    // to canonical clone, warna deterministic seed.
+
+    private static function readyUserId(int $wsId, int $userId): int {
+        if ($userId > 0) return $userId;
+        try {
+            $st = Database::pdo()->prepare(
+                "SELECT user_id FROM workspace_members WHERE workspace_id=?
+                 ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'editor' THEN 2 ELSE 3 END, id ASC LIMIT 1");
+            $st->execute([$wsId]);
+            return (int)($st->fetchColumn() ?: 0);
+        } catch (Throwable) { return 0; }
+    }
+
+    private static function profileHasRealVideo(array $profile): bool {
+        $videos = $profile['videos'] ?? null;
+        if (is_string($videos)) $videos = json_decode($videos, true);
+        foreach (is_array($videos) ? $videos : [] as $v) {
+            if (is_array($v) && PoolService::videoKey($v) !== '') return true;
+        }
+        return false;
+    }
+
+    /** Freshest profile with a real video per active pool username. */
+    private static function readyPoolProfileMap(int $wsId): array {
+        $active = [];
+        try {
+            $st = Database::pdo()->prepare(
+                "SELECT username FROM feed_pool WHERE workspace_id=? AND status='active' ORDER BY id ASC");
+            $st->execute([$wsId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $active[strtolower((string)$u)] = true;
+        } catch (Throwable) {}
+        if ($active === []) {
+            foreach (PoolService::ACCOUNTS as [$u]) $active[strtolower($u)] = true;
+        }
+        $map = [];
+        foreach (self::allProfiles($wsId) as $p) {
+            $u = strtolower(trim((string)($p['username'] ?? '')));
+            if ($u === '' || !isset($active[$u]) || !self::profileHasRealVideo($p)) continue;
+            $map[$u] = $p; // allProfiles id ASC: freshest wins
+        }
+        return $map;
+    }
+
+    private static function readyPayloadItems(string $payload): array {
+        $items = json_decode($payload, true);
+        if (!is_array($items)) return [];
+        $out = [];
+        foreach ($items as $it) {
+            if (!is_array($it)) continue;
+            $u = strtolower(trim((string)($it['author_username'] ?? '')));
+            if ($u === '' || $u === 'vaultclips9') continue;
+            if ((string)($it['video_id'] ?? '') === '' && (string)($it['video_url'] ?? '') === '') continue;
+            $out[] = $it;
+        }
+        return array_slice(self::dedupeItems($out, false), 0, self::HOME_SET_COUNT);
+    }
+
+    private static function bestStoredHomeItems(int $wsId): array {
+        $best = [];
+        try {
+            $st = Database::pdo()->prepare(
+                'SELECT payload FROM feed_home_sets WHERE workspace_id=? ORDER BY set_start DESC, id DESC');
+            $st->execute([$wsId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $payload) {
+                $items = self::readyPayloadItems((string)$payload);
+                if (count($items) > count($best)) $best = $items;
+                if (count($best) >= self::HOME_SET_COUNT) return $best;
+            }
+            $st = Database::pdo()->prepare(
+                'SELECT payload FROM feed_days WHERE workspace_id=? ORDER BY day DESC, id DESC');
+            $st->execute([$wsId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $payload) {
+                $items = self::readyPayloadItems((string)$payload);
+                if (count($items) > count($best)) $best = $items;
+                if (count($best) >= self::HOME_SET_COUNT) break;
+            }
+        } catch (Throwable) {}
+        return $best;
+    }
+
+    private static function storeReadyHomeSet(int $wsId, string $day, array $items): bool {
+        $items = array_slice(self::dedupeItems($items, false), 0, self::HOME_SET_COUNT);
+        if ($items === []) return false;
+        $accounts = [];
+        foreach ($items as $it) {
+            $u = strtolower(trim((string)($it['author_username'] ?? '')));
+            if ($u !== '' && !in_array($u, $accounts, true)) $accounts[] = $u;
+        }
+        $pdo = Database::pdo();
+        $end = date('Y-m-d', strtotime($day . ' +' . (self::HOME_SET_DAYS - 1) . ' days'));
+        $active = self::homeSetRowFor($wsId, $day);
+        if ($active !== null) {
+            if (count(is_array($active['items'] ?? null) ? $active['items'] : []) >= count($items)) return false;
+            $pdo->prepare('UPDATE feed_home_sets SET set_end=?, accounts=?, payload=? WHERE id=?')
+                ->execute([$end, json_encode($accounts), json_encode(array_values($items)), (int)$active['id']]);
+        } else {
+            $pdo->prepare(
+                'INSERT INTO feed_home_sets (workspace_id, set_start, set_end, accounts, payload) VALUES (?,?,?,?,?)
+                 ON CONFLICT(workspace_id, set_start) DO UPDATE SET
+                 set_end=excluded.set_end, accounts=excluded.accounts, payload=excluded.payload')
+                ->execute([$wsId, $day, $end, json_encode($accounts), json_encode(array_values($items))]);
+        }
+        self::invalidateToday($wsId, $day);
+        return true;
+    }
+
+    private static function canonicalReadyWorkspace(int $wsId): ?int {
+        try {
+            $ids = Database::pdo()->query('SELECT id FROM workspaces ORDER BY id ASC')
+                ->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        } catch (Throwable) { return null; }
+        $bestId = null; $bestScore = 0;
+        foreach ($ids as $id) {
+            $id = (int)$id;
+            if ($id <= 0 || $id === $wsId) continue;
+            $pool = count(self::readyPoolProfileMap($id));
+            $home = count(self::bestStoredHomeItems($id));
+            $inbox = 0;
+            try {
+                $st = Database::pdo()->prepare('SELECT COUNT(*) FROM inbox_chats WHERE workspace_id=?');
+                $st->execute([$id]);
+                $inbox = (int)$st->fetchColumn();
+            } catch (Throwable) {}
+            $score = $pool * 100 + min($home, self::HOME_SET_COUNT) * 10 + min($inbox, 20);
+            if ($score > $bestScore) { $bestScore = $score; $bestId = $id; }
+        }
+        return $bestScore > 0 ? $bestId : null;
+    }
+
+    /** Clone canonical pool profiles/settings/Home set/Inbox into this
+        workspace. Existing current profiles/settings/Inbox rows are
+        never overwritten; only missing ready content is filled. */
+    private static function inheritCanonicalReadyContent(int $wsId, int $userId, string $day): bool {
+        $srcId = self::canonicalReadyWorkspace($wsId);
+        if ($srcId === null) return false;
+        $pdo = Database::pdo();
+        $changed = false;
+        $uid = self::readyUserId($wsId, $userId);
+
+        // Pool account list/status from canonical workspace.
+        try {
+            $st = $pdo->prepare('SELECT username, source, status, retired_at FROM feed_pool WHERE workspace_id=? ORDER BY id ASC');
+            $st->execute([$srcId]);
+            $ins = $pdo->prepare(
+                'INSERT INTO feed_pool (workspace_id, username, source, status, retired_at) VALUES (?,?,?,?,?)
+                 ON CONFLICT(workspace_id, username) DO UPDATE SET
+                 source=excluded.source, status=excluded.status, retired_at=excluded.retired_at');
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $ins->execute([$wsId, strtolower((string)$r['username']), (string)$r['source'],
+                    (string)$r['status'], $r['retired_at']]);
+                if ($ins->rowCount() > 0) $changed = true;
+            }
+        } catch (Throwable) {}
+        PoolService::clearSeedCache();
+
+        // Missing pool profiles (freshest source row per username).
+        $sourceMap = self::readyPoolProfileMap($srcId);
+        $currentMap = self::readyPoolProfileMap($wsId);
+        $idByUsername = [];
+        foreach ($currentMap as $u => $p) $idByUsername[$u] = (int)$p['id'];
+        $cols = [];
+        try {
+            foreach ($pdo->query('PRAGMA table_info(profiles)')->fetchAll(PDO::FETCH_ASSOC) as $c) {
+                if (($c['name'] ?? '') !== 'id') $cols[] = (string)$c['name'];
+            }
+        } catch (Throwable) {}
+        if ($cols !== [] && $uid > 0) {
+            $sql = 'INSERT INTO profiles (' . implode(',', $cols) . ') VALUES ('
+                . implode(',', array_fill(0, count($cols), '?')) . ')';
+            $ins = $pdo->prepare($sql);
+            foreach ($sourceMap as $u => $p) {
+                if (isset($idByUsername[$u])) continue;
+                $vals = [];
+                foreach ($cols as $c) {
+                    $vals[] = $c === 'workspace_id' ? $wsId
+                        : ($c === 'user_id' ? $uid
+                        : ($c === 'videos' ? (is_string($p['videos'] ?? null) ? $p['videos'] : json_encode($p['videos'] ?? []))
+                        : ($p[$c] ?? null)));
+                }
+                $ins->execute($vals);
+                $idByUsername[$u] = (int)$pdo->lastInsertId();
+                $changed = true;
+            }
+        }
+        if ($changed) self::clearAllProfilesCache();
+
+        // Feed settings for cloned profiles (missing rows only).
+        try {
+            $srcSettings = self::profileSettings($srcId);
+            $curSettings = self::profileSettings($wsId);
+            foreach ($sourceMap as $u => $p) {
+                $newId = $idByUsername[$u] ?? 0;
+                if ($newId <= 0 || isset($curSettings[$newId])) continue;
+                $s = $srcSettings[(int)$p['id']] ?? null;
+                if ($s === null) continue;
+                self::saveProfileSettings($wsId, $newId, (bool)$s['include_home'],
+                    (bool)$s['include_friends'], (string)$s['friends_status']);
+                $changed = true;
+            }
+        } catch (Throwable) {}
+
+        // Canonical Home set, profile ids remapped to cloned rows.
+        $items = self::bestStoredHomeItems($srcId);
+        if ($items !== []) {
+            foreach ($items as &$it) {
+                $u = strtolower(trim((string)($it['author_username'] ?? '')));
+                if (isset($idByUsername[$u])) $it['profile_id'] = $idByUsername[$u];
+            }
+            unset($it);
+            if (self::storeReadyHomeSet($wsId, $day, $items)) $changed = true;
+        }
+
+        // Inbox only when current workspace has none — existing roster
+        // is the user's stable Inbox and is never replaced.
+        try {
+            $st = $pdo->prepare('SELECT COUNT(*) FROM inbox_chats WHERE workspace_id=?');
+            $st->execute([$wsId]);
+            if ((int)$st->fetchColumn() === 0) {
+                $st = $pdo->prepare('SELECT * FROM inbox_chats WHERE workspace_id=? ORDER BY sort ASC, id ASC');
+                $st->execute([$srcId]);
+                $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+                if ($rows !== []) {
+                    $ins = $pdo->prepare(
+                        'INSERT INTO inbox_chats (workspace_id, sort, name, avatar_kind, avatar_url, avatar_text,
+                         preview, time, unread, right_kind, row_kind, pinned, muted, online, live_ring, messages)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                    foreach ($rows as $r) {
+                        $ins->execute([$wsId, (int)$r['sort'], (string)$r['name'], (string)$r['avatar_kind'],
+                            (string)($r['avatar_url'] ?? ''), (string)($r['avatar_text'] ?? ''),
+                            (string)($r['preview'] ?? ''), (string)($r['time'] ?? ''), (int)$r['unread'],
+                            (string)$r['right_kind'], (string)$r['row_kind'], (int)$r['pinned'],
+                            (int)$r['muted'], (int)$r['online'], (int)$r['live_ring'],
+                            (string)($r['messages'] ?? '')]);
+                    }
+                    $changed = true;
+                }
+            }
+        } catch (Throwable) {}
+        return $changed;
+    }
+
+    private static function readySettingTs(string $key): int {
+        try {
+            Settings::ensure();
+            $st = Database::pdo()->prepare('SELECT value FROM settings WHERE key=?');
+            $st->execute([$key]);
+            return (int)($st->fetchColumn() ?: 0);
+        } catch (Throwable) { return 0; }
+    }
+
+    private static function setReadySettingTs(string $key, int $ts): void {
+        try {
+            Settings::ensure();
+            Database::pdo()->prepare(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?,?,datetime('now'))
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')")
+                ->execute([$key, (string)$ts]);
+        } catch (Throwable) {}
+    }
+
+    /** Queue only enough missing pool fetches to reach 10 ready pool
+        profiles. Throttled so failed fetches cannot burn Apify credit
+        on every page view; queued jobs revive a dead worker. */
+    private static function queueMissingPoolForReady(int $wsId, int $userId): int {
+        $have = count(self::readyPoolProfileMap($wsId));
+        $need = self::HOME_SET_COUNT - $have;
+        if ($need <= 0) return 0;
+        $uid = self::readyUserId($wsId, $userId);
+        if ($uid <= 0 || !class_exists('FetchJobService')) return 0;
+        try {
+            FetchJobService::sweepStale($wsId);
+            $live = [];
+            $st = Database::pdo()->prepare(
+                "SELECT LOWER(username) FROM fetch_jobs WHERE workspace_id=? AND status IN ('queued','running')");
+            $st->execute([$wsId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $live[(string)$u] = true;
+            $queued = 0;
+            if (count($live) < $need) {
+                $lastKey = 'fix239_pool_auto_' . $wsId;
+                if (time() - self::readySettingTs($lastKey) >= 21600) {
+                    foreach (PoolService::missingProfileAccounts($wsId) as $username) {
+                        if (count($live) >= $need) break; // live mein naye queued bhi shamil hain
+                        $u = strtolower((string)$username);
+                        if (isset($live[$u])) continue;
+                        FetchJobService::create($wsId, $uid, $u, 'https://www.tiktok.com/@' . $u);
+                        $live[$u] = true;
+                        $queued++;
+                    }
+                    if ($queued > 0) self::setReadySettingTs($lastKey, time());
+                }
+            }
+            $hasQueued = FetchJobService::queuedJobs($wsId) !== [];
+            if ($hasQueued && !self::$readySpawnDisabled) {
+                $spawnKey = 'fix239_pool_spawn_' . $wsId;
+                if (time() - self::readySettingTs($spawnKey) >= 600) {
+                    self::setReadySettingTs($spawnKey, time());
+                    FetchJobService::spawnPoolWorker($wsId);
+                }
+            }
+            return $queued;
+        } catch (Throwable) { return 0; }
+    }
+
+    /** fix239 entry point — Home/Friends/Inbox routes + boot warm-up. */
+    public static function ensureAlwaysReady(int $wsId, int $userId = 0, ?string $day = null): array {
+        $day ??= date('Y-m-d');
+        $summary = ['home' => 0, 'pool_profiles' => 0, 'inbox' => 0,
+            'inherited' => false, 'reactivated' => false, 'queued' => 0];
+        try {
+            PoolService::seedPool($wsId);
+            $set = self::activeHomeSet($wsId, $day);
+            $count = $set === null ? 0 : count(is_array($set['items'] ?? null) ? $set['items'] : []);
+            $inboxCount = 0;
+            try {
+                $st = Database::pdo()->prepare('SELECT COUNT(*) FROM inbox_chats WHERE workspace_id=?');
+                $st->execute([$wsId]);
+                $inboxCount = (int)$st->fetchColumn();
+            } catch (Throwable) {}
+            if ($count < self::HOME_SET_COUNT || $inboxCount === 0) {
+                $summary['inherited'] = self::inheritCanonicalReadyContent($wsId, $userId, $day);
+                self::clearAllProfilesCache();
+                $set = self::activeHomeSet($wsId, $day);
+                $count = $set === null ? 0 : count(is_array($set['items'] ?? null) ? $set['items'] : []);
+            }
+            if ($count < self::HOME_SET_COUNT) {
+                $historical = self::bestStoredHomeItems($wsId);
+                if (count($historical) > $count
+                    && self::storeReadyHomeSet($wsId, $day, $historical)) {
+                    $summary['reactivated'] = true;
+                    $count = count($historical);
+                }
+            }
+            if (class_exists('InboxService')) {
+                $summary['inbox'] = InboxService::ensureReady($wsId);
+            }
+            $summary['home'] = $count;
+            $summary['pool_profiles'] = count(self::readyPoolProfileMap($wsId));
+            if ($summary['pool_profiles'] < self::HOME_SET_COUNT) {
+                $summary['queued'] = self::queueMissingPoolForReady($wsId, $userId);
+            }
+            if ($summary['inherited'] || $summary['reactivated']) {
+                try { Backup::requestBackup(); } catch (Throwable) {}
+            }
+        } catch (Throwable $e) {
+            error_log('fix239 ensureAlwaysReady failed: ' . $e->getMessage());
+        }
+        return $summary;
     }
 
     /** Per-profile feed settings: [profile_id => [include_home, include_friends, friends_status]]. */
@@ -310,15 +681,28 @@ final class FeedService {
             'SELECT payload FROM feed_days WHERE workspace_id=? AND day=? AND kind=?');
         $st->execute([$wsId, $day, $kind]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
+        $stored = [];
         if ($row && ($row['payload'] ?? '') !== '') {
-            $items = json_decode((string)$row['payload'], true);
-            if (is_array($items)) return self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, self::dedupeItems($items, false)))));
+            $decoded = json_decode((string)$row['payload'], true);
+            if (is_array($decoded)) $stored = self::dedupeItems($decoded, false);
+            // fix239: empty/short day payload kabhi final cache nahi;
+            // pool baad mein aaye to usi din dobara build. Full 10
+            // stored se serve; short stored sirf tab jab fresh build
+            // behtar na ho (fix53/54 stored behaviour safe).
+            if (count($stored) >= self::HOME_SET_COUNT) return self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $stored))));
         }
         $items = self::buildDay($wsId, $kind, $day, '');
-        $pdo->prepare(
-            'INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)
-             ON CONFLICT(workspace_id, day, kind) DO UPDATE SET payload=excluded.payload')
-            ->execute([$wsId, $day, $kind, '', json_encode($items)]);
+        if (count($items) <= count($stored)) $items = $stored;
+        if ($items !== []) {
+            $pdo->prepare(
+                'INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)
+                 ON CONFLICT(workspace_id, day, kind) DO UPDATE SET payload=excluded.payload')
+                ->execute([$wsId, $day, $kind, '', json_encode($items)]);
+        } else {
+            // Empty pick store hi nahi hota (fix38 pool rule ki tarah).
+            $pdo->prepare('DELETE FROM feed_days WHERE workspace_id=? AND day=? AND kind=?')
+                ->execute([$wsId, $day, $kind]);
+        }
         // instant (2026-12-07): the fresh build must go through the
         // same refresh — otherwise the FIRST visit after a regen shows
         // a silhouette for an avatar-less re-fetch (profile 19) while

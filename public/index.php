@@ -376,6 +376,7 @@ if (AdminControl::enabled('maintenance_mode') && !Auth::isAdmin()
 
 if ($path === '/') $path = '/home'; // fix177: root par redirect nahi (dusri navigation = Chrome loading line splash par) - Home seedha yahin serve, Studio Panel sirf calendar icon se
 if ($path === '/api/permanent-videos' && $method === 'GET') {
+    FeedService::ensureAlwaysReady($wid, (int)$user['id']); // fix239
     FeedWarmupService::maybeRequestWarmup($wid);
     header('Content-Type: application/json');
     header('Cache-Control: no-store');
@@ -1465,11 +1466,12 @@ if (preg_match('#^/profiles/(\d+)/analytics/custom$#', $path, $m) && $method ===
 // links the three sections together; the profile page's nav does
 // the same (see views/feed/_nav.php). Honesty
 // boundary: the feeds are the system's own fetched videos, NOT a
-// live TikTok feed, and the Inbox roster is demo content that
-// re-randomizes on every profile fetch — real TikTok DMs can never
+// live TikTok feed, and the Inbox roster is stable demo content that
+// does not change on profile fetch (fix239) — real TikTok DMs can never
 // be fetched by any API. Nothing here touches board code.
 if ($path === '/home' && $method === 'GET') {
     admin_gate('home_enabled', 'Home');
+    FeedService::ensureAlwaysReady($wid, (int)$user['id']); // fix239: key/profile/deploy jo bhi ho, Home 10 ready
     // fix34 (2026-12-08): the 30 s PRIVATE cache is REMOVED (it was
     // the overlay/instant 2026-12-07 override). It existed ONLY to
     // make the sibling prefetch reusable — and the prefetch is
@@ -1526,6 +1528,7 @@ if ($path === '/home' && $method === 'GET') {
 
 if ($path === '/friends' && $method === 'GET') {
     admin_gate('friends_enabled', 'Friends');
+    FeedService::ensureAlwaysReady($wid, (int)$user['id']); // fix239: Friends = Home wale hi 10, hamesha ready
     // fix34 (2026-12-08): same 30 s private-cache removal as /home
     // (see above) — the sibling prefetch is gone, so the cache that
     // existed only to make it reusable is gone too.
@@ -1573,6 +1576,7 @@ if ($path === '/friends/not-interested' && $method === 'POST') {
 
 if ($path === '/inbox' && $method === 'GET') {
     admin_gate('inbox_enabled', 'Inbox');
+    FeedService::ensureAlwaysReady($wid, (int)$user['id']); // fix239: Inbox har key/profile mein ready + stable
     $own = FeedService::ownProfile($wid);
     $rows = InboxService::list($wid);
     // s9corr: the Find sheet lists the system's REAL fetched
