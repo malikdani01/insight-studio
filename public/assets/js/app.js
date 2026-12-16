@@ -162,7 +162,10 @@
 // fix230: delta text/heading/number + skeleton slide 1s - v240.
 // fix231: back slide + loading line root (insights resolver SPA) - v241.
 // fix232: profile editor auto-reopen root - v242.
-const SHELL_VERSION = 'insight-studio-v242';
+// fix233: More insights 404 root - resolver hamesha, stale self-heal - v243.
+// fix234: skeleton overlap + delta minimum - v244.
+// fix235: A32 For You default + editor Save CSRF retry - v245.
+const SHELL_VERSION = 'insight-studio-v245';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -3395,12 +3398,24 @@ window.__fxPageInit = function (isBack) {
     // 80x107.1, posted 187.9x17, 5 stat circles 20x20 + labels
     // 33.7x16.6, tabs + Key metrics heading/updated real text
     // visible, white card tiles 167x93.5 (2+2+1) + chart box.
+    // fix234: tabs + Key metrics heading skeleton ke ANDAR clear text
+    // (DOM se clone, selected tab/updated text exact) - peeche wale
+    // page ke tabs/heading se overlap/merge kabhi nahi.
+    var fxTabs = '', fxKm = 'Key metrics', fxUpd = 'Updated in real time.';
+    if (hero) {
+      var tEl = document.querySelector('.board-page .bp-tabs');
+      if (tEl) fxTabs = tEl.innerHTML;
+      var uEl = document.querySelector('.bp-km-card .bp-updated');
+      if (uEl && uEl.textContent.trim()) fxUpd = uEl.textContent.trim();
+    }
+    if (!fxTabs) fxTabs = '<a>Inspiration</a><a class="on">Overview</a><a>Viewers</a><a>Engagement</a>';
     s.innerHTML = hero
       ? '<div class="fx227-top"><div class="b hero"></div><div class="b posted"></div>' +
         '<div class="fx227-stats">' +
         '<div><i></i><span></span></div><div><i></i><span></span></div><div><i></i><span></span></div><div><i></i><span></span></div><div><i></i><span></span></div>' +
-        '</div></div><div class="fx227-card">' +
-        '<div class="row"><div class="b"></div><div class="b"></div></div>' +
+        '</div><nav class="fx234-tabs" aria-hidden="true">' + fxTabs + '</nav></div><div class="fx227-card">' +
+        '<h2 class="fx234-km">' + fxKm + '</h2><p class="fx234-upd">' + fxUpd + '</p>' +
+        '<div class="row fx234-tiles"><div class="b"></div><div class="b"></div></div>' +
         '<div class="row"><div class="b"></div><div class="b"></div></div>' +
         '<div class="row fx227-one"><div class="b"></div></div><div class="b wide"></div></div>'
       : '<div class="row"><div class="b"></div><div class="b"></div></div>' +
@@ -3785,10 +3800,15 @@ try { window.__fxPtrInit(); } catch (e) {}
       if (ctl) bg[key] = ctl;
       var init = { credentials: 'same-origin', headers: { 'X-SPA': '1' }, priority: isBg ? 'low' : 'high' };
       if (ctl) init.signal = ctl.signal;
-      cache[key] = fetch(key, init)
+      // fix233: retry (force) hamesha fresh network - SW/SPA stale
+      // copy (purana board/profile) dobara 404 na de.
+      var fetchKey = force ? key + (key.indexOf('?') === -1 ? '?' : '&') + '__fxfresh=' + Date.now() : key;
+      if (force) init.cache = 'no-store';
+      cache[key] = fetch(fetchKey, init)
         .then(function (r) {
           if (bg[key] === ctl) delete bg[key];
           var fin = new URL(r.url);
+          fin.searchParams.delete('__fxfresh'); // fix233 cache-bust URL/history mein nahi
           if (/\/login/.test(fin.pathname)) throw new Error('spa-login');
           // fix231: resolver redirect ka final board URL yaad rakho,
           // swap/pushState wahi ho (skeleton/slide board path dekhe).
@@ -4035,17 +4055,37 @@ try { window.__fxPtrInit(); } catch (e) {}
     var seq = ++navSeq;
     abortBackground(null);
     busy = true;
-    fetch(action.pathname + action.search, {
-      method: 'POST', credentials: 'same-origin',
-      headers: { 'X-SPA': '1' }, body: new FormData(f), priority: 'high'
-    }).then(function (r) {
-      var finalU = new URL(r.url || action.href, location.href);
-      if (/\/login/.test(finalU.pathname)) { busy = false; location.href = '/login'; return null; }
-      return r.text().then(function (html) { return { html: html, finalU: finalU, ok: r.ok }; });
+    // fix235: stale cached editor (Samsung A32 purana shell) ka CSRF
+    // token expire ho to server 419 plain text deta tha aur soft
+    // submit chup chaap kuch nahi karta tha - Save dabane par kuch
+    // hota hi nahi tha. Ab fresh token le kar ek dafa retry, phir
+    // bhi fail ho to native submit (error dikhe, silent kabhi nahi).
+    var fx235Post = function () {
+      return fetch(action.pathname + action.search, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'X-SPA': '1' }, body: new FormData(f), priority: 'high'
+      }).then(function (r) {
+        var finalU = new URL(r.url || action.href, location.href);
+        if (/\/login/.test(finalU.pathname)) { busy = false; location.href = '/login'; return null; }
+        return r.text().then(function (html) { return { html: html, finalU: finalU, ok: r.ok, status: r.status }; });
+      });
+    };
+    fx235Post().then(function (res) {
+      if (res && (res.status === 419 || !res.html || res.html.indexOf('class="app') === -1)) {
+        return fetch(location.href, { credentials: 'same-origin', cache: 'no-store' })
+          .then(function (r) { return r.text(); })
+          .then(function (html) {
+            var m = /name="csrf" value="([^"]+)"/.exec(html || '');
+            var inp = f.querySelector('input[name="csrf"]');
+            if (m && inp) inp.value = m[1];
+            return fx235Post();
+          }).catch(function () { return res; });
+      }
+      return res;
     }).then(function (res) {
       if (!res || seq !== navSeq) return;
       busy = false;
-      if (!res.html || res.html.indexOf('class="app') === -1) return; // ajeeb response: wahi page, line kabhi nahi
+      if (!res.html || res.html.indexOf('class="app') === -1) { f.submit(); return; }
       var u = res.finalU;
       // fix232: saved token = Save SUCCESS - editor URL kabhi restore
       // nahi. Pehle same-pathname heuristic (Studio/Analytics POST
@@ -4068,7 +4108,7 @@ try { window.__fxPtrInit(); } catch (e) {}
       if (!(!/[?&]mode=edit/.test(u.search) && isEditorHtml(res.html))) {
         cache[u.pathname + u.search] = Promise.resolve(res.html);
       }
-    }).catch(function () { if (seq === navSeq) busy = false; });
+    }).catch(function () { if (seq === navSeq) { busy = false; f.submit(); } });
   });
   document.addEventListener('pointerdown', function (e) {
     if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; // fix200: editor input tap kabhi navigate/prefetch nahi
@@ -4123,6 +4163,20 @@ try { window.__fxPtrInit(); } catch (e) {}
   }
   window.addEventListener('pageshow', function (e) { if (e.persisted) fx232Heal(); });
   setTimeout(fx232Heal, 60);
+  // fix235: app open / plain /home par For You hi selected - stale
+  // cached STEM variant (A32) DOM mein ho to underline For You par
+  // wapas. User khud tab tap kare (?tab=stem) to wohi rehta hai.
+  function fx235ForYou() {
+    try {
+      if (location.pathname !== '/home' || /[?&]tab=/.test(location.search)) return;
+      var tabs = document.querySelectorAll('.tk-top-tabs a');
+      if (!tabs.length) return;
+      tabs.forEach(function (a) { a.classList.toggle('on', /tab=foryou/.test(a.getAttribute('href') || '')); });
+    } catch (e) {}
+  }
+  window.addEventListener('pageshow', fx235ForYou);
+  document.addEventListener('fx:page', fx235ForYou);
+  setTimeout(fx235ForYou, 60);
 })();
 
 /* fix146 three-lines drawer: delegated (SPA swap ke baad bhi),

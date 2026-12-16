@@ -973,12 +973,12 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    grey in the reference, on both the Retention and Likes scrubbers. */
 .bp-scrub-labels span:first-child{font-weight:400; color:var(--muted)}
 .bp-big{font-size:clamp(26px,8vw,32px); font-weight:650; color:var(--text); line-height:1.1; margin-top:8px} /* Round 52: 700->650 (total-viewers big number, same as the Key metrics values) */
-.bp-delta{margin-top:8px}
-.bp-delta-ic{display:inline-grid; place-items:center; width:13px; height:13px; border-radius:50%;
-  background:#0374d8; color:#fff; font-size:9px; font-weight:700; margin-right:3px; vertical-align:0} /* fix229 circle up + fix230 text circle ke qareeb, chota gap */
+.bp-delta{margin-top:8px; display:flex; align-items:center; gap:2px} /* fix234: circle+text ek line centre exact, overlap nahi chota gap */
+.bp-delta-ic{display:inline-grid; place-items:center; flex:0 0 auto; width:13px; height:13px; border-radius:50%;
+  background:#0374d8; color:#fff; font-size:9px; font-weight:700}
 /* Round 6: the delta value + label are one text node in .bp-delta-txt
    (the old <b> + .bp-muted split read as "+1.5K(vs 1d ago)"). */
-.bp-delta{font-size:11.5px; line-height:14px; letter-spacing:-.1px} /* fix230: real 97511 delta width 283 shot vs ours 323 - text minimum chota, exact */
+.bp-delta{font-size:11px; line-height:13.5px; letter-spacing:-.1px} /* fix234: user minimum se minimum step aur chota (11.5->11), circle size same */
 .bp-delta-txt{font-weight:600; color:#0374d8}
 .bp-delta-lbl{font-weight:500; color:#a0a4a8}
 .bp-muted{color:var(--muted2)}
@@ -4197,3 +4197,29 @@ body.fx-comments-open .tk-caption,body.fx-comments-open .tk-rail,body.fx-comment
 .fx-comments-field input{flex:1;border:0;outline:0;background:none;font-family:inherit;font-size:14px;color:#111;min-width:0}
 .fx-comments-send{border:0;background:none;color:#fe2c55;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:8px}
 button.fx-comments-open{background:none;border:0;font-family:inherit;cursor:pointer}
+
+/* fix234 skeleton overlap root: generic .fx124-skel rules fix227 ke
+   BAAD aakar same-specificity se hero 92x122/margin, .b margin-bottom
+   14px/radius/animation override kar rahi thi - stats labels tabs ke
+   andar ghus jate thay, tiles neeche khisak jate thay. Ab high-
+   specificity + self-contained opaque skeleton: tabs/Key metrics
+   skeleton ke andar clear text, page text peeche se overlap nahi,
+   slide skeleton+page dono ek saath. Real 97488 exact positions. */
+.fx124-skel.fx138-board-skel{top:54px;background:#f5f5f5;padding:0;overflow:hidden;transition:none;pointer-events:none;animation:fx124-slide .28s ease-out}
+.fx124-skel.fx138-board-skel .b{background:#eee;border-radius:2px;margin-bottom:0;animation:none}
+.fx124-skel.fx138-board-skel .hero{width:80px;height:107.1px;aspect-ratio:auto;margin:0 auto;border-radius:2px}
+.fx124-skel.fx138-board-skel .posted{width:187.9px;height:17px;margin:8.3px auto 0;border-radius:2px}
+.fx124-skel.fx138-board-skel .fx227-top{background:#f5f5f5;height:auto;padding-top:19px;box-sizing:border-box}
+.fx124-skel.fx138-board-skel .fx234-tabs{display:flex;gap:0;border-bottom:1px solid var(--border);margin:24px 0 8px;padding:0 1px;overflow:hidden}
+.fx124-skel.fx138-board-skel .fx234-tabs a{padding:8px 11px 10px;text-decoration:none;color:var(--bp-tab-dim,#818186);font-weight:400;font-size:clamp(13.5px,3.8vw,15px);white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-1px}
+.fx124-skel.fx138-board-skel .fx234-tabs a.on{color:var(--text);border-bottom-color:var(--text);font-weight:600}
+.fx124-skel.fx138-board-skel .fx234-tabs .bp-tab-ink{display:none}
+.fx124-skel.fx138-board-skel .fx227-card{position:static;background:#fff;border-radius:8px;margin:0 8.3px;padding:16px 15.7px 0;box-sizing:border-box}
+.fx124-skel.fx138-board-skel .fx234-km{margin:0;font-size:clamp(16px,4.6vw,19px);font-weight:600;color:var(--text)}
+.fx124-skel.fx138-board-skel .fx234-upd{margin:2px 0 0;font-size:clamp(11.5px,3.1vw,12.5px);font-weight:500;color:var(--muted2,#8a8a8a)}
+.fx124-skel.fx138-board-skel .fx227-card .b{background:#f5f5f5}
+.fx124-skel.fx138-board-skel .row{display:flex;gap:9.6px;margin:0 0 8.5px}
+.fx124-skel.fx138-board-skel .fx234-tiles{margin-top:14px}
+.fx124-skel.fx138-board-skel .row .b{flex:1;height:93.5px}
+.fx124-skel.fx138-board-skel .fx227-one .b{flex:0 0 calc(50% - 4.8px)}
+.fx124-skel.fx138-board-skel .wide{height:260px;margin-top:20px}

@@ -203,36 +203,21 @@ final class ProfileService {
      * is ever built from placeholder data) and the pill stays hidden
      * for them, exactly as before.
      *
-     * fix72 (2026-12-09) — a video whose board ALREADY exists links
-     * DIRECTLY to /boards/{id}: the tap skips the resolver round trip
-     * (one whole PHP boot + redirect, ~0.6 s of server time on live)
-     * and lands on the board in a single navigation. The resolver is
-     * kept as the fallback for videos with no board yet (first tap
-     * lazily creates it); nothing is created eagerly here. One query
-     * for the whole grid (exact profile_video_ref match — the same
-     * lookup the resolver does first), so a direct URL can never
-     * point at another video's board. No prefetch: fix34 proved a
-     * prefetched document's inline scripts never run (dead page), so
-     * the tap stays a plain navigation to a fresh page.
+     * fix233 supersedes fix72 direct links: a direct /boards/{id}
+     * baked into a cached profile page 404s when that board/profile
+     * is superseded. The resolver URL is always used; it revalidates
+     * on every tap and self-heals (see resolveVideoBoard).
      */
     public static function insightsUrlsForVideos(int $wsId, int $profileId, array $videos): array {
-        $refs = [];
+        // fix233: More insights hamesha resolver URL - direct /boards/{id}
+        // stale cached profile page se 404 de sakta tha (board delete /
+        // profile replace / DB restore ke baad purana id). Resolver har
+        // tap par profile+video+board dobara validate karke wahi board
+        // deta hai, na ho to lazily bana deta hai - 404 kabhi nahi.
+        $out = [];
         foreach ($videos as $i => $v) {
             if (!is_array($v) || !empty($v['temp'])) continue;
-            $refs[(int)$i] = self::videoBoardRef($profileId, (int)$i);
-        }
-        $direct = [];
-        if ($refs !== []) {
-            $st = Database::pdo()->prepare(
-                'SELECT profile_video_ref, id FROM analytics_boards WHERE workspace_id=? AND profile_video_ref IN (' . implode(',', array_fill(0, count($refs), '?')) . ') AND deleted_at IS NULL');
-            $st->execute(array_merge([$wsId], array_values($refs)));
-            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $direct[(string)$row['profile_video_ref']] = (int)$row['id'];
-            }
-        }
-        $out = [];
-        foreach ($refs as $i => $ref) {
-            $out[$i] = isset($direct[$ref]) ? '/boards/' . $direct[$ref] : self::insightsUrl($profileId, $i);
+            $out[(int)$i] = self::insightsUrl($profileId, (int)$i);
         }
         return $out;
     }
@@ -292,7 +277,15 @@ final class ProfileService {
      */
     public static function resolveVideoBoard(int $wsId, int $userId, int $profileId, int $index): ?int {
         $p = self::find($wsId, $profileId);
-        if ($p === null) return null;
+        if ($p === null) {
+            // fix233: stale cached profile page (profile replace/prune/
+            // restore ke baad purana id) - generic 404 ki jagah current
+            // own profile ke usi index ki video resolve karo.
+            $own = class_exists('FeedService') ? FeedService::ownProfile($wsId) : null;
+            if ($own === null || (int)$own['id'] === $profileId) return null;
+            $profileId = (int)$own['id'];
+            $p = $own;
+        }
         $videos = is_array($p['videos'] ?? null) ? $p['videos'] : [];
         $v = $videos[$index] ?? null;
         if (!is_array($v) || !empty($v['temp'])) return null;

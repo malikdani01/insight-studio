@@ -384,13 +384,16 @@
 // fix230: delta text/heading/number + skeleton slide 1s - v240.
 // fix231: back slide + loading line root (insights resolver SPA) - v241.
 // fix232: profile editor auto-reopen root - v242.
-const CACHE = 'insight-studio-v242';
+// fix233: More insights 404 root - resolver/board cache-first nahi - v243.
+// fix234: skeleton overlap self-contained + delta minimum - v244.
+// fix235: A32 For You default + editor Save CSRF retry - v245.
+const CACHE = 'insight-studio-v245';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=242',
-  '/assets/js/app.js?v=242',
+  '/assets/css/app.css?v=245',
+  '/assets/js/app.js?v=245',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -445,7 +448,7 @@ self.addEventListener('install', (event) => {
         // fix216: Friends/Inbox/Dashboard bhi precache (sequential,
         // server hammer nahi) - pehli tap bhi cache se instant.
         const c = await caches.open(CACHE);
-        for (const path of ['/home', '/friends', '/inbox', '/dashboard']) {
+        for (const path of ['/home?tab=foryou', '/home', '/friends', '/inbox', '/dashboard']) {
           try {
             const res = await fetch(path, { credentials: 'same-origin' });
             if (res.ok && !res.redirected && new URL(res.url).pathname === path) await c.put(path, res);
@@ -605,7 +608,11 @@ self.addEventListener('fetch', (event) => {
   // khatam. Editor (mode=edit) fresh network-first rehta hai taake
   // stale editor Save purane numbers wapas na likhe; login/setup/
   // logout/api bhi network-first.
+  // fix233: More insights resolver + board page cache-first NAHI -
+  // stale cached copy purane board/profile par 404 deti thi. Dono
+  // network-first (neeche), offline par cached fallback barqarar.
   var instantPage = (req.mode === 'navigate' || req.headers.get('x-spa') === '1') && !url.search.includes('mode=edit') &&
+    !/^\/profiles\/\d+\/videos\/\d+\/insights$/.test(url.pathname) && !/^\/boards\/\d+$/.test(url.pathname) &&
     !/^\/(login|setup|logout|offline|api|assets|app-icons|storage)(\/|$)/.test(url.pathname) &&
     url.pathname !== '/manifest.webmanifest' && url.pathname !== '/sw.js';
   if (instantPage) {
@@ -619,8 +626,11 @@ self.addEventListener('fetch', (event) => {
       // variants ko ek dusre ki cached page de deta tha (Overview ki
       // copy Viewers par). ignoreSearch sirf /home cold-open ke liye.
       let hit = await cache.match(req);
-      if (!hit && url.pathname === '/home') {
-        hit = await cache.match(req, { ignoreSearch: true }) || await cache.match('/home');
+      // fix235: plain /home (app open / bottom-nav) hamesha For You -
+      // ignoreSearch cached /home?tab=stem utha kar STEM selected
+      // dikha deta tha (Samsung A32). Fallback sirf For You copy.
+      if (!hit && url.pathname === '/home' && !url.search) {
+        hit = await cache.match('/home?tab=foryou') || await cache.match('/home');
       }
       const net = (event.preloadResponse ? event.preloadResponse.then((r) => r || fetch(req)) : fetch(req)).then((res) => {
         if (res.ok && !res.redirected) cache.put(req, res.clone());

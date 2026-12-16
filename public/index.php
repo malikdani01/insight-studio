@@ -1135,7 +1135,12 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/insights$#', $path, $m) && $metho
     admin_gate('player_insights_enabled', 'More insights');
     Auth::requireRole(['owner', 'admin', 'editor']);
     $id = ProfileService::resolveVideoBoard($wid, (int)$user['id'], (int)$m[1], (int)$m[2]);
-    if ($id === null) not_found();
+    if ($id === null) {
+        // fix233: More insights kabhi generic 404 na de - stale/temp
+        // video par current own profile par wapas (clean page).
+        $own = FeedService::ownProfile($wid);
+        redirect($own ? '/profiles/' . (int)$own['id'] : '/home');
+    }
     redirect('/boards/' . $id);
 }
 
@@ -1745,7 +1750,20 @@ if ($path === '/boards/csv/confirm' && $method === 'POST') {
 if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
     admin_gate('boards_enabled', 'Video analysis boards');
     $board = BoardService::find($wid, (int)$m[1]);
-    if (!$board) not_found();
+    if (!$board) {
+        // fix233: purani cached page ka direct /boards/{id} link stale
+        // ho to generic 404 ki jagah usi video ke resolver par bhejo
+        // (board dobara resolve/create ho jayega); ref na ho to own
+        // profile. More insights se 404 kabhi nahi.
+        $st = Database::pdo()->prepare('SELECT profile_video_ref FROM analytics_boards WHERE id=? AND workspace_id=?');
+        $st->execute([(int)$m[1], $wid]);
+        $ref = (string)($st->fetchColumn() ?: '');
+        if (preg_match('#^profile:(\d+):(\d+)$#', $ref, $rm)) {
+            redirect('/profiles/' . (int)$rm[1] . '/videos/' . (int)$rm[2] . '/insights');
+        }
+        $own = FeedService::ownProfile($wid);
+        redirect($own ? '/profiles/' . (int)$own['id'] : '/home');
+    }
     // fix78: backfill random Temporary placeholders for boards
     // created before the fill existed (e.g. a fetched board whose
     // average watch / total play still shows "Not available").

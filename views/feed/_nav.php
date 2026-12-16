@@ -32,7 +32,7 @@ $icPlus = '<svg viewBox="0 0 12.7 12.7" width="13.5" height="13.5" aria-hidden="
 $badge = $unreadBadge !== '' ? '<span class="tk-nav-badge">' . e($unreadBadge) . '</span>' : '';
 ?>
 <nav class="tk-bottomnav<?= $navDark ? ' tk-bottomnav-dark' : '' ?><?= $navStatic ? ' tk-bottomnav-static' : '' ?>" aria-label="TikTok navigation">
-  <?= $navItem('home', '/home', 'Home', $navActive === 'home' ? $icHomeOn : $icHomeOff) ?>
+  <?= $navItem('home', '/home?tab=foryou', 'Home', $navActive === 'home' ? $icHomeOn : $icHomeOff) ?>
   <?= $navItem('friends', '/friends', 'Friends', $navActive === 'friends' ? $icFriendsOn : $icFriendsOff) ?>
   <span class="tk-nav-item tk-nav-create" aria-hidden="true"><?php if ($navDark): ?><span class="pf-create"><span class="pf-create-edge pf-create-cyan"></span><span class="pf-create-edge pf-create-pink"></span><span class="pf-create-main"><?= $icPlus ?></span></span><?php else: ?><span class="tk-create-dark"><span class="tk-create-dark-edge tk-create-dark-cyan"></span><span class="tk-create-dark-edge tk-create-dark-pink"></span><span class="tk-create-dark-main"><?= $icPlus ?></span></span><?php endif; ?></span>
   <a class="tk-nav-item<?= $navActive === 'inbox' ? ' on' : '' ?>" href="/inbox"><span class="tk-nav-ic-wrap"><?= $navActive === 'inbox' ? $icInboxOn : $icInboxOff ?><?= $badge ?></span><span>Inbox</span></a>
