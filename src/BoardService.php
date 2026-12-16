@@ -901,6 +901,17 @@ final class BoardService {
             && stripos((string)($input['metrics']['total_viewers_delta_label'] ?? ''), 'Processing') !== false) {
             $input['metrics']['total_viewers_delta_label'] = 'vs 1d ago';
         }
+        // fix225: delta khaali = delta row hi nahi (arrow + "(vs 1d ago)"
+        // dono hide, card height auto choti). Label bhi clear taaki
+        // placeholder/ purani label dobara row na bana de. Total viewers
+        // number bhara ho to ye Processing NAHI hai — sirf delta gayab.
+        if (($input['metrics']['total_viewers_mode'] ?? '') !== 'processing'
+            && array_key_exists('total_viewers_delta', $input['metrics'] ?? [])
+            && trim((string)$input['metrics']['total_viewers_delta']) === ''
+            && array_key_exists('total_viewers', $input['metrics'] ?? [])
+            && trim((string)$input['metrics']['total_viewers']) !== '') {
+            $input['metrics']['total_viewers_delta_label'] = '';
+        }
         foreach (['total_viewers', 'total_viewers_delta'] as $f) {
             $v = trim((string)($input['metrics'][$f] ?? ''));
             if (preg_match('/^processing\.?\.?\.?$/i', $v)) {
@@ -1650,10 +1661,11 @@ final class BoardService {
             if (($m['total_viewers'] ?? null) === null && empty($board['reviewed_at']) && stripos((string)($m['total_viewers_delta_label'] ?? ''), 'Processing') === false && $views !== null && $views > 0) { // fix219 Processing persists
                 $fillMetrics['total_viewers'] = (int)round($views * 0.85);
             }
-            if (($m['total_viewers_delta'] ?? null) === null && empty($board['reviewed_at']) && stripos((string)($m['total_viewers_delta_label'] ?? ''), 'Processing') === false && $views !== null && $views > 0) {
-                $fillMetrics['total_viewers_delta'] = (int)round($views * 0.01);
-                $fillMetrics['total_viewers_delta_label'] = 'vs 1d ago';
-            }
+            // fix225: delta placeholder NAHI bharna — real TikTok kai
+            // videos par delta dikhata hi nahi (sirf Total viewers
+            // number). Khaali delta = row hide + card height auto.
+            // Pehle yahan views ka 1% fake delta ban jata tha, is liye
+            // user delta khaali karta tha phir bhi row wapas aa jati thi.
             foreach (['total_play_time_s', 'avg_watch_time_s', 'watched_full_pct', 'new_followers', 'total_viewers', 'total_viewers_delta'] as $k) {
                 if (array_key_exists($k, $fillMetrics)) $prov[] = 'metrics.' . $k;
             }

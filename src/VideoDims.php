@@ -72,6 +72,10 @@ final class VideoDims {
     public static function aspectStyle(array $board, ?callable $runner = null): string {
         [$w, $h] = self::forBoard($board, $runner);
         if (!$w || !$h) return '';
+        // fix224: portrait videos use the FIXED real-TikTok analytics
+        // box (CSS .bp-video aspect-ratio 12/19, cover crop centre) —
+        // not the video's own 9:16 ratio. Landscape keeps its ratio.
+        if ($w < $h) return '';
         return ' style="aspect-ratio:' . $w . '/' . $h . '"';
     }
 

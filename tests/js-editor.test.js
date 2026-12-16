@@ -753,8 +753,20 @@ function buildEditor2() {
   tvDelta.value = '2000';
   fireInput(tvDelta);
   check('bug8-js: total viewers preview mirrors the summary inputs',
-    big.textContent === '1.3M' && deltaTxt.textContent === '+2K (vs 1d ago)',
+    big.textContent === '1.3M' && deltaTxt.textContent === '+2K',
     'big=' + big.textContent + ' delta=' + deltaTxt.textContent);
+  tvDelta.value = '';
+  fireInput(tvDelta);
+  check('fix225-js: delta clear par row remove, height auto (gap nahi)',
+    tvCard.querySelector('.bp-delta') === null,
+    'delta row still present');
+  tvDelta.value = '28';
+  fireInput(tvDelta);
+  const deltaBack = tvCard.querySelector('.bp-delta');
+  check('fix225-js: delta dobara likhne par row wapas create',
+    deltaBack !== null && deltaBack.querySelector('.bp-delta-txt').textContent === '+28'
+    && deltaBack.querySelector('.bp-delta-lbl').textContent === '(vs 1d ago)',
+    'delta=' + (deltaBack ? deltaBack.querySelector('.bp-delta-txt').textContent : 'null'));
   wInputs[1].value = '9';
   fireInput(wInputs[1]);
   const wViewRows = wBody.querySelectorAll('tr');

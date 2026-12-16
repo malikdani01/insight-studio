@@ -157,7 +157,7 @@
 // fix218: comments sheet slide up video shrink top tap video slide down - v228.
 // fix217: max Apify public scraping + free-cap budget guard - v227.
 // fix216: loading line root khatam + instant navigation - v227.
-const SHELL_VERSION = 'insight-studio-v233';
+const SHELL_VERSION = 'insight-studio-v236';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -1780,23 +1780,54 @@ document.addEventListener('DOMContentLoaded', () => {
           if (big) big.textContent = fmtCompact(tvInput.value);
           const deltaInput = editor.querySelector('[name="metrics[total_viewers_delta]"]');
           const labelInput = editor.querySelector('[name="metrics[total_viewers_delta_label]"]');
-          const deltaTxt = tvCard.querySelector('.bp-delta-txt');
-          // Round 6: the delta is one text node (.bp-delta-txt) — mirror
-          // the whole phrase (value + label) in one write.
-          // Round 27: same conditional as the server render — positive
-          // keeps blue ↑ + blue text, zero is grey with NO arrow,
-          // negative is red ↓. fmtCompact has no K-form for negatives,
-          // so the magnitude is formatted from abs().
-          if (deltaInput && labelInput && deltaTxt) {
-            const dv = parseFloat(deltaInput.value) || 0;
-            const lbl = labelInput.value === 'vs 1 day ago' ? 'vs 1d ago' : labelInput.value;
-            deltaTxt.textContent = (dv > 0 ? '+' : (dv < 0 ? '-' : '+')) + fmtCompact(Math.abs(dv)) + ' (' + lbl + ')';
-            const deltaP = deltaTxt.closest('.bp-delta');
-            if (deltaP) {
+          // fix225: delta khaali = poori row remove (arrow + text +
+          // margin sab gayab, card height auto choti, khaali gap nahi).
+          // Delta dobara likho to row wapas create, height auto bari.
+          // Pehle clear karne par "+0" grey reh jata tha.
+          if (deltaInput && labelInput) {
+            const rawDelta = String(deltaInput.value || '').trim();
+            let deltaP = tvCard.querySelector('.bp-delta');
+            if (rawDelta === '' || rawDelta === '-' || rawDelta === '-%') {
+              if (deltaP) deltaP.remove();
+            } else {
+              if (!deltaP) {
+                deltaP = document.createElement('p');
+                deltaP.setAttribute('class', 'bp-delta');
+                const ic0 = document.createElement('span');
+                ic0.setAttribute('class', 'bp-delta-ic'); ic0.setAttribute('aria-hidden', 'true');
+                const txt0 = document.createElement('span');
+                txt0.setAttribute('class', 'bp-delta-txt');
+                const lbl0 = document.createElement('span');
+                lbl0.setAttribute('class', 'bp-delta-lbl');
+                deltaP.appendChild(ic0);
+                deltaP.appendChild(document.createTextNode(' '));
+                deltaP.appendChild(txt0);
+                deltaP.appendChild(document.createTextNode(' '));
+                deltaP.appendChild(lbl0);
+                const grid = tvCard.querySelector('.grid2');
+                if (grid) tvCard.insertBefore(deltaP, grid);
+                else if (big && big.parentNode === tvCard) tvCard.insertBefore(deltaP, big.nextSibling || null);
+                else tvCard.appendChild(deltaP);
+              }
+              const dv = parseFloat(rawDelta) || 0;
+              const lbl = (labelInput.value === 'vs 1 day ago' ? 'vs 1d ago' : labelInput.value).trim();
+              let deltaTxt = deltaP.querySelector('.bp-delta-txt');
+              if (!deltaTxt) { deltaTxt = document.createElement('span'); deltaTxt.setAttribute('class', 'bp-delta-txt'); deltaP.appendChild(deltaTxt); }
+              deltaTxt.textContent = (dv > 0 ? '+' : (dv < 0 ? '-' : '+')) + fmtCompact(Math.abs(dv));
+              let deltaLbl = deltaP.querySelector('.bp-delta-lbl');
+              if (lbl === '') { if (deltaLbl) deltaLbl.remove(); }
+              else {
+                if (!deltaLbl) { deltaLbl = document.createElement('span'); deltaLbl.setAttribute('class', 'bp-delta-lbl'); deltaP.appendChild(document.createTextNode(' ')); deltaP.appendChild(deltaLbl); }
+                deltaLbl.textContent = '(' + lbl + ')';
+              }
               deltaP.classList.toggle('bp-delta-zero', dv === 0);
               deltaP.classList.toggle('bp-delta-neg', dv < 0);
-              const ic = deltaP.querySelector('.bp-delta-ic');
-              if (ic) { ic.style.display = dv === 0 ? 'none' : ''; ic.textContent = dv < 0 ? '↓' : '↑'; }
+              let ic = deltaP.querySelector('.bp-delta-ic');
+              if (dv === 0) { if (ic) ic.remove(); }
+              else {
+                if (!ic) { ic = document.createElement('span'); ic.setAttribute('class', 'bp-delta-ic'); ic.setAttribute('aria-hidden', 'true'); deltaP.insertBefore(ic, deltaP.children[0] || null); }
+                ic.style.display = ''; ic.textContent = dv < 0 ? '↓' : '↑';
+              }
             }
           }
         }

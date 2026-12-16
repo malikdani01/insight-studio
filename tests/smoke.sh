@@ -30,7 +30,7 @@ ck() { # ck "name" "expected-substring" "url" [extra curl args...]
 ck "login page loads" "Enter the" "http://localhost:8123/login"
 MANIFEST_OK=$(curl -s "http://localhost:8123/manifest.webmanifest" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('name')=='TikTok' and d.get('short_name')=='TikTok' and d.get('display')=='standalone' and d.get('start_url')=='/home' and len(d.get('icons',[]))>=3 else 'bad')" 2>/dev/null)
 if [ "$MANIFEST_OK" = "ok" ]; then echo "PASS manifest is valid JSON"; pass=$((pass+1)); else echo "FAIL manifest is valid JSON"; fail=$((fail+1)); fi
-ck "service worker serves" "insight-studio-v233" "http://localhost:8123/sw.js"
+ck "service worker serves" "insight-studio-v236" "http://localhost:8123/sw.js"
 ICON_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/app-icons/icon-512.png")
 if [ "$ICON_CODE" = "200" ]; then echo "PASS PWA 512 icon serves 200"; pass=$((pass+1)); else echo "FAIL PWA 512 icon serves 200 (got $ICON_CODE)"; fail=$((fail+1)); fi
 FAV_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8123/favicon.ico")
@@ -242,7 +242,7 @@ ck "deep link ?tab=viewers shows Viewers, hides Overview" 'id="sec-overview" hid
 ck "tab links carry data-tab for the instant switcher" 'data-tab="viewers"' "http://localhost:8123/boards/4?tab=overview"
 ck "tiles carry data-tile + all five chart containers render" 'data-km-chart="total_play"' "http://localhost:8123/boards/4?tab=overview"
 ck "no tap highlight anywhere (round 26)" "webkit-tap-highlight-color:transparent" "http://localhost:8123/assets/css/app.css"
-ck "demo board players stay 9:16 portrait" "aspect-ratio:576/1024" "http://localhost:8123/boards/4?tab=overview"
+ck "fix224 demo board players fixed portrait box" "aspect-ratio:12/19" "http://localhost:8123/assets/css/app.css"
 ck "demo board shows Creation Inspiration" "Creation Inspiration" "http://localhost:8123/boards/4?tab=inspiration"
 ck "demo board age renders with spaces" "18 - 24" "http://localhost:8123/boards/4?tab=viewers"
 DEMO_BODY=$(curl -s -b "$JAR" -c "$JAR" "http://localhost:8123/boards/4?tab=overview")

@@ -522,7 +522,7 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
    background fully once loaded (cover, 100%x100%). */
 .bp-thumb{width:clamp(64px,20.5vw,92px); aspect-ratio:3/4; margin:0 auto; border-radius:8px;
   overflow:hidden; position:relative; background:var(--card2)}
-.bp-thumb img{width:100%; height:100%; object-fit:cover; display:block}
+.bp-thumb img{width:100%; height:100%; object-fit:cover; object-position:center; display:block}
 .bp-thumb-ph{display:grid; place-items:center; align-content:center; gap:4px; background:var(--card2)}
 /* Editor Mode, in place (friend's pattern): the thumbnail keeps its
    view-mode size/position; "Tap to upload" sits ON it. No thumbnail
@@ -544,7 +544,7 @@ label.bp-thumb{display:block}
    caption's lowest line clears the edge; the top keeps its 12px
    radius. Size/fit unchanged. */
 label.bp-thumb{border-radius:12px 12px 4px 4px}
-label.bp-thumb img{object-fit:contain; background:#000}
+label.bp-thumb img{object-fit:cover; object-position:center; background:#000}
 /* Round 17: the tap strip sits at the TOP, not the bottom — the
    burned caption's lines live in the thumbnail's lower portion, and
    the bottom strip partly covered the caption's second line (loop
@@ -796,6 +796,12 @@ html[data-theme="dark"] .bp-km-card .bp-note{background:var(--card2)}
 .bp-ret-card h2{font-size:clamp(15px,4.3vw,17px); font-weight:750} /* Round 63: 700->750 — user 09:41 PKT overrode the R55 exclusion: Retention rate heading a tiny bit bolder ("ek aadha percent"). Phone gap real ~4-5% denser (0.411 vs 0.396, ratios 1.026-1.062); canvas TTS750 = 1.037x (lands on target, essentially equal after) */
 .bp-ret-card .bp-card-head{margin-bottom:16px}
 .bp-ret-card .bp-sub{font-size:clamp(13px,3.8vw,14px); line-height:1.32; margin-top:2px}
+/* fix225: Retention lead ek hi line real jaisi — "video." doosri line
+   par gir raha tha (ours 8.7% first line 698 shot px + video alag;
+   real 12% ek line 743 shot px). Font mamuli 14.93->14.0, line-height
+   1.5->1.32, taaki poori sentence ek line fit ho aur section height
+   ek line kam auto adjust ho. Sirf Retention card scoped. */
+.bp-ret-card .bp-lead{font-size:clamp(13px,3.55vw,14px); line-height:1.32}
 .bp-ret-card .bp-video{width:48.5%; border-radius:0; margin:19px auto 4px}
 .bp-ret-card .bp-video-ph{width:48.5%; border-radius:0; margin:19px auto 4px}
 .bp-ret-card .bp-play{font-size:clamp(28px,9vw,36px)}
@@ -926,10 +932,10 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    nothing.) The still <img> keeps contain: the full frame shows,
    never side-cropped (the red/green stripe test), like the editor
    thumbnail. */
-.bp-video{width:46%; max-width:300px; aspect-ratio:9/16; margin:14px auto 4px; border-radius:12px;
+.bp-video{width:46%; max-width:300px; aspect-ratio:12/19; margin:14px auto 4px; border-radius:12px;
   overflow:hidden; position:relative; background:#000}
-.bp-video video{width:100%; height:100%; object-fit:contain; display:block}
-.bp-video img{width:100%; height:100%; object-fit:contain; display:block}
+.bp-video video{width:100%; height:100%; object-fit:cover; object-position:center; display:block}
+.bp-video img{width:100%; height:100%; object-fit:cover; object-position:center; display:block}
 .bp-play{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:none;
   border:none; padding:clamp(12px,5vw,20px); font-size:clamp(32px,11vw,44px); color:#fff; text-shadow:0 1px 6px rgba(0,0,0,.6); text-decoration:none; cursor:pointer; line-height:1}
 /* The still's triangle is a <span>, not a button — same look, but it
@@ -944,7 +950,7 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 /* Round 19 (GAP 17): the old fixed 240px minimum height broke the
    9:16 box at narrow widths (a ~120px-wide box forced 240px tall).
    The aspect-ratio alone sizes it now. */
-.bp-video-ph{width:46%; max-width:300px; aspect-ratio:9/16; margin:14px auto 4px; border-radius:12px;
+.bp-video-ph{width:46%; max-width:300px; aspect-ratio:12/19; margin:14px auto 4px; border-radius:12px;
   background:var(--card); color:var(--muted2); display:grid; place-items:center; align-content:center; gap:8px}
 .bp-scrub{margin-top:12px}
 /* The range is inset by half a thumb (14px each side) so the white
@@ -968,11 +974,13 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-scrub-labels span:first-child{font-weight:400; color:var(--muted)}
 .bp-big{font-size:clamp(26px,8vw,32px); font-weight:650; color:var(--text); line-height:1.1; margin-top:8px} /* Round 52: 700->650 (total-viewers big number, same as the Key metrics values) */
 .bp-delta{margin-top:8px}
-.bp-delta-ic{display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%;
-  background:var(--bp-accent); color:#fff; font-size:13px; font-weight:700; margin-right:4px; vertical-align:-5px}
+.bp-delta-ic{display:inline-grid; place-items:center; width:13px; height:13px; border-radius:50%;
+  background:#0374d8; color:#fff; font-size:9px; font-weight:700; margin-right:4px; vertical-align:-2px}
 /* Round 6: the delta value + label are one text node in .bp-delta-txt
    (the old <b> + .bp-muted split read as "+1.5K(vs 1d ago)"). */
-.bp-delta-txt{font-weight:600; color:var(--bp-accent)}
+.bp-delta{font-size:13px; line-height:15px}
+.bp-delta-txt{font-weight:600; color:#0374d8}
+.bp-delta-lbl{font-weight:500; color:#a0a4a8}
 .bp-muted{color:var(--muted2)}
 .bp-seg{margin:16px 0}
 .bp-seg-head{display:flex; justify-content:space-between; font-size:clamp(14px,4vw,16px); font-weight:600; color:var(--text); margin-bottom:8px}
@@ -1179,6 +1187,12 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
 .bp-eng-card .bp-card-head{margin-bottom:0}
 .bp-eng-card h2{font-weight:700} /* Round 75: 750->700 (R71's documented next step; user 2026-12-06 ~15:21 PKT phone-checked on a friend's A32: headings STILL slightly too bold — phone stems ours median 7.0 / mean 7.64 vs real 6.0 / 6.50 (Top words), 7.0 / 7.39 vs 6.0 / 6.44 (Likes), widths +15-17% (anchors ±3%, so not a scale difference); canvas TikTok Sans 750->700 = 0.980x / 0.972x ink (Top words / Likes), stemMed 16->15 — the MINIMUM decrease, per the user ("minimum se minimum, little bit"). Do NOT go below 700 without a fresh user decision. Round 71: Engagement headings (Top words used in comments + Likes) 800->750 — user 11:20 PKT phone-checked live v47: TOO BOLD, "bohat zyada" vs real. Phone ink (thr 120, tight bbox) Top words ours 0.294 vs real 0.285 (1.032x), Likes ours 0.431 vs real 0.414 (1.041x); stems +10-12% (scale-corrected ~7-9%). Canvas TTS (real woff2, 100px): Top words 750 = 0.3105 vs 800 = 0.3228 (0.962x), Likes 750 = 0.4342 vs 800 = 0.4463 (0.973x) — predicted ours@750 lands within 1.3% of real on BOTH headings; 700 would undershoot 2-3% (too light again). Smallest decrease that matches; R63's documented fallback. SCOPED to .bp-eng-card (NOT the base .bp-card h2 600) so Creation Inspiration stays 600. Font URL unchanged (750 already loaded). */
 .bp-eng-card .bp-sub{font-size:12px; margin-top:5px}
+/* fix225: Top words empty text real jaisa do line — "later." doosri
+   line par. Ours 12px par poori line 771 shot px ek line fit thi, card
+   180 shot px; real pehli line 728 + "later." alag, card 225 shot px
+   (98.3 CSS). 13px/1.5 par text wrap hota hai, pitch 19.5 CSS, card
+   height ~98 CSS exact. Sirf Top words empty scoped, Likes sub same. */
+.bp-eng-card .bp-topwords-empty{font-size:clamp(12.5px,3.31vw,13px); line-height:1.5}
 .bp-likes-card .bp-video, .bp-likes-card .bp-video-ph{border-radius:0}
 .bp-likes-card .bp-range{height:4px; margin:10px 40px 0 18px; width:calc(100% - 58px);
   background:linear-gradient(to right, var(--bp-fill) 0 var(--fill,0%), #d4d4d4 var(--fill,0%))}
@@ -1187,7 +1201,13 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
 .bp-likes-card .bp-range::-webkit-slider-thumb{margin-top:-12px}
 .bp-likes-card .bp-range::-moz-range-track{height:4px; background:#d4d4d4}
 .bp-likes-card .bp-range::-moz-range-progress{height:4px; background:var(--bp-fill)}
-.bp-likes-card .bp-scrub-labels{margin-left:4px; margin-right:40px}
+/* fix226: Likes subheading real size/wrap (glyph 24 vs ours 20 shot px,
+   pitch 42 shot px; 13px/1.42 par "moment" doosri line start par real
+   jaisa), graph baseline se progress gap 87->~46 shot px (real 47),
+   time labels real digit 14 vs ours 16 shot px = 12px, left inset +5. */
+.bp-likes-card .bp-sub{font-size:clamp(12.5px,3.31vw,13px); line-height:1.42; margin-top:14px}
+.bp-likes-card .bp-scrub{margin-top:-6px}
+.bp-likes-card .bp-scrub-labels{margin-left:9px; margin-right:40px; font-size:12px}
 /* Engagement tab only: the real page ends ~167 CSS px below the
    Likes card (438 shot px measured); the other tabs keep Round 25's
    0 bottom padding. 158px + the card's 8px margin = ~166px. */

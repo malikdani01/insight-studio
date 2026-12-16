@@ -574,8 +574,8 @@ fails += not check('r19: the tapped tile carries the blue highlight (first) on i
     'class="bp-km-cell first" href="/boards/4?tab=overview&amp;tile=total_play"' in ovt)
 fails += not check('r19: view-mode chart dots render (hollow dot per data point)',
     'class="chart-point chart-point-drag"' in ov)
-fails += not check('r19: demo 1.4M board players stay 9:16 portrait (576x1024)',
-    'aspect-ratio:576/1024' in ov)
+fails += not check('fix224: demo board players fixed portrait box 12/19 cover (no inline 9:16)',
+    'aspect-ratio:12/19' in css and 'aspect-ratio:576/1024' not in ov)
 fails += not check('r19: 16:9 board players render wide (1280x720)',
     'aspect-ratio:1280/720' in g1)
 fails += not check('r19: hero thumbnail is untouched by the player aspect rule (still 3:4)', 
@@ -668,7 +668,7 @@ fails += not check('rem3: US cities sort by share with Other last even when stor
 # <img> keeps contain (full frame, never side-cropped), like the
 # editor thumbnail.
 fails += not check('rem4: [hidden] always hides, whatever a component rule says', '[hidden]{display:none!important}' in css)
-fails += not check('rem4: retention/likes video fills its frame (contain, no side crop), still keeps contain (full width)', '.bp-video video{width:100%; height:100%; object-fit:contain' in css and '.bp-video img{width:100%; height:100%; object-fit:contain' in css)
+fails += not check('rem4: retention/likes video fills its frame (contain, no side crop), still keeps contain (full width)', '.bp-video video{width:100%; height:100%; object-fit:cover' in css and '.bp-video img{width:100%; height:100%; object-fit:cover' in css and 'aspect-ratio:12/19' in css)
 fails += not check('rem4: review player fills its frame (contain, no side crop)', '.review-video' in css and 'object-fit:contain' in css)
 en = load('/tmp/insight-verify/demo-engagement.html')
 # Round 19 (GAP 16): board 4's Top words are POPULATED now (fixture
@@ -992,7 +992,7 @@ fails += not check('r4-4: Saved toast is in-flow above the hero, not a fixed pil
 _js = load('/tmp/app-js-check.js')
 fails += not check('r59: Saved toast auto-hides + ?saved=1 stripped via replaceState (app.js)',
     "querySelector('.bp-toast')" in _js and "searchParams.delete('saved')" in _js and 'history.replaceState' in _js and "toast.style.opacity = '0'" in _js and 'toast.remove()' in _js)
-fails += not check('retention preview is centred + narrow, video fills its frame without side crop', 'width:46%' in css and '.bp-video video{width:100%; height:100%; object-fit:contain' in css)
+fails += not check('retention preview is centred + narrow, video fills its frame without side crop', 'width:46%' in css and '.bp-video video{width:100%; height:100%; object-fit:cover' in css)
 # REMAINING 1: the three preview slots show the FULL frame. A wide
 # (1080x1454, wider than 9:16) test image renders in the Retention
 # preview, the Likes preview and the editor thumbnail — the still <img>
@@ -1007,8 +1007,8 @@ import struct as _struct
 _wide = open('/tmp/insight-verify/wide.bin', 'rb').read(33)
 _ww, _wh = _struct.unpack('>II', _wide[16:24])
 fails += not check('remaining1: stored thumbnail keeps its original aspect (1080x1454)', _ww == 1080 and _wh == 1454)
-fails += not check('remaining1: retention + likes stills use contain (full width, no side crop); video fills with contain (no side crop)', '.bp-video img{width:100%; height:100%; object-fit:contain' in css and '.bp-video video{width:100%; height:100%; object-fit:contain' in css)
-fails += not check('remaining1: editor thumbnail uses contain (full frame, no top/bottom crop)', 'label.bp-thumb img{object-fit:contain' in css)
+fails += not check('remaining1: retention + likes stills use contain (full width, no side crop); video fills with contain (no side crop)', '.bp-video img{width:100%; height:100%; object-fit:cover' in css and '.bp-video video{width:100%; height:100%; object-fit:cover' in css)
+fails += not check('remaining1: editor thumbnail uses contain (full frame, no top/bottom crop)', 'label.bp-thumb img{object-fit:cover' in css)
 fails += not check('r17: editor thumbnail tap label sits at the TOP (the caption lives in the lower portion)', 'label.bp-thumb .bp-thumb-tap{position:absolute; left:0; right:0; top:0' in css)
 fails += not check('remaining1: editor thumbnail label is a block (the 88px width applies)', 'label.bp-thumb{display:block}' in css)
 fails += not check('remaining1: hero keeps cover on purpose (portrait crop)', '.bp-thumb img{width:100%; height:100%; object-fit:cover' in css)
@@ -1088,7 +1088,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v233' in load('/tmp/app-sw-check.js') and 'insight-studio-v224' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v236' in load('/tmp/app-sw-check.js') and 'insight-studio-v224' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

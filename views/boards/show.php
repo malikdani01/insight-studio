@@ -739,11 +739,11 @@ $emptyTab = function (string $what) use ($board): string {
            stored data is NOT changed. fmt_axis has no K-form for
            negatives, so the magnitude is formatted from abs(). */ ?>
       <?php $deltaVal = (float)$m['total_viewers_delta'];
-      $deltaLabel = (string)($m['total_viewers_delta_label'] ?? 'vs 1d ago');
+      $deltaLabel = trim((string)($m['total_viewers_delta_label'] ?? 'vs 1d ago')); // fix225 khaali label = sirf value, "( )" nahi
       if ($deltaLabel === 'vs 1 day ago') $deltaLabel = 'vs 1d ago';
       $deltaSign = $deltaVal > 0 ? '+' : ($deltaVal < 0 ? '-' : '+');
       $deltaCls = $deltaVal > 0 ? '' : ($deltaVal < 0 ? ' bp-delta-neg' : ' bp-delta-zero'); ?>
-      <p class="bp-delta<?= $deltaCls ?>"><?php if ($deltaVal != 0): ?><span class="bp-delta-ic" aria-hidden="true"><?= $deltaVal > 0 ? '↑' : '↓' ?></span> <?php endif; ?><span class="bp-delta-txt"><?= $deltaSign ?><?= e(fmt_axis(abs($deltaVal))) ?> (<?= e($deltaLabel) ?>)</span></p>
+      <p class="bp-delta<?= $deltaCls ?>"><?php if ($deltaVal != 0): ?><span class="bp-delta-ic" aria-hidden="true"><?= $deltaVal > 0 ? '↑' : '↓' ?></span> <?php endif; ?><span class="bp-delta-txt"><?= $deltaSign ?><?= e(fmt_axis(abs($deltaVal))) ?></span><?php if ($deltaLabel !== ''): ?> <span class="bp-delta-lbl">(<?= e($deltaLabel) ?>)</span><?php endif; ?></p>
     <?php endif; ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
@@ -751,7 +751,7 @@ $emptyTab = function (string $what) use ($board): string {
       <div><label class="fl" for="ed-tv-mode">Total viewers type</label><select class="in" id="ed-tv-mode" name="metrics[total_viewers_mode]"><option value="processing"<?= $isProcessing ? ' selected' : '' ?>>Processing...</option><option value="numbers"<?= !$isProcessing ? ' selected' : '' ?>>Numbers</option></select></div>
       <div><label class="fl" for="ed-tv">Total viewers</label><input class="in<?= $t('metrics.total_viewers') ?>" id="ed-tv" name="metrics[total_viewers]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers', $m['total_viewers'] ?? null))) ?>"></div>
       <div><label class="fl" for="ed-tvd">Change (vs 1d ago)</label><input class="in<?= $t('metrics.total_viewers_delta') ?>" id="ed-tvd" name="metrics[total_viewers_delta]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers_delta', $m['total_viewers_delta'] ?? null))) ?>"></div>
-      <div><label class="fl" for="ed-tvdl">Change label</label><input class="in" id="ed-tvdl" name="metrics[total_viewers_delta_label]" maxlength="40" value="<?= e((string)$ev('metrics.total_viewers_delta_label', $m['total_viewers_delta_label'] ?? 'vs 1d ago')) ?>"></div>
+      <div><label class="fl" for="ed-tvdl">Change label</label><input class="in" id="ed-tvdl" name="metrics[total_viewers_delta_label]" maxlength="40" value="<?= e((string)$ev('metrics.total_viewers_delta_label', $m['total_viewers_delta_label'] ?? ((($m['total_viewers_delta'] ?? null) !== null && ($m['total_viewers_delta'] ?? '') !== '') ? 'vs 1d ago' : ''))) ?>" placeholder="vs 1d ago"></div>
     </div>
   <?php endif; ?>
 </div>
@@ -906,7 +906,7 @@ $emptyTab = function (string $what) use ($board): string {
     <div class="table-wrap"><table class="tbl bp-words-view"><thead><tr><th>Word</th><th>Count</th></tr></thead><tbody>
       <?php foreach ($board['words'] as $w): ?><tr><td><?= e($w['word']) ?></td><td><?= e((string)$w['cnt']) ?></td></tr><?php endforeach; ?>
     </tbody></table></div>
-  <?php else: ?><p class="bp-sub">Top word insights are not ready yet. Please check back later.</p><?php endif; ?>
+  <?php else: ?><p class="bp-sub bp-topwords-empty">Top word insights are not ready yet. Please check back later.</p><?php endif; ?>
   <?php if ($edit): ?>
     <div class="row between"><h3 style="margin-top:14px">Top words</h3>
     <button type="button" class="btn btn-addword dp-add" data-table="words" title="Add a word">+</button></div>

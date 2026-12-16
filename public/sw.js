@@ -377,13 +377,15 @@
 // fix216: loading line root khatam + instant navigation - v227.
 // fix219: exact graph axis, 2.6K/2.2K, 0h play, Processing/-% , empty persist - v229.
 // fix223: trend-note untick passthrough - v233.
-const CACHE = 'insight-studio-v233';
+// fix224: analytics thumbnail fixed portrait box cover crop - v234.
+// fix226: likes subheading gap time labels exact - v236.
+const CACHE = 'insight-studio-v236';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=233',
-  '/assets/js/app.js?v=233',
+  '/assets/css/app.css?v=236',
+  '/assets/js/app.js?v=236',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
