@@ -402,8 +402,16 @@ final class FeedService {
     }
 
     /** Queue only enough missing pool fetches to reach 10 ready pool
-        profiles. Throttled so failed fetches cannot burn Apify credit
-        on every page view; queued jobs revive a dead worker. */
+        profiles. fix249: pehle 6h blanket throttle tha — pehli
+        queue fail/deploy-kill ho jaye to 6 ghante koi retry nahi,
+        aur hamesha wahi pehle 10 accounts try hote thay (baaki 19
+        kabhi nahi), is liye Home khaali rehta tha. Ab: per-account
+        recent-failure (30 min) skip karke baaki pool accounts se
+        need poori hoti hai; koi live job na ho to foran queue;
+        queued job 2 min se purana aur running koi na ho to dead
+        worker spawn throttle bypass karke revive hota hai. Apify
+        cap fetch ke andar hi reserve hota hai, aur pool fetch
+        light/TikWM-fallback hai (fix249), credit burn nahi hota. */
     private static function queueMissingPoolForReady(int $wsId, int $userId): int {
         $have = count(self::readyPoolProfileMap($wsId));
         $need = self::HOME_SET_COUNT - $have;
@@ -417,25 +425,36 @@ final class FeedService {
                 "SELECT LOWER(username) FROM fetch_jobs WHERE workspace_id=? AND status IN ('queued','running')");
             $st->execute([$wsId]);
             foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $live[(string)$u] = true;
+            $recentFail = [];
+            $st = Database::pdo()->prepare(
+                "SELECT LOWER(username) FROM fetch_jobs WHERE workspace_id=? AND status='failed'
+                 AND updated_at >= datetime('now','-30 minutes')");
+            $st->execute([$wsId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $recentFail[(string)$u] = true;
             $queued = 0;
             if (count($live) < $need) {
-                $lastKey = 'fix239_pool_auto_' . $wsId;
-                if (time() - self::readySettingTs($lastKey) >= 21600) {
-                    foreach (PoolService::missingProfileAccounts($wsId) as $username) {
-                        if (count($live) >= $need) break; // live mein naye queued bhi shamil hain
-                        $u = strtolower((string)$username);
-                        if (isset($live[$u])) continue;
-                        FetchJobService::create($wsId, $uid, $u, 'https://www.tiktok.com/@' . $u);
-                        $live[$u] = true;
-                        $queued++;
-                    }
-                    if ($queued > 0) self::setReadySettingTs($lastKey, time());
+                foreach (PoolService::missingProfileAccounts($wsId) as $username) {
+                    if (count($live) >= $need) break;
+                    $u = strtolower((string)$username);
+                    if (isset($live[$u]) || isset($recentFail[$u])) continue;
+                    FetchJobService::create($wsId, $uid, $u, 'https://www.tiktok.com/@' . $u);
+                    $live[$u] = true;
+                    $queued++;
                 }
             }
-            $hasQueued = FetchJobService::queuedJobs($wsId) !== [];
-            if ($hasQueued && !self::$readySpawnDisabled) {
+            $queuedJobs = FetchJobService::queuedJobs($wsId);
+            if ($queuedJobs !== [] && !self::$readySpawnDisabled) {
                 $spawnKey = 'fix239_pool_spawn_' . $wsId;
-                if (time() - self::readySettingTs($spawnKey) >= 600) {
+                $oldest = strtotime((string)($queuedJobs[0]['created_at'] ?? '')) ?: time();
+                $running = 0;
+                try {
+                    $st = Database::pdo()->prepare(
+                        "SELECT COUNT(*) FROM fetch_jobs WHERE workspace_id=? AND status='running'");
+                    $st->execute([$wsId]);
+                    $running = (int)$st->fetchColumn();
+                } catch (Throwable) {}
+                $deadWorker = $running === 0 && (time() - $oldest) >= 120;
+                if ($deadWorker || time() - self::readySettingTs($spawnKey) >= 600) {
                     self::setReadySettingTs($spawnKey, time());
                     FetchJobService::spawnPoolWorker($wsId);
                 }

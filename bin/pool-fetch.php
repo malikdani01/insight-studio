@@ -57,8 +57,13 @@ set_time_limit(0);
 // fix38: a dead previous worker's 'running' job (stale heartbeat)
 // must not block the re-queue — sweep it to failed first.
 FetchJobService::sweepStale($wsId);
+// fix249: queue drain loop — worker chalte hue rotation se naye
+// jobs queue hon to woh bhi isi run mein hon, agle spawn ka wait
+// nahi. Bounded rounds taake worker hamesha ke liye na phanse.
+for ($round = 0; $round < 6; $round++) {
 $jobs = FetchJobService::queuedJobs($wsId);
 error_log('Insight Studio pool fetch: workspace ' . $wsId . ' — ' . count($jobs) . ' queued job(s)');
+if ($jobs === []) break;
 foreach ($jobs as $job) {
     $id = (int)$job['id'];
     $username = (string)($job['username'] ?? '');
@@ -74,5 +79,12 @@ foreach ($jobs as $job) {
     } else {
         error_log('Insight Studio pool fetch: @' . $username . ' auto-generate SKIPPED (job left complete — Generate it by hand)');
     }
+}
+// fix249: har round ke baad Home/Friends ready heal (set top-up +
+// missing rotation queue) taake 10 videos jald se jald load hon.
+// Spawn disabled: yahi worker queue drain kar raha hai, doosra
+// worker concurrent downloads se OOM karega.
+FeedService::$readySpawnDisabled = true;
+FeedService::ensureAlwaysReady($wsId);
 }
 error_log('Insight Studio pool fetch: workspace ' . $wsId . ' — done');

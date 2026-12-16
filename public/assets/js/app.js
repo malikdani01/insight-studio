@@ -172,7 +172,8 @@
 // fix244: empty Home/Friends cache poison khatam, SW syntax root - v254.
 // fix245: For You default cold-open/session-restore par bhi, STEM kabhi default nahi - v255.
 // fix246: thumbnail/poster instant medium variant, broken alt kabhi nahi - v256.
-const SHELL_VERSION = 'insight-studio-v257';
+// fix249: videos load root - light pool fetch + TikWM fallback + queue rotation - v258.
+const SHELL_VERSION = 'insight-studio-v258';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves

@@ -179,6 +179,27 @@ final class ApifyClient {
         return ['ok' => true, 'data' => $mapped];
     }
 
+    /** fix249: LIGHT pool fetch — sirf actor 1, koi clockworks
+        profile/comments actors nahi. Pool ke 10 accounts full
+        fix217 pipeline (3 actors + comments ~$0.30/profile) se
+        fetch hon to monthly cap khatam aur Home kabhi load nahi
+        hota tha. Actor 1 hi avatar/caption/counts/music/cover
+        deta hai; TikWM enrich baad mein free mein fill karta hai. */
+    public static function fetchProfileLight(string $usernameOrUrl): array {
+        if (!self::configured()) return ['ok' => false, 'error' => 'not_configured'];
+        $username = self::profileUsername($usernameOrUrl);
+        if ($username === '') return ['ok' => false, 'error' => 'invalid_profile'];
+        $run = self::runActorInput(self::actorId(),
+            ['profiles' => [$username], 'maxVideosPerProfile' => 25], 40);
+        if (!$run['ok']) return ['ok' => false, 'error' => $run['error']];
+        $mapped = self::mapProfileItems($run['items'] ?? [], $username);
+        if (($mapped['username'] ?? '') === '' && ($mapped['videos'] ?? []) === []) {
+            return ['ok' => false, 'error' => 'apify_no_data'];
+        }
+        $mapped['_sources'][] = 'apify_light';
+        return ['ok' => true, 'data' => $mapped];
+    }
+
     /**
      * p9corr — profile header fields via the NOVI actor
      * (novi/tiktok-user-info-api), the BACKUP second source. Used ONLY

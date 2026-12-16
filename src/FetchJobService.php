@@ -65,6 +65,11 @@ final class FetchJobService {
         play instantly, the lower 15 are one tap away. Downloading 10
         files instead of 25 cuts the fetch's download load by ~60%. */
     public const TOP_DOWNLOADS = 10;
+    /** fix249: pool account job sirf itni video files download
+        karta hai (baaki on_demand) — 10 accounts x 10 files
+        sequential Home ko ghanton khaali rakhta tha. Home set ki
+        chosen videos warm-up exact download kar deta hai. */
+    public const POOL_TOP_DOWNLOADS = 2;
     /** A 'running' job with no heartbeat for this long is dead. */
     public const STALE_HEARTBEAT_SECONDS = 180;
 
@@ -421,6 +426,43 @@ final class FetchJobService {
         }
     }
 
+    /** fix249: username is workspace ke active feed pool mein hai? */
+    private static function isPoolAccount(int $wsId, string $username): bool {
+        try {
+            $st = Database::pdo()->prepare(
+                "SELECT COUNT(*) FROM feed_pool WHERE workspace_id=? AND LOWER(username)=LOWER(?) AND status='active'");
+            $st->execute([$wsId, $username]);
+            return (int)$st->fetchColumn() > 0;
+        } catch (Throwable) { return false; }
+    }
+
+    /** fix249: FREE TikWM-only profile (Apify cap/config fail par
+        pool videos phir bhi load hon). Real fetched data hi hai:
+        avatar/bio/counts + videos caption/cover/music/counts/
+        play_url. Kuch invent nahi hota. */
+    private static function tikwmProfile(string $username): array {
+        $posts = TikWmClient::userPosts($username, 25);
+        if (!(($posts['ok'] ?? false) === true) || empty($posts['videos'])) {
+            return ['ok' => false, 'error' => (string)($posts['error'] ?? 'tikwm_empty')];
+        }
+        $info = TikWmClient::userInfo($username);
+        $d = (($info['ok'] ?? false) === true && is_array($info['data'] ?? null)) ? $info['data'] : [];
+        $videos = [];
+        foreach ($posts['videos'] as $pv) {
+            if (!is_array($pv) || (string)($pv['video_id'] ?? '') === '') continue;
+            $v = $pv;
+            $v['play_urls'] = !empty($pv['play_url']) ? [(string)$pv['play_url']] : [];
+            unset($v['play_url'], $v['author']);
+            if (empty($v['video_url'])) $v['video_url'] = 'https://www.tiktok.com/@' . $username . '/video/' . $v['video_id'];
+            $videos[] = $v;
+        }
+        if ($videos === []) return ['ok' => false, 'error' => 'tikwm_empty'];
+        $d['username'] = $username;
+        $d['videos'] = $videos;
+        $d['_sources'] = ['tikwm_only'];
+        return ['ok' => true, 'data' => $d];
+    }
+
     /**
      * Run one job to completion in THIS process (the detached worker
      * calls this; tests call it with stubbed transports). Never
@@ -436,9 +478,18 @@ final class FetchJobService {
             $wsId = (int)$job['workspace_id'];
             $input = (string)($job['input'] !== '' ? $job['input'] : $job['username']);
             $username = ApifyClient::profileUsername($input);
-            if (!ApifyClient::configured()) { self::fail($jobId, 'not_configured'); return; }
+            // fix249: pool account = LIGHT fetch (actor1 only) +
+            // Apify cap/config fail ho to FREE TikWM se profile
+            // banta hai, taake Home videos har haal mein load hon.
+            // Own/manual profile full fix217 pipeline par rehta hai.
+            $isPool = $username !== '' && strcasecmp($username, 'vaultclips9') !== 0
+                && self::isPoolAccount($wsId, $username);
             self::progress($jobId, 'fetching', 0, 0, 0);
-            $res = ApifyClient::fetchProfile($input);
+            $res = $isPool ? ApifyClient::fetchProfileLight($input)
+                            : ApifyClient::fetchProfile($input);
+            if (!($res['ok'] ?? false) && $isPool) {
+                $res = self::tikwmProfile($username);
+            }
             if (!($res['ok'] ?? false)) {
                 self::fail($jobId, (string)($res['error'] ?? 'fetch_failed'));
                 return;
@@ -454,7 +505,11 @@ final class FetchJobService {
             // whether Novi ran or 402'd.
             self::progress($jobId, 'enriching', 0, 0, 0);
             $attribution = null;
-            $d = ProfileService::enrichFromSecondSources($d, $username, $tkCalled, $nvCalled, $attribution);
+            if (in_array('tikwm_only', (array)($d['_sources'] ?? []), true)) {
+                $attribution = ['field_sources' => [], 'source_status' => ['tikwm' => 'ok', 'apify' => 'skipped']];
+            } else {
+                $d = ProfileService::enrichFromSecondSources($d, $username, $tkCalled, $nvCalled, $attribution);
+            }
             error_log('Insight Studio fetch job ' . $jobId . ': @' . $username . ' — sources ' . json_encode($attribution));
             // Avatar + grid covers (same pattern as the old route).
             self::progress($jobId, 'covers', 0, 0, 0);
@@ -468,7 +523,10 @@ final class FetchJobService {
             }
             $videos = $d['videos'] ?? [];
             $dlOk = 0; $discOk = 0;
-            foreach ($videos as &$v) {
+            foreach ($videos as $vi => &$v) {
+                // fix249: pool par sirf pehle 10 covers/disc local;
+                // baaki cover_url remote fallback se show hote hain.
+                if ($isPool && $vi >= 10) { $v['cover_path'] = ''; $v['music_cover_path'] = ''; continue; }
                 $v['cover_path'] = '';
                 if (!empty($v['cover_url'])) {
                     // fix67: the cover download runs through the test
@@ -510,7 +568,8 @@ final class FetchJobService {
             $dir = self::videoDownloadDir();
             if (!is_dir($dir)) mkdir($dir, 0770, true);
             $total = count($videos);
-            $fileTotal = min($total, self::TOP_DOWNLOADS);
+            $topDownloads = $isPool ? self::POOL_TOP_DOWNLOADS : self::TOP_DOWNLOADS;
+            $fileTotal = min($total, $topDownloads);
             $done = 0; $failed = 0; $failedTitles = []; $fileDone = 0;
             foreach ($videos as $i => &$v) {
                 if (!is_array($v)) { $failed++; $done++; continue; }
@@ -528,7 +587,7 @@ final class FetchJobService {
                 // honest tap-to-load that downloads it on demand.
                 // Never counted failed, never faked.
                 $stored = null;
-                if ($i >= self::TOP_DOWNLOADS) {
+                if ($i >= $topDownloads) {
                     $v['local_path'] = '';
                     $v['on_demand'] = true;
                 } elseif ($url === '' || !YtDlpDownload::isTikTokUrl($url)) {
