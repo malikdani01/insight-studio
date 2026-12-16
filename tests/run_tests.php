@@ -705,7 +705,7 @@ check('fix75: Analytics chevron is dark #111 (real chevron ink median #0e0e0e; o
     str_contains($cssSrc, '.pf-card-chevron{display:flex;align-items:center;color:#111}')
     && !str_contains($cssSrc, '.pf-card-chevron{display:flex;align-items:center;color:#8e8e93}'));
 check('fix76: board tabs are scoped to .board-page so the fix71 broad rule (0,2,1) no longer turns the grey unselected tabs blue — unselected stay var(--bp-tab-dim) (#818186)',
-    str_contains($cssSrc, '.board-page .bp-tabs a{padding:8px 11px 10px; text-decoration:none; color:var(--bp-tab-dim)')
+    str_contains($cssSrc, '.board-page .bp-tabs a{padding:8px 11px 10.5px; text-decoration:none; color:var(--bp-tab-dim)')
     && !str_contains($cssSrc, "\n.bp-tabs a{padding:8px 11px 10px"));
 check('fix76: board selected tab is scoped too (.board-page .bp-tabs a.on, 0,3,1) and stays var(--text) + 600 + underline',
     str_contains($cssSrc, '.board-page .bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}')
@@ -5251,7 +5251,7 @@ check('pwa: fix188 koi maskable icon nahi (splash maskable bara utha raha tha, s
     !$manHasMaskable);
 $swSrc = file_get_contents(__DIR__ . '/../public/sw.js');
 check('pwa: service worker has a fetch handler and a resilient install (no atomic addAll)',
-    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v250')
+    str_contains($swSrc, "addEventListener('fetch'") && str_contains($swSrc, 'insight-studio-v253')
     && !str_contains($swSrc, 'c.addAll(SHELL)') && str_contains($swSrc, "c.add(url)"));
 // Round 22 — SW shell staleness guard. Loop test 21 re-reported the
 // already-fixed round-21 bugs because round 21 changed app.js but
@@ -5957,6 +5957,12 @@ $shellHashes = [
     'insight-studio-v249' => ['app.js' => 'af8996c00d64f9613a5e3b3916ffabaa', 'app.css' => '0d588fdfd4e3f9132ae17031461438d6'],
     // fix240: instant stored + loading line har route se khatam.
     'insight-studio-v250' => ['app.js' => '33331d4f4223aeb227d93b863e612930', 'app.css' => '0d588fdfd4e3f9132ae17031461438d6'],
+    // fix241: loading mein Key metrics/Updated lines hide, white blank.
+    'insight-studio-v251' => ['app.js' => 'b2be8ae6464ab0d14a8f872f7715953a', 'app.css' => '44ac133b128a8e1aa91ca1c96ee8126e'],
+    // fix242: loading Overview underline mamuli patli 3px->2.5px.
+    'insight-studio-v252' => ['app.js' => 'ffbb74ddf3d7fcda676f1e268204790d', 'app.css' => '67ce27489c38a9109e9b32ab34e2e536'],
+    // fix243: tabs exact same loading/loaded, crop-fit skeleton.
+    'insight-studio-v253' => ['app.js' => 'acff5055c2a018c39346c4b476200a44', 'app.css' => 'e59f89e6ce63ecc5aa015df7f5c6bec2'],
     // fix135 (2026-12-11): SPA soft nav, single splash, profile images - v152.
     'insight-studio-v152' => ['app.js' => '130f20c5f9e4fefa60a303236cf34286', 'app.css' => '932ae7fc3725ab20ec1654451176481e'],
     // fix106 (2026-12-10): Content exact + skeleton - v123 + hashes.
@@ -6663,14 +6669,14 @@ check('r54: back arrow stroke-width is 2 (R39 pinned 2.5; R54 lowered one step �
 check('r39: Save button icon keeps the original small star (header-only change — edit-mode chrome untouched)',
     str_contains($showSrc, 'M19 2.3 L19.8 4.4 L22 4.5 L20.2 5.9 L20.9 8.1 L19 6.8 L17.1 8.1 L17.8 5.9 L16 4.5 L18.2 4.4 Z"/></svg> Save</button>'));
 check('r40: tab link padding is 11px each side (R75: 9px -> 11px — user phone-checked on a friend\'s A32, 360 CSS px, DPR 3.0: our tabs sit too far left, gap after Engagement 43.3 CSS px vs real TikTok 24.7px, inter-label gaps 17.7px vs real 22.0px, first tab starts 22.3px vs real 25.0px; +2px/side widens the row ~16px so gaps land 21.7px, first start 24.3px, right gap ~27.3px, all within ~3px of real at 360/393/412px. R40 had tried 11px and reverted on HEADLESS clipping (scrollWidth 383 vs clientWidth 366 at 393px, Engagement ink cut 3.06px, 9.57px at 360px) — but the headless shell renders tab text ~10% wider than phones (CDP label widths 68/62/51/84 vs phone 61.7/55.7/46.3/77.7 CSS px), so that clipping is a shell artefact; on the phone the text ends ~16px short of the bar edge at 360px and the user explicitly asked for Engagement further right)',
-    str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;')
+    str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10.5px;')
     && !str_contains($cssSrc, '.bp-tabs a{padding:8px 8px 10px;')
     && !str_contains($cssSrc, '.bp-tabs a{padding:8px 9px 10px;'));
 check('r40: tab container padding is 1px each side (was 3px — first tab ink started ~28 CSS px in, real TikTok ~22px; R56 changed only the margin-top 15px -> 2px, padding untouched)',
     str_contains($cssSrc, 'margin:2px 0 8px; padding:0 1px; overflow-x:auto;')
     && !str_contains($cssSrc, 'margin:2px 0 8px; padding:0 3px; overflow-x:auto;'));
 check('r40: tab weights + font size + underline thickness untouched (400/600, clamp 13.5/3.8vw/15, 3px border — standing rule, no font-weight changes)',
-    str_contains($cssSrc, 'font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent;')
+    str_contains($cssSrc, 'font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:2.5px solid transparent;')
     && str_contains($cssSrc, '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}'));
 check('r41: posted date is real TikTok dark grey #565656 via scoped --bp-posted (was #6e6e73 via --muted; modal grey 87 vs 111 sampled from the real screenshot; --muted itself untouched — cards/tiles/inspiration still use it)',
     str_contains($cssSrc, '--bp-posted:#565656;')
@@ -6688,7 +6694,7 @@ check('r62: hero thumbnail top moved up 4px by the hero margin-top (12px -> 8px)
     && !str_contains($cssSrc, '.bp-hero{text-align:center; margin:12px 0 15px}'));
 check('r41: tabs margin-top was 15px (was 13px — metrics-to-tabs gap ~29 CSS px vs real 30.5px, 84 screenshot px / DPR 2.75); R56 moved it to 2px and compensated with the hero margin-bottom (collapsed gap still 15px, so the ~29px gap stands); tab weights/underline/sticky top 67px untouched (R40 stands; padding is 11px per R75)',
     str_contains($cssSrc, 'margin:2px 0 8px; padding:0 1px; overflow-x:auto;')
-    && str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;')
+    && str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10.5px;')
     && str_contains($cssSrc, 'position:sticky; top:67px;'));
 check('r56: stuck tab gap closed by the tabs margin-top (15px -> 2px) — the phone stuck the tabs at top + margin-top = 82px (stuck ink gap ~54 CSS px) vs real TikTok 41 shot px (21:46 + 22:13:11 pairs, same 52/41 in both); with margin-top 2px the phone stuck border top is 67+2 = 69px and the stuck ink gap is (69+8) - 35.6 = ~41 CSS px, matching real; hero margin-bottom 6px -> 15px so the unscrolled collapsed gap stays 15px; sticky top stays 67px, header untouched; R62 moved only the hero margin-TOP 12px -> 8px (header->thumb gap), the 15px bottom is untouched',
     str_contains($cssSrc, '.bp-hero{text-align:center; margin:8px 0 15px}')
@@ -6760,7 +6766,7 @@ check('r44: sliding underline indicator exists in the view-mode tab bar only (a 
     str_contains($showSrc, '<span class="bp-tab-ink" aria-hidden="true"></span>')
     && substr_count($showSrc, 'bp-tab-ink') === 1);
 check('r44: indicator slides left + width over .3s, 3px tall, at the bar bottom, click-through (matches real TikTok ~200-400ms slide; text weight + content still switch immediately)',
-    str_contains($cssSrc, '.bp-tab-ink{position:absolute; bottom:-1px; left:0; width:0; height:3px; background:var(--text);')
+    str_contains($cssSrc, '.bp-tab-ink{position:absolute; bottom:-1px; left:0; width:0; height:2.5px; background:var(--text);')
     && str_contains($cssSrc, 'transition:left .3s ease, width .3s ease; pointer-events:none}'));
 check('r44: JS hides the links border once the indicator is placed (.has-ink) but keeps it as the no-JS fallback (the .on rule still sets the border colour)',
     str_contains($cssSrc, '.bp-tabs.has-ink a.on{border-bottom-color:transparent}')
@@ -6775,15 +6781,15 @@ check('r44: JS places the indicator from the active link offsetLeft/offsetWidth 
     && str_contains($appJsSrc, 'document.fonts.ready.then(() => placeInk(currentTab, false))')
     && str_contains($appJsSrc, "window.addEventListener('resize', () => placeInk(currentTab, false))"));
 check('r44: tab link padding is 11px each side (R75: was 9px — user phone-checked on a friend\'s A32: gap after Engagement 43.3 CSS px vs real TikTok 24.7px at 360px; the row widens ~16px and the right gap closes to ~27.3px; on the phone the Engagement ink stays fully visible at scrollLeft 0 at 360/393/412px — the headless shell renders tab text ~10% wider than phones so its overflow reading is not the phone truth)',
-    str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px;'));
+    str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10.5px;'));
 check('r44: inactive tab text is real TikTok darker grey #818186 via scoped --bp-tab-dim (was #8e8e93 via --muted2; mean ink grey ~134 real vs ~147 ours, same measurement; --muted2 itself untouched — chevrons/field notes/chart axes still use it)',
     str_contains($cssSrc, '--bp-tab-dim:#818186;')
-    && str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10px; text-decoration:none; color:var(--bp-tab-dim); font-weight:400;')
+    && str_contains($cssSrc, '.bp-tabs a{padding:8px 11px 10.5px; text-decoration:none; color:var(--bp-tab-dim); font-weight:400;')
     && str_contains($cssSrc, '--muted2:#8e8e93;'));
 check('r44: tab weights + font size + underline thickness untouched (400/600, clamp 13.5/3.8vw/15, 3px — standing rule, no font-weight changes; the indicator is 3px like the old border)',
-    str_contains($cssSrc, 'font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:3px solid transparent;')
+    str_contains($cssSrc, 'font-size:clamp(13.5px,3.8vw,15px); white-space:nowrap; border-bottom:2.5px solid transparent;')
     && str_contains($cssSrc, '.bp-tabs a.on{color:var(--text); border-bottom-color:var(--text); font-weight:600}')
-    && str_contains($cssSrc, 'height:3px; background:var(--text);'));
+    && str_contains($cssSrc, 'height:2.5px; background:var(--text);'));
 check('editor: thumbnail + video upload labels each have a [data-upload-name] line for the chosen file',
     substr_count($showSrc, 'data-upload-name') === 2
     && str_contains($appJsSrc, "querySelector('[data-upload-name]')")
@@ -9058,8 +9064,8 @@ check('fix36: routes exist — status endpoint, job-aware generate, pool admin a
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'Feed pool')
     && str_contains(file_get_contents(__DIR__ . '/../views/admin/feed.php'), 'pool_refresh_interval_days'));
 check('fix36: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=250'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=253'));
 
 // --- fix37: Admin → Feed pool table fetched status + dynamic intro (2026-12-08) ---
 // Deploy #33 LIVE: after the @bbcnews fetch + Generate created profile 30
@@ -9097,8 +9103,8 @@ check('fix37: admin feed intro is dynamic — no hardcoded "25 accounts → 25 r
             && str_contains($v, 'up to');
     })());
 check('fix37: shell file changed — CACHE v120 (fix103: pill/icons real measured; app.js SHELL_VERSION bump)',
-    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
-    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=250'));
+    str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
+    && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), 'app.css?v=253'));
 
 check('fix151: TikTok Video Link tab/fetch delegated handlers SPA swap ke baad bhi (data-mode click, fetch submit, review avg/in-form)',
     (function (): bool {
@@ -12697,7 +12703,7 @@ check('fix177: loading line full hide sab pages splash - reload/redirect/takeove
         && !str_contains($sw, 'self.skipWaiting()') && !str_contains($sw, 'self.clients.claim()')
         && str_contains($sw, "!res.redirected") && str_contains($sw, "c.put(path, res)")
         && str_contains($i, "if (\$path === '/') \$path = '/home'")
-        && str_contains($sw, 'insight-studio-v250')
+        && str_contains($sw, 'insight-studio-v253')
         && substr_count(file_get_contents(__DIR__ . '/../views/layout.php'), "className='fx130-dots'") === 1
         && str_contains(file_get_contents(__DIR__ . '/../views/layout.php'), "document.querySelector('.fx130-dots')");
 })());
@@ -12712,7 +12718,7 @@ check('fix179: splash logo size har mobile fit real jaisa - any icon padding zya
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
         && str_contains(file_get_contents(__DIR__ . '/../views/auth/login.php'), '/app-icons/logo.png')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 chota', (function (): bool {
@@ -12725,7 +12731,7 @@ check('fix180: app icon logo purana size splash chota barqarar - 192 bara, 512 c
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-192.png') === '93e770fa7bd8a8d58f026cc97f87b99f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix181: app icon logo real size splash chota barqarar - any-512 manifest mein nahi, 320 bara, maskable-512 chota', (function (): bool {
@@ -12750,7 +12756,7 @@ check('fix181: app icon logo real size splash chota barqarar - any-512 manifest 
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 
@@ -12769,7 +12775,7 @@ check('fix182: Chrome header loading line khatam - standalone display_override, 
         && str_contains($sw, 'event.preloadResponse')
         && str_contains($sw, "cache.match('/home?tab=foryou')") && !str_contains($sw, "ignoreSearch: true")
         && str_contains($sw, "cache.match('/home')")
-        && str_contains($sw, 'insight-studio-v250');
+        && str_contains($sw, 'insight-studio-v253');
 })());
 
 
@@ -12791,7 +12797,7 @@ check('fix183: Studio open seedha no slide, back par right slide - loading seque
         && str_contains($js, "sp.classList.add('fx154-studio-load', 'fx154-tabs')")
         && str_contains($js, "sp.classList.add('fx154-cards-on'); }, 600)")
         && str_contains($js, "}, 1000); // fix174 1s baad page open")
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (function (): bool {
@@ -12805,7 +12811,7 @@ check('fix184: app icon logo supplied bara real fit, splash chota barqarar', (fu
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-512.png') === '4683f8733fe9d0e3d82201f4c7c2f381'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (function (): bool {
@@ -12821,7 +12827,7 @@ check('fix185: Inbox dummy crop exact fit avatar working bubble exact real', (fu
         && str_contains($css, '.fx185-avatar{position:absolute;left:19px;left:4.78cqw;top:92px;top:23.46cqw')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-head-real.jpg')
         && file_exists(__DIR__ . '/../public/assets/img/inbox-list-real.jpg')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix186: app icon logo real size splash chota barqarar manifest decouple', (function (): bool {
@@ -12837,7 +12843,7 @@ check('fix186: app icon logo real size splash chota barqarar manifest decouple',
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-maskable-320.png') === '94d9aa973051ae642cea52de911b4478'
         && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix188: splash chota centre restore + app icon logo bara centre - sirf any icons, maskable khatam', (function (): bool {
@@ -12856,7 +12862,7 @@ check('fix188: splash chota centre restore + app icon logo bara centre - sirf an
         && md5_file(__DIR__ . '/../public/app-icons/icon-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05'
         && md5_file(__DIR__ . '/../public/app-icons/icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file(__DIR__ . '/../public/app-icons/icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix189: splash aur app icon ALAG systems - dono ke ink fraction + centre pin, ek bigde to test pakde', (function (): bool {
@@ -12911,7 +12917,7 @@ check('fix190: app icon logo mamuli minimum chota splash lock', (function (): bo
         && md5_file($dir . 'icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file($dir . 'icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file($dir . 'apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix191: Studio header Posts LIVE tabs foran loading sirf neeche', (function (): bool {
@@ -12943,7 +12949,7 @@ check('fix192: app icon logo aur mamuli minimum chota splash lock', (function ()
         && md5_file($dir . 'icon-192.png') === 'c6dae41a652f39201aa5fef8a948352b'
         && md5_file($dir . 'icon-320.png') === '238edadb6e106bcdae4626a8aebe304f'
         && md5_file($dir . 'apple-touch-icon.png') === '01f781c8ea9050ae507a136ef54dc813'
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix194: editor save permanent har jagah - POST par SW+SPA cache purge, analytics exact match', (function (): bool {
@@ -12965,7 +12971,7 @@ check('fix194: editor save permanent har jagah - POST par SW+SPA cache purge, an
         && str_contains($sw, 'res.ok && !res.redirected')
         && str_contains($js, '__fxClearSpaCache')
         && str_contains($js, "method !== 'GET'")
-        && str_contains($sw, 'insight-studio-v250');
+        && str_contains($sw, 'insight-studio-v253');
 })());
 
 
@@ -13213,7 +13219,7 @@ check('fix195: SW saved token network-first fresh, clean URL cache', (function (
     $sw = file_get_contents(__DIR__ . '/../public/sw.js');
     return str_contains($sw, "url.searchParams.has('saved')")
         && str_contains($sw, "clean.searchParams.delete('saved')")
-        && str_contains($sw, 'insight-studio-v250');
+        && str_contains($sw, 'insight-studio-v253');
 })());
 check('fix195: player likes/saves edit mode mein toggle nahi, input tap sirf input', (function (): bool {
     $v = file_get_contents(__DIR__ . '/../views/profiles/show.php');
@@ -13246,8 +13252,8 @@ check('fix196: board details save bhi saved-token fresh view', (function (): boo
     return substr_count($idx, 'redirect(fx195_saved(') >= 8;
 })());
 check('fix196: CACHE v206 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v250'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v253'");
 })());
 
 // --- fix197 (2026-12-14): background audio band + thumbnail instant play ---
@@ -13269,8 +13275,8 @@ check('fix197: thumbnail click instant play, pause button show na ho', (function
         && str_contains($pf, 'st.userPaused = true; video.pause();');
 })());
 check('fix197: CACHE v207 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v250'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v253'");
 })());
 
 // --- fix198 (2026-12-14): full control admin panel + inbox search admin login ---
@@ -13334,12 +13340,12 @@ check('fix202: delta colour real blue correction green khatam + CACHE v212 + spl
         && str_contains($css, '.pa-delta.up .pa-tri{background:#0374d8}')
         && !str_contains($css, '#00a86b')
         && str_contains($css, '.pa-delta.down{color:#a0a4a8}')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix198: CACHE v209 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v250'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v253'");
 })());
 
 // --- fix199 (2026-12-14): admin har page har section har tab full control ---
@@ -13392,8 +13398,8 @@ check('fix199: page map har section + gates + inbox chat edit + splash lock', (f
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix199: CACHE v209 shell', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v250'");
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v253'");
 })());
 
 
@@ -13417,8 +13423,8 @@ check('fix200: Save ke baad view mode mein Analytics card phir link hai', (funct
 check('fix200: input tap SPA navigate/prefetch nahi + CACHE v210 + splash lock', (function (): bool {
     $js = file_get_contents(__DIR__ . '/../public/assets/js/app.js');
     return substr_count($js, "closest('input,textarea,select,[contenteditable]')") >= 2
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
-        && str_contains($js, "const SHELL_VERSION = 'insight-studio-v250'")
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
+        && str_contains($js, "const SHELL_VERSION = 'insight-studio-v253'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13437,8 +13443,8 @@ check('fix201: date mamuli bold + delta blue arrow/size ek jaisa + CACHE v212 + 
         && str_contains($css, '.pa-date-in{width:100%;box-sizing:border-box;margin:2px 0 8px;font-size:13px;font-weight:500')
         && str_contains($css, '.pa-delta.up{color:#0374d8}')
         && str_contains($css, '.pa-panel .pa-tile .pa-delta{font-size:13px;font-weight:600;line-height:15px;gap:4px}')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v250'")
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v253'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13512,8 +13518,8 @@ check('fix203: stored blob graph correction once, baqi user data + later edit pe
     }
 })());
 check('fix203: CACHE v213 + splash lock', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v250'")
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v253'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13603,8 +13609,8 @@ check('fix204: country/city add-remove Viewers+Followers save permanent, Other l
     }
 })());
 check('fix207: CACHE v217 + splash lock', (function (): bool {
-    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
-        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v250'")
+    return str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
+        && str_contains(file_get_contents(__DIR__ . '/../public/assets/js/app.js'), "const SHELL_VERSION = 'insight-studio-v253'")
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13652,7 +13658,7 @@ check('fix208: days right gap last bar + axis numbers exact viewers+followers', 
     return str_contains($css, '.pa-viewers-bars .pa-axis-label,.pa-followers-bars .pa-axis-label{fill:#595959;font-weight:500}')
         && str_contains($css, '.pa-viewers-bars .pa-axis-label,.pa-followers-bars .pa-axis-label{font-size:21px}')
         && str_contains($db, '_ma_fix208')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix206: Locations Other auto remainder 100 viewers+followers editor', (function (): bool {
@@ -13705,7 +13711,7 @@ check('fix209: seeds exact screenshots (studio ledger, overview 7d, viewers tile
     $db = file_get_contents(__DIR__ . '/../src/Database.php');
     $svc = file_get_contents(__DIR__ . '/../src/ProfileService.php');
     return str_contains($db, 'fix209_studio') && str_contains($svc, "19000")
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix209: stored blob correction once, age/locations untouched, later edit permanent', (function () use ($pdo): bool {
@@ -13817,7 +13823,7 @@ check('fix210: precision toolbar + fine/snap/add-between + axis editors wired', 
         && str_contains($v, 'name="vaxis_total') === false && str_contains($v, 'vaxis_total')
         && str_contains($v, 'faxis_net') && str_contains($v, 'vx_start') && str_contains($v, 'fx_start')
         && str_contains($css, '.pa-precision-btn.on')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13851,7 +13857,7 @@ check('fix212: graph editor reference screenshot overlay + auto-trace exact', (f
         && str_contains($v, 'pa-ref-img') && str_contains($v, 'function isLine')
         && str_contains($v, 'axisTopBot') && str_contains($v, 'Auto-trace exact')
         && str_contains($css, '.pa-ref-img') && str_contains($css, '.pa-ref-trace')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix213: profile pull sync preserves studio/analytics, header latest, board repoint', (function () use ($pdo, $wid, $uid): bool {
@@ -13884,7 +13890,7 @@ check('fix213: profile pull sync preserves studio/analytics, header latest, boar
         && $ref === 'profile:' . $newId . ':0' && $rep['boards_repointed'] === 1
         && str_contains($appJs, '&ajax=1&sync=1&job=')
         && !str_contains($show, 'sync=1')
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix214: prune without sync flag carries analytics blobs (profile73 reset)', (function () use ($pdo, $wid, $uid): bool {
@@ -13902,7 +13908,7 @@ check('fix214: prune without sync flag carries analytics blobs (profile73 reset)
         && $n['analytics_reviewed'] === '{"viewers":"y"}'
         && in_array($oldId, $rep['deleted'], true)
         && !str_contains($idx, 'syncReplace = (($_POST')
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix215: navigation pause par play overlay nahi, sirf user tap-pause par', (function (): bool {
@@ -13913,7 +13919,7 @@ check('fix215: navigation pause par play overlay nahi, sirf user tap-pause par',
         && fmt_views_tile(3456) === '3.5K' && fmt_views_headline(3456) === '3,456' && fmt_views_headline(999) === '999' && fmt_views_headline(1400000) === '1.4M'
         && str_contains($js, 'delete v.dataset.fxUserPaused')
         && str_contains($js, "querySelectorAll('.tk-play, .pf-player-play')")
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250')
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 check('fix216: loading line root khatam + instant navigation - latest tap foran, background abort, soft forms, SW har page cache-first', (function (): bool {
@@ -13927,7 +13933,7 @@ check('fix216: loading line root khatam + instant navigation - latest tap foran,
         && str_contains($js, 'el.requestSubmit()')
         && !str_contains($js, 'pending = { u: u')
         && !str_contains($js, 'location.reload()')
-        && str_contains($sw, "const CACHE = 'insight-studio-v250';")
+        && str_contains($sw, "const CACHE = 'insight-studio-v253';")
         && str_contains($sw, "['/home?tab=foryou', '/home', '/friends', '/inbox', '/dashboard', '/search']")
         && str_contains($sw, 'har app page cache-first SWR')
         && md5_file(__DIR__ . '/../public/app-icons/icon-splash-512.png') === 'f1ec0f1c570c9d09c4b598bf0ea82a05';
@@ -13954,7 +13960,7 @@ check('fix217: max Apify scraping + budget cap + derived analytics, edited prese
       && str_contains($api,'clockworks/tiktok-profile-scraper')===false
       && str_contains($api,'ScrapeAnalytics::PROFILE_ACTOR') && str_contains($api,'fetchComments')
       && str_contains($api,'maxTotalChargeUsd') && str_contains($prof,'$needsNovi = true')
-      && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v250')
+      && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v253')
       && md5_file(__DIR__.'/../public/app-icons/icon-splash-512.png')==='f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13968,7 +13974,7 @@ check('fix218: comments sheet Home Friends Player slide up video shrink, tap vid
       && str_contains($css,'body.fx-comments-open .tk-item-media') && str_contains($css,'scale(.66)')
       && str_contains($js,'fx-comments-video-tap') && str_contains($js,'Add comment...')
       && !str_contains($js.$css.$feed.$player,'Creator Care')
-      && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v250')
+      && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v253')
       && md5_file(__DIR__.'/../public/app-icons/icon-splash-512.png')==='f1ec0f1c570c9d09c4b598bf0ea82a05';
 })());
 
@@ -13984,7 +13990,7 @@ check('fix219: exact graph axis points, views tile, 0h play, Processing/-% , emp
       && str_contains($svg,'cy="104.8"') && str_contains($svg,'>30<') && str_contains($svg,'>0h<')
       && $sec['search'] && $sec['total_viewers']
       && str_contains($view,'Processing...') && str_contains($view,"'-%'") && str_contains($view,'Information will be available once at least 1 query')
-      && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v250');
+      && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v253');
 })());
 
 check('fix220: table/drag graph points not regenerated by untouched typed prefill; Processing numeric ok', (function () use ($wid, $uid): bool {
@@ -14008,7 +14014,7 @@ check('fix220: table/drag graph points not regenerated by untouched typed prefil
     $errs = BoardService::validateAnalysis(['metrics'=>['total_viewers'=>'Processing...']], 28.05);
     $js = (string)file_get_contents(__DIR__.'/../public/assets/js/app.js');
     return $ok1 && $r2['ok'] === true && $vals2 === [1.0,2.0,3.0] && $errs === []
-        && str_contains($js,'syncTyped') && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v250');
+        && str_contains($js,'syncTyped') && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v253');
 })());
 
 
@@ -14032,7 +14038,7 @@ check('fix221: Processing exact small grey, no 0/delta when empty/legacy label',
         && str_contains($css,'.chart-grid{stroke:#b8b8b8; stroke-width:1.4; stroke-dasharray:5 5}')
         && str_contains($view,'Updated in real time.') && str_contains($view,'date only editor-set')
         && str_contains($view,'metrics[total_viewers_mode]') && str_contains($view,'metrics_updated_mode')
-        && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v250');
+        && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v253');
 })());
 
 check('fix222: retention gridlines stop before pct labels, equal real lines', (function (): bool {
@@ -14044,7 +14050,7 @@ check('fix222: retention gridlines stop before pct labels, equal real lines', (f
         && !str_contains($svg, 'x2="630"')
         && str_contains($svg, '>100%</text>') && str_contains($svg, '>50%</text>')
         && substr_count($likes, 'x2="562"') === 3 && !str_contains($likes, 'x2="630"')
-        && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v250');
+        && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v253');
 })());
 
 check('fix222: trend note tick/untick persists, auto height', (function () use ($wid, $uid): bool {
@@ -14074,7 +14080,7 @@ check('fix223: editor form passthrough trend note + updated mode', (function ():
     return str_contains($idx, "'trend_note_visible_present' => trim(\$_POST['trend_note_visible_present'] ?? '')")
         && str_contains($idx, "'trend_note_visible' => trim(\$_POST['trend_note_visible'] ?? '')")
         && str_contains($idx, "'metrics_updated_mode' => trim(\$_POST['metrics_updated_mode'] ?? '')")
-        && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v250');
+        && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'),'insight-studio-v253');
 })());
 
 check('fix223: traffic 0% rows + saved popup 1s + likes sharp spikes', (function () use ($wid, $uid): bool {
@@ -14108,7 +14114,7 @@ check('fix224: analytics thumbnail fixed portrait box cover crop profile exact',
         && str_contains($css, '.bp-delta-ic{display:inline-grid; place-items:center; flex:0 0 auto; width:13px; height:13px;')
         && str_contains($css, 'background:#0374d8; color:#fff; font-size:9px;')
         && str_contains($css, '.bp-delta-lbl{font-weight:500; color:#a0a4a8}')
-        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains(file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix225: delta empty hide auto height, retention lead one line, top words later second line', (function () use ($wid, $uid): bool {
@@ -14135,7 +14141,7 @@ check('fix225: delta empty hide auto height, retention lead one line, top words 
         && str_contains($css, '.bp-ret-card .bp-lead{font-size:clamp(13px,3.55vw,14px); line-height:1.32}')
         && str_contains($view, 'bp-topwords-empty')
         && str_contains($css, '.bp-eng-card .bp-topwords-empty{font-size:clamp(12.5px,3.31vw,13px); line-height:1.5}')
-        && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'), 'insight-studio-v250');
+        && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'), 'insight-studio-v253');
 })());
 
 check('fix226: likes subheading gap time labels exact', (function (): bool {
@@ -14143,7 +14149,7 @@ check('fix226: likes subheading gap time labels exact', (function (): bool {
     return str_contains($css, '.bp-likes-card .bp-sub{font-size:clamp(12.5px,3.31vw,13px); line-height:1.42; margin-top:14px}')
         && str_contains($css, '.bp-likes-card .bp-scrub{margin-top:-6px}')
         && str_contains($css, '.bp-likes-card .bp-scrub-labels{margin-left:9px; margin-right:40px; font-size:12px}')
-        && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'), 'insight-studio-v250');
+        && str_contains((string)file_get_contents(__DIR__.'/../public/sw.js'), 'insight-studio-v253');
 })());
 
 
@@ -14155,7 +14161,7 @@ check('fix228: delta inputs full keyboard (no numeric keypad) + signed parse', (
         && !str_contains($new, 'name="total_viewers_delta" type="text" inputmode=')
         && parse_human('+1400') === 1400.0 && parse_human('-1400') === -1400.0
         && parse_human('+1.4K') === 1400.0 && parse_human('-1.4K') === -1400.0
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 // --- fix229 (2026-12-16): delta circle minimum up align ---
@@ -14165,7 +14171,7 @@ check('fix229: delta circle mamuli 2px upar, blue number ki line mein equal', (f
         && str_contains($css, 'flex:0 0 auto; width:13px')
         && !str_contains($css, 'margin-right:4px; vertical-align:-2px}')
         && str_contains($css, '.pa-delta{font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:4px;')
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 // --- fix230 (2026-12-16): delta text/heading/number + skeleton slide ---
@@ -14178,7 +14184,7 @@ check('fix230: delta text chota qareeb, heading bada, number bold, skeleton slid
         && str_contains($css, 'html.fx227-board-loading .board-page{animation:fx124-slide .28s ease-out}')
         && str_contains($css, '.fx124-skel.fx138-board-skel .b{animation:none}')
         && str_contains($js, 'skeleton(true, 1000);')
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 
@@ -14195,7 +14201,7 @@ check('fix231: insights resolver SPA (blue line khatam), board back right slide'
         && str_contains($js, "document.querySelector('.board-page') && !/^\\/boards\\/\\d+$/.test(u.pathname)) goSlideBack(u, false);")
         && !str_contains($js, 'goStudioBack')
         && str_contains($css, '.fx231-back-ov.out{transform:translateX(100%)}')
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250');
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253');
 })());
 
 // --- fix232 (2026-12-16): profile editor auto-reopen root ---
@@ -14210,7 +14216,7 @@ check('fix232: Save replaceState + saved token editor URL kabhi nahi + editor ca
         && str_contains($js, 'function fx232Heal()')
         && str_contains($sw, 'Editor Mode page cache mein kabhi store nahi')
         && str_contains($idx, "header('Cache-Control: no-store');")
-        && str_contains($sw, 'insight-studio-v250');
+        && str_contains($sw, 'insight-studio-v253');
 })());
 
 // --- fix233 (2026-12-16): More insights 404 root ---
@@ -14233,7 +14239,7 @@ check('fix233: More insights kabhi 404 nahi - resolver hamesha, stale profile/bo
         && str_contains($idx, 'fix233: purani cached page ka direct /boards/{id} link stale')
         && str_contains($sw, 'fix233: More insights resolver + board page cache-first NAHI')
         && str_contains($js, "fin.searchParams.delete('__fxfresh')")
-        && str_contains($sw, 'insight-studio-v250');
+        && str_contains($sw, 'insight-studio-v253');
 })());
 
 // --- fix234 (2026-12-16): skeleton overlap + delta minimum ---
@@ -14261,7 +14267,7 @@ check('fix235: app open For You selected, stale STEM kabhi nahi; Save 419 par fr
         && str_contains($js, 'function fx235ForYou()')
         && str_contains($js, 'res.status === 419')
         && str_contains($js, 'var fx235Post = function ()')
-        && str_contains($sw, 'insight-studio-v250');
+        && str_contains($sw, 'insight-studio-v253');
 })());
 
 // --- fix237 (2026-12-16): Likes progress line left se graph barabar ---
@@ -14270,7 +14276,7 @@ check('fix237: progress thumb centre graph left edge par, right unchanged', (fun
     $sw = (string)file_get_contents(__DIR__ . '/../public/sw.js');
     return str_contains($css, '.bp-likes-card .bp-range{height:4px; margin:10px 40px 0 calc(1.5625% - 14px); width:calc(98.4375% - 26px)')
         && !str_contains($css, 'margin:10px 40px 0 18px')
-        && str_contains($sw, 'insight-studio-v250');
+        && str_contains($sw, 'insight-studio-v253');
 })());
 
 
@@ -14325,7 +14331,7 @@ check('fix237: progress thumb centre graph left edge par, right unchanged', (fun
         && str_contains($backupSrc, "backup has no active access key")
         && str_contains($authSrc, "envv('OWNER_ACCESS_KEY_HASH'")
         && str_contains($authSrc, 'hash_equals($restoreHash')
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250'));
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253'));
     if ($prevRepo === null) { unset($_SERVER['BACKUP_REPO_URL']); putenv('BACKUP_REPO_URL'); }
     else { $_SERVER['BACKUP_REPO_URL'] = $prevRepo; putenv('BACKUP_REPO_URL=' . $prevRepo); }
     if ($prevHash === null) { unset($_SERVER['OWNER_ACCESS_KEY_HASH']); putenv('OWNER_ACCESS_KEY_HASH'); }
@@ -14418,7 +14424,7 @@ check('fix237: progress thumb centre graph left edge par, right unchanged', (fun
         && str_contains($feed, '21600')
         && str_contains($inbox, 'function ensureReady')
         && !str_contains($inbox, 'shuffle($pool)')
-        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v250'));
+        && str_contains((string)file_get_contents(__DIR__ . '/../public/sw.js'), 'insight-studio-v253'));
     FeedService::$readySpawnDisabled = false;
     if ($prevRepo === null) { unset($_SERVER['BACKUP_REPO_URL']); putenv('BACKUP_REPO_URL'); }
     else { $_SERVER['BACKUP_REPO_URL'] = $prevRepo; putenv('BACKUP_REPO_URL=' . $prevRepo); }
@@ -14433,7 +14439,7 @@ check('fix240: settings/admin/login routes SPA, logout soft, editor prerender', 
         && str_contains($js, "a.getAttribute('href') === '/logout'")
         && str_contains($js, 'fx240PrerenderEditor')
         && str_contains($js, "sc.type = 'speculationrules'")
-        && str_contains($sw, 'insight-studio-v250');
+        && str_contains($sw, 'insight-studio-v253');
 })());
 check('fix240: login/fetch/generate/backup forms soft submit, login-final soft swap', (function (): bool {
     $js = (string)file_get_contents(__DIR__ . '/../public/assets/js/app.js');
@@ -14448,6 +14454,43 @@ check('fix240: weekly bundle sync soft login/page par bhi, prefetch profile pehl
         && str_contains($js, 'urls.slice(0, 14)');
 })());
 
+// --- fix241 (2026-12-16): loading mein Key metrics/Updated hide ---
+check('fix241: skeleton card mein heading text nahi, sirf white blank spacing exact', (function (): bool {
+    $js = (string)file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    $css = (string)file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    $sw = (string)file_get_contents(__DIR__ . '/../public/sw.js');
+    return str_contains($js, "'<h2 class=\"fx234-km\">&nbsp;</h2><p class=\"fx234-upd\">&nbsp;</p>'")
+        && !str_contains($js, 'fxKm') && !str_contains($js, 'fxUpd')
+        && str_contains($css, '.fx234-km{margin:0;font-size:clamp(16px,4.6vw,19px);font-weight:600;color:var(--text);visibility:hidden}')
+        && str_contains($css, '.fx234-upd{margin:2px 0 0;font-size:clamp(11.5px,3.1vw,12.5px);font-weight:500;color:var(--muted2,#8a8a8a);visibility:hidden}')
+        && str_contains($sw, 'insight-studio-v253');
+})());
+
+
+// --- fix242 (2026-12-16): loading underline mamuli patli ---
+check('fix242: skeleton underline 2.5px, KM hide barqarar (fix243 supersede: loaded bhi 2.5)', (function (): bool {
+    $css = (string)file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    $sw = (string)file_get_contents(__DIR__ . '/../public/sw.js');
+    return str_contains($css, '.fx234-tabs a{padding:8px 11px 10.5px;')
+        && str_contains($css, 'border-bottom:2.5px solid transparent;margin-bottom:-1px}')
+        && str_contains($css, '.fx234-km{margin:0;')
+        && str_contains($sw, 'insight-studio-v253');
+})());
+
+// --- fix243 (2026-12-16): tabs exact same loading/loaded, crop-fit ---
+check('fix243: skeleton tabs clone nahi, asal tabs transparent strip, crop-fit boxes', (function (): bool {
+    $js = (string)file_get_contents(__DIR__ . '/../public/assets/js/app.js');
+    $css = (string)file_get_contents(__DIR__ . '/../public/assets/css/app.css');
+    $sw = (string)file_get_contents(__DIR__ . '/../public/sw.js');
+    return str_contains($js, 'fx243-crop')
+        && str_contains($js, "document.querySelector('.board-page .bp-tabs')")
+        && str_contains($js, "document.querySelector('.board-page .bp-km-card')")
+        && str_contains($js, "document.querySelectorAll('.board-page .bp-km-cell')")
+        && str_contains($css, '.fx124-skel.fx138-board-skel.fx243-crop{top:0;background:transparent')
+        && str_contains($css, '.board-page .bp-tabs a{padding:8px 11px 10.5px;')
+        && str_contains($css, '.bp-tab-ink{position:absolute; bottom:-1px; left:0; width:0; height:2.5px;')
+        && str_contains($sw, 'insight-studio-v253');
+})());
 
 echo "\n{$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
@@ -14458,7 +14501,7 @@ check('fix236: skeleton/page slide khatam, full opaque overlay tabs clear', (fun
     $sw = (string)file_get_contents(__DIR__ . '/../public/sw.js');
     return str_contains($css, '.fx124-skel.fx138-board-skel{animation:none;transform:none;left:0;right:0')
         && str_contains($css, 'html.fx227-board-loading .board-page{animation:none;transform:none}')
-        && str_contains($sw, 'insight-studio-v250');
+        && str_contains($sw, 'insight-studio-v253');
 })());
 
 

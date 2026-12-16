@@ -167,7 +167,9 @@
 // fix237: likes progress line left equal - v247.
 // fix239: home friends inbox always ready - v249 (app.js SHELL_VERSION bump only).
 // fix240: instant stored + loading line har route se khatam - v250.
-const SHELL_VERSION = 'insight-studio-v250';
+// fix241: loading mein Key metrics/Updated lines hide, white blank - v251.
+// fix243: tabs exact same loading/loaded (real tabs show, crop-fit boxes) - v253.
+const SHELL_VERSION = 'insight-studio-v253';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -3412,23 +3414,85 @@ window.__fxPageInit = function (isBack) {
     // 80x107.1, posted 187.9x17, 5 stat circles 20x20 + labels
     // 33.7x16.6, tabs + Key metrics heading/updated real text
     // visible, white card tiles 167x93.5 (2+2+1) + chart box.
-    // fix234: tabs + Key metrics heading skeleton ke ANDAR clear text
-    // (DOM se clone, selected tab/updated text exact) - peeche wale
-    // page ke tabs/heading se overlap/merge kabhi nahi.
-    var fxTabs = '', fxKm = 'Key metrics', fxUpd = 'Updated in real time.';
+    // fix234: tabs skeleton ke ANDAR clear text (DOM se clone,
+    // selected tab exact) - peeche wale page ke tabs se
+    // overlap/merge kabhi nahi.
+    // fix241 (user 2026-12-16): loading ke dauran Key metrics +
+    // Updated in real time. lines NA show hon - card mein sirf
+    // white blank jagah, heading load khatam hone par data ke
+    // saath aaye. Khali h2/p sirf exact spacing ke liye hain taake
+    // tiles apni jagah se na hilen.
+    var fxTabs = '';
     if (hero) {
       var tEl = document.querySelector('.board-page .bp-tabs');
       if (tEl) fxTabs = tEl.innerHTML;
-      var uEl = document.querySelector('.bp-km-card .bp-updated');
-      if (uEl && uEl.textContent.trim()) fxUpd = uEl.textContent.trim();
     }
     if (!fxTabs) fxTabs = '<a>Inspiration</a><a class="on">Overview</a><a>Viewers</a><a>Engagement</a>';
-    s.innerHTML = hero
+    // fix243 (user 2026-12-16 crop-fit): duplicate tabs clone loaded
+    // tabs se alag dikhta tha (board padding na hone se ~37 shot px
+    // left, ~10px neeche, underline moti) - loading ke baad screen
+    // cut/swap lagta tha. Ab skeleton tabs ko chhoota hi nahi: tabs
+    // strip transparent hai, peeche wale ASAL tabs (wahi DOM, wahi
+    // underline) exact same dikhte hain, koi animation/loading nahi.
+    // Grey boxes user ke crop ki tarah measured rects par fit hain:
+    // upar crop = thumbnail + posted date + 5 icons/quantities,
+    // neeche crop = Key metrics card ke andar 5 tiles + graph slot
+    // (card ke exact rect ke andar, sides se bahar nahi). Key
+    // metrics/Updated white card panel ke peeche hide (fix241).
+    var fxCrop = '';
+    if (hero) {
+      try {
+        var R = function (el) { return el ? el.getBoundingClientRect() : null; };
+        var tabsR = R(document.querySelector('.board-page .bp-tabs'));
+        var thumbR = R(document.querySelector('.board-page .bp-thumb'));
+        var cardR = R(document.querySelector('.board-page .bp-km-card'));
+        var headR = R(document.querySelector('.board-page .bp-head'));
+        if (tabsR && thumbR && cardR && tabsR.width > 0 && thumbR.width > 0 && cardR.width > 0) {
+          var px = function (n) { return Math.round(n * 10) / 10 + 'px'; };
+          var box = function (cls, l, t, w, h) {
+            return '<div class="' + cls + '" style="left:' + px(l) + ';top:' + px(t) + ';width:' + px(w) + ';height:' + px(h) + '"></div>';
+          };
+          var headB = headR ? headR.bottom : 54;
+          fxCrop += box('fx243-panel', 0, headB, window.innerWidth, Math.max(0, tabsR.top - headB));
+          fxCrop += box('fx243-b', thumbR.left, thumbR.top, thumbR.width, thumbR.height);
+          var postedR = R(document.querySelector('.board-page .bp-posted'));
+          if (postedR && postedR.width > 0) {
+            fxCrop += box('fx243-b', postedR.left + postedR.width / 2 - 93.95, postedR.top + postedR.height / 2 - 8.5, 187.9, 17);
+          }
+          var counts = document.querySelectorAll('.board-page .bp-count');
+          var centres = [];
+          counts.forEach(function (c) {
+            var ic = R(c.querySelector('.bp-count-ic')), num = R(c.querySelector('.bp-count-num'));
+            if (ic && ic.width > 0) {
+              centres.push(ic.left + ic.width / 2);
+              fxCrop += box('fx243-b fx243-circle', ic.left + ic.width / 2 - 10, ic.top + ic.height / 2 - 10.05, 20, 20.1);
+              if (num && num.width > 0) fxCrop += box('fx243-b', ic.left + ic.width / 2 - 16.85, num.top + num.height / 2 - 8.3, 33.7, 16.6);
+            }
+          });
+          for (var di = 0; di + 1 < centres.length; di++) {
+            var ic0 = R(counts[di].querySelector('.bp-count-ic'));
+            fxCrop += box('fx243-div', (centres[di] + centres[di + 1]) / 2, ic0.top + ic0.height / 2 - 16, 1, 32);
+          }
+          // tabs strip (tabsR.top..bottom) bilkul transparent - asal tabs.
+          fxCrop += box('fx243-panel', 0, tabsR.bottom, window.innerWidth, Math.max(0, cardR.top - tabsR.bottom));
+          fxCrop += box('fx243-card', cardR.left, cardR.top, cardR.width, cardR.height);
+          document.querySelectorAll('.board-page .bp-km-cell').forEach(function (cell) {
+            var cr = R(cell);
+            if (cr && cr.width > 0) fxCrop += box('fx243-b fx243-tile', cr.left, cr.top, cr.width, cr.height);
+          });
+          var chartR = R(document.querySelector('.board-page [data-km-chart]:not([hidden])'));
+          if (chartR && chartR.width > 0) fxCrop += box('fx243-b fx243-tile', chartR.left, chartR.top, chartR.width, chartR.height);
+          fxCrop += '<div class="fx243-panel" style="left:0;right:0;top:' + px(cardR.bottom) + ';bottom:0"></div>';
+        }
+      } catch (e) { fxCrop = ''; }
+    }
+    if (fxCrop) s.className += ' fx243-crop';
+    s.innerHTML = fxCrop ? fxCrop : hero
       ? '<div class="fx227-top"><div class="b hero"></div><div class="b posted"></div>' +
         '<div class="fx227-stats">' +
         '<div><i></i><span></span></div><div><i></i><span></span></div><div><i></i><span></span></div><div><i></i><span></span></div><div><i></i><span></span></div>' +
         '</div><nav class="fx234-tabs" aria-hidden="true">' + fxTabs + '</nav></div><div class="fx227-card">' +
-        '<h2 class="fx234-km">' + fxKm + '</h2><p class="fx234-upd">' + fxUpd + '</p>' +
+        '<h2 class="fx234-km">&nbsp;</h2><p class="fx234-upd">&nbsp;</p>' +
         '<div class="row fx234-tiles"><div class="b"></div><div class="b"></div></div>' +
         '<div class="row"><div class="b"></div><div class="b"></div></div>' +
         '<div class="row fx227-one"><div class="b"></div></div><div class="b wide"></div></div>'
