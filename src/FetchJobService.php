@@ -630,7 +630,14 @@ final class FetchJobService {
                 // the photo, so its dimensions ARE the content's true
                 // aspect — capture those instead.
                 if ($stored !== null) {
-                    $dims = VideoDims::probeFile($stored);
+                    // fix250: dims nice-to-have hain, fetch ka hissa
+                    // nahi - missing class/probe error kabhi completed
+                    // download ko failed job na banaye (pool worker
+                    // mein VideoDims require missing thi, har pool
+                    // job isi par mar raha tha, Home khaali tha).
+                    try {
+                        $dims = class_exists('VideoDims') ? VideoDims::probeFile($stored) : null;
+                    } catch (Throwable) { $dims = null; }
                     if ($dims !== null) { $v['video_width'] = $dims[0]; $v['video_height'] = $dims[1]; }
                 }
                 if (empty($v['video_width']) && !empty($v['is_photo']) && ($v['cover_path'] ?? '') !== '') {

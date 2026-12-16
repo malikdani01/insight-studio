@@ -420,6 +420,24 @@ CREATE TABLE IF NOT EXISTS avatar_backfill_results (
   FOREIGN KEY (run_id) REFERENCES avatar_backfill_runs(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS home_link_runs (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  workspace_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  status ENUM('running','finished','failed') NOT NULL DEFAULT 'running',
+  total INT NOT NULL DEFAULT 0,
+  done INT NOT NULL DEFAULT 0,
+  failed INT NOT NULL DEFAULT 0,
+  links TEXT NOT NULL,
+  results TEXT NOT NULL,
+  error VARCHAR(512) NOT NULL DEFAULT '',
+  started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_at TIMESTAMP NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_home_link_runs_ws (workspace_id, id),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS remember_tokens (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id BIGINT UNSIGNED NOT NULL,

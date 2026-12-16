@@ -502,6 +502,28 @@ CREATE TABLE IF NOT EXISTS video_warmups (
 );
 CREATE INDEX IF NOT EXISTS idx_video_warmups_ws_day ON video_warmups(workspace_id, day, started_at);
 
+-- fix251 (2026-12-16) — Admin 10 video links Home setup: ek run =
+-- admin ke paste kiye hue (zyada se zyada 10) TikTok video links.
+-- Worker har link fetch+download karke Home/Friends weekly set bana
+-- deta hai; per-link result isi row ke results JSON mein likha jata
+-- hai taake Admin -> Feed page par live progress dikhe.
+CREATE TABLE IF NOT EXISTS home_link_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','finished','failed')),
+  total INTEGER NOT NULL DEFAULT 0,
+  done INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0,
+  links TEXT NOT NULL DEFAULT '',
+  results TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  finished_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_home_link_runs_ws ON home_link_runs(workspace_id, id);
+
 CREATE TABLE IF NOT EXISTS remember_tokens (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

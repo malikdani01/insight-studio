@@ -38,6 +38,7 @@ require __DIR__ . '/../src/FeedWarmupService.php';
 require __DIR__ . '/../src/InboxService.php';
 require __DIR__ . '/../src/PoolService.php';
 require __DIR__ . '/../src/FetchJobService.php';
+require __DIR__ . '/../src/HomeLinksService.php';
 require __DIR__ . '/../src/SearchService.php';
 require __DIR__ . '/../src/View.php';
 
@@ -2264,6 +2265,8 @@ if ($path === '/admin/feed' && $method === 'GET') {
         'avatarBackfillRun' => $avatarRun48,
         'avatarBackfillResults' => $avatarRun48 !== null ? ProfileService::avatarBackfillRunResults((int)$avatarRun48['id']) : [],
         'warmupStatus' => $warmupStatus,
+        // fix251: Admin 10-links Home setup — latest run + progress.
+        'homeLinksRun' => HomeLinksService::latestRun($wid),
         'active' => 'settings'], 'Feed settings');
     exit;
 }
@@ -2271,7 +2274,33 @@ if ($path === '/admin/feed' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin']);
     Csrf::requireValid();
     $action = (string)($_POST['action'] ?? 'save');
-    if ($action === 'regen_home') {
+    if ($action === 'home_links_fetch') {
+        // fix251: Admin 10 video links -> fetch + download + Home/
+        // Friends set setup (background worker, sequential). User ka
+        // system: links paste karo, Fetch videos click karo, wohi
+        // 10 videos Home par instantly play hon — profile fetch se
+        // koi lena dena nahi.
+        $parsed = HomeLinksService::parseLinks((string)($_POST['home_video_links'] ?? ''));
+        if ($parsed['links'] === []) {
+            flash('err', 'Koi valid TikTok video link nahi mila — ek line mein ek video link paste karo (zyada se zyada 10).');
+        } else {
+            $started = HomeLinksService::startRun($wid, (int)$user['id'], $parsed['links']);
+            if (!($started['ok'] ?? false)) {
+                flash('err', 'Fetch worker start nahi ho saka — kuch download nahi hua. Dobara try karo.');
+            } elseif (!empty($started['already'])) {
+                flash('ok', 'Ek fetch pehle se chal raha hai — neeche us ki live progress dekho, doosra start nahi kiya.');
+            } else {
+                $msg = count($parsed['links']) . ' video link(s) fetch ho rahe hain (background mein, ek ek karke) — data, cover, avatar, music cover aur video file download hogi, phir wohi videos Home/Friends set ban jayengi. Progress neeche dekho; page reload karne se update milega.';
+                if ($parsed['extra'] > 0) $msg .= ' Sirf pehle 10 liye gaye, ' . $parsed['extra'] . ' extra chhod diye.';
+                if ($parsed['invalid'] !== []) $msg .= ' Invalid lines skip: ' . implode(', ', array_slice($parsed['invalid'], 0, 3)) . (count($parsed['invalid']) > 3 ? '…' : '');
+                flash('ok', $msg);
+            }
+            try {
+                Audit::log($wid, (int)$user['id'], 'feed.home_links_fetch', 'feed', (int)($started['run_id'] ?? 0),
+                    count($parsed['links']) . ' links');
+            } catch (Throwable) {}
+        }
+    } elseif ($action === 'regen_home') {
         FeedService::regenerateDay($wid, 'home');
         flash('ok', "Today's Home feed was re-shuffled.");
     } elseif ($action === 'regen_friends') {

@@ -11,6 +11,58 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
 
 <?php include __DIR__ . '/_nav.php'; ?>
 
+<?php /* fix251 — Admin 10 video links Home setup (user ka system,
+   sab se upar): 10 TikTok video links paste karo, Fetch videos
+   click karo — har video full data (caption, counts, cover, author
+   avatar, music + music cover) ke saath fetch + video file
+   download hogi, aur wohi 10 videos Home/Friends ka set ban
+   jayengi: Home open karte hi instantly play, scrolling reels.
+   Profile fetch se koi lena dena nahi — Home/Friends hamesha
+   ready. Run background mein sequential chalta hai; progress +
+   per-link result yahin dikhta hai. */ ?>
+<?php $hlr = $homeLinksRun ?? null; ?>
+<div class="card">
+  <h3>Home videos — 10 video links fetch karo</h3>
+  <p class="small">10 TikTok <b>video links</b> paste karo (ek line mein ek link), phir <b>Fetch videos</b> click karo. Har video ka full data fetch hoga — caption, counts, cover, author avatar, music cover — aur video file download hogi. Phir wohi 10 videos <b>Home + Friends</b> ka set ban jayengi: app open karte hi instantly play, scrolling karke dekh sakte ho. Profile fetch ho ya na ho, key nayi ho ya purani, deploy ho ya na ho — ye 10 videos hamesha load rahengi (is week ka set; naye links doge to set badal jayega).</p>
+  <form method="post" action="/admin/feed" style="margin-bottom:12px">
+    <input type="hidden" name="csrf" value="<?= e(Csrf::token()) ?>">
+    <label for="home_video_links"><b>10 video links (ek line mein ek)</b></label><br>
+    <textarea id="home_video_links" name="home_video_links" rows="10" style="width:100%;margin-top:6px" placeholder="https://www.tiktok.com/@username/video/1234567890&#10;https://vm.tiktok.com/xxxxxxx/&#10;... kul 10 links"><?= e($hlr !== null && is_array($hlr['links'] ?? null) ? implode("\n", array_map('strval', $hlr['links'])) : '') ?></textarea>
+    <p style="margin-top:10px"><button type="submit" name="action" value="home_links_fetch">Fetch videos</button></p>
+  </form>
+  <?php if ($hlr !== null): ?>
+  <div style="border:1px solid var(--hatch-widget-border, #ddd);border-radius:8px;padding:10px">
+    <p class="small"><b>Latest fetch</b><br>
+    <?php if (($hlr['status'] ?? '') === 'running'): ?>
+      <b style="color:#92400e">Running</b> since <?= e((string)($hlr['started_at'] ?? '')) ?> — <?= (int)($hlr['done'] ?? 0) + (int)($hlr['failed'] ?? 0) ?> / <?= (int)($hlr['total'] ?? 0) ?> done (ok <?= (int)($hlr['done'] ?? 0) ?> · failed <?= (int)($hlr['failed'] ?? 0) ?>). Ek ek karke fetch+download ho raha hai — page reload karke progress dekho. Khatam hote hi wohi videos Home/Friends par instantly play hongi.
+    <?php elseif (($hlr['status'] ?? '') === 'finished'): ?>
+      <b>Finished</b><?php if (($hlr['finished_at'] ?? '') !== ''): ?> at <?= e((string)$hlr['finished_at']) ?><?php endif; ?> — <?= (int)($hlr['done'] ?? 0) ?> / <?= (int)($hlr['total'] ?? 0) ?> videos fetch ho gayin (failed <?= (int)($hlr['failed'] ?? 0) ?>). Home/Friends par wohi videos set hain — app close/reopen karke check karo, instantly play honi chahiye.
+    <?php else: ?>
+      <b style="color:#b91c1c">Failed</b><?php if (($hlr['finished_at'] ?? '') !== ''): ?> at <?= e((string)$hlr['finished_at']) ?><?php endif; ?> — ok <?= (int)($hlr['done'] ?? 0) ?> · failed <?= (int)($hlr['failed'] ?? 0) ?><?php if (($hlr['error'] ?? '') !== ''): ?> · <?= e((string)$hlr['error']) ?><?php endif; ?>. Purana Home set waisa hi hai — links check karke dobara Fetch karo.
+    <?php endif; ?></p>
+    <?php $hlResults = is_array($hlr['results'] ?? null) ? $hlr['results'] : []; ?>
+    <?php if ($hlResults !== []): ?>
+    <div style="overflow-x:auto;max-height:340px;overflow-y:auto">
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="text-align:left"><th>#</th><th>Author</th><th>Result</th><th>Downloaded</th><th>Detail</th></tr></thead>
+      <tbody>
+      <?php foreach ($hlResults as $i => $r): ?>
+        <tr style="border-top:1px solid var(--hatch-widget-border, #ddd)">
+          <td><?= (int)$i + 1 ?></td>
+          <td><?= e((string)($r['author'] ?? '')) ?></td>
+          <td><?= e((string)($r['status'] ?? '')) ?><?php if (($r['source'] ?? '') !== ''): ?> <span class="small">(<?= e((string)$r['source']) ?>)</span><?php endif; ?></td>
+          <td><?= !empty($r['downloaded']) ? 'yes' : 'no' ?></td>
+          <td class="small"><?= e((string)($r['detail'] ?? '')) ?></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+    </div>
+    <?php endif; ?>
+  </div>
+  <?php endif; ?>
+</div>
+
 <div class="card">
   <h3>Today's picks (<?= e(date('Y-m-d')) ?>)</h3>
   <p>Home: <b><?= (int)(($home ?? [])['count'] ?? 0) ?> reels</b> · Friends: <b><?= (int)(($friends ?? [])['count'] ?? 0) ?> reels</b></p>

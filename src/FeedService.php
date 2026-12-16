@@ -247,6 +247,33 @@ final class FeedService {
         return true;
     }
 
+    /** fix251: Admin 10-links fetch — fetched items ko current week
+        ka Home/Friends set BANA do (force replace, storeReadyHomeSet
+        ki tarah "active bara hai to chhodo" nahi: user ne khud ye
+        videos chuni hain). Set aaj se 7 din ka hota hai; us ke baad
+        weekly pool rotation wapas (ya admin naye 10 links de de).
+        Sirf usable (playable, non-own, deduped) items, zyada se
+        zyada HOME_SET_COUNT. Returns set mein gayi videos ki count;
+        0 par purana set untouched rehta hai. */
+    public static function replaceHomeSet(int $wsId, array $items, ?string $day = null): int {
+        $day ??= date('Y-m-d');
+        $items = array_slice(self::usableHomeItems($items), 0, self::HOME_SET_COUNT);
+        if ($items === []) return 0;
+        $accounts = [];
+        foreach ($items as $it) {
+            $u = strtolower(trim((string)($it['author_username'] ?? '')));
+            if ($u !== '' && !in_array($u, $accounts, true)) $accounts[] = $u;
+        }
+        $end = date('Y-m-d', strtotime($day . ' +' . (self::HOME_SET_DAYS - 1) . ' days'));
+        Database::pdo()->prepare(
+            'INSERT INTO feed_home_sets (workspace_id, set_start, set_end, accounts, payload) VALUES (?,?,?,?,?)
+             ON CONFLICT(workspace_id, set_start) DO UPDATE SET
+             set_end=excluded.set_end, accounts=excluded.accounts, payload=excluded.payload')
+            ->execute([$wsId, $day, $end, json_encode($accounts), json_encode(array_values($items))]);
+        self::invalidateToday($wsId, $day);
+        return count($items);
+    }
+
     private static function canonicalReadyWorkspace(int $wsId): ?int {
         try {
             $ids = Database::pdo()->query('SELECT id FROM workspaces ORDER BY id ASC')
@@ -426,8 +453,13 @@ final class FeedService {
             $st->execute([$wsId]);
             foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $live[(string)$u] = true;
             $recentFail = [];
+            // fix250: worker_error* SYSTEM ki ghalti hai (maslan
+            // missing class), account ki nahi - deploy/fix ke baad
+            // woh accounts 30 minute skip nahi honay chahiye, warna
+            // fix live honay ke baad bhi Home khaali rehta hai.
             $st = Database::pdo()->prepare(
                 "SELECT LOWER(username) FROM fetch_jobs WHERE workspace_id=? AND status='failed'
+                 AND COALESCE(error,'') NOT LIKE 'worker_error%'
                  AND updated_at >= datetime('now','-30 minutes')");
             $st->execute([$wsId]);
             foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $recentFail[(string)$u] = true;

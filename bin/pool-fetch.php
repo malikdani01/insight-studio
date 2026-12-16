@@ -41,6 +41,13 @@ require __DIR__ . '/../src/ApifyClient.php';
 require __DIR__ . '/../src/TikWmClient.php';
 require __DIR__ . '/../src/YtDlpDownload.php';
 require __DIR__ . '/../src/ThumbnailStore.php';
+// fix250 ROOT: runJob download success par VideoDims::probeFile()
+// bulata hai - ye require missing thi, is liye har pool job jiska
+// top video download ho jata tha class-not-found par FAILED ho
+// jata tha, auto-generate kabhi nahi hota tha, pool profiles zero
+// aur Home/Friends hamesha khaali. fetch-worker.php mein ye line
+// pehle se thi (own profile fetch is liye theek chalta tha).
+require __DIR__ . '/../src/VideoDims.php';
 require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';
 // fix64 — same missing require as bin/fetch-worker.php: pool jobs run
@@ -76,6 +83,12 @@ foreach ($jobs as $job) {
     $pid = PoolService::generateCompletedJob($wsId, $id);
     if ($pid !== null) {
         error_log('Insight Studio pool fetch: @' . $username . ' auto-generated as profile ' . $pid);
+        // fix250: har generated pool profile ke foran baad Home set
+        // top-up/heal - videos 1,2,3... karke Home/Friends par
+        // aati jayen, saari 10 complete honay tak khaali na rahe.
+        // Spawn disabled: yahi worker queue drain kar raha hai.
+        FeedService::$readySpawnDisabled = true;
+        FeedService::ensureAlwaysReady($wsId);
     } else {
         error_log('Insight Studio pool fetch: @' . $username . ' auto-generate SKIPPED (job left complete — Generate it by hand)');
     }
