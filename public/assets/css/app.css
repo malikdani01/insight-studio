@@ -2752,7 +2752,9 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
    (91.0 x 13.5). Who-dim stays 15/500 (real "· 10-19 ·" 52.0 x 10.5). */
 .tk-who{font-size:16px;font-weight:700;margin:0 0 4px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
 .tk-who-dim{font-weight:500;color:rgba(255,255,255,.85)}
-.tk-verified{color:#20d5ec;font-size:13px}
+/* fix253: blue circle + white tick badge, 12px (real badge
+   27x26 shot px / 2.288), cap-height ke saath align. */
+.tk-verified{width:12px;height:12px;vertical-align:-.5px;margin-left:.5px;flex:none}
 .tk-photo-mark{font-size:13px}
 /* fix82 (2026-12-10): caption 14 -> 15px/400 — real "Now he's my
    husband" ink 148.2 x 13.6 CSS matches 15/400 (150.5 x 13.5), not

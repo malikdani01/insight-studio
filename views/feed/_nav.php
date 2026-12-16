@@ -15,7 +15,11 @@ $navDark = !empty($navDark);
 $profileId = $profileId ?? null;
 $unreadBadge = (string)($unreadBadge ?? '');
 $navStatic = !empty($navStatic);
-$profileHref = $profileId !== null ? '/profiles/' . (int)$profileId : '/boards/new?tab=profile';
+// fix252: Profile hamesha /profile resolver — render-time baked id
+// stale ho sakta tha (cached Home copy / profile row us waqt missing)
+// aur tap Studio Panel fetch form par chala jata tha. Resolver
+// tap-time par own fetched profile resolve karta hai.
+$profileHref = '/profile';
 $navItem = function (string $key, string $href, string $label, string $icon) use ($navActive): string {
     $on = $navActive === $key ? ' on' : '';
     return '<a class="tk-nav-item' . $on . '" href="' . e($href) . '">' . $icon . '<span>' . e($label) . '</span></a>';

@@ -118,14 +118,21 @@ final class PoolService {
         $st->execute([$wsId]);
         $have = [];
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $have[strtolower((string)$u)] = true;
-        $ins = null;
+        $missing = [];
         foreach (self::ACCOUNTS as [$username, $source]) {
-            if (isset($have[strtolower($username)])) continue;
-            $ins ??= Database::pdo()->prepare(
-                'INSERT OR IGNORE INTO feed_pool (workspace_id, username, source, status) VALUES (?,?,?,?)');
-            $ins->execute([$wsId, $username, $source, 'active']);
+            if (!isset($have[strtolower($username)])) $missing[] = [$username, $source];
         }
-        if ($ck !== null) self::$seededFor = [$ck => true];
+        // fix254: seed inserts read path par hain — writer lock ho to
+        // Home 60s hang/fatal kabhi nahi; fail ho to seeded mark bhi
+        // nahi, agli visit dobara seed try karegi.
+        $seeded = $missing === [] || Database::bestEffortWrite(static function () use ($wsId, $missing): void {
+            $ins = Database::pdo()->prepare(
+                'INSERT OR IGNORE INTO feed_pool (workspace_id, username, source, status) VALUES (?,?,?,?)');
+            foreach ($missing as [$username, $source]) {
+                $ins->execute([$wsId, $username, $source, 'active']);
+            }
+        }, 'pool seed');
+        if ($seeded && $ck !== null) self::$seededFor = [$ck => true];
     }
 
     /** Active pool accounts, seed order (the user's 10 first). */

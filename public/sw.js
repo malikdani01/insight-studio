@@ -394,13 +394,13 @@
 // fix240: instant stored + loading line har route se khatam - v250.
 // fix241: loading mein Key metrics/Updated lines hide, white blank - v251.
 // fix244: empty Home/Friends HTML cache kabhi serve/store nahi - v254.
-const CACHE = 'insight-studio-v260';
+const CACHE = 'insight-studio-v263';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=260',
-  '/assets/js/app.js?v=260',
+  '/assets/css/app.css?v=263',
+  '/assets/js/app.js?v=263',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -637,6 +637,7 @@ self.addEventListener('fetch', (event) => {
   // network-first (neeche), offline par cached fallback barqarar.
   var instantPage = (req.mode === 'navigate' || req.headers.get('x-spa') === '1') && !url.search.includes('mode=edit') &&
     !/^\/profiles\/\d+\/videos\/\d+\/insights$/.test(url.pathname) && !/^\/boards\/\d+$/.test(url.pathname) &&
+    url.pathname !== '/profile' && // fix252 profile resolver network-first, stale redirect kabhi nahi
     !/^\/(login|setup|logout|offline|api|assets|app-icons|storage)(\/|$)/.test(url.pathname) &&
     url.pathname !== '/manifest.webmanifest' && url.pathname !== '/sw.js';
   if (instantPage) {

@@ -159,7 +159,7 @@ $tempCls = function (string $field) use ($tempFields): string {
           </div>
           <div class="pf-user-in"><span>@</span><input class="pf-in<?= $tempCls('username') ?>" type="text" name="username" value="<?= e($f['username']) ?>" placeholder="username" aria-label="Username"></div>
         <?php else: ?>
-          <h1 class="pf-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if (!empty($p['verified'])): ?> <svg class="pf-verified" viewBox="0 0 24 24" aria-label="Verified account" role="img"><path d="M12 1.8l2.4 2.1 3.1-.5 1 3 3 1-1.5 2.8 1.5 2.8-3 1-1 3-3.1-.5L12 18.6l-2.4-2.1-3.1.5-1-3-3-1L4 10.2 2.5 7.4l3-1 1-3 3.1.5L12 1.8z" fill="#20d5ec"/><path d="M10.9 14.6l-2.5-2.5 1.1-1.1 1.4 1.4 3.9-3.9 1.1 1.1-5 5z" fill="#fff"/></svg><?php endif; ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></h1>
+          <h1 class="pf-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if (!empty($p['verified'])): ?> <svg class="pf-verified" viewBox="0 0 24 24" aria-label="Verified account" role="img"><circle cx="12" cy="12" r="12" fill="#20d5ec"/><path d="M5.6 11.6l4.4 4.3 7.6-7.8" fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg><?php endif; ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></h1>
           <p class="pf-user">@<?= e($f['username']) ?></p>
         <?php endif; ?>
         <div class="pf-counts">

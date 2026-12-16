@@ -1260,6 +1260,23 @@ if (preg_match('#^/v/tk/([A-Za-z0-9_-]+)$#', $path, $m) && $method === 'GET') {
     if ($hit === null) redirect('/home?tab=foryou');
     redirect('/v/' . $hit['profile_id'] . '/' . $hit['video_index']);
 }
+// fix252: bottom-nav Profile resolver. Nav href render-time bake
+// hota tha; profile row us waqt workspace mein na ho (new key /
+// restored workspace) to href fetch form ban jata tha aur cached
+// Home copy se tap Studio Panel par le jata tha. Ab href hamesha
+// /profile hai aur resolution tap-time par hoti hai: own fetched
+// profile (missing ho to canonical workspace se clone inherit,
+// re-fetch kabhi nahi). Fetch form sirf tab jab own profile kahin
+// bhi fetch hui hi nahi.
+if ($path === '/profile' && $method === 'GET') {
+    admin_gate('profile_enabled', 'Profile');
+    $own = FeedService::ensureOwnProfile($wid, (int)$user['id']);
+    if ($own !== null && (int)($own['id'] ?? 0) > 0) {
+        redirect('/profiles/' . (int)$own['id']);
+    }
+    redirect('/boards/new?tab=profile');
+}
+
 if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
     admin_gate('profile_enabled', 'Profile');
     $p = ProfileService::find($wid, (int)$m[1]);

@@ -30,6 +30,55 @@ final class Database {
         return self::$pdo;
     }
 
+    /** fix254: busy_timeout set karke purani value wapas — caller restore kare. */
+    public static function setBusyTimeout(int $ms): int {
+        $pdo = self::pdo();
+        $prev = 60000;
+        try {
+            $st = $pdo->query('PRAGMA busy_timeout');
+            $prev = (int)$st->fetchColumn();
+            $st->closeCursor();
+        } catch (Throwable) {}
+        try { $pdo->exec('PRAGMA busy_timeout = ' . max(0, $ms)); } catch (Throwable) {}
+        return $prev;
+    }
+
+    /** fix254 (2026-12-16): database-is-locked fatal root. READ path
+        ki cache/heal/seed writes (feed_days payload, home-set
+        top-up/sanitize/pick, pool seed) pehle aam 60s busy_timeout ke
+        saath chalti theen: pool worker/backup koi writer lock pakde
+        ho to Home pehle 60s rukta, phir PDOException fatal screen
+        aati thi — videos hone ke bawajood. Ye writes user data nahi:
+        short timeout + chand retries, lock phir bhi na mile to log
+        karke chhod do, page in-memory data se serve ho, agli visit
+        dobara persist kar legi. Fatal/hang kabhi nahi. Transaction ke
+        andar ho to seedha chalao (atomicity caller ki, swallow nahi).
+        User-data writes (editor save/fetch) isay kabhi use na karein. */
+    public static function bestEffortWrite(callable $fn, string $label): bool {
+        $pdo = self::pdo();
+        if ($pdo->inTransaction()) { $fn(); return true; }
+        $prev = self::setBusyTimeout(200);
+        try {
+            for ($attempt = 0; ; $attempt++) {
+                try { $fn(); return true; }
+                catch (PDOException $e) {
+                    $msg = strtolower($e->getMessage());
+                    $locked = str_contains($msg, 'locked') || str_contains($msg, 'busy');
+                    if (!$locked || $attempt >= 1) {
+                        error_log('fix254 best-effort write skipped (' . $label . '): ' . $e->getMessage());
+                        return false;
+                    }
+                    usleep(100000);
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('fix254 best-effort write skipped (' . $label . '): ' . $e->getMessage());
+            return false;
+        } finally {
+            self::setBusyTimeout($prev);
+        }
+    }
+
     public static function migrate(): void {
         $sql = file_get_contents(APP_ROOT . '/migrations/schema.sql');
         self::pdo()->exec($sql);

@@ -48,6 +48,19 @@ final class FeedService {
         PHP suite real pool worker spawn na kare. */
     public static bool $readySpawnDisabled = false;
     public static function clearAllProfilesCache(): void { self::$allCache = []; }
+
+    /** fix254: read-path cache/heal writes best-effort hain —
+        asal logic Database::bestEffortWrite mein hai (PoolService
+        seed bhi wahi use karta hai). Lock ho to videos in-memory
+        serve, fatal/hang kabhi nahi. */
+    private static function setBusyTimeout(int $ms): int {
+        return Database::setBusyTimeout($ms);
+    }
+
+    private static function bestEffortWrite(callable $fn, string $label): bool {
+        return Database::bestEffortWrite($fn, $label);
+    }
+
     /** All profiles in this workspace, videos decoded, oldest first. */
     public static function allProfiles(int $wsId): array {
         $token = $GLOBALS['__is_req_token'] ?? null;
@@ -89,6 +102,74 @@ final class FeedService {
             if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) $own = $p;
         }
         return $own ?? $all[0];
+    }
+
+    /** fix252: Profile nav redirect root. Nav ka Profile href render
+        time par bake hota tha: workspace mein us waqt profile row na
+        ho (new key / restored workspace / pool-only) to href
+        /boards/new?tab=profile ban jata tha aur cached Home copy se
+        tap seedha Studio Panel fetch form par le jata tha — jabke
+        fetched own profile doosre workspace mein maujood thi.
+        Ab nav hamesha /profile resolver par jata hai aur ye function
+        tap-time par own profile resolve karta hai: current workspace
+        ki vaultclips9 (ya Admin main) row, warna kisi doosre
+        workspace ki newest vaultclips9 row clone karke (videos +
+        saari analytics blobs same — re-fetch kabhi nahi, corrected
+        data waisa hi). Own kahin bhi na ho to null (fetch form sirf
+        tab, jab waqai koi fetched profile hai hi nahi). */
+    public static function ensureOwnProfile(int $wsId, int $userId = 0): ?array {
+        try {
+            // Cheap existence check pehle (ensureAlwaysReady har
+            // Home/Friends/Inbox request par bulata hai — profiles
+            // decode wala heavy path sirf missing ho tab).
+            $pdo0 = Database::pdo();
+            if (class_exists('AdminControl')) {
+                $mainId = (int)AdminControl::text('main_profile_id');
+                if ($mainId > 0) {
+                    $st = $pdo0->prepare('SELECT id FROM profiles WHERE workspace_id=? AND id=? LIMIT 1');
+                    $st->execute([$wsId, $mainId]);
+                    if ((int)($st->fetchColumn() ?: 0) > 0) return ['id' => $mainId];
+                }
+            }
+            $st = $pdo0->prepare(
+                "SELECT id FROM profiles WHERE workspace_id=?
+                 AND LOWER(username)='vaultclips9' ORDER BY id DESC LIMIT 1");
+            $st->execute([$wsId]);
+            $ownId = (int)($st->fetchColumn() ?: 0);
+            if ($ownId > 0) return ['id' => $ownId];
+            $own = null;
+            // Doosre workspaces mein newest vaultclips9 row dhoondo.
+            $pdo = Database::pdo();
+            $st = $pdo->prepare(
+                "SELECT * FROM profiles WHERE workspace_id<>?
+                 AND LOWER(username)='vaultclips9' ORDER BY id DESC LIMIT 1");
+            $st->execute([$wsId]);
+            $src = $st->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($src)) return null;
+            $uid = self::readyUserId($wsId, $userId);
+            if ($uid <= 0) return null;
+            $cols = [];
+            foreach ($pdo->query('PRAGMA table_info(profiles)')->fetchAll(PDO::FETCH_ASSOC) as $c) {
+                if (($c['name'] ?? '') !== 'id') $cols[] = (string)$c['name'];
+            }
+            if ($cols === []) return null;
+            $vals = [];
+            foreach ($cols as $c) {
+                $vals[] = $c === 'workspace_id' ? $wsId
+                    : ($c === 'user_id' ? $uid : ($src[$c] ?? null));
+            }
+            $pdo->prepare('INSERT INTO profiles (' . implode(',', $cols) . ') VALUES ('
+                . implode(',', array_fill(0, count($cols), '?')) . ')')->execute($vals);
+            self::clearAllProfilesCache();
+            try { Backup::requestBackup(); } catch (Throwable) {}
+            foreach (self::allProfiles($wsId) as $p) {
+                if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) $own = $p;
+            }
+            return $own;
+        } catch (Throwable $e) {
+            error_log('fix252 ensureOwnProfile failed: ' . $e->getMessage());
+            return null;
+        }
     }
 
     /** s9corr: drop the stored picks for $day (both kinds) so the
@@ -500,7 +581,16 @@ final class FeedService {
         $day ??= date('Y-m-d');
         $summary = ['home' => 0, 'pool_profiles' => 0, 'inbox' => 0,
             'inherited' => false, 'reactivated' => false, 'queued' => 0];
+        // fix254: heal writes read path par hain — writer lock ho to
+        // 60s hang/fatal kabhi nahi; 1s mein fail, agli visit heal
+        // dobara try karegi. User-data writes ka 60s timeout waisa hi.
+        $prevBusy = self::setBusyTimeout(1000);
         try {
+            // fix252: own fetched profile is workspace mein na ho to
+            // canonical workspace se clone inherit — Profile nav kabhi
+            // fetch form par na jaye jab profile fetch ho chuki hai.
+            // Fast-path se pehle (cheap check; clone sirf missing par).
+            self::ensureOwnProfile($wsId, $userId);
             // fix248 speed fast-path: pichle 5 minute mein full ready
             // (Home 10 + Inbox + pool 10) verify ho chuka ho to heavy
             // check (seedPool + saare profiles decode + Inbox ensure)
@@ -511,6 +601,7 @@ final class FeedService {
                 $st->execute(['fix248_ready_' . $wsId . '_' . $day]);
                 $ts = (int)($st->fetchColumn() ?: 0);
                 if ($ts > 0 && time() - $ts < 300) {
+                    self::setBusyTimeout($prevBusy); // fix254 restore
                     return ['home' => self::HOME_SET_COUNT, 'pool_profiles' => self::HOME_SET_COUNT,
                         'inbox' => 1, 'inherited' => false, 'reactivated' => false, 'queued' => 0];
                 }
@@ -564,6 +655,7 @@ final class FeedService {
         } catch (Throwable $e) {
             error_log('fix239 ensureAlwaysReady failed: ' . $e->getMessage());
         }
+        self::setBusyTimeout($prevBusy); // fix254 restore
         return $summary;
     }
 
@@ -770,6 +862,7 @@ final class FeedService {
             'SELECT payload FROM feed_days WHERE workspace_id=? AND day=? AND kind=?');
         $st->execute([$wsId, $day, $kind]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
+        $st->closeCursor(); // fix254: open read cursor shared lock pakde rakhta tha, neeche wali cache write usi se takrati thi
         $stored = [];
         if ($row && ($row['payload'] ?? '') !== '') {
             $decoded = json_decode((string)$row['payload'], true);
@@ -782,15 +875,26 @@ final class FeedService {
         }
         $items = self::buildDay($wsId, $kind, $day, '');
         if (count($items) <= count($stored)) $items = $stored;
+        // fix254: payload cache-write best-effort hai (bestEffortWrite) —
+        // writer lock ho to bhi videos serve hongi, fatal/hang kabhi
+        // nahi; identical payload dobara likhna bhi skip (pool fill ke
+        // dauraan har request write karke lock contention barhta tha).
         if ($items !== []) {
-            $pdo->prepare(
-                'INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)
-                 ON CONFLICT(workspace_id, day, kind) DO UPDATE SET payload=excluded.payload')
-                ->execute([$wsId, $day, $kind, '', json_encode($items)]);
-        } else {
+            $payload = (string)json_encode($items);
+            if (!$row || (string)($row['payload'] ?? '') !== $payload) {
+                self::bestEffortWrite(static function () use ($pdo, $wsId, $day, $kind, $payload): void {
+                    $pdo->prepare(
+                        'INSERT INTO feed_days (workspace_id, day, kind, salt, payload) VALUES (?,?,?,?,?)
+                         ON CONFLICT(workspace_id, day, kind) DO UPDATE SET payload=excluded.payload')
+                        ->execute([$wsId, $day, $kind, '', $payload]);
+                }, 'feed_days cache');
+            }
+        } elseif ($row) {
             // Empty pick store hi nahi hota (fix38 pool rule ki tarah).
-            $pdo->prepare('DELETE FROM feed_days WHERE workspace_id=? AND day=? AND kind=?')
-                ->execute([$wsId, $day, $kind]);
+            self::bestEffortWrite(static function () use ($pdo, $wsId, $day, $kind): void {
+                $pdo->prepare('DELETE FROM feed_days WHERE workspace_id=? AND day=? AND kind=?')
+                    ->execute([$wsId, $day, $kind]);
+            }, 'feed_days empty delete');
         }
         // instant (2026-12-07): the fresh build must go through the
         // same refresh — otherwise the FIRST visit after a regen shows
@@ -1068,6 +1172,7 @@ final class FeedService {
             'SELECT * FROM feed_home_sets WHERE workspace_id=? ORDER BY set_start DESC, id DESC LIMIT 1');
         $st->execute([$wsId]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
+        $st->closeCursor(); // fix254 shared lock release
         if ($row === false) return null;
         $row['accounts'] = json_decode((string)($row['accounts'] ?? ''), true) ?: [];
         $row['items'] = json_decode((string)($row['payload'] ?? ''), true) ?: [];
@@ -1083,6 +1188,7 @@ final class FeedService {
             'SELECT * FROM feed_home_sets WHERE workspace_id=? AND set_start<=? AND set_end>=? ORDER BY set_start DESC LIMIT 1');
         $st->execute([$wsId, $day, $day]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
+        $st->closeCursor(); // fix254 shared lock release
         if ($row === false) return null;
         $row['accounts'] = json_decode((string)($row['accounts'] ?? ''), true) ?: [];
         $row['items'] = json_decode((string)($row['payload'] ?? ''), true) ?: [];
@@ -1167,14 +1273,24 @@ final class FeedService {
         if ($items === []) return null;
         $setEnd = date('Y-m-d', strtotime($day . ' +' . (self::HOME_SET_DAYS - 1) . ' days'));
         $pdo = Database::pdo();
-        $pdo->prepare(
-            'INSERT OR IGNORE INTO feed_home_sets (workspace_id, set_start, set_end, accounts, payload) VALUES (?,?,?,?,?)')
-            ->execute([$wsId, $day, $setEnd, json_encode($accounts), json_encode($items)]);
+        // fix254: persist best-effort — writer lock ho to bhi picked
+        // set in-memory serve hoga (neeche fallback), fatal kabhi nahi.
+        self::bestEffortWrite(static function () use ($pdo, $wsId, $day, $setEnd, $accounts, $items): void {
+            $pdo->prepare(
+                'INSERT OR IGNORE INTO feed_home_sets (workspace_id, set_start, set_end, accounts, payload) VALUES (?,?,?,?,?)')
+                ->execute([$wsId, $day, $setEnd, json_encode($accounts), json_encode($items)]);
+        }, 'home set pick');
         $st = $pdo->prepare(
             'SELECT * FROM feed_home_sets WHERE workspace_id=? AND set_start=?');
         $st->execute([$wsId, $day]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
-        if ($row === false) return null;
+        $st->closeCursor(); // fix254 shared lock release
+        if ($row === false) {
+            // fix254: lock ki wajah se persist nahi hua — picked items
+            // phir bhi serve karo; agli visit persist kar legi.
+            return ['id' => 0, 'workspace_id' => $wsId, 'set_start' => $day,
+                'set_end' => $setEnd, 'accounts' => $accounts, 'items' => $items];
+        }
         $row['accounts'] = json_decode((string)($row['accounts'] ?? ''), true) ?: [];
         $row['items'] = json_decode((string)($row['payload'] ?? ''), true) ?: [];
         return $row;
@@ -1197,11 +1313,16 @@ final class FeedService {
                     $u = strtolower(trim((string)($it['author_username'] ?? '')));
                     if ($u !== '' && !in_array($u, $accounts, true)) $accounts[] = $u;
                 }
-                Database::pdo()->prepare('UPDATE feed_home_sets SET accounts=?, payload=? WHERE id=?')
-                    ->execute([json_encode($accounts), json_encode(array_values($usable)), (int)$row['id']]);
+                $sanId = (int)$row['id'];
+                self::bestEffortWrite(static function () use ($accounts, $usable, $sanId): void {
+                    Database::pdo()->prepare('UPDATE feed_home_sets SET accounts=?, payload=? WHERE id=?')
+                        ->execute([json_encode($accounts), json_encode(array_values($usable)), $sanId]);
+                }, 'home set sanitize'); // fix254 lock par fatal nahi, in-memory saaf set serve
                 $row['accounts'] = $accounts;
                 $row['items'] = array_values($usable);
-                self::invalidateToday($wsId, $day);
+                self::bestEffortWrite(static function () use ($wsId, $day): void {
+                    self::invalidateToday($wsId, $day);
+                }, 'home set sanitize invalidate');
             }
             if ($row['items'] === []) return self::topUpHomeSet($wsId, $row); // fix244 empty row top-up se bhare, INSERT OR IGNORE wali empty row wapas nahi
             // A set with room grows when a NEW pool account is
@@ -1252,9 +1373,12 @@ final class FeedService {
             $items[] = $a['item'];
             $inSet[] = $a['username'];
         }
-        Database::pdo()->prepare(
-            'UPDATE feed_home_sets SET accounts=?, payload=? WHERE id=?')
-            ->execute([json_encode($inSet), json_encode(array_values($items)), (int)$row['id']]);
+        $topId = (int)$row['id'];
+        self::bestEffortWrite(static function () use ($inSet, $items, $topId): void {
+            Database::pdo()->prepare(
+                'UPDATE feed_home_sets SET accounts=?, payload=? WHERE id=?')
+                ->execute([json_encode($inSet), json_encode(array_values($items)), $topId]);
+        }, 'home set top-up'); // fix254 lock par fatal nahi, grown set in-memory serve
         $row['accounts'] = $inSet;
         $row['items'] = array_values($items);
         return $row;

@@ -173,7 +173,10 @@
 // fix245: For You default cold-open/session-restore par bhi, STEM kabhi default nahi - v255.
 // fix246: thumbnail/poster instant medium variant, broken alt kabhi nahi - v256.
 // fix250: pool worker VideoDims require root - Home videos load - v259.
-const SHELL_VERSION = 'insight-studio-v260';
+// fix252: Profile nav resolver /profile - fetch form redirect root khatam - v261.
+// fix253: verified badge blue circle + white tick exact 12px - v262.
+// fix254: database locked fatal root, read-path writes best-effort - v263.
+const SHELL_VERSION = 'insight-studio-v263';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -3856,7 +3859,10 @@ try { window.__fxPtrInit(); } catch (e) {}
   // /settings/profile, /settings/theme, /admin/backup/restore jaisay
   // links full navigation thay (Chrome loading line). Logout bhi
   // soft (neeche click handler), editor entry prerender (neeche).
-  var OK = /^\/(home|friends|inbox(\/\d+)?|search|dashboard|login|setup|settings(\/(profile|theme))?|team|boards(\/new|\/csv|\/\d+)?|profiles\/\d+(\/studio|\/analytics|\/videos\/\d+\/insights)?|admin(\/[a-z0-9-]+)*)$/;
+  // fix252: /profile resolver bhi SPA (redirect follow, final
+  // /profiles/{id} pushState — finals mechanism) warna tap full
+  // navigation + loading line.
+  var OK = /^\/(home|friends|profile|inbox(\/\d+)?|search|dashboard|login|setup|settings(\/(profile|theme))?|team|boards(\/new|\/csv|\/\d+)?|profiles\/\d+(\/studio|\/analytics|\/videos\/\d+\/insights)?|admin(\/[a-z0-9-]+)*)$/;
   var cache = {}, busy = false, refreshedAt = {}, bg = {}, bgGen = 0, navSeq = 0, finals = {}; // fix216 latest tap wins; fix231 redirect final URL
   // fix194: editor save permanent har jagah - koi bhi successful POST
   // (player-edit AJAX, like/save, sync) ya form Save SPA ke prefetched
@@ -4142,7 +4148,7 @@ try { window.__fxPtrInit(); } catch (e) {}
       var c = navigator.connection;
       if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
     } catch (e) {}
-    var urls = ['/home?tab=foryou', '/friends', '/inbox', '/dashboard']; // fix245 Home sirf For You key par
+    var urls = ['/home?tab=foryou', '/friends', '/inbox', '/profile', '/dashboard']; // fix245 Home sirf For You key par; fix252 Profile resolver pehle se ready (tap instant)
     // fix240: Profile + Studio + Analytics sab se pehle prefetch
     // (bottom-nav profile link se id milta hai) - pehle ye anchor
     // scan ke aakhir mein aate thay aur 12-cap par cut ho jate thay,
@@ -4158,6 +4164,7 @@ try { window.__fxPtrInit(); } catch (e) {}
     document.querySelectorAll('a[href^="/"]').forEach(function (a) {
       var u = eligible(a);
       if (u && /\/videos\/\d+\/insights$/.test(u.pathname)) u = null; // fix231 resolver background prefetch nahi
+      if (u && u.pathname === '/profile') u = null; // fix252 profile resolver background prefetch nahi (clone write ho sakta hai), pointerdown prime tap par
       // fix245: top tabs (STEM/Community/Nearby/Following) idle
       // prefetch nahi - un ki cached copies hi STEM-default wali
       // ghalti ko zinda rakhti theen. Sirf For You ready rehta hai;

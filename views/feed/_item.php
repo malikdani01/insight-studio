@@ -31,7 +31,11 @@ if (!empty($item['region'])) {
     }
 }
 $who = e((string)($item['author_name'] ?? ''));
-if (!empty($item['author_verified'])) $who .= ' <span class="tk-verified">✓</span>';
+// fix253: verified badge = blue circle + white tick inside (real
+// 2026-12-16 player shot: badge 27x26 shot px = ~12 CSS px, gap
+// ~5 CSS px after the name, tick white centred) — pehle sirf cyan
+// "✓" character tha, circle tha hi nahi.
+if (!empty($item['author_verified'])) $who .= ' <svg class="tk-verified" viewBox="0 0 24 24" aria-label="Verified account" role="img"><circle cx="12" cy="12" r="12" fill="#20d5ec"/><path d="M5.6 11.6l4.4 4.3 7.6-7.8" fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // fivepage (2026-12-07): WHO-LINE DATE RULE — Home = name only, Friends =
 // name · date (real Friends shot: "biya's kitchen Tamman · 11-26"; real
 // Home shot: "SoTa Brand", no date). The date comes from the feed
