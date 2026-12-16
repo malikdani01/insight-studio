@@ -716,7 +716,7 @@ final class BoardService {
                 || (($m['most_stopped_at'] ?? '') !== ''),
             'traffic' => !empty($aud['traffic']),
             'search' => !empty($board['search']) || !empty($board['reviewed_at']), // fix219 empty search state persists
-            'total_viewers' => (($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== '') || (($m['total_viewers_delta_label'] ?? '') === 'Processing...'),
+            'total_viewers' => (($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== '') || stripos((string)($m['total_viewers_delta_label'] ?? ''), 'Processing') !== false || !empty($board['reviewed_at']), // fix221 empty = Processing
             'viewer_types' => !empty($aud['viewer_type']),
             'gender' => !empty($aud['gender']),
             'age' => !empty($aud['age']),
@@ -888,6 +888,19 @@ final class BoardService {
         // (or its change) field must not fail numeric validation and
         // reject the whole save — it means: no number yet, label
         // 'Processing...'. '-'/'-%' likewise means no number.
+        // fix221: Processing label (even legacy 'Processing... -% vs 1d ago')
+        // or both boxes emptied means no number/delta at all.
+        if (($input['metrics']['total_viewers_mode'] ?? '') === 'processing' || (($input['metrics']['total_viewers_mode'] ?? '') !== 'numbers' && stripos((string)($input['metrics']['total_viewers_delta_label'] ?? ''), 'Processing') !== false)
+            || (array_key_exists('total_viewers', $input['metrics'] ?? []) && trim((string)$input['metrics']['total_viewers']) === ''
+                && array_key_exists('total_viewers_delta', $input['metrics'] ?? []) && trim((string)$input['metrics']['total_viewers_delta']) === '')) {
+            $input['metrics']['total_viewers'] = '';
+            $input['metrics']['total_viewers_delta'] = '';
+            $input['metrics']['total_viewers_delta_label'] = 'Processing...';
+        }
+        if (($input['metrics']['total_viewers_mode'] ?? '') === 'numbers'
+            && stripos((string)($input['metrics']['total_viewers_delta_label'] ?? ''), 'Processing') !== false) {
+            $input['metrics']['total_viewers_delta_label'] = 'vs 1d ago';
+        }
         foreach (['total_viewers', 'total_viewers_delta'] as $f) {
             $v = trim((string)($input['metrics'][$f] ?? ''));
             if (preg_match('/^processing\.?\.?\.?$/i', $v)) {
@@ -956,11 +969,18 @@ final class BoardService {
         }
         foreach (['gender','age','location','traffic','viewer_type'] as $k) {
             foreach (($input['audience'][$k] ?? []) as $i => $r) {
-                if ($k === 'viewer_type' && in_array(trim((string)($r['pct'] ?? '')), ['-', '-%'], true)) $input['audience'][$k][$i]['pct'] = -1; // fix219 -%
+                if ($k === 'viewer_type' && in_array(trim((string)($r['pct'] ?? '')), ['', '-', '-%'], true)) $input['audience'][$k][$i]['pct'] = -1; // fix221 empty pct = -%
                 elseif (($r['pct'] ?? '') !== '') {
                     $v = parse_human($r['pct']);
                     if ($v !== null) $input['audience'][$k][$i]['pct'] = $v;
                 }
+            }
+        }
+        // fix221: viewer-type pair empty on either side = both -% / '-' / grey halves
+        foreach ([['New viewers','Returning viewers'],['Non-followers','Followers']] as $pair) {
+            $idx=[]; foreach (($input['audience']['viewer_type'] ?? []) as $i=>$r) if (in_array(trim((string)($r['label'] ?? '')), $pair, true)) $idx[]=$i;
+            if (count($idx)===2 && ((float)($input['audience']['viewer_type'][$idx[0]]['pct'] ?? 0) < 0 || (float)($input['audience']['viewer_type'][$idx[1]]['pct'] ?? 0) < 0)) {
+                $input['audience']['viewer_type'][$idx[0]]['pct']=-1; $input['audience']['viewer_type'][$idx[1]]['pct']=-1;
             }
         }
         // Fixed-label kinds (gender / age / viewer types) have
@@ -1627,10 +1647,10 @@ final class BoardService {
                 $fillMetrics['watched_full_pct'] = 1.0;
             }
             if (($m['new_followers'] ?? null) === null) $fillMetrics['new_followers'] = 0;
-            if (($m['total_viewers'] ?? null) === null && empty($board['reviewed_at']) && $views !== null && $views > 0) { // fix219 Processing persists
+            if (($m['total_viewers'] ?? null) === null && empty($board['reviewed_at']) && stripos((string)($m['total_viewers_delta_label'] ?? ''), 'Processing') === false && $views !== null && $views > 0) { // fix219 Processing persists
                 $fillMetrics['total_viewers'] = (int)round($views * 0.85);
             }
-            if (($m['total_viewers_delta'] ?? null) === null && empty($board['reviewed_at']) && $views !== null && $views > 0) {
+            if (($m['total_viewers_delta'] ?? null) === null && empty($board['reviewed_at']) && stripos((string)($m['total_viewers_delta_label'] ?? ''), 'Processing') === false && $views !== null && $views > 0) {
                 $fillMetrics['total_viewers_delta'] = (int)round($views * 0.01);
                 $fillMetrics['total_viewers_delta_label'] = 'vs 1d ago';
             }
@@ -2314,7 +2334,7 @@ final class BoardService {
             if (array_key_exists('metrics_updated_on', $input)) {
                 $updatedOn = trim((string)$input['metrics_updated_on']);
                 if ($updatedOn !== '') $updatedOn = parse_human_date($updatedOn) ?? $updatedOn;
-                $metaVals['metrics_updated_on'] = $updatedOn !== '' ? $updatedOn : null;
+                $metaVals['metrics_updated_on'] = (($input['metrics_updated_mode'] ?? '') === 'realtime' || $updatedOn === '') ? null : $updatedOn;
             }
             if (array_key_exists('custom_text', $input)) $metaVals['custom_text'] = trim((string)$input['custom_text']) !== '' ? trim((string)$input['custom_text']) : null;
             if (array_key_exists('thumbnail_path', $input)) $metaVals['thumbnail_path'] = (string)$input['thumbnail_path'];

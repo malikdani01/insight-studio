@@ -893,7 +893,9 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
    and gaps around the charts. */
 .editor-on svg[data-chart]{touch-action:none}
 .chart-axis{fill:var(--muted2); font-size:11px}
-.chart-grid{stroke:var(--bp-track); stroke-width:1; stroke-dasharray:4 4}
+/* fix221: real board graph line only, no dots in view (editor drag dots stay); dashed gridlines visible over fill */
+.board-page:not(.editor-on) svg[data-chart="views"] .chart-point{display:none}
+.chart-grid{stroke:#b8b8b8; stroke-width:1.4; stroke-dasharray:5 5}
 /* Round 19 (GAP 13): the solid bottom axis line of the views chart —
    NOT dashed, unlike the gridlines above. */
 .chart-axis-line{stroke:var(--muted2); stroke-width:1}
@@ -969,6 +971,8 @@ html[data-theme="dark"] .in.ed-temp{background-color:#451a03; border-color:#b453
 .bp-seg{margin:16px 0}
 .bp-seg-head{display:flex; justify-content:space-between; font-size:clamp(14px,4vw,16px); font-weight:600; color:var(--text); margin-bottom:8px}
 .bp-seg-bar{display:flex; height:10px; border-radius:2px; overflow:hidden}
+.bp-seg-bar.bp-seg-grey{gap:4px; background:transparent; overflow:visible}
+.bp-seg-grey .bp-seg-a,.bp-seg-grey .bp-seg-b{background:#e5e5e5!important; border-radius:2px}
 /* Viewer types: first/primary segment royal, second light — the
    reference has New 83% royal / Returning 17% light, and the
    Non-followers 100% bar full royal. */
@@ -1074,6 +1078,8 @@ a.bp-link-card.bp-view-card:focus-visible{outline:2px solid var(--bp-accent); ou
 .bp-tv-card .bp-card-head{margin-bottom:4px}
 .bp-tv-card .bp-big{font-size:clamp(20px,5.7vw,23px); margin-top:4px}
 .bp-tv-card .bp-delta{margin-top:5px}
+/* fix221: real Processing... ink 171x28 shot px = 74.7x12.2 CSS, grey #858585, weight 400 */
+.bp-tv-card .bp-processing{font-size:14px; font-weight:400; color:#858585; line-height:1.35; margin-top:5px}
 /* Growth is conditional on the real data: zero is grey text with no
    arrow, negative is red text + a red ↓ circle (positive keeps the
    blue ↑ + blue text). */

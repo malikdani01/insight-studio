@@ -523,7 +523,7 @@ g1 = load('/tmp/insight-verify/gen1-overview.html')
 fails += not check('r5-D: board with a persisted hotlink preview renders the CDN <video> on a fresh load', 'src="https://cdn.example.com/play.mp4"' in g1 and 'data-preview-video' in g1 and 'referrerpolicy="no-referrer"' in g1)
 fails += not check('rem1: board preview has no disabled-player UI around a still', 'Unable to play media' not in rb)
 fails += not check('review board duration badge exact 47.97s (not 47s)', '47.97s' in rb)
-fails += not check('review board Updated-on is the board date, not the posted date', 'Updated on 8/4/2026' not in rb and ('Updated on ' + __import__('os').environ.get('TODAY', '') + '.') in rb)
+fails += not check('review board Updated in real time default fix221', 'Updated in real time.' in rb)
 fails += not check('review board shows Draft pill + auto-filled sections, no hint', 'bp-draft' in rb and 'Retention rate' in rb and 'Traffic sources' in rb and 'Complete your board' not in rb)
 fails += not check('review board has no banner / no Temporary tags in view mode', 'bp-temp-banner' not in rb and 'badge-temp' not in rb)
 fails += not check('complete board (demo) shows no hint', 'Complete your board' not in ov)
@@ -693,7 +693,7 @@ fails += not check('fix78: backfilled minimal board key metrics never show Not a
 # check scopes to before Inspiration; the tiles themselves still
 # show the short one-line form.
 fails += not check('minimal board posted time shown', 'Posted on Dec 3, 2026, 7:49 AM</p>' in mn)
-fails += not check('minimal board Updated-on is today, not the posted date', ('Updated on ' + __import__('os').environ.get('TODAY', '') + '.') in mn)
+fails += not check('minimal board Updated in real time default fix221', 'Updated in real time.' in mn)
 fails += not check('minimal board has no bottom nav / no big disclaimer', 'class="bottomnav"' not in mn and 'independent analytics workspace' not in mn)
 g1 = load('/tmp/insight-verify/gen1-overview.html')
 fails += not check('generated board hashtag title never rendered as a heading', re.search(r'<h[1-6]\b[^>]*>[^<]*#gymgirls', g1) is None and '#gymgirls' in g1)
@@ -1024,9 +1024,9 @@ fails += not check('remaining1: wide image renders in the editor thumbnail slot'
 # start, so the pct-curve hide rule (all but :first-of-type) is now
 # required in view mode; the VIEWS chart dots still all show. The
 # retention scrubber is width:100% with margins (no calc inset).
-fails += not check('sm1: pct-curve dots hidden except first in view mode; views dots still show',
+fails += not check('sm1: pct dots hidden except first; views dots hidden in view (fix221)',
     '.board-page:not(.editor-on) svg[data-chart="pct"] .chart-point:not(:first-of-type){display:none}' in css
-    and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point' not in css
+    and '.board-page:not(.editor-on) svg[data-chart="views"] .chart-point{display:none}' in css
     and '.bp-ret-card .bp-range{width:100%; height:4.5px' in css)
 # Round 19 (GAP 5, reverses the old rule): the duration badge is LARGE
 # white bold text centred at the BOTTOM of the thumbnail — like real
@@ -1088,7 +1088,7 @@ fails += not check('r63: section headings bolder, measured — Viewers 700->800,
     and 'TikTok+Sans:wght@400;500;600;650;700;750;800' in load('/tmp/app-layout-check.html')
     and 'TikTok+Sans:wght@400;500;600;650;700;800;850' not in load('/tmp/app-layout-check.html'))
 fails += not check('r19-polish: service worker cache bumped so phones drop the pre-round-19 CSS/JS',
-    'insight-studio-v230' in load('/tmp/app-sw-check.js') and 'insight-studio-v224' not in load('/tmp/app-sw-check.js'))
+    'insight-studio-v231' in load('/tmp/app-sw-check.js') and 'insight-studio-v224' not in load('/tmp/app-sw-check.js'))
 # Round 22: the v4 bump is the staleness fix (loop test 21 ran cached
 # round-20 app.js because round 21 left the cache at v3); the PHP
 # suite's 'pwa: shell hashes' check pins the version + hashes together,

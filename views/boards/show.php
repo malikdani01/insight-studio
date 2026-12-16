@@ -77,7 +77,7 @@ $genderColors = $darkTheme ? Chart::GENDER_DARK : Chart::GENDER_LIGHT;
 // Aug 4 2026 but refreshed Dec 2 2026 must read "Updated on 12/2/2026",
 // not "Updated on 8/4/2026". Posted-on and Updated-on are different
 // values for fetched boards.
-$updatedOn = !empty($board['metrics_updated_on']) ? $board['metrics_updated_on'] : substr((string)$board['updated_at'], 0, 10);
+$updatedOn = !empty($board['metrics_updated_on']) ? $board['metrics_updated_on'] : ''; // fix221 default real time, date only editor-set
 // Hero thumbnail: only a real, valid stored image is ever rendered as
 // an <img> — a stale path renders the clean grey placeholder instead
 // of a broken-image icon (see thumb_src()).
@@ -540,7 +540,7 @@ $emptyTab = function (string $what) use ($board): string {
          INSIDE the tiles. Video duration stays editable below the tiles
          (it has no tile in view mode). */ ?>
     <?php $updatedOnInput = $ev('metrics_updated_on', $board['metrics_updated_on'] ?? ''); ?>
-    <p class="bp-sub bp-updated">Updated on <input class="in in-inline" id="ed-updated" name="metrics_updated_on" type="text" inputmode="numeric" autocomplete="off" placeholder="Auto — today" title="YYYY-MM-DD, or M/D/YYYY like 12/2/2026 — empty means today" value="<?= e((string)$updatedOnInput) ?>" aria-label="Updated on"> <button type="button" class="date-pick-btn" data-date-target="metrics_updated_on" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="metrics_updated_on" tabindex="-1" aria-hidden="true"></p>
+    <p class="bp-sub bp-updated"><select class="in in-inline" name="metrics_updated_mode" aria-label="Updated text or date"><option value="realtime"<?= empty($board['metrics_updated_on']) ? ' selected' : '' ?>>Updated in real time.</option><option value="date"<?= !empty($board['metrics_updated_on']) ? ' selected' : '' ?>>Updated on date</option></select> <input class="in in-inline" id="ed-updated" name="metrics_updated_on" type="text" inputmode="numeric" autocomplete="off" placeholder="Empty = Updated in real time" title="YYYY-MM-DD, or M/D/YYYY like 12/2/2026 — empty means Updated in real time" value="<?= e((string)$updatedOnInput) ?>" aria-label="Updated on"> <button type="button" class="date-pick-btn" data-date-target="metrics_updated_on" aria-label="Choose date">📅</button><input type="date" class="date-native" data-date-source="metrics_updated_on" tabindex="-1" aria-hidden="true"></p>
     <input class="in bp-custom-in" id="ed-custom" name="custom_text" maxlength="500" value="<?= e((string)$ev('custom_text', $board['custom_text'] ?? '')) ?>" placeholder="Custom text (optional)" aria-label="Custom text (optional)">
     <div class="bp-km">
       <div class="bp-km-cell first"><span class="bp-km-label">Video views</span><input class="in ed-tile<?= $t('metrics.views') ?>" name="metrics[views]" type="text" inputmode="decimal" value="<?= e($edVal('views')) ?>" placeholder="0" aria-label="Video views"></div>
@@ -552,7 +552,7 @@ $emptyTab = function (string $what) use ($board): string {
     <div style="margin-top:12px"><label class="fl" for="ed-m-dur">Video duration (seconds)</label>
     <input class="in" id="ed-m-dur" name="metrics[video_duration_s]" type="text" inputmode="decimal" value="<?= e($edVal('video_duration_s')) ?>" placeholder="e.g. 25.7"></div>
   <?php else: ?>
-    <?php if ($updatedLabel !== ''): ?><p class="bp-sub bp-updated">Updated on <?= e($updatedLabel) ?>.</p><?php endif; ?>
+    <p class="bp-sub bp-updated"><?= $updatedLabel !== '' ? 'Updated on ' . e($updatedLabel) . '.' : 'Updated in real time.' ?></p>
     <?php if (($board['custom_text'] ?? '') !== ''): ?><p class="bp-sub"><?= e($board['custom_text']) ?></p><?php endif; ?>
     <div class="bp-km">
       <?php /* Round 19: tiles are tappable — tapping one switches the
@@ -716,7 +716,11 @@ $emptyTab = function (string $what) use ($board): string {
 <?php if ($sec['total_viewers'] || $edit): ?>
 <div class="bp-card bp-tv-card">
   <div class="bp-card-head"><h2>Total viewers</h2><span class="bp-info" title="Total viewers">ⓘ</span><?= $edit ? $provBadge(['metrics.total_viewers']) : '' ?></div>
-  <?php if (($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== ''): ?>
+  <?php $isProcessing = stripos((string)($m['total_viewers_delta_label'] ?? ''), 'Processing') !== false
+      || ((($m['total_viewers'] ?? null) === null || ($m['total_viewers'] ?? '') === '')
+          && (($m['total_viewers_delta'] ?? null) === null || ($m['total_viewers_delta'] ?? '') === '')); // fix221 ?>
+  <?php if (!$edit && $isProcessing): ?><p class="bp-processing">Processing...</p>
+  <?php elseif (($m['total_viewers'] ?? null) !== null && ($m['total_viewers'] ?? '') !== ''): ?>
     <div class="bp-big"><?= e(fmt_num($m['total_viewers'])) ?></div>
     <?php if (($m['total_viewers_delta'] ?? null) !== null && ($m['total_viewers_delta'] ?? '') !== ''): ?>
       <?php /* Round 6: the delta is ONE text node inside .bp-delta-txt
@@ -738,10 +742,10 @@ $emptyTab = function (string $what) use ($board): string {
       $deltaCls = $deltaVal > 0 ? '' : ($deltaVal < 0 ? ' bp-delta-neg' : ' bp-delta-zero'); ?>
       <p class="bp-delta<?= $deltaCls ?>"><?php if ($deltaVal != 0): ?><span class="bp-delta-ic" aria-hidden="true"><?= $deltaVal > 0 ? '↑' : '↓' ?></span> <?php endif; ?><span class="bp-delta-txt"><?= $deltaSign ?><?= e(fmt_axis(abs($deltaVal))) ?> (<?= e($deltaLabel) ?>)</span></p>
     <?php endif; ?>
-  <?php elseif (!$edit && ($m['total_viewers_delta_label'] ?? '') === 'Processing...'): ?><p class="bp-sub">Processing...</p>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <div class="grid2">
+      <div><label class="fl" for="ed-tv-mode">Total viewers type</label><select class="in" id="ed-tv-mode" name="metrics[total_viewers_mode]"><option value="processing"<?= $isProcessing ? ' selected' : '' ?>>Processing...</option><option value="numbers"<?= !$isProcessing ? ' selected' : '' ?>>Numbers</option></select></div>
       <div><label class="fl" for="ed-tv">Total viewers</label><input class="in<?= $t('metrics.total_viewers') ?>" id="ed-tv" name="metrics[total_viewers]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers', $m['total_viewers'] ?? null))) ?>"></div>
       <div><label class="fl" for="ed-tvd">Change (vs 1d ago)</label><input class="in<?= $t('metrics.total_viewers_delta') ?>" id="ed-tvd" name="metrics[total_viewers_delta]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers_delta', $m['total_viewers_delta'] ?? null))) ?>"></div>
       <div><label class="fl" for="ed-tvdl">Change label</label><input class="in" id="ed-tvdl" name="metrics[total_viewers_delta_label]" maxlength="40" value="<?= e((string)$ev('metrics.total_viewers_delta_label', $m['total_viewers_delta_label'] ?? 'vs 1d ago')) ?>"></div>
@@ -762,7 +766,7 @@ $emptyTab = function (string $what) use ($board): string {
     <?php $neg = (float)$rows[0]['pct'] < 0; ?>
     <div class="bp-seg">
       <div class="bp-seg-head"><span><?= $neg ? '-%' : e($trimPct($rows[0]['pct'])) ?></span> <span><?= count($rows) > 1 ? ((float)$rows[1]['pct'] < 0 ? '-%' : e($trimPct($rows[1]['pct']))) : '' ?></span></div>
-      <div class="bp-seg-bar"><span class="bp-seg-a" style="width:<?= $neg ? '50' : e((string)max(0, min(100, (float)$rows[0]['pct']))) ?>%<?= $neg ? ';background:#e5e5e5' : '' ?>"></span><?php if (count($rows) > 1): ?><span class="bp-seg-b<?= ((float)$rows[0]['pct'] > 0 && (float)$rows[1]['pct'] > 0) ? ' bp-seg-cut' : '' ?>" style="width:<?= $neg ? '50' : e((string)max(0, min(100, (float)$rows[1]['pct']))) ?>%<?= $neg ? ';background:#e5e5e5' : '' ?>"></span><?php endif; ?></div>
+      <div class="bp-seg-bar<?= $neg ? ' bp-seg-grey' : '' ?>"><span class="bp-seg-a" style="width:<?= $neg ? '50' : e((string)max(0, min(100, (float)$rows[0]['pct']))) ?>%<?= $neg ? ';background:#e5e5e5' : '' ?>"></span><?php if (count($rows) > 1): ?><span class="bp-seg-b<?= ((float)$rows[0]['pct'] > 0 && (float)$rows[1]['pct'] > 0) ? ' bp-seg-cut' : '' ?>" style="width:<?= $neg ? '50' : e((string)max(0, min(100, (float)$rows[1]['pct']))) ?>%<?= $neg ? ';background:#e5e5e5' : '' ?>"></span><?php endif; ?></div>
       <div class="bp-seg-labels"><span><?= $neg ? '-' : e($rows[0]['label']) ?></span> <span><?= count($rows) > 1 ? ($neg ? '-' : e($rows[1]['label'])) : '' ?></span></div>
       <?php // The pcts sit in the head row above their labels, so the
         // page text would read "83% 17% New viewers Returning viewers"

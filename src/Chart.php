@@ -181,8 +181,8 @@ final class Chart {
             . "<defs><linearGradient id=\"ag-{$gid}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
             . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".28\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
-            . $grid
             . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$gid})\"/>"
+            . $grid
             . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"{$accent}\" stroke-width=\"2\"/>"
             . $dots . $xLabels . '</svg>';
     }
@@ -224,6 +224,7 @@ final class Chart {
         foreach ($points as $p) $maxPct = max($maxPct, (float)$p['pct']);
         if (!$has) { $top = 100.0; $lines = [100, 50]; }
         elseif ($maxPct <= 30) { $top = 30.0; $lines = [30, 20, 10]; }
+        elseif ($id === 'likes' && $maxPct <= 80) { $top = max(40.0, ceil($maxPct / 20) * 20); $lines = []; for ($v = (int)$top; $v >= 20; $v -= 20) $lines[] = $v; } // fix221 Likes 20% steps: 40/20, 80/60/40/20; >80 falls to 100/50
         elseif ($maxPct <= 50) { $top = 50.0; $lines = [50, 25]; }
         else { $top = 100.0; $lines = [100, 50]; }
         $x = fn(float $t) => $pad + min(1, max(0, $t / ($duration > 0 ? $duration : 1))) * ($w - 2 * $pad - $rm);
@@ -320,6 +321,8 @@ final class Chart {
         // chart-point (no drag, no hit circle), and the empty frame
         // has no line. y1=26 is y(top) for any top (H-30-(H-56)=26);
         // y2 is the area baseline (h-26).
+        // fix221 Likes only: three lines — dashed 40/20 + solid baseline, equal gaps, above progress
+        if ($id === 'likes') $grid .= sprintf('<line x1="10" y1="%.1f" x2="%d" y2="%.1f" class="chart-axis-line"/>', $y(0), $w - 10, $y(0));
         $playhead = $has
             ? sprintf('<line class="chart-playhead-line" x1="%d" y1="26" x2="%d" y2="%d"/>', $pad, $pad, $h - 26)
             : '';
@@ -328,7 +331,7 @@ final class Chart {
             . "<defs><linearGradient id=\"ag-{$id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
             . "<stop offset=\"0\" stop-color=\"{$accent}\" stop-opacity=\".28\"/>"
             . "<stop offset=\"1\" stop-color=\"{$accent}\" stop-opacity=\"0\"/></linearGradient></defs>"
-            . $grid . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$id})\"/>"
+            . "<polygon class=\"chart-area\" points=\"{$area}\" fill=\"url(#ag-{$id})\"/>" . $grid
             . "<polyline class=\"chart-line\" points=\"{$line}\" fill=\"none\" stroke=\"{$accent}\" stroke-width=\"2\"/>"
             . $playhead
             . $dots . $yLabels . '</svg>';
