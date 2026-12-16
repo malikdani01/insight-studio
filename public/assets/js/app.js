@@ -157,8 +157,12 @@
 // fix218: comments sheet slide up video shrink top tap video slide down - v228.
 // fix217: max Apify public scraping + free-cap budget guard - v227.
 // fix216: loading line root khatam + instant navigation - v227.
-// fix227: board skeleton real exact har More insights click - v237.
-const SHELL_VERSION = 'insight-studio-v237';
+// fix228: delta full keyboard plus minus - v238.
+// fix229: delta circle minimum up align - v239.
+// fix230: delta text/heading/number + skeleton slide 1s - v240.
+// fix231: back slide + loading line root (insights resolver SPA) - v241.
+// fix232: profile editor auto-reopen root - v242.
+const SHELL_VERSION = 'insight-studio-v242';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -3405,7 +3409,7 @@ window.__fxPageInit = function (isBack) {
     document.body.appendChild(s);
     setTimeout(function () {
       s.classList.add('out');
-      setTimeout(function () { s.remove(); document.documentElement.classList.remove('fx227-board-loading'); }, hero ? 130 : 320);
+      setTimeout(function () { s.remove(); document.documentElement.classList.remove('fx227-board-loading'); }, hero ? 0 : 320); // fix230 instant data
     }, ms);
   }
   // fix135: splash layout.php mein inline single hai - yahan dusri nahi.
@@ -3450,7 +3454,7 @@ window.__fxPageInit = function (isBack) {
   // ke andar tabs par skeleton nahi (tab swap page init nahi
   // chalata); Editor Mode par bhi nahi.
   var bm = path.match(/^\/boards\/(\d+)$/);
-  if (bm && !edit) skeleton(true, 1600);
+  if (bm && !edit) skeleton(true, 1000); // fix230 takreeban 1s
 };
 try { window.__fxPageInit(); } catch (e) {}
 
@@ -3719,8 +3723,11 @@ try { window.__fxPtrInit(); } catch (e) {}
   // fix136 audit: sab main routes SPA - koi full reload/loading line nahi.
   // Sirf editor (mode=edit, app.js DOMContentLoaded init), logout/login/
   // setup/docs/assets/storage/api full navigation rahenge.
-  var OK = /^\/(home|friends|inbox(\/\d+)?|search|dashboard|settings|team|boards(\/new|\/csv|\/\d+)?|profiles\/\d+(\/studio|\/analytics)?|admin(\/[a-z0-9-]+)?)$/;
-  var cache = {}, busy = false, refreshedAt = {}, bg = {}, bgGen = 0, navSeq = 0; // fix216: latest tap wins, background abortable
+  // fix231: More insights resolver (/profiles/{id}/videos/{i}/insights)
+  // OK list mein nahi tha - click full navigation, Chrome blue loading
+  // line har dafa. Ab SPA fetch redirect follow karke board swap.
+  var OK = /^\/(home|friends|inbox(\/\d+)?|search|dashboard|settings|team|boards(\/new|\/csv|\/\d+)?|profiles\/\d+(\/studio|\/analytics|\/videos\/\d+\/insights)?|admin(\/[a-z0-9-]+)?)$/;
+  var cache = {}, busy = false, refreshedAt = {}, bg = {}, bgGen = 0, navSeq = 0, finals = {}; // fix216 latest tap wins; fix231 redirect final URL
   // fix194: editor save permanent har jagah - koi bhi successful POST
   // (player-edit AJAX, like/save, sync) ya form Save SPA ke prefetched
   // purane pages clear kar de, warna save ke baad purane numbers wapas
@@ -3760,6 +3767,15 @@ try { window.__fxPtrInit(); } catch (e) {}
       if (k.indexOf('#') === -1) delete cache[k];
     });
   }
+  // fix232: editor HTML sirf mode=edit URL par - clean URL ke liye
+  // editor HTML aaye to woh stale/poisoned cache hai (Save ke baad
+  // Profile tap par editor khud khul jata tha, app reopen par bhi).
+  // Aisi copy kabhi swap/cache nahi - fresh no-store copy lo.
+  function isEditorHtml(html) {
+    return html.indexOf('pf-page pf-edit') !== -1 || html.indexOf('pf-analytics-card-edit') !== -1 ||
+      html.indexOf('pa-chart-edit') !== -1 || html.indexOf('id="editor-form"') !== -1 ||
+      html.indexOf('aria-label="Cancel editing"') !== -1;
+  }
   function load(u, force, isBg) {
     var key = u.pathname + u.search;
     if (!isBg && bg[key]) delete bg[key]; // user intent: promote, abort nahi
@@ -3772,9 +3788,21 @@ try { window.__fxPtrInit(); } catch (e) {}
       cache[key] = fetch(key, init)
         .then(function (r) {
           if (bg[key] === ctl) delete bg[key];
-          if (/\/login/.test(new URL(r.url).pathname)) throw new Error('spa-login');
+          var fin = new URL(r.url);
+          if (/\/login/.test(fin.pathname)) throw new Error('spa-login');
+          // fix231: resolver redirect ka final board URL yaad rakho,
+          // swap/pushState wahi ho (skeleton/slide board path dekhe).
+          if (fin.pathname + fin.search !== key) finals[key] = fin.pathname + fin.search;
           if (!r.ok) throw new Error('spa');
           return r.text();
+        }).then(function (html) {
+          if (!/[?&]mode=edit/.test(key) && isEditorHtml(html)) {
+            return fetch(key + (key.indexOf('?') === -1 ? '?' : '&') + '__fxfresh=' + Date.now(),
+              { credentials: 'same-origin', cache: 'no-store', headers: { 'X-SPA': '1' } })
+              .then(function (r2) { return r2.ok ? r2.text() : html; })
+              .catch(function () { return html; });
+          }
+          return html;
         });
       cache[key].catch(function () { if (bg[key] === ctl) delete bg[key]; delete cache[key]; });
     }
@@ -3819,7 +3847,8 @@ try { window.__fxPtrInit(); } catch (e) {}
     // body overflow hidden reh jata tha, profile scroll stuck.
     document.body.style.overflow = '';
     document.documentElement.style.overflow = '';
-    if (push) history.pushState({ spa: 1 }, '', u.pathname + u.search + u.hash);
+    if (push === 'replace') history.replaceState({ spa: 1 }, '', u.pathname + u.search + u.hash);
+    else if (push) history.pushState({ spa: 1 }, '', u.pathname + u.search + u.hash);
     window.scrollTo(0, 0);
     // inline scripts dobara chalao (feed/profile/inbox/analytics);
     // app.js external skip - woh pehle se loaded hai.
@@ -3841,7 +3870,9 @@ try { window.__fxPtrInit(); } catch (e) {}
   // BACK par Studio page right slide ho kar jaye aur peeche Profile
   // dikhe (real recording user 16:07). Current page ka clone overlay
   // bana kar Profile neeche swap, overlay right slide + remove.
-  function goStudioBack(u, push) {
+  // fix231: wahi slide-out Video analysis back par bhi - page right
+  // slide ho kar hide, peeche wahi video player page.
+  function goSlideBack(u, push) {
     // fix216: queue nahi - latest tap foran, purani navigation stale.
     var seq = ++navSeq;
     abortBackground(u.pathname + u.search);
@@ -3850,7 +3881,7 @@ try { window.__fxPtrInit(); } catch (e) {}
       if (seq !== navSeq) return;
       var cur = document.querySelector('.app');
       var ov = document.createElement('div');
-      ov.className = 'fx183-studio-back-ov'; ov.setAttribute('aria-hidden', 'true');
+      ov.className = 'fx183-studio-back-ov fx231-back-ov'; ov.setAttribute('aria-hidden', 'true');
       if (cur) {
         var clone = cur.cloneNode(true);
         clone.querySelectorAll('script,video').forEach(function (n) { n.remove(); });
@@ -3874,6 +3905,9 @@ try { window.__fxPtrInit(); } catch (e) {}
     busy = true;
     load(u, !!u.__fxRetry).then(function (html) {
       if (seq !== navSeq) return;
+      // fix231: insights resolver -> final /boards/{id} URL par swap,
+      // resolver URL history mein nahi rehta.
+      if (finals[key]) { u = new URL(finals[key], location.href); key = u.pathname + u.search; cache[key] = Promise.resolve(html); }
       swap(html, u, push, isBack); busy = false;
       // fix135/139: fresh copy background mein, 60s throttle.
       // fix216: refresh low-priority + abortable - agli tap par
@@ -3887,7 +3921,7 @@ try { window.__fxPtrInit(); } catch (e) {}
         if (ctl) init.signal = ctl.signal;
         fetch(key, init)
           .then(function (r) { return r.ok ? r.text() : null; })
-          .then(function (fresh) { if (fresh) cache[key] = Promise.resolve(fresh); })
+          .then(function (fresh) { if (fresh && !(!/[?&]mode=edit/.test(key) && isEditorHtml(fresh))) cache[key] = Promise.resolve(fresh); })
           .catch(function () {})
           .then(function () { if (bg[key + '#refresh'] === ctl) delete bg[key + '#refresh']; });
       }
@@ -3948,6 +3982,7 @@ try { window.__fxPtrInit(); } catch (e) {}
     var urls = ['/home', '/friends', '/inbox', '/dashboard'];
     document.querySelectorAll('a[href^="/"]').forEach(function (a) {
       var u = eligible(a);
+      if (u && /\/videos\/\d+\/insights$/.test(u.pathname)) u = null; // fix231 resolver background prefetch nahi
       if (u) {
         var k = u.pathname + u.search;
         if (urls.indexOf(k) === -1 && k !== location.pathname + location.search) urls.push(k);
@@ -4012,14 +4047,27 @@ try { window.__fxPtrInit(); } catch (e) {}
       busy = false;
       if (!res.html || res.html.indexOf('class="app') === -1) return; // ajeeb response: wahi page, line kabhi nahi
       var u = res.finalU;
+      // fix232: saved token = Save SUCCESS - editor URL kabhi restore
+      // nahi. Pehle same-pathname heuristic (Studio/Analytics POST
+      // action = page path) success ko validation error samajh kar
+      // ?mode=edit URL wapas laga deta tha - clean page dikhta tha
+      // lekin URL/history editor ki thi, page change/app reopen par
+      // editor khud khul jata tha. Editor URL sirf asal validation
+      // error par (final URL mode=edit ya editor HTML, saved nahi).
+      var fx232Saved = u.searchParams.has('saved');
       u.searchParams.delete('saved'); // fix195 token URL mein nahi rehta
-      // Validation error par editor dobara render hota hai POST
-      // action URL par - editor URL (mode=edit) waisa hi rakho.
-      if (u.pathname === action.pathname && /[?&]mode=edit/.test(location.search)) {
+      if (!fx232Saved && /[?&]mode=edit/.test(location.search) &&
+          (/[?&]mode=edit/.test(u.search) || (u.pathname === action.pathname && isEditorHtml(res.html)))) {
         u = new URL(location.pathname + location.search, location.href);
       }
-      swap(res.html, u, true, false);
-      cache[u.pathname + u.search] = Promise.resolve(res.html);
+      // fix232: editor se Save = history entry REPLACE - ?mode=edit
+      // entry history mein rehti hi nahi, Back/app-restore editor
+      // par kabhi nahi land karta. Editor sirf explicit tap par.
+      var fx232FromEditor = /[?&]mode=edit/.test(location.search);
+      swap(res.html, u, fx232FromEditor ? 'replace' : true, false);
+      if (!(!/[?&]mode=edit/.test(u.search) && isEditorHtml(res.html))) {
+        cache[u.pathname + u.search] = Promise.resolve(res.html);
+      }
     }).catch(function () { if (seq === navSeq) busy = false; });
   });
   document.addEventListener('pointerdown', function (e) {
@@ -4038,8 +4086,11 @@ try { window.__fxPtrInit(); } catch (e) {}
     e.preventDefault();
     stopVideos(false); // fix197: click par hi awaaz band, fetch ka wait nahi
     var isBack = /back/i.test(a.getAttribute('aria-label') || '') || /back/.test(a.className || '');
-    // fix183: sirf Studio se Profile back par right slide; baqi sab seedha.
-    if (/\/studio$/.test(location.pathname) && a.closest && a.closest('.pf-studio-page') && /back to profile/i.test(a.getAttribute('aria-label') || '')) { goStudioBack(u, true); return; }
+    // fix183: Studio se Profile back par right slide.
+    if (/\/studio$/.test(location.pathname) && a.closest && a.closest('.pf-studio-page') && /back to profile/i.test(a.getAttribute('aria-label') || '')) { goSlideBack(u, true); return; }
+    // fix231: Video analysis back arrow - page right slide out,
+    // peeche wahi video player (bp-back ka playerUrl).
+    if (/^\/boards\/\d+$/.test(location.pathname) && a.classList && a.classList.contains('bp-back')) { goSlideBack(u, true); return; }
     go(u, true, isBack);
   });
   window.addEventListener('popstate', function () {
@@ -4053,10 +4104,25 @@ try { window.__fxPtrInit(); } catch (e) {}
     if (/^\/boards\/\d+$/.test(u.pathname) && document.querySelector('.bp-tabs a[data-tab]')) return;
     if (OK.test(u.pathname) && !/[?&]mode=edit/.test(u.search)) {
       // fix183: gesture/browser back Studio se Profile - right slide.
-      if (document.querySelector('.pf-studio-page') && /^\/profiles\/\d+$/.test(u.pathname)) goStudioBack(u, false);
+      if (document.querySelector('.pf-studio-page') && /^\/profiles\/\d+$/.test(u.pathname)) goSlideBack(u, false);
+      // fix231: gesture/browser back Video analysis se bahar - right slide.
+      else if (document.querySelector('.board-page') && !/^\/boards\/\d+$/.test(u.pathname)) goSlideBack(u, false);
       else go(u, false, true);
     }
   });
+  // fix232 self-heal: URL clean lekin DOM editor (BFCache/session
+  // restore ya poisoned cache se editor resurrect) - fresh clean
+  // page soft-refresh, editor sirf explicit tap par khulega.
+  function fx232Heal() {
+    try {
+      if (/[?&]mode=edit/.test(location.search)) return;
+      if (document.querySelector('.pf-edit, .pf-analytics-card-edit, .pa-chart-edit, #editor-form, [aria-label="Cancel editing"]')) {
+        if (window.__fxSoftRefresh) window.__fxSoftRefresh();
+      }
+    } catch (e) {}
+  }
+  window.addEventListener('pageshow', function (e) { if (e.persisted) fx232Heal(); });
+  setTimeout(fx232Heal, 60);
 })();
 
 /* fix146 three-lines drawer: delegated (SPA swap ke baad bhi),

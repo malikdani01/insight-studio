@@ -165,7 +165,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
         <div><label class="fl" for="most_stopped">Most stopped at</label><input class="in" id="most_stopped" name="most_stopped_at" type="text" placeholder="e.g. 0:07" value="<?= e($ov('metrics.most_stopped_at')) ?>"></div>
         <div><label class="fl" for="most_liked">Most liked at</label><input class="in" id="most_liked" name="most_liked_at" type="text" placeholder="e.g. 0:26" value="<?= e($ov('metrics.most_liked_at')) ?>"></div>
         <div><label class="fl" for="total_viewers">Total viewers</label><input class="in" id="total_viewers" name="total_viewers" type="text" inputmode="decimal" value="<?= e($ov('metrics.total_viewers')) ?>"></div>
-        <div><label class="fl" for="total_viewers_delta">Total viewers change</label><input class="in" id="total_viewers_delta" name="total_viewers_delta" type="text" inputmode="decimal" placeholder="e.g. 928" value="<?= e($ov('metrics.total_viewers_delta')) ?>"></div>
+        <div><label class="fl" for="total_viewers_delta">Total viewers change</label><input class="in" id="total_viewers_delta" name="total_viewers_delta" type="text" placeholder="e.g. +928 or -928" value="<?= e($ov('metrics.total_viewers_delta')) ?>"></div>
         <div><label class="fl" for="total_viewers_delta_label">Change label</label><input class="in" id="total_viewers_delta_label" name="total_viewers_delta_label" maxlength="40" placeholder="vs 1d ago" value="<?= e($ov('metrics.total_viewers_delta_label')) ?>"></div>
       </div>
       <label class="fl" for="metrics_updated_on">Metrics updated on</label>

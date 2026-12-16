@@ -379,14 +379,18 @@
 // fix223: trend-note untick passthrough - v233.
 // fix224: analytics thumbnail fixed portrait box cover crop - v234.
 // fix226: likes subheading gap time labels exact - v236.
-// fix227: board skeleton real exact har More insights click - v237.
-const CACHE = 'insight-studio-v237';
+// fix228: delta full keyboard plus minus - v238.
+// fix229: delta circle minimum up align - v239.
+// fix230: delta text/heading/number + skeleton slide 1s - v240.
+// fix231: back slide + loading line root (insights resolver SPA) - v241.
+// fix232: profile editor auto-reopen root - v242.
+const CACHE = 'insight-studio-v242';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=237',
-  '/assets/js/app.js?v=237',
+  '/assets/css/app.css?v=242',
+  '/assets/js/app.js?v=242',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -585,8 +589,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(req).then((res) => {
       if (res.ok && !res.redirected) {
         const clean = new URL(url.href); clean.searchParams.delete('saved');
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(clean.href, copy)).catch(() => {});
+        // fix232: editor URL ki copy cache mein kabhi nahi.
+        if (!clean.search.includes('mode=edit')) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(clean.href, copy)).catch(() => {});
+        }
       }
       return res;
     }).catch(() => caches.match(req).then((hit) => hit || caches.match('/offline'))));
@@ -627,7 +634,10 @@ self.addEventListener('fetch', (event) => {
   // Pages: network-first, offline fallback.
   event.respondWith(
     fetch(req).then((res) => {
-      if (res.ok && !res.redirected && (req.mode === 'navigate' || req.destination === 'document')) {
+      // fix232: Editor Mode page cache mein kabhi store nahi - Save
+      // ke baad cached editor copy clean Profile par resurrect ho
+      // kar editor khud khol deti thi. Editor hamesha fresh network.
+      if (res.ok && !res.redirected && !url.search.includes('mode=edit') && (req.mode === 'navigate' || req.destination === 'document')) {
         const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy));
       }
       return res;

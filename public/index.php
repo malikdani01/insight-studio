@@ -80,6 +80,13 @@ if (!Database::tableExists('users')) {
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = rtrim($uri, '/') ?: '/';
+// fix232: Editor Mode (?mode=edit) HTML kabhi HTTP/BFCache/session
+// restore se resurrect na ho - Save ke baad page change/app reopen
+// par editor khud khul jata tha. Editor sirf explicit tap par,
+// hamesha fresh network se.
+if ($method === 'GET' && (($_GET['mode'] ?? '') === 'edit')) {
+    header('Cache-Control: no-store');
+}
 
 // fix195: har Editor Save ke baad UNIQUE saved token wala view URL -
 // phone ki purani SW/SPA cache exact-match miss karti hai, view hamesha

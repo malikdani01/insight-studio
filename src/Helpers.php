@@ -270,9 +270,9 @@ function parse_human($v): ?float {
         return $total;
     }
     // Trailing % or s ("0%", "21s").
-    if (preg_match('/^(-?\d+(\.\d+)?)(%|s)$/', $s, $mm)) return (float)$mm[1];
+    if (preg_match('/^([+-]?\d+(\.\d+)?)(%|s)$/', $s, $mm)) return (float)$mm[1];
     // k / M / B suffix ("5k", "1.4M").
-    if (preg_match('/^(-?\d+(\.\d+)?)([kKmMbB])$/', $s, $mm)) {
+    if (preg_match('/^([+-]?\d+(\.\d+)?)([kKmMbB])$/', $s, $mm)) {
         return (float)$mm[1] * ['k' => 1000, 'K' => 1000, 'm' => 1000000, 'M' => 1000000, 'b' => 1000000000, 'B' => 1000000000][$mm[3]];
     }
     return null;

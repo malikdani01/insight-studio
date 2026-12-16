@@ -750,7 +750,7 @@ $emptyTab = function (string $what) use ($board): string {
     <div class="grid2">
       <div><label class="fl" for="ed-tv-mode">Total viewers type</label><select class="in" id="ed-tv-mode" name="metrics[total_viewers_mode]"><option value="processing"<?= $isProcessing ? ' selected' : '' ?>>Processing...</option><option value="numbers"<?= !$isProcessing ? ' selected' : '' ?>>Numbers</option></select></div>
       <div><label class="fl" for="ed-tv">Total viewers</label><input class="in<?= $t('metrics.total_viewers') ?>" id="ed-tv" name="metrics[total_viewers]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers', $m['total_viewers'] ?? null))) ?>"></div>
-      <div><label class="fl" for="ed-tvd">Change (vs 1d ago)</label><input class="in<?= $t('metrics.total_viewers_delta') ?>" id="ed-tvd" name="metrics[total_viewers_delta]" type="text" inputmode="decimal" value="<?= e($fmtN($ev('metrics.total_viewers_delta', $m['total_viewers_delta'] ?? null))) ?>"></div>
+      <div><label class="fl" for="ed-tvd">Change (vs 1d ago)</label><input class="in<?= $t('metrics.total_viewers_delta') ?>" id="ed-tvd" name="metrics[total_viewers_delta]" type="text" placeholder="e.g. +928 or -928" value="<?= e($fmtN($ev('metrics.total_viewers_delta', $m['total_viewers_delta'] ?? null))) ?>"></div>
       <div><label class="fl" for="ed-tvdl">Change label</label><input class="in" id="ed-tvdl" name="metrics[total_viewers_delta_label]" maxlength="40" value="<?= e((string)$ev('metrics.total_viewers_delta_label', $m['total_viewers_delta_label'] ?? ((($m['total_viewers_delta'] ?? null) !== null && ($m['total_viewers_delta'] ?? '') !== '') ? 'vs 1d ago' : ''))) ?>" placeholder="vs 1d ago"></div>
     </div>
   <?php endif; ?>
