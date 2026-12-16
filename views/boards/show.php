@@ -81,7 +81,7 @@ $updatedOn = !empty($board['metrics_updated_on']) ? $board['metrics_updated_on']
 // Hero thumbnail: only a real, valid stored image is ever rendered as
 // an <img> — a stale path renders the clean grey placeholder instead
 // of a broken-image icon (see thumb_src()).
-$heroThumb = thumb_src($board['thumbnail_path'] ?? '');
+$heroThumb = thumb_board_src($board['thumbnail_path'] ?? ''); // fix246 medium variant instant
 // Width/height attributes for the hero <img> (see thumb_dims): the
 // header never paints a blank strip while the image decodes.
 $heroDims = thumb_dims($board['thumbnail_path'] ?? '');
@@ -287,13 +287,13 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // cover moment and do NOT re-add a poster/cover over the
         // video — round 15 (frozen picture) and round 16 (poster
         // crop) both still apply.
-        $thumb = thumb_src($board['thumbnail_path'] ?? '');
+        $thumb = thumb_board_src($board['thumbnail_path'] ?? ''); // fix246
         // fix142: thumbnail poster INSTANT upar, video peeche load -
         // black screen kabhi nahi. Poster object-fit:contain hai
         // (round16 crop nahi), video ready/play par JS poster hata
         // deta hai, error par poster hi still ban jata hai.
-        return '<div class="bp-video"' . $aspect . '><video playsinline preload="auto" src="' . e($videoSrc) . '" data-scrub-video></video>'
-            . ($thumb !== '' ? '<img class="bp-poster" src="' . e($thumb) . '" alt="Video preview" fetchpriority="high" data-preview-fallback>' : '')
+        return '<div class="bp-video"' . $aspect . '><video playsinline preload="metadata" src="' . e($videoSrc) . '" data-scrub-video></video>'
+            . ($thumb !== '' ? '<img class="bp-poster" src="' . e($thumb) . '" alt="Video preview" loading="eager" decoding="async" fetchpriority="high" data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
     // Playable preview from the Apify fetch (expiring CDN link, kept
@@ -303,7 +303,7 @@ $preview = function () use ($board, $duration, $previewUrl) {
     // the JS error fallback swaps in the still if the link has
     // expired by the time the browser tries it.
     if ($previewUrl !== '') {
-        $thumb = thumb_src($board['thumbnail_path'] ?? '');
+        $thumb = thumb_board_src($board['thumbnail_path'] ?? ''); // fix246
         // No poster here either (round 16 — same wide-cover crop as
         // the stored branch above): the paused player shows the
         // video's own first frame. The CDN link sends NO Referer:
@@ -311,11 +311,11 @@ $preview = function () use ($board, $duration, $previewUrl) {
         // Referer. If the player still errors, JS swaps in the
         // thumbnail still (data-preview-fallback) and the triangle
         // stays visible on it.
-        return '<div class="bp-video"' . $aspect . '><video playsinline preload="auto" referrerpolicy="no-referrer" src="' . e($previewUrl) . '" data-scrub-video data-preview-video></video>'
-            . ($thumb !== '' ? '<img class="bp-poster" src="' . e($thumb) . '" alt="Video preview" fetchpriority="high" data-preview-fallback>' : '')
+        return '<div class="bp-video"' . $aspect . '><video playsinline preload="metadata" referrerpolicy="no-referrer" src="' . e($previewUrl) . '" data-scrub-video data-preview-video></video>'
+            . ($thumb !== '' ? '<img class="bp-poster" src="' . e($thumb) . '" alt="Video preview" loading="eager" decoding="async" fetchpriority="high" data-preview-fallback>' : '')
             . '<button type="button" class="bp-play" aria-label="Play video">▶</button></div>';
     }
-    $thumb = thumb_src($board['thumbnail_path'] ?? '');
+    $thumb = thumb_board_src($board['thumbnail_path'] ?? ''); // fix246
     if ($thumb !== '') {
         // Static still — the triangle ALWAYS shows on top (user
         // reversal 2026-12-04, see the $preview comment above). A

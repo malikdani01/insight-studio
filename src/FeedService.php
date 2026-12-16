@@ -180,10 +180,22 @@ final class FeedService {
             if (!is_array($it)) continue;
             $u = strtolower(trim((string)($it['author_username'] ?? '')));
             if ($u === '' || $u === 'vaultclips9') continue;
-            if ((string)($it['video_id'] ?? '') === '' && (string)($it['video_url'] ?? '') === '') continue;
+            $hasPlayable = (string)($it['video_id'] ?? '') !== ''
+                || (string)($it['video_url'] ?? '') !== ''
+                || (string)($it['local_path'] ?? '') !== ''
+                || !empty($it['play_urls']);
+            if (!$hasPlayable) continue;
             $out[] = $it;
         }
         return array_slice(self::dedupeItems($out, false), 0, self::HOME_SET_COUNT);
+    }
+
+    /** fix244: stored set ka raw count kabhi proof nahi - sirf
+        playable, non-own, deduped items count hote hain. Malformed/
+        placeholder 10-item payload pehle ensure ko "full" lagta tha,
+        buildDay empty deta tha aur Home/Friends khaali rehte thay. */
+    private static function usableHomeItems(array $items): array {
+        return self::readyPayloadItems((string)json_encode(array_values($items)));
     }
 
     private static function bestStoredHomeItems(int $wsId): array {
@@ -221,7 +233,7 @@ final class FeedService {
         $end = date('Y-m-d', strtotime($day . ' +' . (self::HOME_SET_DAYS - 1) . ' days'));
         $active = self::homeSetRowFor($wsId, $day);
         if ($active !== null) {
-            if (count(is_array($active['items'] ?? null) ? $active['items'] : []) >= count($items)) return false;
+            if (count(self::usableHomeItems(is_array($active['items'] ?? null) ? $active['items'] : [])) >= count($items)) return false;
             $pdo->prepare('UPDATE feed_home_sets SET set_end=?, accounts=?, payload=? WHERE id=?')
                 ->execute([$end, json_encode($accounts), json_encode(array_values($items)), (int)$active['id']]);
         } else {
@@ -440,7 +452,7 @@ final class FeedService {
         try {
             PoolService::seedPool($wsId);
             $set = self::activeHomeSet($wsId, $day);
-            $count = $set === null ? 0 : count(is_array($set['items'] ?? null) ? $set['items'] : []);
+            $count = $set === null ? 0 : count(self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : []));
             $inboxCount = 0;
             try {
                 $st = Database::pdo()->prepare('SELECT COUNT(*) FROM inbox_chats WHERE workspace_id=?');
@@ -451,7 +463,7 @@ final class FeedService {
                 $summary['inherited'] = self::inheritCanonicalReadyContent($wsId, $userId, $day);
                 self::clearAllProfilesCache();
                 $set = self::activeHomeSet($wsId, $day);
-                $count = $set === null ? 0 : count(is_array($set['items'] ?? null) ? $set['items'] : []);
+                $count = $set === null ? 0 : count(self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : []));
             }
             if ($count < self::HOME_SET_COUNT) {
                 $historical = self::bestStoredHomeItems($wsId);
@@ -684,7 +696,7 @@ final class FeedService {
         $stored = [];
         if ($row && ($row['payload'] ?? '') !== '') {
             $decoded = json_decode((string)$row['payload'], true);
-            if (is_array($decoded)) $stored = self::dedupeItems($decoded, false);
+            if (is_array($decoded)) $stored = self::usableHomeItems($decoded); // fix244 malformed full payload final nahi
             // fix239: empty/short day payload kabhi final cache nahi;
             // pool baad mein aaye to usi din dobara build. Full 10
             // stored se serve; short stored sirf tab jab fresh build
@@ -1039,7 +1051,7 @@ final class FeedService {
         foreach (PoolService::activeAccounts($wsId) as $acc) {
             $username = strtolower((string)($acc['username'] ?? ''));
             if ($username === '') continue;
-            $profile = PoolService::freshestProfileFor($wsId, $username);
+            $profile = PoolService::freshestProfileWithRealVideoFor($wsId, $username);
             if ($profile === null) continue;
             // The picker already honours the Admin include_home
             // toggle: an account excluded from Home never enters the
@@ -1099,6 +1111,22 @@ final class FeedService {
         $day ??= date('Y-m-d');
         $row = self::homeSetRowFor($wsId, $day);
         if ($row !== null && ($row['items'] ?? []) !== []) {
+            // fix244: invalid/placeholder items set ko full nahi
+            // banate - pehle sanitize, phir room ho to top-up.
+            $usable = self::usableHomeItems(is_array($row['items'] ?? null) ? $row['items'] : []);
+            if (count($usable) !== count($row['items'])) {
+                $accounts = [];
+                foreach ($usable as $it) {
+                    $u = strtolower(trim((string)($it['author_username'] ?? '')));
+                    if ($u !== '' && !in_array($u, $accounts, true)) $accounts[] = $u;
+                }
+                Database::pdo()->prepare('UPDATE feed_home_sets SET accounts=?, payload=? WHERE id=?')
+                    ->execute([json_encode($accounts), json_encode(array_values($usable)), (int)$row['id']]);
+                $row['accounts'] = $accounts;
+                $row['items'] = array_values($usable);
+                self::invalidateToday($wsId, $day);
+            }
+            if ($row['items'] === []) return self::topUpHomeSet($wsId, $row); // fix244 empty row top-up se bhare, INSERT OR IGNORE wali empty row wapas nahi
             // A set with room grows when a NEW pool account is
             // fetched mid-week (topUpHomeSet below) — the stored
             // items are never re-picked, only appended to.
@@ -1124,7 +1152,7 @@ final class FeedService {
         foreach (PoolService::activeAccounts($wsId) as $acc) {
             $username = strtolower((string)($acc['username'] ?? ''));
             if ($username === '' || in_array($username, $inSet, true)) continue;
-            $profile = PoolService::freshestProfileFor($wsId, $username);
+            $profile = PoolService::freshestProfileWithRealVideoFor($wsId, $username);
             if ($profile === null) continue;
             $pid = (int)$profile['id'];
             $s = $settings[$pid] ?? ['include_home' => true, 'include_friends' => true, 'friends_status' => 'suggested'];
@@ -1228,7 +1256,7 @@ final class FeedService {
         $set = self::activeHomeSet($wsId, $day);
         if ($set === null) return [];
         $take = [];
-        foreach ($set['items'] as $pick) {
+        foreach (self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : []) as $pick) {
             if (!is_array($pick)) continue;
             $pid = (int)($pick['profile_id'] ?? 0);
             // No saved row yet = suggested (matches the Admin page

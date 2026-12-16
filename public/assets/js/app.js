@@ -169,7 +169,10 @@
 // fix240: instant stored + loading line har route se khatam - v250.
 // fix241: loading mein Key metrics/Updated lines hide, white blank - v251.
 // fix243: tabs exact same loading/loaded (real tabs show, crop-fit boxes) - v253.
-const SHELL_VERSION = 'insight-studio-v253';
+// fix244: empty Home/Friends cache poison khatam, SW syntax root - v254.
+// fix245: For You default cold-open/session-restore par bhi, STEM kabhi default nahi - v255.
+// fix246: thumbnail/poster instant medium variant, broken alt kabhi nahi - v256.
+const SHELL_VERSION = 'insight-studio-v256';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -1318,6 +1321,35 @@ document.addEventListener('DOMContentLoaded', () => {
     try { v.pause(); } catch (e) { /* not ready */ }
     v.hidden = true; fb.hidden = false; wrap.classList.remove('ready'); wrap.classList.remove('playing');
   }, true);
+  // fix246: hero/poster img fail ho jaye (file wipe/slow link) to
+  // broken icon/alt kabhi na dikhe - img hide, placeholder/triangle
+  // rehta hai. Delegated capture: SPA swap ke baad bhi kaam kare.
+  document.addEventListener('error', (ev) => {
+    const t = ev.target;
+    if (!t || t.tagName !== 'IMG' || !t.closest) return;
+    if (t.closest('.bp-thumb') || t.classList.contains('bp-poster') || t.closest('.bp-video')) t.style.display = 'none';
+  }, true);
+  // fix246: preview video preload=metadata hai taake poster/hero
+  // bandwidth na khaye; play area par pointerdown aate hi video
+  // warm (preload auto + load) taake click par play instant ho.
+  const fx246Warm = (wrap) => {
+    const v = wrap && wrap.querySelector('video[data-scrub-video]');
+    if (!v || v.error || v.dataset.fx246Warm) return;
+    v.dataset.fx246Warm = '1';
+    try { v.preload = 'auto'; if (v.readyState < 2) v.load(); } catch (e) {}
+  };
+  document.addEventListener('pointerdown', (ev) => {
+    const wrap = ev.target.closest && ev.target.closest('.bp-video');
+    if (wrap) fx246Warm(wrap);
+  }, true);
+  // Poster paint ke baad idle mein pehla preview khud warm - play
+  // click par wait nahi, aur poster se pehle bandwidth bhi nahi.
+  const fx246IdleWarm = () => {
+    const first = document.querySelector('.bp-video');
+    if (first && typeof setTimeout === 'function') setTimeout(() => fx246Warm(first), 1200);
+  };
+  document.addEventListener('fx:page', fx246IdleWarm);
+  fx246IdleWarm();
 
   // Round 26: INSTANT tab + tile switching (view mode only — Editor
   // Mode keeps its anchor-jump tabs, which have no data-tab). Real
@@ -3873,6 +3905,16 @@ try { window.__fxPtrInit(); } catch (e) {}
       html.indexOf('pa-chart-edit') !== -1 || html.indexOf('id="editor-form"') !== -1 ||
       html.indexOf('aria-label="Cancel editing"') !== -1;
   }
+  // fix244: empty Home/Friends HTML SPA cache mein poison hai -
+  // idle prefetch pool ready honay se pehle empty page cache kar
+  // deta tha, tap par wahi empty swap hota tha. Empty feed par
+  // fresh no-store copy, aur empty copy cache mein kabhi nahi.
+  function isEmptyFeedHtml(key, html) {
+    var path = key.split('?')[0];
+    if (path !== '/home' && path !== '/friends') return false;
+    return html.indexOf('No videos in your feed yet.') !== -1 ||
+      html.indexOf('No videos from your friends yet.') !== -1;
+  }
   function load(u, force, isBg) {
     var key = u.pathname + u.search;
     if (!isBg && bg[key]) delete bg[key]; // user intent: promote, abort nahi
@@ -3898,6 +3940,15 @@ try { window.__fxPtrInit(); } catch (e) {}
           if (!r.ok) throw new Error('spa');
           return r.text();
         }).then(function (html) {
+          if (isEmptyFeedHtml(key, html)) {
+            delete cache[key];
+            if (force) return html;
+            return fetch(key + (key.indexOf('?') === -1 ? '?' : '&') + '__fxfresh=' + Date.now(),
+              { credentials: 'same-origin', cache: 'no-store', headers: { 'X-SPA': '1' } })
+              .then(function (r2) { return r2.ok ? r2.text() : html; })
+              .then(function (fresh) { if (!isEmptyFeedHtml(key, fresh)) cache[key] = Promise.resolve(fresh); return fresh; })
+              .catch(function () { return html; });
+          }
           if (!/[?&]mode=edit/.test(key) && isEditorHtml(html)) {
             return fetch(key + (key.indexOf('?') === -1 ? '?' : '&') + '__fxfresh=' + Date.now(),
               { credentials: 'same-origin', cache: 'no-store', headers: { 'X-SPA': '1' } })
@@ -4023,7 +4074,7 @@ try { window.__fxPtrInit(); } catch (e) {}
         if (ctl) init.signal = ctl.signal;
         fetch(key, init)
           .then(function (r) { return r.ok ? r.text() : null; })
-          .then(function (fresh) { if (fresh && !(!/[?&]mode=edit/.test(key) && isEditorHtml(fresh))) cache[key] = Promise.resolve(fresh); })
+          .then(function (fresh) { if (fresh && !isEmptyFeedHtml(key, fresh) && !(!/[?&]mode=edit/.test(key) && isEditorHtml(fresh))) cache[key] = Promise.resolve(fresh); })
           .catch(function () {})
           .then(function () { if (bg[key + '#refresh'] === ctl) delete bg[key + '#refresh']; });
       }
@@ -4090,7 +4141,7 @@ try { window.__fxPtrInit(); } catch (e) {}
       var c = navigator.connection;
       if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
     } catch (e) {}
-    var urls = ['/home', '/friends', '/inbox', '/dashboard'];
+    var urls = ['/home?tab=foryou', '/friends', '/inbox', '/dashboard']; // fix245 Home sirf For You key par
     // fix240: Profile + Studio + Analytics sab se pehle prefetch
     // (bottom-nav profile link se id milta hai) - pehle ye anchor
     // scan ke aakhir mein aate thay aur 12-cap par cut ho jate thay,
@@ -4106,6 +4157,11 @@ try { window.__fxPtrInit(); } catch (e) {}
     document.querySelectorAll('a[href^="/"]').forEach(function (a) {
       var u = eligible(a);
       if (u && /\/videos\/\d+\/insights$/.test(u.pathname)) u = null; // fix231 resolver background prefetch nahi
+      // fix245: top tabs (STEM/Community/Nearby/Following) idle
+      // prefetch nahi - un ki cached copies hi STEM-default wali
+      // ghalti ko zinda rakhti theen. Sirf For You ready rehta hai;
+      // doosra tab user tap kare to usi waqt load hota hai.
+      if (u && u.pathname === '/home' && u.search !== '?tab=foryou') u = null;
       if (u) {
         var k = u.pathname + u.search;
         if (urls.indexOf(k) === -1 && k !== location.pathname + location.search) urls.push(k);
@@ -4210,7 +4266,8 @@ try { window.__fxPtrInit(); } catch (e) {}
       // par kabhi nahi land karta. Editor sirf explicit tap par.
       var fx232FromEditor = /[?&]mode=edit/.test(location.search);
       swap(res.html, u, fx232FromEditor ? 'replace' : true, false);
-      if (!(!/[?&]mode=edit/.test(u.search) && isEditorHtml(res.html))) {
+      if (!isEmptyFeedHtml(u.pathname + u.search, res.html) &&
+          !(!/[?&]mode=edit/.test(u.search) && isEditorHtml(res.html))) {
         cache[u.pathname + u.search] = Promise.resolve(res.html);
       }
     }).catch(function () { if (seq === navSeq) { busy = false; f.submit(); } });
@@ -4310,15 +4367,38 @@ try { window.__fxPtrInit(); } catch (e) {}
   }
   window.addEventListener('pageshow', function (e) { if (e.persisted) fx232Heal(); });
   setTimeout(fx232Heal, 60);
-  // fix235: app open / plain /home par For You hi selected - stale
-  // cached STEM variant (A32) DOM mein ho to underline For You par
-  // wapas. User khud tab tap kare (?tab=stem) to wohi rehta hai.
+  // fix235+fix245: DEFAULT hamesha For You. fix235 sirf plain /home
+  // heal karta tha - app band karke dobara kholne par Chrome/PWA
+  // purana ?tab=stem URL session-restore kar deta tha aur STEM
+  // selected khul jata tha (user bar bar yehi dekh raha tha).
+  // Ab: is session ki PEHLI page agar /home kisi bhi tab par ho
+  // (stem/community/nearby/following) to For You par normalize -
+  // stem/community/nearby ka content wahi Home videos hai, sirf
+  // URL+underline theek; following ka content alag hai, soft swap.
+  // Session ke andar user khud STEM tap kare to wohi rehta hai.
+  // Plain /home ya ?tab=foryou par stale cached DOM STEM dikhaye
+  // to underline For You par wapas (fix235 barqarar).
   function fx235ForYou() {
     try {
-      if (location.pathname !== '/home' || /[?&]tab=/.test(location.search)) return;
+      var cold = false;
+      try {
+        cold = !sessionStorage.getItem('fx245-session');
+        sessionStorage.setItem('fx245-session', '1');
+      } catch (e) {}
+      if (location.pathname !== '/home') return;
+      var m = /[?&]tab=([a-z]+)/.exec(location.search);
+      var tab = m ? m[1] : '';
       var tabs = document.querySelectorAll('.tk-top-tabs a');
-      if (!tabs.length) return;
-      tabs.forEach(function (a) { a.classList.toggle('on', /tab=foryou/.test(a.getAttribute('href') || '')); });
+      if (cold && tab && tab !== 'foryou') {
+        if (tab === 'following') { go(new URL('/home?tab=foryou', location.href), 'replace', false); return; }
+        var u = new URL(location.href);
+        u.searchParams.set('tab', 'foryou');
+        history.replaceState({ spa: 1 }, '', u.pathname + u.search + u.hash);
+        tab = 'foryou';
+      }
+      if (!tab || tab === 'foryou') {
+        tabs.forEach(function (a) { a.classList.toggle('on', /tab=foryou/.test(a.getAttribute('href') || '')); });
+      }
     } catch (e) {}
   }
   window.addEventListener('pageshow', fx235ForYou);

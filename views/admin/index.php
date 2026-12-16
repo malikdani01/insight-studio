@@ -27,7 +27,7 @@ $fmtBytes = fn($b) => $b >= 1048576 ? round($b / 1048576, 1) . ' MB' : round($b 
   · Maintenance: <b><?= ($c['maintenance_mode'] ?? '0') === '1' ? 'ON — user panel band hai' : 'OFF' ?></b>
   · Editor Mode: <b><?= ($c['editor_mode'] ?? '1') === '1' ? 'ON' : 'LOCKED for users' ?></b></p>
   <p>
-    <a class="btn btn-sm" href="/home">Open User Panel</a>
+    <a class="btn btn-sm" href="/home?tab=foryou">Open User Panel</a>
     <a class="btn btn-sm btn-ghost" href="/boards/new?tab=profile">Fetch profile</a>
     <a class="btn btn-sm btn-ghost" href="/admin/backup">Backup now</a>
     <a class="btn btn-sm btn-ghost" href="/admin/audit">Audit log</a>

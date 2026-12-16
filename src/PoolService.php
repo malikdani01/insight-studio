@@ -246,6 +246,23 @@ final class PoolService {
         return $row;
     }
 
+    /** fix244: freshest profile jisme asal playable video ho.
+        Sirf freshest row dekhne se empty/placeholder re-fetch purani
+        real profile ko shadow kar deta tha: ready count 10 lagta,
+        picker ke paas koi video nahi hota, Home/Friends empty. */
+    public static function freshestProfileWithRealVideoFor(int $wsId, string $username): ?array {
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM profiles WHERE workspace_id=? AND LOWER(username)=LOWER(?) ORDER BY id DESC');
+        $st->execute([$wsId, $username]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $row['videos'] = ProfileService::decodeVideos($row);
+            foreach ((is_array($row['videos']) ? $row['videos'] : []) as $v) {
+                if (is_array($v) && self::videoKey($v) !== '') return $row;
+            }
+        }
+        return null;
+    }
+
     /** The dedupe/download key for a video row: video_id first, else
         the canonical video_url. '' when the row carries neither — a
         Temporary placeholder video has no key and can never be
@@ -380,7 +397,7 @@ final class PoolService {
         foreach (self::activeAccounts($wsId) as $acc) {
             $username = (string)($acc['username'] ?? '');
             if ($username === '') continue;
-            if (self::freshestProfileFor($wsId, $username) === null) $out[] = $username;
+            if (self::freshestProfileWithRealVideoFor($wsId, $username) === null) $out[] = $username; // fix244 placeholder profile fetched nahi
         }
         return $out;
     }

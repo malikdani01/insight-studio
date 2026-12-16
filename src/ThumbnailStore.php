@@ -39,16 +39,39 @@ final class ThumbnailStore {
     public const SMALL_QUALITY = 70;
 
     /**
+     * fix246: board hero + Retention/Likes poster variant: 480px wide
+     * JPEG quality 72. Hero displays ~80 CSS px, poster ~180 CSS px,
+     * lekin pehle dono FULL cover serve karte thay (800px tak, PNG
+     * 1 MB tak) - user ki slow phone link par thumbnail/poster load
+     * hi nahi hota tha, broken alt dikhta tha. 480px variant aam tor
+     * par 25-50 KB hai: instant paint, phone par sharp bhi.
+     */
+    public const MEDIUM_WIDTH = 480;
+    public const MEDIUM_QUALITY = 72;
+
+    /**
      * Derive the small-variant relative path for a stored cover
      * (storage/uploads/<base>.<ext> -> storage/uploads/<base>_s.jpg),
      * or '' when the input is not a stored cover. A path that is
      * already a small variant maps to itself.
      */
     public static function smallVariantPath(string $relPath): string {
+        return self::variantPath($relPath, '_s');
+    }
+
+    /** fix246: medium (board hero/poster) variant path, same rules. */
+    public static function mediumVariantPath(string $relPath): string {
+        return self::variantPath($relPath, '_m');
+    }
+
+    private static function variantPath(string $relPath, string $suffix): string {
         if (!preg_match('#^storage/uploads/([A-Za-z0-9._-]+)\.(jpg|jpeg|png|webp|gif)$#i', $relPath, $m)) return '';
         $base = $m[1];
-        if (str_ends_with(strtolower($base), '_s')) return 'storage/uploads/' . $base . '.jpg';
-        return 'storage/uploads/' . $base . '_s.jpg';
+        // Already a variant (_s/_m): derive from the full-cover base so
+        // small<->medium never stack suffixes (base_s_m.jpg kabhi nahi).
+        $lower = strtolower($base);
+        if (str_ends_with($lower, '_s') || str_ends_with($lower, '_m')) $base = substr($base, 0, -2);
+        return 'storage/uploads/' . $base . $suffix . '.jpg';
     }
 
     /**
@@ -57,7 +80,15 @@ final class ThumbnailStore {
      * back to the full cover, never to a broken <img>.
      */
     public static function smallVariantSrc(string $relPath): string {
-        $variant = self::smallVariantPath($relPath);
+        return self::variantSrc(self::smallVariantPath($relPath));
+    }
+
+    /** fix246: medium variant URL or '' when not on disk yet. */
+    public static function mediumVariantSrc(string $relPath): string {
+        return self::variantSrc(self::mediumVariantPath($relPath));
+    }
+
+    private static function variantSrc(string $variant): string {
         if ($variant === '') return '';
         $full = APP_ROOT . '/' . $variant;
         if (!is_file($full) || filesize($full) === 0) return '';
@@ -78,9 +109,18 @@ final class ThumbnailStore {
      * full cover in that case.
      */
     public static function makeSmallVariant(string $relPath): ?string {
+        return self::makeVariant($relPath, '_s', self::SMALL_WIDTH, self::SMALL_QUALITY);
+    }
+
+    /** fix246: create the 480px board hero/poster variant. */
+    public static function makeMediumVariant(string $relPath): ?string {
+        return self::makeVariant($relPath, '_m', self::MEDIUM_WIDTH, self::MEDIUM_QUALITY);
+    }
+
+    private static function makeVariant(string $relPath, string $suffix, int $width, int $quality): ?string {
         if (!preg_match('#^storage/uploads/[A-Za-z0-9._-]+\.(jpg|jpeg|png|webp)$#i', $relPath)) return null;
         if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) return null;
-        $variant = self::smallVariantPath($relPath);
+        $variant = self::variantPath($relPath, $suffix);
         if ($variant === '') return null;
         $variantFull = APP_ROOT . '/' . $variant;
         if (is_file($variantFull) && filesize($variantFull) > 0 && @getimagesize($variantFull) !== false) return $variant;
@@ -91,13 +131,13 @@ final class ThumbnailStore {
             if ($img === false) return null;
             $w = imagesx($img); $h = imagesy($img);
             if ($w <= 0 || $h <= 0) { imagedestroy($img); return null; }
-            $nw = min($w, self::SMALL_WIDTH);
+            $nw = min($w, $width);
             $nh = max(1, (int)round($h * $nw / $w));
             $dst = imagecreatetruecolor($nw, $nh);
             imagefill($dst, 0, 0, imagecolorallocate($dst, 0, 0, 0));
             imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
             imagedestroy($img);
-            $ok = imagejpeg($dst, APP_ROOT . '/' . $variant, self::SMALL_QUALITY);
+            $ok = imagejpeg($dst, APP_ROOT . '/' . $variant, $quality);
             imagedestroy($dst);
             if (!$ok) return null;
             return $variant;
@@ -325,6 +365,8 @@ final class ThumbnailStore {
         // store; the grid falls back to the full cover). The hero keeps
         // using the full file; the grid + Content tab use the variant.
         try { self::makeSmallVariant($rel); } catch (Throwable) { /* full cover still stored */ }
+        // fix246: board hero/poster variant bhi store time par.
+        try { self::makeMediumVariant($rel); } catch (Throwable) { /* full cover still stored */ }
         return $rel;
     }
 

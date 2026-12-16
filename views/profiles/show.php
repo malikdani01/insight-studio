@@ -1263,7 +1263,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   // fix139: in-page back bhi history se — entry consume ho jaye,
   // warna agla system back khaali entry par rukta. popstate close
   // karta hai; deep-link (bina push) seedha close.
-  function fx139Back() { if (/[?&]share=1/.test(window.location.search || '')) { window.location.href = '/home'; return; } if (fx139Pushed) { fx139Pushed = false; history.back(); } else close(); } // fix210: share link splash player se back = Home
+  function fx139Back() { if (/[?&]share=1/.test(window.location.search || '')) { window.location.href = '/home?tab=foryou'; return; } if (fx139Pushed) { fx139Pushed = false; history.back(); } else close(); } // fix210: share link splash player se back = Home
   window.addEventListener('popstate', function () {
     if (!player.isConnected || player.hidden) return;
     window.__fxPlayerPop = Date.now();

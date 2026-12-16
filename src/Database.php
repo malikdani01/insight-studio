@@ -382,8 +382,10 @@ final class Database {
         if (is_dir($updir) && function_exists('imagecreatefromstring') && class_exists('ThumbnailStore')) {
             foreach (glob($updir . '/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [] as $file) {
                 $base = basename((string)$file);
-                if (str_ends_with(strtolower($base), '_s.jpg')) continue;
+                if (str_ends_with(strtolower($base), '_s.jpg') || str_ends_with(strtolower($base), '_m.jpg')) continue;
                 try { ThumbnailStore::makeSmallVariant('storage/uploads/' . $base); } catch (Throwable) { /* next file */ }
+                // fix246: board hero/poster 480px variant backfill bhi.
+                try { ThumbnailStore::makeMediumVariant('storage/uploads/' . $base); } catch (Throwable) { /* next file */ }
             }
         }
     }

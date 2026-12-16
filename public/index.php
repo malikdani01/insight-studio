@@ -299,7 +299,7 @@ if ($path === '/setup') {
         Auth::loginByKey($created['key']);
         View::render('auth/key_created', [
             'key' => $created['key'], 'holder_name' => $name, 'holder_email' => $email,
-            'role' => 'owner', 'continue_url' => '/home', 'continue_label' => 'Continue',
+            'role' => 'owner', 'continue_url' => '/home?tab=foryou', 'continue_label' => 'Continue',
         ], 'Your access key');
     }
     View::render('auth/setup', [], 'Set up');
@@ -307,12 +307,12 @@ if ($path === '/setup') {
 }
 
 if ($path === '/login') {
-    if (Auth::user()) redirect('/home');
+    if (Auth::user()) redirect('/home?tab=foryou');
     $error = null;
     if ($method === 'POST') {
         Csrf::requireValid();
         $error = Auth::loginByKey(trim($_POST['key'] ?? ''));
-        if ($error === null) redirect('/home');
+        if ($error === null) redirect('/home?tab=foryou');
     }
     View::render('auth/login', ['error' => $error], 'Studio sign in');
     exit;
@@ -1140,7 +1140,7 @@ if (preg_match('#^/profiles/(\d+)/videos/(\d+)/insights$#', $path, $m) && $metho
         // fix233: More insights kabhi generic 404 na de - stale/temp
         // video par current own profile par wapas (clean page).
         $own = FeedService::ownProfile($wid);
-        redirect($own ? '/profiles/' . (int)$own['id'] : '/home');
+        redirect($own ? '/profiles/' . (int)$own['id'] : '/home?tab=foryou');
     }
     redirect('/boards/' . $id);
 }
@@ -1235,7 +1235,7 @@ if (preg_match('#^/v/(\d+)/(\d+)$#', $path, $m) && $method === 'GET') {
 // ke baad Home par wahi video pin (APK tiktok.com link yahan bhejega).
 if (preg_match('#^/v/tk/([A-Za-z0-9_-]+)$#', $path, $m) && $method === 'GET') {
     $hit = FeedService::findByTkVid($wid, (string)$m[1]);
-    if ($hit === null) redirect('/home');
+    if ($hit === null) redirect('/home?tab=foryou');
     redirect('/v/' . $hit['profile_id'] . '/' . $hit['video_index']);
 }
 if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
@@ -1766,7 +1766,7 @@ if (preg_match('#^/boards/(\d+)$#', $path, $m)) {
             redirect('/profiles/' . (int)$rm[1] . '/videos/' . (int)$rm[2] . '/insights');
         }
         $own = FeedService::ownProfile($wid);
-        redirect($own ? '/profiles/' . (int)$own['id'] : '/home');
+        redirect($own ? '/profiles/' . (int)$own['id'] : '/home?tab=foryou');
     }
     // fix78: backfill random Temporary placeholders for boards
     // created before the fill existed (e.g. a fetched board whose

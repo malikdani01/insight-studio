@@ -12,5 +12,5 @@
   <a href="/admin/gemini">Gemini</a> ·
   <a href="/admin/backup">Backup</a> ·
   <a href="/dashboard">Studio Panel</a> ·
-  <a href="/home">User Panel (Home)</a>
+  <a href="/home?tab=foryou">User Panel (Home)</a>
 </p>

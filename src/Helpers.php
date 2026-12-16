@@ -175,6 +175,24 @@ function fmt_ed_num($v): string {
     if ($r == (int)$r) return (string)(int)$r;
     return rtrim(rtrim(number_format($r, 2), '0'), '.');
 }
+/**
+ * fix246: board hero + Retention/Likes poster ke liye instant src -
+ * 480px medium JPEG variant pehle, phir 240px small, phir full cover.
+ * Full cover (800px, PNG 1 MB tak) slow phone link par load hi nahi
+ * hota tha; variant 25-50 KB mein instant paint hota hai. '' jab
+ * kuch bhi safe na ho (caller placeholder dikhata hai, broken img
+ * kabhi nahi).
+ */
+function thumb_board_src(?string $path): string {
+    if ($path === null || $path === '') return '';
+    if (class_exists('ThumbnailStore')) {
+        $medium = ThumbnailStore::mediumVariantSrc($path);
+        if ($medium !== '') return $medium;
+        $small = ThumbnailStore::smallVariantSrc($path);
+        if ($small !== '') return $small;
+    }
+    return thumb_src($path);
+}
 /** Public URL for a stored upload (video) — exists + allowed extension only. */
 function upload_src(?string $path, array $exts): string {
     if ($path === null || $path === '') return '';

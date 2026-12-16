@@ -393,13 +393,14 @@
 // fix239: home friends inbox always ready - v249.
 // fix240: instant stored + loading line har route se khatam - v250.
 // fix241: loading mein Key metrics/Updated lines hide, white blank - v251.
-const CACHE = 'insight-studio-v253';
+// fix244: empty Home/Friends HTML cache kabhi serve/store nahi - v254.
+const CACHE = 'insight-studio-v256';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=253',
-  '/assets/js/app.js?v=253',
+  '/assets/css/app.css?v=256',
+  '/assets/js/app.js?v=256',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -434,6 +435,20 @@ const SHELL = [
   '/assets/img/studio-academy.jpg',
 ];
 
+// fix244: Home/Friends empty-state HTML poisoned cache hai. Server
+// heal ho jane ke baad bhi SWR wahi empty page pehle dikha deta tha
+// (background update agli open ke liye), user ko videos nazar hi
+// nahi aate thay. Empty feed kabhi cache/store/serve nahi - fresh
+// network copy hi jawab hai; offline par hi purani copy fallback.
+function fx244IsEmptyFeed(pathname, html) {
+  if (pathname !== '/home' && pathname !== '/friends') return false;
+  return html.indexOf('No videos in your feed yet.') !== -1 ||
+    html.indexOf('No videos from your friends yet.') !== -1;
+}
+async function fx244ResponseIsEmptyFeed(pathname, res) {
+  if (pathname !== '/home' && pathname !== '/friends') return false;
+  try { return fx244IsEmptyFeed(pathname, await res.clone().text()); } catch (e) { return false; }
+}
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
@@ -454,10 +469,12 @@ self.addEventListener('install', (event) => {
         // fix216: Friends/Inbox/Dashboard bhi precache (sequential,
         // server hammer nahi) - pehli tap bhi cache se instant.
         const c = await caches.open(CACHE);
-        for (const path of ['/home?tab=foryou', '/home', '/friends', '/inbox', '/dashboard', '/search']) // fix240 search bhi precache {
+        for (const path of ['/home?tab=foryou', '/friends', '/inbox', '/dashboard', '/search']) { // fix240 search precache; fix244 brace comment se bahar; fix245 plain /home precache nahi sirf For You
           try {
             const res = await fetch(path, { credentials: 'same-origin' });
-            if (res.ok && !res.redirected && new URL(res.url).pathname === path) await c.put(path, res);
+            const wantPath = path.split('?')[0]; // fix244 /home?tab=foryou ka pathname /home hai, pehle precache kabhi store hi nahi hota tha
+            if (res.ok && !res.redirected && new URL(res.url).pathname === wantPath &&
+                !(await fx244ResponseIsEmptyFeed(wantPath, res))) await c.put(path, res);
           } catch (e) {}
         }
       })
@@ -595,9 +612,10 @@ self.addEventListener('fetch', (event) => {
   // KABHI nahi, hamesha fresh network; fresh copy clean URL par cache
   // taake agli normal navigation bhi naye numbers dikhaye.
   if (url.searchParams.has('saved') && (req.mode === 'navigate' || req.headers.get('x-spa') === '1')) {
-    event.respondWith(fetch(req).then((res) => {
+    event.respondWith(fetch(req).then(async (res) => {
       if (res.ok && !res.redirected) {
         const clean = new URL(url.href); clean.searchParams.delete('saved');
+        if (await fx244ResponseIsEmptyFeed(clean.pathname, res)) return res; // fix244 empty feed store nahi
         // fix232: editor URL ki copy cache mein kabhi nahi.
         if (!clean.search.includes('mode=edit')) {
           const copy = res.clone();
@@ -636,24 +654,32 @@ self.addEventListener('fetch', (event) => {
       // ignoreSearch cached /home?tab=stem utha kar STEM selected
       // dikha deta tha (Samsung A32). Fallback sirf For You copy.
       if (!hit && url.pathname === '/home' && !url.search) {
-        hit = await cache.match('/home?tab=foryou') || await cache.match('/home');
+        hit = await cache.match('/home?tab=foryou'); // fix245 plain /home fallback sirf For You copy, STEM kabhi nahi
       }
-      const net = (event.preloadResponse ? event.preloadResponse.then((r) => r || fetch(req)) : fetch(req)).then((res) => {
-        if (res.ok && !res.redirected) cache.put(req, res.clone());
+      const hitEmpty = hit ? await fx244ResponseIsEmptyFeed(url.pathname, hit) : false;
+      if (hitEmpty) await cache.delete(req).catch(() => {});
+      const net = (event.preloadResponse ? event.preloadResponse.then((r) => r || fetch(req)) : fetch(req)).then(async (res) => {
+        if (res.ok && !res.redirected && !(await fx244ResponseIsEmptyFeed(url.pathname, res))) await cache.put(req, res.clone());
         return res;
       }).catch(() => hit || cache.match('/offline'));
-      if (hit) { event.waitUntil(net.catch(() => {})); return hit; }
+      if (hit) {
+        // fix244: cached empty Home/Friends stale poison hai - usay
+        // serve karne ke bajaye fresh network jawab ka wait karo.
+        if (hitEmpty) return net;
+        event.waitUntil(net.catch(() => {})); return hit;
+      }
       return net;
     })());
     return;
   }
   // Pages: network-first, offline fallback.
   event.respondWith(
-    fetch(req).then((res) => {
+    fetch(req).then(async (res) => {
       // fix232: Editor Mode page cache mein kabhi store nahi - Save
       // ke baad cached editor copy clean Profile par resurrect ho
       // kar editor khud khol deti thi. Editor hamesha fresh network.
-      if (res.ok && !res.redirected && !url.search.includes('mode=edit') && (req.mode === 'navigate' || req.destination === 'document')) {
+      if (res.ok && !res.redirected && !url.search.includes('mode=edit') && (req.mode === 'navigate' || req.destination === 'document') &&
+          !(await fx244ResponseIsEmptyFeed(url.pathname, res))) {
         const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy));
       }
       return res;

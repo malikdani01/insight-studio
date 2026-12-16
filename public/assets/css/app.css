@@ -523,6 +523,9 @@ html[data-theme="light"] .board-page .flash.err{color:#b91c1c}
 .bp-thumb{width:clamp(64px,20.5vw,92px); aspect-ratio:3/4; margin:0 auto; border-radius:8px;
   overflow:hidden; position:relative; background:var(--card2)}
 .bp-thumb img{width:100%; height:100%; object-fit:cover; object-position:center; display:block}
+/* fix246: thumbnail/poster load fail ho to broken icon + alt text
+   kabhi na dikhe - sirf saaf placeholder/black box + triangle. */
+.bp-thumb img,.bp-video img{color:transparent; font-size:0}
 .bp-thumb-ph{display:grid; place-items:center; align-content:center; gap:4px; background:var(--card2)}
 /* Editor Mode, in place (friend's pattern): the thumbnail keeps its
    view-mode size/position; "Tap to upload" sits ON it. No thumbnail
