@@ -180,10 +180,10 @@
 // fix256: backup restore shallow clone + anti-clobber, deploy par videos/profile safe - v265.
 // fix257: restored 1-unplayable set first-open playable heal - v266.
 // fix259: blank music disc replace heal - v268.
-// fix261: splash device variants, app icon locked - v270.
-// fix262: Followers loading exact crop-fit 1s - v270.
-// fix263: Viewers loading crop-fit dono sections 1s - v270.
-const SHELL_VERSION = 'insight-studio-v270';
+// fix261: splash device variants, app icon locked - v271.
+// fix262: Followers loading exact crop-fit 1s - v271.
+// fix263: Viewers loading crop-fit dono sections 1s - v271.
+const SHELL_VERSION = 'insight-studio-v271';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -3987,12 +3987,12 @@ try { window.__fxPtrInit(); } catch (e) {}
   // /profiles/{id} pushState — finals mechanism) warna tap full
   // navigation + loading line.
   var OK = /^\/(home|friends|profile|inbox(\/\d+)?|search|dashboard|login|setup|settings(\/(profile|theme))?|team|boards(\/new|\/csv|\/\d+)?|profiles\/\d+(\/studio|\/analytics|\/videos\/\d+\/insights)?|admin(\/[a-z0-9-]+)*)$/;
-  var cache = {}, busy = false, refreshedAt = {}, bg = {}, bgGen = 0, navSeq = 0, finals = {}; // fix216 latest tap wins; fix231 redirect final URL
+  var cache = {}, busy = false, refreshedAt = {}, bg = {}, bgGen = 0, navSeq = 0, finals = {}, fx265SaveGen = 0; // fix265 save race guard // fix216 latest tap wins; fix231 redirect final URL
   // fix194: editor save permanent har jagah - koi bhi successful POST
   // (player-edit AJAX, like/save, sync) ya form Save SPA ke prefetched
   // purane pages clear kar de, warna save ke baad purane numbers wapas
   // dikhte thay. SW apni cached pages khud purge karta hai (sw.js).
-  window.__fxClearSpaCache = function () { cache = {}; refreshedAt = {}; Object.keys(bg).forEach(function (k) { try { bg[k].abort(); } catch (e) {} }); bg = {}; bgGen++; };
+  window.__fxClearSpaCache = function () { fx265SaveGen++; cache = {}; refreshedAt = {}; Object.keys(bg).forEach(function (k) { try { bg[k].abort(); } catch (e) {} }); bg = {}; bgGen++; };
   var fx194Fetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
@@ -4057,6 +4057,7 @@ try { window.__fxPtrInit(); } catch (e) {}
       if (ctl) init.signal = ctl.signal;
       // fix233: retry (force) hamesha fresh network - SW/SPA stale
       // copy (purana board/profile) dobara 404 na de.
+      var fx265Gen = fx265SaveGen;
       var fetchKey = force ? key + (key.indexOf('?') === -1 ? '?' : '&') + '__fxfresh=' + Date.now() : key;
       if (force) init.cache = 'no-store';
       cache[key] = fetch(fetchKey, init)
@@ -4077,7 +4078,7 @@ try { window.__fxPtrInit(); } catch (e) {}
             return fetch(key + (key.indexOf('?') === -1 ? '?' : '&') + '__fxfresh=' + Date.now(),
               { credentials: 'same-origin', cache: 'no-store', headers: { 'X-SPA': '1' } })
               .then(function (r2) { return r2.ok ? r2.text() : html; })
-              .then(function (fresh) { if (!isEmptyFeedHtml(key, fresh)) cache[key] = Promise.resolve(fresh); return fresh; })
+              .then(function (fresh) { if (fx265Gen === fx265SaveGen && !isEmptyFeedHtml(key, fresh)) cache[key] = Promise.resolve(fresh); return fresh; })
               .catch(function () { return html; });
           }
           if (!/[?&]mode=edit/.test(key) && isEditorHtml(html)) {
@@ -4086,6 +4087,7 @@ try { window.__fxPtrInit(); } catch (e) {}
               .then(function (r2) { return r2.ok ? r2.text() : html; })
               .catch(function () { return html; });
           }
+          if (fx265Gen !== fx265SaveGen && cache[key]) delete cache[key]; // fix265 pre-save copy cache nahi
           return html;
         });
       cache[key].catch(function () { if (bg[key] === ctl) delete bg[key]; delete cache[key]; });
@@ -4203,9 +4205,10 @@ try { window.__fxPtrInit(); } catch (e) {}
         if (ctl) bg[key + '#refresh'] = ctl;
         var init = { credentials: 'same-origin', headers: { 'X-SPA': '1' }, priority: 'low' };
         if (ctl) init.signal = ctl.signal;
+        var fx265RefreshGen = fx265SaveGen;
         fetch(key, init)
           .then(function (r) { return r.ok ? r.text() : null; })
-          .then(function (fresh) { if (fresh && !isEmptyFeedHtml(key, fresh) && !(!/[?&]mode=edit/.test(key) && isEditorHtml(fresh))) cache[key] = Promise.resolve(fresh); })
+          .then(function (fresh) { if (fx265RefreshGen === fx265SaveGen && fresh && !isEmptyFeedHtml(key, fresh) && !(!/[?&]mode=edit/.test(key) && isEditorHtml(fresh))) cache[key] = Promise.resolve(fresh); })
           .catch(function () {})
           .then(function () { if (bg[key + '#refresh'] === ctl) delete bg[key + '#refresh']; });
       }

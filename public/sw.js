@@ -395,16 +395,17 @@
 // fix241: loading mein Key metrics/Updated lines hide, white blank - v251.
 // fix244: empty Home/Friends HTML cache kabhi serve/store nahi - v254.
 // fix259: blank music disc replace heal - v268.
-// fix261: splash device variants, app icon locked - v270.
-// fix262: Followers loading exact crop-fit 1s - v270.
-// fix263: Viewers loading crop-fit dono sections 1s - v270.
-const CACHE = 'insight-studio-v270';
+// fix261: splash device variants, app icon locked - v271.
+// fix262: Followers loading exact crop-fit 1s - v271.
+// fix263: Viewers loading crop-fit dono sections 1s - v271.
+// fix265: player bottom views one-decimal K - v271.
+const CACHE = 'insight-studio-v271';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=270',
-  '/assets/js/app.js?v=270',
+  '/assets/css/app.css?v=271',
+  '/assets/js/app.js?v=271',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -567,6 +568,7 @@ self.addEventListener('message', (event) => {
 // thay (user 2026-12-14: editor 49/25, view 45/28). Purge POST ke
 // server round-trip ke dauran ho jata hai, redirect GET cache-miss
 // par fresh network se aata hai aur wahi fresh copy cache hoti hai.
+let fx265DataGen = 0; // fix265: pre-save background copy save ke baad cache nahi hogi
 async function fx194PurgeDataPages() {
   try {
     const cache = await caches.open(CACHE);
@@ -586,7 +588,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (req.method !== 'GET') { event.waitUntil(fx194PurgeDataPages()); return; }
+  if (req.method !== 'GET') { fx265DataGen++; event.waitUntil(fx194PurgeDataPages()); return; }
 
   if (url.pathname.startsWith('/storage/profile-videos/')) {
     event.respondWith(permanentVideo(req, event).catch(() => fetch(req)));
@@ -669,8 +671,9 @@ self.addEventListener('fetch', (event) => {
       }
       const hitEmpty = hit ? await fx244ResponseIsEmptyFeed(url.pathname, hit) : false;
       if (hitEmpty) await cache.delete(req).catch(() => {});
+      const fx265Gen = fx265DataGen;
       const net = (event.preloadResponse ? event.preloadResponse.then((r) => r || fetch(req)) : fetch(req)).then(async (res) => {
-        if (res.ok && !res.redirected && !(await fx244ResponseIsEmptyFeed(url.pathname, res))) await cache.put(req, res.clone());
+        if (fx265Gen === fx265DataGen && res.ok && !res.redirected && !(await fx244ResponseIsEmptyFeed(url.pathname, res))) await cache.put(req, res.clone());
         return res;
       }).catch(() => hit || cache.match('/offline'));
       if (hit) {

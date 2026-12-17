@@ -223,7 +223,7 @@ $tempCls = function (string $field) use ($tempFields): string {
           'title' => (string)($v['title'] ?? ''),
           'date' => ProfileService::fmtPlayerDate(is_array($v) ? ($v['posted_at'] ?? null) : null),
           'region' => (string)($v['region'] ?? ''),
-          'views' => ProfileService::fmtCount($v['views'] ?? null),
+          'views' => ProfileService::fmtPlayerViews($v['views'] ?? null),
           'viewsRaw' => (int)($v['views'] ?? 0),
           'sharesRaw' => (int)($v['shares'] ?? 0),
           'shares' => ProfileService::fmtCount($v['shares'] ?? null),
@@ -562,6 +562,13 @@ $tempCls = function (string $field) use ($tempFields): string {
     if (v >= 1000000) { var m = v / 1000000; return (m % 1 === 0 ? String(m) : String(Math.round(m * 10) / 10)) + 'M'; }
     if (v >= 10000) { var k = v / 1000; return (k % 1 === 0 ? String(k) : String(Math.round(k * 10) / 10)) + 'K'; }
     return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  // fix265: bottom-stat views only, real one-decimal K (9.9K/10.0K).
+  function fmtPlayerViews(v) {
+    v = Math.round(Number(v) || 0);
+    if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
+    if (v >= 1000) return (v / 1000).toFixed(1) + 'K';
+    return String(v);
   }
   function setText(el, v) { if (el) el.textContent = (v === null || v === undefined) ? '' : String(v); }
   function metaOf(tile) {
@@ -938,7 +945,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     fx131Fields.forEach(function (f) {
       var v = data ? data[f.key] : null;
       f.el.textContent = (v === null || v === undefined) ? (f.el.dataset.fx131Old || '') :
-        (f.inp.type === 'number' ? (f.key === 'comments' && Number(v) <= 0 ? 'Add 1st' : fmtCount(v)) : String(v));
+        (f.inp.type === 'number' ? (f.key === 'comments' && Number(v) <= 0 ? 'Add 1st' : (f.key === 'views' ? fmtPlayerViews(v) : fmtCount(v))) : String(v));
       if (f.key === 'comments') f.el.classList.toggle('fx-add-first', f.el.textContent === 'Add 1st');
     });
     fx131Fields = [];

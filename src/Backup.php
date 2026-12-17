@@ -150,6 +150,10 @@ final class Backup {
         return self::workDir() . '/.backup.lock';
     }
 
+    private static function pendingPath(): string {
+        return self::workDir() . '/.backup-pending';
+    }
+
     private static function credPath(): string {
         return self::workDir() . '/.backup-credentials';
     }
@@ -292,6 +296,11 @@ final class Backup {
     /** Fire-and-forget: spawn a background backup. No-op when unconfigured. Never throws. */
     public static function requestBackup(): void {
         if (!self::isConfigured()) return;
+        // fix265: save ke waqt backup busy ho to request skip na ho —
+        // pending marker running backup ko finish par dobara chalata hai,
+        // warna pehla Save backup mein gaya hi nahi aur restore/deploy
+        // par purani quantities wapas aa jati theen.
+        try { @mkdir(self::workDir(), 0775, true); @touch(self::pendingPath()); } catch (Throwable) {}
         // BACKUP_SYNC=1 (tests only): run inline instead of spawning, so
         // the caller can assert on the result deterministically.
         if (trim(envv('BACKUP_SYNC', '')) !== '') {
@@ -313,6 +322,16 @@ final class Backup {
 
     /** Full backup run. Returns ['ok'=>bool,'message'=>string,'committed'=>bool,...]. Never throws. */
     public static function runBackup(): array {
+        $result = self::runBackupOnce();
+        // fix265: run ke dauran naya Save aaya ho (pending marker) to
+        // ek aur run — latest saved data hi backup mein jaye.
+        for ($i = 0; $i < 3 && ($result['ok'] ?? false) && is_file(self::pendingPath()); $i++) {
+            $result = self::runBackupOnce();
+        }
+        return $result;
+    }
+
+    private static function runBackupOnce(): array {
         if (!self::isConfigured()) {
             return ['ok' => false, 'message' => 'Backup is not configured: ' . (self::configError() ?? ''), 'committed' => false];
         }
@@ -320,6 +339,7 @@ final class Backup {
         if ($lock === null) {
             return ['ok' => true, 'message' => 'A backup is already running — skipped.', 'committed' => false];
         }
+        @unlink(self::pendingPath()); // fix265 snapshot is ke baad ka hai
         try {
             if (!self::isLocalDbUsable()) {
                 return ['ok' => false, 'message' => 'Local database is missing or unreadable — nothing to back up.', 'committed' => false];

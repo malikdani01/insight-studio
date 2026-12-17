@@ -84,6 +84,16 @@ final class ProfileService {
         if ($v >= 1000) return trim_num($v / 1000) . 'K';
         return number_format((int)$v);
     }
+    /** fix265: player bottom-stat views only — real format 9,854 -> 9.9K,
+     *  10,000 -> 10.0K, 3,228 -> 3.2K; <1000 plain. Grid/rail/analytics
+     *  counts keep fmtCount. */
+    public static function fmtPlayerViews($v): string {
+        if ($v === null || $v === '') return '—';
+        $v = (float)$v;
+        if ($v >= 1000000) return number_format($v / 1000000, 1, '.', '') . 'M';
+        if ($v >= 1000) return number_format($v / 1000, 1, '.', '') . 'K';
+        return number_format((int)$v);
+    }
     public static function fmtCount($v): string {
         if ($v === null || $v === '') return '—';
         $v = (float)$v;
