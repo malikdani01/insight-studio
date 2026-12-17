@@ -1355,7 +1355,7 @@ $fmtDateShort = function (string $d): string {
         history.replaceState(null, '', cur.pathname + cur.search);
       } catch (e) {}
       $$('.pa-panel').forEach(function (p) { p.hidden = p.getAttribute('data-pa-panel') !== key; });
-      if (!PA_EDIT && key !== 'content' && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, (key === 'followers' || key === 'viewers') ? key : null); // fix145 har tab, fix161/162 Followers/Viewers real, Content instant
+      if (!PA_EDIT && key !== 'content' && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel((key === 'followers' || key === 'viewers') ? 1000 : 1400, (key === 'followers' || key === 'viewers') ? key : null); // fix262+263 Followers/Viewers 1s, header locked
       if (key === 'content') renderContent();
       if (key === 'viewers') renderViewersRange(currentRange);
       if (key === 'followers') renderFollowersRange(currentRange);
@@ -1365,7 +1365,7 @@ $fmtDateShort = function (string $d): string {
       var shown = $('[data-pa-panel="' + key + '"]');
       if (shown && !PA_EDIT && (key === 'followers' || key === 'viewers')) {
         shown.classList.remove('pa-loaded'); shown.classList.add('pa-loading');
-        setTimeout(function () { shown.classList.remove('pa-loading'); shown.classList.add('pa-loaded'); }, 1400);
+        setTimeout(function () { shown.classList.remove('pa-loading'); shown.classList.add('pa-loaded'); }, (key === 'followers' || key === 'viewers') ? 1000 : 1400); // fix262+263 dono sections ek saath
       } else if (shown && !PA_EDIT) {
         shown.classList.remove('pa-loaded'); void shown.offsetWidth; shown.classList.add('pa-loaded');
       }
@@ -1582,7 +1582,7 @@ $fmtDateShort = function (string $d): string {
       // (skeleton pills ke neeche, pills saaf). Content instant rehta
       // hai (fix162), Editor mein loading nahi.
       pills.forEach(function (q) { q.classList.toggle('on', q === p); });
-      if (!PA_EDIT && currentTab !== 'content' && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, null);
+      if (!PA_EDIT && currentTab !== 'content' && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(currentTab === 'followers' ? 1000 : 1400, currentTab === 'followers' ? 'followers' : null); // fix262 range 7/28/60/365 Followers exact
       renderRange(key); // fix166 range loading pills clean
     });
   });
@@ -2756,7 +2756,7 @@ $fmtDateShort = function (string $d): string {
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
       $$('.pa-pill[data-pa-viewers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
-      if (!PA_EDIT && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, 'viewers'); // fix166 range loading pills clean
+      if (!PA_EDIT && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1000, 'viewers'); // fix263 range change 1s crop-fit, fix166 range loading pills clean
       renderRange(key); // fix166 range loading pills clean
     });
   });
@@ -3798,7 +3798,7 @@ $fmtDateShort = function (string $d): string {
       scrollPillIntoView(p);
       if (key === 'custom') { openSheet(); return; }
       $$('.pa-pill[data-pa-followers-range]').forEach(function(q){q.classList.toggle('on',q===p)});
-      if (!PA_EDIT && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1400, 'followers'); // fix166 range loading pills clean
+      if (!PA_EDIT && window.__fxAnalyticsSkel) window.__fxAnalyticsSkel(1000, 'followers'); // fix262 range 7/28/60/365 1s exact
       renderRange(key); // fix166 range loading pills clean
     });
   });

@@ -180,7 +180,10 @@
 // fix256: backup restore shallow clone + anti-clobber, deploy par videos/profile safe - v265.
 // fix257: restored 1-unplayable set first-open playable heal - v266.
 // fix259: blank music disc replace heal - v268.
-const SHELL_VERSION = 'insight-studio-v268';
+// fix261: splash device variants, app icon locked - v269.
+// fix262: Followers loading exact crop-fit 1s - v269.
+// fix263: Viewers loading crop-fit dono sections 1s - v269.
+const SHELL_VERSION = 'insight-studio-v269';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -3392,7 +3395,124 @@ window.__fxAnalyticsSkel = function (ms, kind) {
   document.querySelectorAll('.fx145-skel').forEach(function (el) { el.remove(); });
   var s = document.createElement('div');
   s.className = 'fx145-skel'; s.setAttribute('aria-hidden', 'true');
-  if (kind === 'followers' || kind === 'viewers') { // fix162 Viewers bhi real skeleton
+  if (kind === 'viewers') {
+    // fix263 (97704 measured 702x1600): Viewers loading sirf dono
+    // asal sections par crop-fit. Cards/headings ke live rects use
+    // hote hain, is liye date/text/position jump nahi; grey boxes
+    // screenshot ratios par hain (KM tiles 298x168 + chart 616x325,
+    // insights thin 644x56 + big, card width 674 shot px). Ek hi
+    // overlay hai, 1000ms par fade ke baghair ek saath remove.
+    var panel = document.querySelector('.pa-panel[data-pa-panel="viewers"]:not([hidden])');
+    var km = panel && panel.querySelector('.pa-viewers-km-card');
+    var ins = panel && panel.querySelector('.pa-viewers-insights-card');
+    var pills = panel && panel.querySelector('.pa-pills');
+    if (km && ins && pills) {
+      var pr = pills.getBoundingClientRect(), kr = km.getBoundingClientRect(), ir = ins.getBoundingClientRect();
+      if (kr.width > 0 && ir.width > 0 && pr.bottom > 0) {
+        var top = Math.round(pr.bottom);
+        s.className = 'fx145-skel fx263-viewers-skel';
+        s.style.top = top + 'px';
+        var px = function (n) { return Math.round(n * 10) / 10 + 'px'; };
+        var box = function (cls, l, t, w, h) {
+          return '<div class="' + cls + '" style="left:' + px(l) + ';top:' + px(t) + ';width:' + px(w) + ';height:' + px(h) + '"></div>';
+        };
+        var head = function (card) {
+          var h = card.querySelector('.pa-card-head'), hr = h && h.getBoundingClientRect();
+          if (!hr || hr.width <= 0) return '';
+          var title = h.querySelector('h2');
+          return '<div class="fx263-head" style="left:' + px(hr.left) + ';top:' + px(hr.top - top) + ';width:' + px(hr.width) + ';height:' + px(hr.height) + '">' +
+            '<h2>' + (title ? title.textContent : '') + '</h2><span class="pa-info">i</span></div>';
+        };
+        var ks = kr.width / 674, is = ir.width / 674;
+        var kRadius = window.getComputedStyle ? window.getComputedStyle(km).borderRadius : '12px';
+        var iRadius = window.getComputedStyle ? window.getComputedStyle(ins).borderRadius : '12px';
+        s.innerHTML =
+          '<div class="fx263-card" style="left:' + px(kr.left) + ';top:' + px(kr.top - top) + ';width:' + px(kr.width) + ';height:' + px(kr.height) + ';border-radius:' + kRadius + '"></div>' +
+          '<div class="fx263-card" style="left:' + px(ir.left) + ';top:' + px(ir.top - top) + ';width:' + px(ir.width) + ';height:' + px(Math.max(ir.height, window.innerHeight - ir.top)) + ';border-radius:' + iRadius + '"></div>' +
+          head(km) + head(ins) +
+          box('fx263-b', kr.left + 29 * ks, kr.top - top + 143 * ks, 298 * ks, 168 * ks) +
+          box('fx263-b', kr.left + 344 * ks, kr.top - top + 143 * ks, 298 * ks, 168 * ks) +
+          box('fx263-b', kr.left + 29 * ks, kr.top - top + 347 * ks, 616 * ks, 325 * ks) +
+          box('fx263-b', ir.left + 15 * is, ir.top - top + 100 * is, 644 * is, 56 * is) +
+          box('fx263-b', ir.left + 15 * is, ir.top - top + 176 * is, 644 * is, Math.max(366 * is, window.innerHeight - (ir.top + 176 * is)));
+        document.body.appendChild(s);
+        setTimeout(function () { s.remove(); }, 1000);
+        return;
+      }
+    }
+  }
+  if (kind === 'followers') {
+    // fix262 (user screenshot 97576, 899x2048 / 2.288): Followers
+    // loading exact crop-fit asal Key metrics + Follower insights
+    // cards ke measured rects par. Tabs/pills/selected range aur
+    // dono headings asal DOM wali jagah par clear rehte hain (heading
+    // clone exact rect par), date/data white card panels ke peeche.
+    // KM: inset 15.7, tiles 167x94.4 gap 9.6, chart 345x182.7
+    // gap 20.1. Insights: inset 7.4, thin bar 361x32.3, big box
+    // gap 10 neeche screen tak. Sirf ~1s, phir instant remove -
+    // koi fade/jump nahi, page peeche already loaded hai.
+    ms = 1000;
+    var panel = document.querySelector('.pa-panel[data-pa-panel="followers"]:not([hidden])');
+    var km = panel && panel.querySelector('.pa-followers-km-card');
+    var ins = panel && panel.querySelector('.pa-followers-insights-card');
+    var kmR = km && km.getBoundingClientRect();
+    var insR = ins && ins.getBoundingClientRect();
+    if (kmR && insR && kmR.width > 0 && insR.width > 0) {
+      s.className = 'fx145-skel fx262-followers-skel';
+      var px = function (n) { return Math.round(n * 10) / 10 + 'px'; };
+      var box = function (cls, l, t, w, h) {
+        return '<div class="' + cls + '" style="left:' + px(l) + ';top:' + px(t) + ';width:' + px(w) + ';height:' + px(h) + '"></div>';
+      };
+      var k = kmR.width / 375.7;
+      var kmHead = km.querySelector('.pa-card-head');
+      var insHead = ins.querySelector('.pa-card-head');
+      var kmHeadR = kmHead && kmHead.getBoundingClientRect();
+      var insHeadR = insHead && insHead.getBoundingClientRect();
+      var tilesTop = (kmHeadR ? kmHeadR.top : kmR.top + 20 * k) + 41 * k;
+      var chartTop = tilesTop + (94.4 + 20.1) * k;
+      var kmBottom = Math.max(kmR.bottom, chartTop + (182.7 + 16) * k);
+      var insTop = kmR.top + 395.5 * k; // fix262 correction: insights section REAL opposite (KM top + 905 shot px), loaded card height se neeche nahi
+      var insHeadTop = insTop + (insHeadR ? insHeadR.top - insR.top : 20 * k);
+      var thinTop = insHeadTop + 28.8 * k;
+      var bigTop = thinTop + (32.3 + 10) * k;
+      var html = box('fx262-card', kmR.left, kmR.top, kmR.width, kmBottom - kmR.top);
+      html += box('fx262-b', kmR.left + 15.7 * k, tilesTop, 167 * k, 94.4 * k);
+      html += box('fx262-b', kmR.left + (15.7 + 167 + 9.6) * k, tilesTop, 167 * k, 94.4 * k);
+      html += box('fx262-b', kmR.left + 15.7 * k, chartTop, 345 * k, 182.7 * k);
+      html += box('fx262-card', insR.left, insTop, insR.width, Math.max(insR.height, window.innerHeight - insTop));
+      html += box('fx262-b', insR.left + 7.4 * k, thinTop, 361 * k, 32.3 * k);
+      html += box('fx262-b', insR.left + 7.4 * k, bigTop, 361 * k, Math.max(0, window.innerHeight - bigTop));
+      s.innerHTML = html;
+      [[kmHead, kmHeadR], [insHead, insHeadR]].forEach(function (pair) {
+        if (!pair[0] || !pair[1]) return;
+        var clone = pair[0].cloneNode(true);
+        clone.classList.add('fx262-head');
+        // fix262 proof correction: REAL headings ke saath info icon
+        // bhi lazmi visible ho - clone mein icon na ho to add karo,
+        // aur overlay ke andar usay explicit real icon image do.
+        var info = clone.querySelector('.pa-info');
+        if (!info) {
+          info = document.createElement('span');
+          info.className = 'pa-info';
+          info.textContent = 'i';
+          clone.appendChild(info);
+        }
+        info.style.backgroundImage = "url('/assets/img/pa-info-real-v3.png')";
+        clone.style.left = px(pair[1].left); clone.style.top = px(pair[0] === insHead ? insHeadTop : pair[1].top);
+        clone.style.width = px(pair[1].width); clone.style.height = px(pair[1].height);
+        s.appendChild(clone);
+      });
+      document.body.appendChild(s);
+      setTimeout(function () { s.remove(); }, ms);
+      return;
+    }
+    s.className = 'fx145-skel fx161-followers-skel';
+    s.innerHTML = '<div class="fx145-strip"></div><div class="fx145-card fx161-card">' +
+      '<div class="fx161-head">Key metrics</div>' +
+      '<div class="fx145-row fx161-tiles"><div class="b"></div><div class="b"></div></div>' +
+      '<div class="b fx161-chart"></div></div>' +
+      '<div class="fx145-card fx161-big"><div class="b"></div></div>';
+  } else if (kind === 'viewers') { // fix162 Viewers fallback, header locked
     // fix161: Followers skeleton real jaisa (fix118 recording):
     // heading rehta hai, date gayab, 2 tiles + chart + big grey.
     s.className = 'fx145-skel fx161-followers-skel';
@@ -3580,7 +3700,7 @@ window.__fxPageInit = function (isBack) {
       }, 1000); // fix174 1s baad page open
     }
   }
-  if (/\/analytics$/.test(path) && !edit && !/[?&]tab=content/.test(location.search)) window.__fxAnalyticsSkel(1600, /[?&]tab=(followers|viewers)/.test(location.search) ? (location.search.match(/[?&]tab=(followers|viewers)/)||[])[1] : null); // fix162 Content instant, Viewers/Followers real skeleton
+  if (/\/analytics$/.test(path) && !edit && !/[?&]tab=content/.test(location.search)) window.__fxAnalyticsSkel(/[?&]tab=(followers|viewers)/.test(location.search) ? 1000 : 1600, /[?&]tab=(followers|viewers)/.test(location.search) ? (location.search.match(/[?&]tab=(followers|viewers)/)||[])[1] : null); // fix262+263 Followers/Viewers open 1s
   // fix227 (user 2026-12-16): Video analysis loading HAR More
   // insights click par - back karke dobara click ho to dobara
   // real skeleton. fix138 ka per-video once gate khatam. Board

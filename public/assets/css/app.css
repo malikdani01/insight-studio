@@ -3926,6 +3926,15 @@ img,video{max-width:100%}
 .fx161-big{margin-top:8px;padding:16px}
 .fx161-big .b{height:220px}
 
+/* fix263 (97704): Viewers loading crop-fit sirf Key metrics +
+   Viewer insights cards par; headings asal rects par, boxes
+   #f6f6f6, ek overlay 1s baad bina fade ek saath remove. */
+.fx145-skel.fx263-viewers-skel{padding:0;background:#f5f5f5;transition:none}
+.fx263-card{position:absolute;background:#fff}
+.fx263-b{position:absolute;background:#f6f6f6;border-radius:2px}
+.fx263-head{position:absolute;display:flex;justify-content:flex-start;align-items:center;gap:6px}
+.fx263-head h2{font-size:17px;font-weight:700;line-height:22px;letter-spacing:-0.3px;margin:0;color:#161823}
+
 /* fix164 (user 00:43): Gender donut green-line alignment — donut
    15.5px upar (margin-top 24->8.5), width/height same 214x109.4
    (measure: ours w203 vs real w201 image px, barabar — bara nahi),
@@ -4279,3 +4288,17 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .fx243-crop .fx243-circle{border-radius:50%}
 .fx243-crop .fx243-tile{background:#f5f5f5}
 .fx243-crop .fx243-div{position:absolute;background:#e3e3e3}
+
+
+/* fix262 (user screenshot 97576): Followers loading exact crop-fit
+   sirf Followers - asal cards ke rects par white panels + #f3f3f3
+   boxes (2 tiles + chart / thin bar + big box), headings exact
+   jagah clone, tabs/pills transparent asal DOM. Koi fade nahi:
+   1s baad instant remove. Overview/Viewers/board loading locked. */
+.fx145-skel.fx262-followers-skel{top:0;background:transparent;padding:0;overflow:hidden;pointer-events:none;transition:none;animation:none;transform:none}
+.fx262-followers-skel .fx262-card{position:absolute;background:#fff;border-radius:12px;pointer-events:auto}
+.fx262-followers-skel .fx262-b{position:absolute;background:#f3f3f3;border-radius:2px;pointer-events:auto}
+.fx262-followers-skel .fx262-head{position:absolute;margin:0;pointer-events:none}
+.fx262-followers-skel .fx262-head{justify-content:flex-start;gap:6px}
+.fx262-followers-skel .fx262-head h2{font-size:17px;font-weight:700;line-height:22px;letter-spacing:-0.3px;margin:0}
+.fx262-followers-skel .fx262-head .pa-info{display:inline-block;width:13px;height:13px;min-width:13px;flex:none;background:url('/assets/img/pa-info-real-v3.png') center/contain no-repeat;color:transparent;font-size:0}

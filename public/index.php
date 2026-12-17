@@ -184,8 +184,28 @@ if ($method === 'GET' && session_status() === PHP_SESSION_ACTIVE
 
 // ---------- Public routes ----------
 if ($path === '/manifest.webmanifest') {
+    // fix261: splash-only device variants. Launcher icons (192/320)
+    // bilkul locked; sirf 512 splash icon Redmi 12 par bara ratio
+    // leta hai. Samsung A32/default current exact chota splash.
+    $device = (string)($_GET['device'] ?? '');
+    if ($device === '') {
+        $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+        $model = (string)($_SERVER['HTTP_SEC_CH_UA_MODEL'] ?? '');
+        $hint = $ua . ' ' . $model;
+        if (preg_match('/Redmi\\s*12|23053RN02/i', $hint)) $device = 'redmi12';
+        elseif (preg_match('/SM-A32[56]|Galaxy\\s*A32/i', $hint)) $device = 'samsung-a32';
+    }
+    $manifest = json_decode((string)file_get_contents(__DIR__ . '/manifest.webmanifest'), true);
+    if ($device === 'redmi12' && is_array($manifest)) {
+        foreach ($manifest['icons'] as &$icon) {
+            if (($icon['sizes'] ?? '') === '512x512') $icon['src'] = '/app-icons/icon-splash-redmi12-512.png';
+        }
+        unset($icon);
+    }
     header('Content-Type: application/manifest+json');
-    readfile(__DIR__ . '/manifest.webmanifest');
+    header('Cache-Control: no-cache');
+    header('Vary: User-Agent, Sec-CH-UA-Model');
+    echo json_encode($manifest, JSON_UNESCAPED_SLASHES);
     exit;
 }
 if ($path === '/offline') {
