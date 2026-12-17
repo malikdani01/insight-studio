@@ -547,20 +547,25 @@ $tempCls = function (string $field) use ($tempFields): string {
   // black while the player is open, restore it on close.
   var themeMeta = document.querySelector('meta[name="theme-color"]');
   var savedThemeColor = themeMeta ? themeMeta.getAttribute('content') : null;
-  // fix267: status-bar color destination render/paint ke BAAD hi
+  // fix268: status-bar color destination present honay ke BAAD hi
   // badle (player open dark, close light, More insights board light
-  // SPA swap mein). Seq + isConnected guard: tez open/close ya page
-  // swap ke baad purana deferred color naye page par nahi lagta.
-  var fx267PlayerThemeSeq = 0;
-  function fx267SetThemeAfterPaint(color, wantOpen) {
-    var seq = ++fx267PlayerThemeSeq;
+  // SPA swap mein). Double-rAF + setTimeout(0): pehla rAF paint se
+  // pehle, doosra paint ke baad wali frame mein, timeout us frame
+  // ke present honay ke baad. Seq + isConnected guard: tez
+  // open/close ya page swap ke baad purana color naye page par
+  // nahi lagta.
+  var fx268PlayerThemeSeq = 0;
+  function fx268SetThemeAfterPaint(color, wantOpen) {
+    var seq = ++fx268PlayerThemeSeq;
     if (!themeMeta || color === null) return;
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
-        if (seq !== fx267PlayerThemeSeq || !player.isConnected) return;
-        if (wantOpen && player.hidden) return;
-        if (!wantOpen && !player.hidden) return;
-        themeMeta.setAttribute('content', color);
+        setTimeout(function () {
+          if (seq !== fx268PlayerThemeSeq || !player.isConnected) return;
+          if (wantOpen && player.hidden) return;
+          if (!wantOpen && !player.hidden) return;
+          themeMeta.setAttribute('content', color);
+        }, 0);
       });
     });
   }
@@ -874,7 +879,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   var fx139Pushed = false;
   function open(idx, noPush) {
     if (idx < 0 || idx >= slides.length) return false;
-    // fix267: black status player paint ke baad (pehle grid par hi flip ho jata tha).
+    // fix268: black status player paint ke baad (pehle grid par hi flip ho jata tha).
     // fix139: player khulne par history entry — phone ka system
     // back/gesture player band karke profile par wapas laye (pehle
     // back seedha pichle page par le jata tha, profile scroll gum).
@@ -888,7 +893,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     // glide past it). The observer fires on the landed slide.
     list.scrollTop = idx * list.clientHeight;
     activate(slides[idx]);
-    fx267SetThemeAfterPaint('#000000', true);
+    fx268SetThemeAfterPaint('#000000', true);
     return true;
   }
   function close() {
@@ -898,7 +903,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     activeSlide = null; activeIdx = -1; activeSt = null;
     player.hidden = true;
     document.body.style.overflow = '';
-    fx267SetThemeAfterPaint(savedThemeColor, false); // fix267: light status grid paint ke baad
+    fx268SetThemeAfterPaint(savedThemeColor, false); // fix268: light status grid paint ke baad
   }
   // h10: pause when the page hides (tab switch / lock screen).
   // fix130: minimize/reopen player wahin se auto-play, black/

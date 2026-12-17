@@ -183,7 +183,7 @@
 // fix261: splash device variants, app icon locked - v271.
 // fix262: Followers loading exact crop-fit 1s - v271.
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
-const SHELL_VERSION = 'insight-studio-v273';
+const SHELL_VERSION = 'insight-studio-v274';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -4119,36 +4119,31 @@ try { window.__fxPtrInit(); } catch (e) {}
     });
   }
   window.__fxStopVideos = stopVideos;
-  var fx267ThemeSeq = 0; // fix267: deferred theme-color ka stale guard
+  var fx268ThemeSeq = 0; // fix268: deferred theme-color ka stale guard
+  var fx268ThemeHoldUntil = 0; // fix268: slide-back overlay ke dauran hold
   function swap(html, u, push, isBack) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var next = doc.querySelector('.app'), cur = document.querySelector('.app');
     if (!next || !cur) throw new Error('spa-shell');
     stopVideos(true); // purane page ke videos band - awaaz peeche na rahe
     document.title = doc.title;
-    // fix267: status-bar (theme-color) purane page ke saath rehta hai
-    // jab tak destination page actually open/paint na ho jaye. Pehle
-    // meta replaceWith se PEHLE set hota tha: Chrome status bar foran
-    // flip kar deta tha jabke neeche purana page hi dikh raha hota
-    // tha (init scripts/layout first paint delay karte hain). Ab
-    // destination pehle DOM mein aata hai, data-theme usi task mein
-    // (paint se pehle, taake naya page sahi theme mein paint ho),
-    // aur theme-color destination ke pehle paint ke BAAD double-rAF
-    // par - page aur top color ek saath badalte hain, dono taraf
-    // (dark->light aur light->dark). Seq guard: tez double-tap par
-    // purani navigation ka deferred color nayi ko overwrite nahi karta.
+    // fix268: status-bar (theme-color) purane page ke saath rehta hai
+    // jab tak destination page actually open/paint na ho jaye.
+    // fix267 double-rAF swap ke START mein schedule karta tha -
+    // recording mein phir bhi color ~1s pehle flip hua, page baad
+    // mein khula. Ab scheduling swap ke bilkul END mein hai: inline
+    // scripts + pageInit + ptrInit sab complete honay ke BAAD
+    // double-rAF + setTimeout(0). Pehla rAF destination paint se
+    // pehle, doosra us paint ke baad wali frame mein, aur timeout
+    // us frame ke present honay ke baad - yani meta tabhi badalta
+    // hai jab destination screen par aa chuka ho. Dono taraf
+    // (dark->light, light->dark). Seq + isConnected guard: tez
+    // double-tap par purani navigation ka color nayi par nahi lagta.
     var tm = doc.querySelector('meta[name="theme-color"]'), cm = document.querySelector('meta[name="theme-color"]');
-    var fx267Theme = tm ? (tm.getAttribute('content') || '#000000') : null;
-    var fx267Seq = ++fx267ThemeSeq;
+    var fx268Theme = tm ? (tm.getAttribute('content') || '#000000') : null;
+    var fx268Seq = ++fx268ThemeSeq;
     cur.replaceWith(next);
     document.documentElement.setAttribute('data-theme', doc.documentElement.getAttribute('data-theme') || 'light');
-    if (cm && fx267Theme && cm.getAttribute('content') !== fx267Theme) {
-      requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
-          if (fx267Seq === fx267ThemeSeq) cm.setAttribute('content', fx267Theme);
-        });
-      });
-    }
     // fix138: player overflow lock restore - player se back/SPA par
     // body overflow hidden reh jata tha, profile scroll stuck.
     document.body.style.overflow = '';
@@ -4171,6 +4166,18 @@ try { window.__fxPtrInit(); } catch (e) {}
     try { if (window.__fxPageInit) window.__fxPageInit(isBack); } catch (e) {}
     try { if (window.__fxPtrInit) window.__fxPtrInit(); } catch (e) {}
     document.dispatchEvent(new CustomEvent('fx:page', { detail: { path: u.pathname } }));
+    // fix268: init complete - AB theme-color schedule karo, taake
+    // destination ka pehla paint present honay ke baad hi flip ho.
+    if (cm && fx268Theme && cm.getAttribute('content') !== fx268Theme) {
+      var fx268Hold = Math.max(0, fx268ThemeHoldUntil - Date.now());
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          setTimeout(function () {
+            if (fx268Seq === fx268ThemeSeq && next.isConnected) cm.setAttribute('content', fx268Theme);
+          }, fx268Hold);
+        });
+      });
+    }
   }
   // fix183: Studio OPEN seedha (koi slide nahi, sirf loading), lekin
   // BACK par Studio page right slide ho kar jaye aur peeche Profile
@@ -4194,6 +4201,10 @@ try { window.__fxPtrInit(); } catch (e) {}
         clone.style.transform = 'translateY(' + (-window.scrollY) + 'px)';
         ov.appendChild(clone);
       }
+      // fix268: purana page overlay slide-out (330ms) ke dauran
+      // screen par rehta hai - status color overlay hatne par hi
+      // destination ke saath badle, slide ke beech mein nahi.
+      fx268ThemeHoldUntil = Date.now() + 330;
       swap(html, u, push, true);
       document.body.appendChild(ov);
       requestAnimationFrame(function () { requestAnimationFrame(function () { ov.classList.add('out'); }); });
