@@ -4302,3 +4302,6 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .fx262-followers-skel .fx262-head{justify-content:flex-start;gap:6px}
 .fx262-followers-skel .fx262-head h2{font-size:17px;font-weight:700;line-height:22px;letter-spacing:-0.3px;margin:0}
 .fx262-followers-skel .fx262-head .pa-info{display:inline-block;width:13px;height:13px;min-width:13px;flex:none;background:url('/assets/img/pa-info-real-v3.png') center/contain no-repeat;color:transparent;font-size:0}
+
+/* fix264: Add 1st one-line exact small label; counts untouched. */
+.fx-add-first{white-space:nowrap!important;font-size:9px!important;line-height:14px!important;width:max-content;max-width:none}

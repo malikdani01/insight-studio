@@ -384,7 +384,7 @@ $tempCls = function (string $field) use ($tempFields): string {
           <div class="pf-player-rail">
             <span class="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php if ($avatarSrc !== ''): ?><img class="pf-player-rail-avatar-img" src="<?= e($avatarSrc) ?>" alt="" hidden><?php endif; ?></span>
             <button type="button" class="pf-player-rail-item pf-player-heart<?= !empty($m['liked']) ? ' pf-player-heart-liked' : '' ?>" aria-label="Like video"><span class="pf-player-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="pf-player-rail-likes"><?= e($m['likes']) ?></span></button>
-            <button type="button" class="pf-player-rail-item fx-comments-open" aria-label="View comments" data-comments="<?= e(json_encode($m['commentsSample'] ?? [])) ?>" data-comments-count="<?= (int)$m['commentsRaw'] ?>" data-video-key="<?= e((string)($m['videoKey'] ?? $si)) ?>"><span class="pf-player-rail-ico tk-ico-comment" aria-hidden="true"></span><span class="pf-player-rail-comments"><?= e(((int)$m['commentsRaw'] <= 0) ? 'Add 1st' : $m['comments']) ?></span></button>
+            <button type="button" class="pf-player-rail-item fx-comments-open" aria-label="View comments" data-comments="<?= e(json_encode($m['commentsSample'] ?? [])) ?>" data-comments-count="<?= (int)$m['commentsRaw'] ?>" data-video-key="<?= e((string)($m['videoKey'] ?? $si)) ?>"><span class="pf-player-rail-ico tk-ico-comment" aria-hidden="true"></span><span class="pf-player-rail-comments<?= (int)$m['commentsRaw'] <= 0 ? ' fx-add-first' : '' ?>"><?= e(((int)$m['commentsRaw'] <= 0) ? 'Add 1st' : $m['comments']) ?></span></button>
             <button type="button" class="pf-player-rail-item pf-player-bookmark<?= !empty($m['saved']) ? ' pf-player-bookmark-saved' : '' ?>" aria-label="Save video"><span class="pf-player-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="pf-player-rail-saves"><?= e($m['saves']) ?></span></button>
           </div>
           <button type="button" class="pf-player-play" aria-label="Play video" hidden><svg viewBox="0 0 32 38" aria-hidden="true"><path d="M3 2 L29 19 L3 36 Z"/></svg></button>
@@ -939,6 +939,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       var v = data ? data[f.key] : null;
       f.el.textContent = (v === null || v === undefined) ? (f.el.dataset.fx131Old || '') :
         (f.inp.type === 'number' ? (f.key === 'comments' && Number(v) <= 0 ? 'Add 1st' : fmtCount(v)) : String(v));
+      if (f.key === 'comments') f.el.classList.toggle('fx-add-first', f.el.textContent === 'Add 1st');
     });
     fx131Fields = [];
     if (searchBtn) searchBtn.hidden = false;

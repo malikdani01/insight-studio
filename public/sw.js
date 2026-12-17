@@ -395,16 +395,16 @@
 // fix241: loading mein Key metrics/Updated lines hide, white blank - v251.
 // fix244: empty Home/Friends HTML cache kabhi serve/store nahi - v254.
 // fix259: blank music disc replace heal - v268.
-// fix261: splash device variants, app icon locked - v269.
-// fix262: Followers loading exact crop-fit 1s - v269.
-// fix263: Viewers loading crop-fit dono sections 1s - v269.
-const CACHE = 'insight-studio-v269';
+// fix261: splash device variants, app icon locked - v270.
+// fix262: Followers loading exact crop-fit 1s - v270.
+// fix263: Viewers loading crop-fit dono sections 1s - v270.
+const CACHE = 'insight-studio-v270';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=269',
-  '/assets/js/app.js?v=269',
+  '/assets/css/app.css?v=270',
+  '/assets/js/app.js?v=270',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',

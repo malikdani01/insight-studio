@@ -180,10 +180,10 @@
 // fix256: backup restore shallow clone + anti-clobber, deploy par videos/profile safe - v265.
 // fix257: restored 1-unplayable set first-open playable heal - v266.
 // fix259: blank music disc replace heal - v268.
-// fix261: splash device variants, app icon locked - v269.
-// fix262: Followers loading exact crop-fit 1s - v269.
-// fix263: Viewers loading crop-fit dono sections 1s - v269.
-const SHELL_VERSION = 'insight-studio-v269';
+// fix261: splash device variants, app icon locked - v270.
+// fix262: Followers loading exact crop-fit 1s - v270.
+// fix263: Viewers loading crop-fit dono sections 1s - v270.
+const SHELL_VERSION = 'insight-studio-v270';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -4676,7 +4676,8 @@ try { window.__fxPtrInit(); } catch (e) {}
       +'<div class="fx-comments-list"></div>'
       +'<div class="fx-comments-input"><span class="fx-comment-av">?</span><div class="fx-comments-field"><input type="text" placeholder="Add comment..." aria-label="Add comment"><button type="button" class="fx-comments-send">Post</button></div></div></section>';
     document.body.appendChild(wrap);
-    wrap.querySelector('.fx-comments-video-tap').addEventListener('click',close);
+    wrap.addEventListener('click',function(e){if(!e.target.closest('.fx-comments-sheet')){e.preventDefault();e.stopPropagation();close();}},true);
+    wrap.querySelector('.fx-comments-video-tap').addEventListener('click',function(e){e.preventDefault();e.stopPropagation();close();});
     wrap.querySelector('.fx-comments-x').addEventListener('click',close);
     wrap.querySelector('.fx-comments-send').addEventListener('click',post);
     wrap.querySelector('input').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();post();}});
@@ -4715,10 +4716,11 @@ try { window.__fxPtrInit(); } catch (e) {}
     var list=wrap.querySelector('.fx-comments-list'),empty=list.querySelector('.fx-comments-empty');if(empty)empty.remove();
     list.insertAdjacentHTML('beforeend',row(mine[mine.length-1]));list.scrollTop=list.scrollHeight;
     wrap.querySelector('.fx-comments-title').textContent=fmt(currentCount)+' comments';
-    if(currentBtn){var lab=currentBtn.querySelector('.tk-rail-count,.pf-player-rail-comments');if(lab)lab.textContent=fmt(currentCount);}
+    if(currentBtn){var lab=currentBtn.querySelector('.tk-rail-count,.pf-player-rail-comments');if(lab){lab.textContent=fmt(currentCount);lab.classList.remove('fx-add-first');}currentBtn.dataset.commentsCount=String(currentCount);}
   }
   document.addEventListener('click',function(e){
-    var btn=e.target.closest&&e.target.closest('.fx-comments-open');
+    var btn=e.target.closest&&e.target.closest('button.fx-comments-open');
+    if(btn&&btn.closest('.fx131-editing')){var inp=btn.querySelector('.fx131-input');if(inp&&e.target!==inp)inp.focus();return;} /* fix264 editor: quantity edit only, no sheet */
     if(btn){e.preventDefault();e.stopPropagation();open(btn);}
   },true);
   document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
