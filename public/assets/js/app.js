@@ -183,7 +183,7 @@
 // fix261: splash device variants, app icon locked - v271.
 // fix262: Followers loading exact crop-fit 1s - v271.
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
-const SHELL_VERSION = 'insight-studio-v272';
+const SHELL_VERSION = 'insight-studio-v273';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -4119,16 +4119,36 @@ try { window.__fxPtrInit(); } catch (e) {}
     });
   }
   window.__fxStopVideos = stopVideos;
+  var fx267ThemeSeq = 0; // fix267: deferred theme-color ka stale guard
   function swap(html, u, push, isBack) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var next = doc.querySelector('.app'), cur = document.querySelector('.app');
     if (!next || !cur) throw new Error('spa-shell');
     stopVideos(true); // purane page ke videos band - awaaz peeche na rahe
     document.title = doc.title;
+    // fix267: status-bar (theme-color) purane page ke saath rehta hai
+    // jab tak destination page actually open/paint na ho jaye. Pehle
+    // meta replaceWith se PEHLE set hota tha: Chrome status bar foran
+    // flip kar deta tha jabke neeche purana page hi dikh raha hota
+    // tha (init scripts/layout first paint delay karte hain). Ab
+    // destination pehle DOM mein aata hai, data-theme usi task mein
+    // (paint se pehle, taake naya page sahi theme mein paint ho),
+    // aur theme-color destination ke pehle paint ke BAAD double-rAF
+    // par - page aur top color ek saath badalte hain, dono taraf
+    // (dark->light aur light->dark). Seq guard: tez double-tap par
+    // purani navigation ka deferred color nayi ko overwrite nahi karta.
     var tm = doc.querySelector('meta[name="theme-color"]'), cm = document.querySelector('meta[name="theme-color"]');
-    if (tm && cm) cm.setAttribute('content', tm.getAttribute('content') || '#000000');
-    document.documentElement.setAttribute('data-theme', doc.documentElement.getAttribute('data-theme') || 'light');
+    var fx267Theme = tm ? (tm.getAttribute('content') || '#000000') : null;
+    var fx267Seq = ++fx267ThemeSeq;
     cur.replaceWith(next);
+    document.documentElement.setAttribute('data-theme', doc.documentElement.getAttribute('data-theme') || 'light');
+    if (cm && fx267Theme && cm.getAttribute('content') !== fx267Theme) {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          if (fx267Seq === fx267ThemeSeq) cm.setAttribute('content', fx267Theme);
+        });
+      });
+    }
     // fix138: player overflow lock restore - player se back/SPA par
     // body overflow hidden reh jata tha, profile scroll stuck.
     document.body.style.overflow = '';

@@ -547,6 +547,23 @@ $tempCls = function (string $field) use ($tempFields): string {
   // black while the player is open, restore it on close.
   var themeMeta = document.querySelector('meta[name="theme-color"]');
   var savedThemeColor = themeMeta ? themeMeta.getAttribute('content') : null;
+  // fix267: status-bar color destination render/paint ke BAAD hi
+  // badle (player open dark, close light, More insights board light
+  // SPA swap mein). Seq + isConnected guard: tez open/close ya page
+  // swap ke baad purana deferred color naye page par nahi lagta.
+  var fx267PlayerThemeSeq = 0;
+  function fx267SetThemeAfterPaint(color, wantOpen) {
+    var seq = ++fx267PlayerThemeSeq;
+    if (!themeMeta || color === null) return;
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        if (seq !== fx267PlayerThemeSeq || !player.isConnected) return;
+        if (wantOpen && player.hidden) return;
+        if (!wantOpen && !player.hidden) return;
+        themeMeta.setAttribute('content', color);
+      });
+    });
+  }
   // fix59: sound ON by default in the player (user direction: the
   // mute button has no use at all — tap a thumbnail and the video
   // plays with sound on by itself). No sound-state variable, no sound
@@ -857,7 +874,7 @@ $tempCls = function (string $field) use ($tempFields): string {
   var fx139Pushed = false;
   function open(idx, noPush) {
     if (idx < 0 || idx >= slides.length) return false;
-    if (themeMeta) themeMeta.setAttribute('content', '#000000');
+    // fix267: black status player paint ke baad (pehle grid par hi flip ho jata tha).
     // fix139: player khulne par history entry — phone ka system
     // back/gesture player band karke profile par wapas laye (pehle
     // back seedha pichle page par le jata tha, profile scroll gum).
@@ -871,6 +888,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     // glide past it). The observer fires on the landed slide.
     list.scrollTop = idx * list.clientHeight;
     activate(slides[idx]);
+    fx267SetThemeAfterPaint('#000000', true);
     return true;
   }
   function close() {
@@ -880,7 +898,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     activeSlide = null; activeIdx = -1; activeSt = null;
     player.hidden = true;
     document.body.style.overflow = '';
-    if (themeMeta && savedThemeColor !== null) themeMeta.setAttribute('content', savedThemeColor);
+    fx267SetThemeAfterPaint(savedThemeColor, false); // fix267: light status grid paint ke baad
   }
   // h10: pause when the page hides (tab switch / lock screen).
   // fix130: minimize/reopen player wahin se auto-play, black/
