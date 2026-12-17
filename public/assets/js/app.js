@@ -183,7 +183,7 @@
 // fix261: splash device variants, app icon locked - v271.
 // fix262: Followers loading exact crop-fit 1s - v271.
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
-const SHELL_VERSION = 'insight-studio-v274';
+const SHELL_VERSION = 'insight-studio-v275';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -4141,9 +4141,19 @@ try { window.__fxPtrInit(); } catch (e) {}
     // double-tap par purani navigation ka color nayi par nahi lagta.
     var tm = doc.querySelector('meta[name="theme-color"]'), cm = document.querySelector('meta[name="theme-color"]');
     var fx268Theme = tm ? (tm.getAttribute('content') || '#000000') : null;
+    var fx269DataTheme = doc.documentElement.getAttribute('data-theme') || 'light';
     var fx268Seq = ++fx268ThemeSeq;
     cur.replaceWith(next);
-    document.documentElement.setAttribute('data-theme', doc.documentElement.getAttribute('data-theme') || 'light');
+    // fix269: data-theme bhi yahan NAHI badalna. Phone par status/
+    // safe-area color html/body background se derive hota hai -
+    // data-theme flip karte hi body background badal jata tha aur
+    // status bar icon click par hi flip ho jata tha, jabke
+    // destination paint inline scripts/pageInit ke peeche blocked
+    // tha (purana page screen par). data-theme swap END mein,
+    // init complete honay ke baad, usi task mein lagta hai jis
+    // ke baad destination ka pehla paint hota hai - first paint
+    // sahi theme mein, koi wrong-theme flash nahi, aur status
+    // color page ke saath hi badalta hai, pehle nahi.
     // fix138: player overflow lock restore - player se back/SPA par
     // body overflow hidden reh jata tha, profile scroll stuck.
     document.body.style.overflow = '';
@@ -4166,6 +4176,9 @@ try { window.__fxPtrInit(); } catch (e) {}
     try { if (window.__fxPageInit) window.__fxPageInit(isBack); } catch (e) {}
     try { if (window.__fxPtrInit) window.__fxPtrInit(); } catch (e) {}
     document.dispatchEvent(new CustomEvent('fx:page', { detail: { path: u.pathname } }));
+    // fix269: init complete - AB data-theme lagao (isi task ke
+    // baad destination paint hoga, sahi theme mein).
+    document.documentElement.setAttribute('data-theme', fx269DataTheme);
     // fix268: init complete - AB theme-color schedule karo, taake
     // destination ka pehla paint present honay ke baad hi flip ho.
     if (cm && fx268Theme && cm.getAttribute('content') !== fx268Theme) {

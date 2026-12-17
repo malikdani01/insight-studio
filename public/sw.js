@@ -401,7 +401,8 @@
 // fix265: player bottom views one-decimal K - v271.
 // fix266: video analysis thumbnail duration 27.00s two decimals - v272.
 // fix267: status-bar theme-color destination paint ke baad - v273.
-const CACHE = 'insight-studio-v274';
+// fix269: data-theme bhi swap END par, status page ke saath - v275.
+const CACHE = 'insight-studio-v275';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
