@@ -39,6 +39,7 @@ require __DIR__ . '/../src/InboxService.php';
 require __DIR__ . '/../src/PoolService.php';
 require __DIR__ . '/../src/FetchJobService.php';
 require __DIR__ . '/../src/HomeLinksService.php';
+require __DIR__ . '/../src/DailyHomeService.php';
 require __DIR__ . '/../src/SearchService.php';
 require __DIR__ . '/../src/View.php';
 
@@ -349,6 +350,7 @@ if ($path === '/setup') {
 }
 
 if ($path === '/login') {
+    if ($method === 'GET') DailyHomeService::maybeSpawnFromKeepalive(); // fix270 keepalive clock 06-08 PKT
     if (Auth::user()) redirect('/home?tab=foryou');
     $error = null;
     if ($method === 'POST') {
@@ -1575,7 +1577,9 @@ if ($path === '/home' && $method === 'GET') {
         return FeedService::feedItems($wid, $tab === 'following' ? 'friends' : 'home');
     })();
     $isPin = $tab !== 'following' && preg_match('/^\d+:\d+$/', (string)($_GET['pin'] ?? ''));
-    $homeItems = FeedService::orderForOpen($homeItems, null, !$isPin);
+    $fx270PrevFirst = is_array($_SESSION['fx270_prev_first'] ?? null) ? $_SESSION['fx270_prev_first'] : [];
+    $homeItems = FeedService::orderForOpen($homeItems, null, !$isPin, $isPin ? [] : $fx270PrevFirst);
+    $_SESSION['fx270_prev_first'] = array_map(fn($it) => (string)($it['video_id'] ?? '') !== '' ? 'v:' . (string)$it['video_id'] : ((string)($it['video_url'] ?? '') !== '' ? 'u:' . (string)$it['video_url'] : (int)($it['profile_id'] ?? 0) . ':' . (int)($it['video_index'] ?? 0)), array_slice($homeItems, 0, 2));
     // fix259: session order video key se — Friends Home wala hi
     // set/order dikhaye, profile remap par bhi.
     $_SESSION['fx142_feed_order'] = array_map(

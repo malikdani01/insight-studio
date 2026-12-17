@@ -485,10 +485,14 @@ final class FetchJobService {
             $isPool = $username !== '' && strcasecmp($username, 'vaultclips9') !== 0
                 && self::isPoolAccount($wsId, $username);
             self::progress($jobId, 'fetching', 0, 0, 0);
-            $res = $isPool ? ApifyClient::fetchProfileLight($input)
-                            : ApifyClient::fetchProfile($input);
-            if (!($res['ok'] ?? false) && $isPool) {
+            // fix270: daily pool pehle FREE TikWM, phir capped light
+            // Apify fallback — 15/day Apify-first monthly free cap
+            // ~3 din mein khatam kar deta. Own profile unchanged.
+            if ($isPool) {
                 $res = self::tikwmProfile($username);
+                if (!($res['ok'] ?? false)) $res = ApifyClient::fetchProfileLight($input);
+            } else {
+                $res = ApifyClient::fetchProfile($input);
             }
             if (!($res['ok'] ?? false)) {
                 self::fail($jobId, (string)($res['error'] ?? 'fetch_failed'));

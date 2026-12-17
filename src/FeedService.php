@@ -32,9 +32,9 @@ declare(strict_types=1);
 final class FeedService {
     public const DAILY_COUNT = 25; // legacy: the old daily 25-video pick (fix36); superseded by the weekly Home set below.
     /** fix67: the Home feed is exactly this many reels, one per pool account. */
-    public const HOME_SET_COUNT = 10;
+    public const HOME_SET_COUNT = 15; // fix270 daily bundle
     /** fix67: the Home set is replaced with a new set every this many days. */
-    public const HOME_SET_DAYS = 7;
+    public const HOME_SET_DAYS = 1; // fix270 daily
     /** fix139: per-request cache — Home/Friends/Profile/Inbox har
         request mein allProfiles 6+ dafa call karte thay (feedItems
         refreshAvatars/Counts/LocalPaths/Dims + ownProfile + warmup),
@@ -585,6 +585,7 @@ final class FeedService {
     /** fix239 entry point — Home/Friends/Inbox routes + boot warm-up. */
     public static function ensureAlwaysReady(int $wsId, int $userId = 0, ?string $day = null): array {
         $day ??= date('Y-m-d');
+        if (class_exists('DailyHomeService')) DailyHomeService::maybeSpawn($wsId, $userId); // fix270 window due-check
         $summary = ['home' => 0, 'playable' => 0, 'pool_profiles' => 0, 'inbox' => 0,
             'inherited' => false, 'reactivated' => false, 'healed' => false, 'queued' => 0];
         self::$lastHealChanged = false;
@@ -662,13 +663,13 @@ final class FeedService {
             }
             $summary['home'] = $count;
             $summary['pool_profiles'] = count(self::readyPoolProfileMap($wsId));
-            if ($summary['pool_profiles'] < self::HOME_SET_COUNT || $count < 5) {
+            if ($summary['pool_profiles'] < 10 || $count < 5) {
                 $summary['queued'] = self::queueMissingPoolForReady($wsId, $userId,
                     max(0, 5 - $count));
             }
             if ($count >= self::HOME_SET_COUNT && $summary['playable'] >= 5 && $summary['inbox'] > 0
                 && self::blankDiscCount($finalItems) === 0
-                && $summary['pool_profiles'] >= self::HOME_SET_COUNT) {
+                && $summary['pool_profiles'] >= 10) {
                 try {
                     Database::pdo()->exec("CREATE TABLE IF NOT EXISTS settings (
                         key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '',
@@ -1001,7 +1002,7 @@ final class FeedService {
         HTML first ko preload karke phir shuffle se doosri lazy-cover
         video first bana deta tha = black frame. Home fresh shuffle,
         Friends session order; first local+cover+disc ready rotate. */
-    public static function orderForOpen(array $items, ?array $sessionOrder=null, bool $shuffle=false): array {
+    public static function orderForOpen(array $items, ?array $sessionOrder=null, bool $shuffle=false, array $avoidFirstKeys=[]): array {
         $items=array_values(array_filter($items,'is_array'));
         if (count($items)<2) return $items;
         if (!$shuffle && is_array($sessionOrder) && count($sessionOrder)===count($items)) {
@@ -1025,9 +1026,12 @@ final class FeedService {
             if(count($sorted)===count($items)) $items=$sorted;
         } elseif ($shuffle) {
             $before=array_map(fn($it)=>(int)($it['profile_id']??0).':'.(int)($it['video_index']??0),$items);
-            for($try=0;$try<12;$try++){ shuffle($items);
+            $keyOf=static fn($it)=>(string)($it['video_id']??'')!==''?'v:'.(string)$it['video_id']:((string)($it['video_url']??'')!==''?'u:'.(string)$it['video_url']:(int)($it['profile_id']??0).':'.(int)($it['video_index']??0));
+            for($try=0;$try<40;$try++){ shuffle($items);
                 $after=array_map(fn($it)=>(int)($it['profile_id']??0).':'.(int)($it['video_index']??0),$items);
-                if($after!==$before) break;
+                // fix270: har app open first+second pichli open se different
+                $firstKeys=array_map($keyOf,array_slice($items,0,2));
+                if($after!==$before && array_intersect($firstKeys,$avoidFirstKeys)===[]) break;
             }
         }
         $readyAt=-1; $localAt=-1;
@@ -1044,19 +1048,22 @@ final class FeedService {
 
     /** fix258: actual first item ke head preloads. */
     public static function heroPreloads(array $items): array {
-        $it=$items[0] ?? null; if(!is_array($it)) return [];
+        // fix270: first+second dono instant — dono ke video/cover/disc/avatar preload
         $out=[]; $seen=[];
         $add=static function(string $as,string $href) use (&$out,&$seen): void {
             $href=trim($href); if($href===''||isset($seen[$as.'|'.$href]))return;
             $seen[$as.'|'.$href]=true; $out[]=['as'=>$as,'href'=>$href];
         };
-        $add('image',(string)($it['cover']??''));
-        $local=(string)($it['local_path']??'');
-        if($local!=='') $add('video',$local);
-        $disc=thumb_src((string)($it['music_cover_path']??''));
-        if($disc==='') $disc=(string)($it['music_cover']??'');
-        $add('image',$disc);
-        $add('image',(string)($it['author_avatar']??''));
+        foreach(array_slice(array_values($items),0,2) as $it){
+            if(!is_array($it)) continue;
+            $add('image',(string)($it['cover']??''));
+            $local=(string)($it['local_path']??'');
+            if($local!=='') $add('video',$local);
+            $disc=thumb_src((string)($it['music_cover_path']??''));
+            if($disc==='') $disc=(string)($it['music_cover']??'');
+            $add('image',$disc);
+            $add('image',(string)($it['author_avatar']??''));
+        }
         return $out;
     }
 
@@ -1493,7 +1500,15 @@ final class FeedService {
             // items are never re-picked, only appended to.
             return self::topUpHomeSet($wsId, $row);
         }
-        return self::pickHomeSet($wsId, $day, self::latestHomeSetRow($wsId));
+        // fix270: purana bundle tab tak live jab tak daily worker
+        // naye verified 15 atomic install na kare — expired set
+        // khud re-pick/gradual replace kabhi nahi.
+        $latest = self::latestHomeSetRow($wsId);
+        if ($latest !== null && count(self::usableHomeItems(is_array($latest['items'] ?? null) ? $latest['items'] : [])) >= 5) {
+            $latest['items'] = self::usableHomeItems($latest['items']);
+            return self::healHomeSetPlayable($wsId, $latest);
+        }
+        return self::pickHomeSet($wsId, $day, $latest);
     }
 
     /** fix257: item asal mein play hoga ya nahi — sirf local file
@@ -1815,7 +1830,7 @@ final class FeedService {
         // fix257: full count bhi heal maang sakta hai (10 items lekin
         // playable-on-disk <5 = scroll/play fail) — heal khud decide
         // karta hai, healthy set untouched wapas aata hai.
-        if (count($items) >= self::HOME_SET_COUNT) return self::healHomeSetPlayable($wsId, $row);
+        if (count($items) >= 5) return self::healHomeSetPlayable($wsId, $row); // fix270 gradual top-up nahi, daily atomic swap hi
         $inSet = array_map('strval', is_array($row['accounts'] ?? null) ? $row['accounts'] : []);
         $settings = self::profileSettings($wsId);
         $fresh = [];
