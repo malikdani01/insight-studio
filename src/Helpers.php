@@ -216,6 +216,13 @@ function fmt_duration($s): string {
     $s = (float)$s;
     return rtrim(rtrim(number_format($s, 2), '0'), '.') . 's';
 }
+/** fix266: Video analysis header thumbnail duration real TikTok
+ *  format hamesha two decimals — 27 -> "27.00s", 21.02 -> "21.02s".
+ *  Sirf header thumbnail; avg watch/sliders fmt_duration par locked. */
+function fmt_duration_thumb($s): string {
+    if ($s === null || $s === '') return '—';
+    return number_format((float)$s, 2) . 's';
+}
 /** Total play time the way TikTok Studio shows it: total hours and
  * minutes, no day breakdown — 7587720s -> "2107h:42m". */
 /** Total play time, matching real TikTok Studio: small totals carry

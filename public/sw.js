@@ -399,13 +399,14 @@
 // fix262: Followers loading exact crop-fit 1s - v271.
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
 // fix265: player bottom views one-decimal K - v271.
-const CACHE = 'insight-studio-v271';
+// fix266: video analysis thumbnail duration 27.00s two decimals - v272.
+const CACHE = 'insight-studio-v272';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=271',
-  '/assets/js/app.js?v=271',
+  '/assets/css/app.css?v=272',
+  '/assets/js/app.js?v=272',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',

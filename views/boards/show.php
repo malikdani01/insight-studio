@@ -433,9 +433,9 @@ $hic = [
     </div>
   <?php else: ?>
     <?php if ($heroThumb !== ''): ?>
-      <div class="bp-thumb"><img src="<?= e($heroThumb) ?>"<?= $heroDimAttrs ?> loading="eager" decoding="async" fetchpriority="high" alt="Video thumbnail"><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
+      <div class="bp-thumb"><img src="<?= e($heroThumb) ?>"<?= $heroDimAttrs ?> loading="eager" decoding="async" fetchpriority="high" alt="Video thumbnail"><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration_thumb($duration)) ?></span><?php endif; ?></div>
     <?php else: ?>
-      <div class="bp-thumb bp-thumb-ph"><span class="bp-ph-play">▶</span><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration($duration)) ?></span><?php endif; ?></div>
+      <div class="bp-thumb bp-thumb-ph"><span class="bp-ph-play">▶</span><?php if ($duration !== null): ?><span class="bp-dur"><?= e(fmt_duration_thumb($duration)) ?></span><?php endif; ?></div>
     <?php endif; ?>
     <?php if ($postedLabel !== ''): ?><p class="bp-posted">Posted on <?= e($postedLabel) ?></p><?php endif; ?>
     <div class="bp-counts">
