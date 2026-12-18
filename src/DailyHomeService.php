@@ -1,17 +1,28 @@
 <?php
 declare(strict_types=1);
-// fix270/271: daily 06:00-08:00 PKT Home/Friends bundle.
+// fix270/271/272: daily 06:00-08:00 PKT Home/Friends bundle.
 // fix271: first window failed live (old 10 kept): sequential fetch
 // discarded incomplete progress, retry restarted from zero and the
 // 08:00 cutoff stopped it. Now partial progress persists same-day,
 // complete fetched candidates are reused first, only missing are
 // fetched, and an incomplete today retries after 08:00 until done.
+// fix272: 2026-12-18 live still old 10 after 08:57 Home opens —
+// fix271's after-08 retry required state date/partial_date = today,
+// but that state lives only in the ephemeral DB (saveState bypasses
+// backup) and the 08:55 redeploy restored an older DB without it,
+// so due() was false all day and no worker ever spawned. Now any
+// day not yet done is due from 06:00 PKT onwards (window missed or
+// state lost still retries same day until the 15 install).
 // Exactly 15 NEW playable videos, 15 different European accounts,
 // one each. The old bundle stays live until the new 15 are complete
 // and verified; only then one atomic swap replaces it. Failure keeps
 // the old bundle and retries inside the window. No paid service:
 // existing light Apify (monthly ledger cap) + free TikWM fallback.
 final class DailyHomeService {
+    // fix272: test seam (FeedWarmupService pattern) — the suite
+    // drives ensureAlwaysReady() and must never spawn a real
+    // fetching worker; production default stays enabled.
+    public static bool $spawnDisabled = false;
     public const COUNT = 15;
     public const TZ = 'Asia/Karachi';
     public const WINDOW_START_HOUR = 6;
@@ -57,19 +68,17 @@ final class DailyHomeService {
         $s = self::state($wsId);
         $today = self::todayPkt($ts);
         if (($s['done_date'] ?? '') === $today) return false;
-        // fix271: window starts the day's work; once started (or
-        // incomplete) today, keepalive/Home retries continue after
-        // 08:00 until the 15 are done. Before 06:00 never.
-        $startedToday = (($s['date'] ?? '') === $today)
-            || (($s['partial_date'] ?? '') === $today);
-        if (!self::inWindow($ts) && !$startedToday) return false;
+        // fix272: due from 06:00 PKT until today's 15 are done —
+        // no started-today requirement (state can be lost on
+        // redeploy/restore, and a missed 06-08 window must not
+        // kill the whole day). Before 06:00 never.
         if ((int)self::nowPkt($ts)->format('G') < self::WINDOW_START_HOUR) return false;
         $last = (int)($s['last_attempt_ts'] ?? 0);
         return $last === 0 || (($ts ?? time()) - $last) >= self::RETRY_COOLDOWN_SECONDS;
     }
     /** fix271 diagnostics: one log line per state transition. */
     private static function diag(string $msg): void {
-        error_log('fix271 daily ' . $msg);
+        error_log('fix272 daily ' . $msg);
     }
     /** Validate persisted partial items: complete, European,
         distinct account, not in current bundle. */
@@ -105,6 +114,7 @@ final class DailyHomeService {
         detached worker at most once per cooldown; never blocks. */
     public static function maybeSpawn(int $wsId, int $userId = 0): bool {
         try {
+            if (self::$spawnDisabled) return false;
             if ($wsId <= 0 || !self::due($wsId)) return false;
             self::saveState($wsId, ['last_attempt_ts' => time(), 'status' => 'queued',
                 'date' => self::todayPkt()]);
@@ -230,9 +240,10 @@ final class DailyHomeService {
         $state = self::state($wsId);
         if (!$force && ($state['done_date'] ?? '') === $day)
             return ['ok' => true, 'reason' => 'already_done'];
-        $startedToday = (($state['date'] ?? '') === $day)
-            || (($state['partial_date'] ?? '') === $day);
-        if (!$force && !self::inWindow() && !$startedToday)
+        // fix272: same gate as due() — run any time from 06:00 PKT
+        // until done, even if the 06-08 window was missed or the
+        // started-today state was lost in a redeploy/restore.
+        if (!$force && (int)self::nowPkt()->format('G') < self::WINDOW_START_HOUR)
             return ['ok' => false, 'reason' => 'outside_window'];
         PoolService::seedPool($wsId);
         $exclude = self::currentVideoKeys($wsId);
