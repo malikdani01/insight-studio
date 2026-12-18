@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
-// fix270: daily 06:00-08:00 PKT Home/Friends bundle.
+// fix270/271: daily 06:00-08:00 PKT Home/Friends bundle.
+// fix271: first window failed live (old 10 kept): sequential fetch
+// discarded incomplete progress, retry restarted from zero and the
+// 08:00 cutoff stopped it. Now partial progress persists same-day,
+// complete fetched candidates are reused first, only missing are
+// fetched, and an incomplete today retries after 08:00 until done.
 // Exactly 15 NEW playable videos, 15 different European accounts,
 // one each. The old bundle stays live until the new 15 are complete
 // and verified; only then one atomic swap replaces it. Failure keeps
@@ -49,11 +54,50 @@ final class DailyHomeService {
             ->execute([self::stateKey($wsId), json_encode($next)]);
     }
     public static function due(int $wsId, ?int $ts = null): bool {
-        if (!self::inWindow($ts)) return false;
         $s = self::state($wsId);
-        if (($s['done_date'] ?? '') === self::todayPkt($ts)) return false;
+        $today = self::todayPkt($ts);
+        if (($s['done_date'] ?? '') === $today) return false;
+        // fix271: window starts the day's work; once started (or
+        // incomplete) today, keepalive/Home retries continue after
+        // 08:00 until the 15 are done. Before 06:00 never.
+        $startedToday = (($s['date'] ?? '') === $today)
+            || (($s['partial_date'] ?? '') === $today);
+        if (!self::inWindow($ts) && !$startedToday) return false;
+        if ((int)self::nowPkt($ts)->format('G') < self::WINDOW_START_HOUR) return false;
         $last = (int)($s['last_attempt_ts'] ?? 0);
         return $last === 0 || (($ts ?? time()) - $last) >= self::RETRY_COOLDOWN_SECONDS;
+    }
+    /** fix271 diagnostics: one log line per state transition. */
+    private static function diag(string $msg): void {
+        error_log('fix271 daily ' . $msg);
+    }
+    /** Validate persisted partial items: complete, European,
+        distinct account, not in current bundle. */
+    public static function validatePartialItems(array $items, array $excludeKeys): array {
+        $out = []; $used = [];
+        foreach ($items as $it) {
+            if (!is_array($it) || !self::itemComplete($it)) continue;
+            $u = strtolower(trim((string)($it['author_username'] ?? '')));
+            if ($u === '' || isset($used[$u])) continue;
+            if (!in_array($u, self::EUROPEAN_ACCOUNTS, true)) continue;
+            $k = (string)($it['video_id'] ?? '') !== '' ? 'id:' . $it['video_id']
+                : ((string)($it['video_url'] ?? '') !== '' ? 'url:' . $it['video_url'] : '');
+            if ($k !== '' && isset($excludeKeys[$k])) continue;
+            $out[] = $it; $used[$u] = true;
+            if (count($out) >= self::COUNT) break;
+        }
+        return $out;
+    }
+    private static function savePartial(int $wsId, string $day, array $items, array $tried): void {
+        self::saveState($wsId, ['status' => 'incomplete', 'date' => $day,
+            'partial_date' => $day, 'partial_items' => array_values($items),
+            'partial_accounts' => array_map(
+                fn($it) => strtolower((string)($it['author_username'] ?? '')), $items),
+            'tried_accounts' => array_values(array_unique($tried)),
+            'got' => count($items), 'last_attempt_ts' => time()]);
+        self::diag('partial saved ' . count($items) . '/' . self::COUNT
+            . ' accounts=' . implode(',', array_map(
+                fn($it) => (string)($it['author_username'] ?? ''), $items)));
     }
     /** App-side scheduler: keepalive /login + Home/Friends/Inbox
         requests call this. Render Free has no server cron; the
@@ -169,28 +213,69 @@ final class DailyHomeService {
             return false;
         }
         self::saveState($wsId, ['done_date' => $day, 'status' => 'done',
-            'accounts' => $accounts, 'completed_ts' => time()]);
+            'accounts' => $accounts, 'completed_ts' => time(),
+            'partial_date' => '', 'partial_items' => [], 'partial_accounts' => [],
+            'tried_accounts' => [], 'got' => self::COUNT]);
+        self::diag('installed 15/15 day=' . $day . ' accounts=' . implode(',', $accounts));
         try { Backup::requestBackup(); } catch (Throwable) {}
         return true;
     }
-    /** Worker body. Sequential fetches (512MB Render), candidates
-        shuffled, failures skipped to next European account. */
+    /** Worker body. fix271 resume-first:
+        1) reload today's persisted partial items (validated);
+        2) reuse already-complete fetched European candidates;
+        3) fetch only the missing accounts, persisting after each;
+        4) no 08:00 cutoff once started — run to 15 or exhausted. */
     public static function run(int $wsId, int $userId = 0, bool $force = false): array {
         $day = self::todayPkt();
-        if (!$force && !self::inWindow()) return ['ok' => false, 'reason' => 'outside_window'];
-        if (!$force && (self::state($wsId)['done_date'] ?? '') === $day)
+        $state = self::state($wsId);
+        if (!$force && ($state['done_date'] ?? '') === $day)
             return ['ok' => true, 'reason' => 'already_done'];
+        $startedToday = (($state['date'] ?? '') === $day)
+            || (($state['partial_date'] ?? '') === $day);
+        if (!$force && !self::inWindow() && !$startedToday)
+            return ['ok' => false, 'reason' => 'outside_window'];
         PoolService::seedPool($wsId);
         $exclude = self::currentVideoKeys($wsId);
+        // 1) Resume partial progress from earlier attempt today.
+        $items = [];
+        if (($state['partial_date'] ?? '') === $day
+            && is_array($state['partial_items'] ?? null)) {
+            $items = self::validatePartialItems($state['partial_items'], $exclude);
+        }
+        $tried = (($state['partial_date'] ?? '') === $day
+            && is_array($state['tried_accounts'] ?? null))
+            ? array_values(array_filter($state['tried_accounts'], 'is_string')) : [];
+        $used = [];
+        foreach ($items as $it) $used[strtolower((string)$it['author_username'])] = true;
+        self::diag('run start day=' . $day . ' resumed=' . count($items)
+            . '/' . self::COUNT . ' tried=' . count($tried)
+            . ' in_window=' . (self::inWindow() ? '1' : '0'));
         $candidates = self::EUROPEAN_ACCOUNTS;
         shuffle($candidates);
-        $items = []; $used = [];
+        // 2) Reuse already-complete fetched candidates, no fetch.
+        $reused = 0;
         foreach ($candidates as $username) {
             if (count($items) >= self::COUNT) break;
-            if (!$force && !self::inWindow()) break;
             if (isset($used[$username])) continue;
-            // Fetch fresh today (light Apify cap / TikWM fallback
-            // inside runJob). Existing live job: wait via skip.
+            FeedService::clearAllProfilesCache();
+            $item = self::candidateItem($wsId, $username, $exclude);
+            if ($item === null) continue;
+            $items[] = $item; $used[$username] = true; $reused++;
+            self::diag('reuse complete @' . $username . ' -> '
+                . count($items) . '/' . self::COUNT);
+            self::savePartial($wsId, $day, $items, $tried);
+        }
+        // 3) Fetch only missing: untried first, then retry tried.
+        $fetchOrder = array_merge(
+            array_values(array_filter($candidates,
+                fn($u) => !isset($used[$u]) && !in_array($u, $tried, true))),
+            array_values(array_filter($candidates,
+                fn($u) => !isset($used[$u]) && in_array($u, $tried, true))));
+        $fetched = 0; $failed = [];
+        foreach ($fetchOrder as $username) {
+            if (count($items) >= self::COUNT) break;
+            if (isset($used[$username])) continue;
+            $tried[] = $username; $fetched++;
             if (!FetchJobService::hasLiveJob($wsId, $username)) {
                 $jobId = FetchJobService::create($wsId, $userId, $username,
                     'https://www.tiktok.com/@' . $username);
@@ -198,22 +283,37 @@ final class DailyHomeService {
                 $job = FetchJobService::findAny($jobId);
                 if (($job['status'] ?? '') === 'complete') {
                     PoolService::generateCompletedJob($wsId, $jobId);
+                } else {
+                    $failed[] = $username . ':' . (string)($job['status'] ?? 'unknown');
                 }
+            } else {
+                $failed[] = $username . ':live_job';
             }
             FeedService::clearAllProfilesCache();
             $item = self::candidateItem($wsId, $username, $exclude);
-            if ($item === null) continue;
+            if ($item === null) {
+                self::diag('fetch incomplete @' . $username . ' still '
+                    . count($items) . '/' . self::COUNT);
+                self::savePartial($wsId, $day, $items, $tried);
+                continue;
+            }
             $items[] = $item; $used[$username] = true;
-            error_log('fix270 daily: ' . count($items) . '/' . self::COUNT . ' @' . $username);
+            self::diag('fetched complete @' . $username . ' -> '
+                . count($items) . '/' . self::COUNT);
+            self::savePartial($wsId, $day, $items, $tried);
         }
+        self::diag('run end got=' . count($items) . '/' . self::COUNT
+            . ' reused=' . $reused . ' fetch_attempts=' . $fetched
+            . ' failed=' . ($failed ? implode(',', $failed) : 'none'));
         if (count($items) !== self::COUNT) {
-            self::saveState($wsId, ['status' => 'incomplete', 'date' => $day,
-                'got' => count($items), 'last_attempt_ts' => time()]);
+            self::savePartial($wsId, $day, $items, $tried);
             error_log('fix270 daily incomplete ' . count($items) . '/15 — old bundle kept');
-            return ['ok' => false, 'reason' => 'incomplete', 'got' => count($items)];
+            return ['ok' => false, 'reason' => 'incomplete', 'got' => count($items),
+                'reused' => $reused, 'fetch_attempts' => $fetched];
         }
         shuffle($items);
         $ok = self::installBundle($wsId, $items, $day);
-        return ['ok' => $ok, 'reason' => $ok ? 'installed' : 'install_failed', 'got' => 15];
+        return ['ok' => $ok, 'reason' => $ok ? 'installed' : 'install_failed',
+            'got' => 15, 'reused' => $reused, 'fetch_attempts' => $fetched];
     }
 }
