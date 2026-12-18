@@ -546,28 +546,46 @@ $tempCls = function (string $field) use ($tempFields): string {
   // bar above the search pill in the user's split-screen. Swap it to
   // black while the player is open, restore it on close.
   var themeMeta = document.querySelector('meta[name="theme-color"]');
-  var savedThemeColor = themeMeta ? themeMeta.getAttribute('content') : null;
-  // fix268: status-bar color destination present honay ke BAAD hi
-  // badle (player open dark, close light, More insights board light
-  // SPA swap mein). Double-rAF + setTimeout(0): pehla rAF paint se
-  // pehle, doosra paint ke baad wali frame mein, timeout us frame
-  // ke present honay ke baad. Seq + isConnected guard: tez
-  // open/close ya page swap ke baad purana color naye page par
-  // nahi lagta.
-  var fx268PlayerThemeSeq = 0;
-  function fx268SetThemeAfterPaint(color, wantOpen) {
-    var seq = ++fx268PlayerThemeSeq;
-    if (!themeMeta || color === null) return;
-    requestAnimationFrame(function () {
+  // fix273: profile light color HAMESHA page se derive hota hai,
+  // script-init par capture NAHI. SPA Home(dark)->Profile mein
+  // inline script swap ke dauran chalta hai jab meta abhi black
+  // hota hai; purana saved color wahi black capture karke
+  // close() par restore kar deta tha - Back par Profile light
+  // page ke upar status dark reh jata tha. Profile hideChrome
+  // light page hai: layout.php usay #f5f5f5 deta hai.
+  function fx273ProfileLightColor() { return '#f5f5f5'; }
+  // fix273: status color sirf jab destination ACTUALLY visible ho:
+  // player/grid rect check + double-rAF + chhota hold, taake
+  // thumbnail click par player open honay se pehle dark flip na
+  // ho aur Back par grid dikhte hi light aa jaye. Seq +
+  // isConnected + hidden guard tez open/close aur SPA swap
+  // (More insights) par stale color rokta hai.
+  var fx273PlayerThemeSeq = 0;
+  function fx273SetThemeWhenVisible(color, wantOpen) {
+    var seq = ++fx273PlayerThemeSeq;
+    if (!themeMeta || !color) return;
+    var tries = 0;
+    function visible() {
+      var el = wantOpen ? player : grid;
+      if (!el || !el.isConnected) return false;
+      if (wantOpen && player.hidden) return false;
+      if (!wantOpen && !player.hidden) return false;
+      var r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }
+    function step() {
+      if (seq !== fx273PlayerThemeSeq || !player.isConnected) return;
+      if (!visible()) { if (++tries < 60) requestAnimationFrame(step); return; }
       requestAnimationFrame(function () {
-        setTimeout(function () {
-          if (seq !== fx268PlayerThemeSeq || !player.isConnected) return;
-          if (wantOpen && player.hidden) return;
-          if (!wantOpen && !player.hidden) return;
-          themeMeta.setAttribute('content', color);
-        }, 0);
+        requestAnimationFrame(function () {
+          setTimeout(function () {
+            if (seq !== fx273PlayerThemeSeq || !visible()) return;
+            themeMeta.setAttribute('content', color);
+          }, 80);
+        });
       });
-    });
+    }
+    requestAnimationFrame(step);
   }
   // fix59: sound ON by default in the player (user direction: the
   // mute button has no use at all — tap a thumbnail and the video
@@ -887,13 +905,16 @@ $tempCls = function (string $field) use ($tempFields): string {
       try { history.pushState({ fxPlayer: 1 }, '', window.location.href); fx139Pushed = true; } catch (e) {}
     }
     player.hidden = false;
+    // fix273: schedule activate() se PEHLE - heavy activate paint
+    // block kare to rAF bhi rukta hai, color player ke saath hi
+    // badalta hai, thumbnail click par pehle nahi.
+    fx273SetThemeWhenVisible('#000000', true);
     document.body.style.overflow = 'hidden';
     // The slides are exactly one list-height tall; jump instantly (no
     // smooth scroll — the grid tap must land on the tapped video, not
     // glide past it). The observer fires on the landed slide.
     list.scrollTop = idx * list.clientHeight;
     activate(slides[idx]);
-    fx268SetThemeAfterPaint('#000000', true);
     return true;
   }
   function close() {
@@ -903,7 +924,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     activeSlide = null; activeIdx = -1; activeSt = null;
     player.hidden = true;
     document.body.style.overflow = '';
-    fx268SetThemeAfterPaint(savedThemeColor, false); // fix268: light status grid paint ke baad
+    fx273SetThemeWhenVisible(fx273ProfileLightColor(), false); // fix273: light status grid visible honay par
   }
   // h10: pause when the page hides (tab switch / lock screen).
   // fix130: minimize/reopen player wahin se auto-play, black/

@@ -403,13 +403,14 @@
 // fix267: status-bar theme-color destination paint ke baad - v273.
 // fix269: data-theme bhi swap END par, status page ke saath - v275.
 // fix272: daily bundle due from 06:00 until 15 done (missed window/state loss retries) - v278.
-const CACHE = 'insight-studio-v278';
+// fix273: player status dark/light page visible honay par, stale saved color khatam - v279.
+const CACHE = 'insight-studio-v279';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=278',
-  '/assets/js/app.js?v=278',
+  '/assets/css/app.css?v=279',
+  '/assets/js/app.js?v=279',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
