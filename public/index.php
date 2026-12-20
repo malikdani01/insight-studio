@@ -2319,6 +2319,7 @@ if ($path === '/admin/feed' && $method === 'GET') {
         'warmupStatus' => $warmupStatus,
         // fix251: Admin 10-links Home setup — latest run + progress.
         'homeLinksRun' => HomeLinksService::latestRun($wid),
+        'dailyDiag' => DailyHomeService::diagnostics($wid), // fix274
         'active' => 'settings'], 'Feed settings');
     exit;
 }

@@ -430,7 +430,7 @@ final class FetchJobService {
     private static function isPoolAccount(int $wsId, string $username): bool {
         try {
             $st = Database::pdo()->prepare(
-                "SELECT COUNT(*) FROM feed_pool WHERE workspace_id=? AND LOWER(username)=LOWER(?) AND status='active'");
+                "SELECT COUNT(*) FROM feed_pool WHERE workspace_id=? AND LOWER(username)=LOWER(?) AND (status='active' OR (status='retired' AND source='reserve'))"); // fix274 daily reserve: free TikWM route
             $st->execute([$wsId, $username]);
             return (int)$st->fetchColumn() > 0;
         } catch (Throwable) { return false; }

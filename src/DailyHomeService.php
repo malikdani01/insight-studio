@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// fix270/271/272: daily 06:00-08:00 PKT Home/Friends bundle.
+// fix270/271/272/274: daily 06:00-08:00 PKT Home/Friends bundle.
 // fix271: first window failed live (old 10 kept): sequential fetch
 // discarded incomplete progress, retry restarted from zero and the
 // 08:00 cutoff stopped it. Now partial progress persists same-day,
@@ -13,6 +13,21 @@ declare(strict_types=1);
 // so due() was false all day and no worker ever spawned. Now any
 // day not yet done is due from 06:00 PKT onwards (window missed or
 // state lost still retries same day until the 15 install).
+// fix274: Dec 18 set stuck Dec 19-21. Root: only 23 accounts and
+// pool fetch downloads files for just the top-2 videos/account, so
+// once the current 15 videos were excluded the remaining COMPLETE
+// candidates (local file + avatar + music cover) numbered <15 —
+// and after a redeploy/restore wiped profile-videos files, even
+// those vanished while re-fetch only re-downloaded the same top-2
+// (already excluded). Incomplete forever, old bundle kept. Now:
+// 80+ European accounts seeded source='reserve'/status='retired'
+// (feed_pool CHECK allows only active/retired; reserve+retired =
+// daily-only, free TikWM route, weekly pool untouched),
+// candidate = ANY complete video from ANY stored profile row for
+// the account (newest first), a metadata-complete video whose file
+// is missing gets its file downloaded on the spot, accounts not in
+// the current bundle go first, and state/partial request a backup
+// so progress survives redeploy/restore.
 // Exactly 15 NEW playable videos, 15 different European accounts,
 // one each. The old bundle stays live until the new 15 are complete
 // and verified; only then one atomic swap replaces it. Failure keeps
@@ -28,13 +43,36 @@ final class DailyHomeService {
     public const WINDOW_START_HOUR = 6;
     public const WINDOW_END_HOUR = 8;
     public const RETRY_COOLDOWN_SECONDS = 600;
-    // Verified European pool accounts (existing PoolService seed).
+    // European daily accounts (fix274: 80+). Media/sport/club
+    // handles; an account only ever enters the bundle after a real
+    // fetch returns its profile + a complete video — a dead/renamed
+    // handle simply fails fetch and is skipped, never invented.
     public const EUROPEAN_ACCOUNTS = [
+        // original verified pool
         'europe1','adorable_caro','elisehoogerdijk','arnaldomangini',
         'paky__official','ornellazocco26','bbcnews','skynews','dailymail',
         'gbnews','thesun','itvnews','thetimes','dwnews','tagesschau',
         'france24','elpais','bild','ladbible','bundesliga','seriea',
         'ligue1','tiboinshape',
+        // UK / Ireland media
+        'bbc','itv','channel4','channel5','guardian','independent',
+        'telegraph','mirror','metro','standard','tntsports',
+        'manchestereveningnews','liverpoolecho','walesonline','rte',
+        'irishtimes','euronews',
+        // France / Germany / Austria / Switzerland / Benelux
+        'lemonde','lefigaro','liberation','rtl','prosieben','spiegel',
+        'zeit','faz','welt','orf','srfnews','rtsinfo','nos',
+        'rtl_nieuws','telegraaf',
+        // Spain / Italy / Nordics
+        'elmundo','lavanguardia','corriere','repubblica','gazzetta',
+        'tv2norge','nrk','svt','tv4','drnyheder','yle',
+        // European leagues + clubs
+        'premierleague','championsleague','europaleague','laliga',
+        'eredivisie','realmadrid','fcbarcelona','manchesterunited',
+        'mancity','liverpoolfc','arsenal','chelsea','tottenham',
+        'fcbayern','bvb','psg','juventus','acmilan','inter','napoli',
+        'ajax','psv','slbenfica','sportingcp','fcporto','celticfc',
+        'rangersfc','galatasaray','fenerbahce',
     ];
 
     public static function nowPkt(?int $ts = null): DateTimeImmutable {
@@ -55,14 +93,44 @@ final class DailyHomeService {
         return is_array($d) ? $d : [];
     }
     private static function saveState(int $wsId, array $patch): void {
-        // Direct settings write without Settings::set backup spam;
-        // bundle swap itself requests backup once.
+        // Direct settings write; fix274: state must survive
+        // redeploy/restore, so every transition also requests a
+        // backup (pending-marker mechanism coalesces bursts).
         Settings::ensure();
         $next = array_merge(self::state($wsId), $patch);
         Database::pdo()->prepare(
             "INSERT INTO settings (key,value,updated_at) VALUES (?,?,datetime('now'))
              ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')")
             ->execute([self::stateKey($wsId), json_encode($next)]);
+        try { Backup::requestBackup(); } catch (Throwable) {}
+    }
+    /** fix274: seed daily accounts into feed_pool as
+        source='reserve', status='retired' (CHECK-safe daily-only
+        marker) so FetchJobService treats them as pool (free TikWM
+        first, capped light Apify) without polluting the active
+        weekly pool / inbox contacts. Existing active rows stay. */
+    public static function seedDailyAccounts(int $wsId): void {
+        try {
+            $ins = Database::pdo()->prepare(
+                "INSERT OR IGNORE INTO feed_pool (workspace_id, username, source, status) VALUES (?,?, 'reserve', 'retired')");
+            $upd = Database::pdo()->prepare(
+                "UPDATE feed_pool SET source='reserve' WHERE workspace_id=? AND LOWER(username)=LOWER(?) AND status='retired' AND source<>'reserve'");
+            foreach (self::EUROPEAN_ACCOUNTS as $u) { $ins->execute([$wsId, $u]); $upd->execute([$wsId, $u]); }
+        } catch (Throwable $e) { self::diag('seed daily failed: ' . $e->getMessage()); }
+    }
+    /** fix274 diagnostics for Admin + logs: today's state summary. */
+    public static function diagnostics(int $wsId): array {
+        $s = self::state($wsId);
+        return [
+            'today' => self::todayPkt(), 'done_date' => (string)($s['done_date'] ?? ''),
+            'status' => (string)($s['status'] ?? 'never'), 'got' => (int)($s['got'] ?? 0),
+            'partial_accounts' => array_values((array)($s['partial_accounts'] ?? [])),
+            'tried' => count((array)($s['tried_accounts'] ?? [])),
+            'accounts' => array_values((array)($s['accounts'] ?? [])),
+            'pool_size' => count(self::EUROPEAN_ACCOUNTS),
+            'last_attempt_ts' => (int)($s['last_attempt_ts'] ?? 0),
+            'due' => self::due($wsId),
+        ];
     }
     public static function due(int $wsId, ?int $ts = null): bool {
         $s = self::state($wsId);
@@ -78,7 +146,7 @@ final class DailyHomeService {
     }
     /** fix271 diagnostics: one log line per state transition. */
     private static function diag(string $msg): void {
-        error_log('fix272 daily ' . $msg);
+        error_log('fix274 daily ' . $msg);
     }
     /** Validate persisted partial items: complete, European,
         distinct account, not in current bundle. */
@@ -160,20 +228,84 @@ final class DailyHomeService {
             && trim((string)($it['cover_path'] ?? '')) === '') return false;
         return true;
     }
-    /** Pick this account's newest complete playable video not in
-        the current bundle. Null = account cannot join today. */
-    public static function candidateItem(int $wsId, string $username, array $excludeKeys): ?array {
-        $profile = PoolService::freshestProfileWithRealVideoFor($wsId, $username);
-        if ($profile === null) return null;
-        $videos = is_array($profile['videos'] ?? null) ? $profile['videos'] : [];
-        foreach ($videos as $i => $v) {
-            if (!is_array($v) || !empty($v['is_photo'])) continue;
-            $key = PoolService::videoKey($v);
-            if ($key === '' || isset($excludeKeys[$key])) continue;
-            $item = FeedService::itemFromVideo($profile, $v, (int)$i, false);
+    /** fix274: ANY complete video for this account, newest first,
+        across ALL stored profile rows (not only the freshest — a
+        re-fetch row may hold only excluded top-2 videos while an
+        older row holds complete alternatives). A metadata-complete
+        video whose local file is missing (restore wipe / below
+        top-2 download) gets its file downloaded on the spot when
+        $materialize is true (worker only, never a web request). */
+    public static function candidateItem(int $wsId, string $username, array $excludeKeys, bool $materialize = false): ?array {
+        $st = Database::pdo()->prepare(
+            'SELECT * FROM profiles WHERE workspace_id=? AND LOWER(username)=LOWER(?) ORDER BY id DESC');
+        $st->execute([$wsId, $username]);
+        $rows = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $profile) {
+            $videos = ProfileService::decodeVideos($profile);
+            foreach ((is_array($videos) ? $videos : []) as $i => $v) {
+                if (!is_array($v) || !empty($v['is_photo'])) continue;
+                $key = PoolService::videoKey($v);
+                if ($key === '' || isset($excludeKeys[$key])) continue;
+                $rows[] = ['profile' => $profile, 'v' => $v, 'i' => (int)$i,
+                    'ts' => strtotime((string)($v['posted_at'] ?? '')) ?: 0];
+            }
+        }
+        usort($rows, fn($a, $b) => $b['ts'] <=> $a['ts']);
+        $seen = [];
+        foreach ($rows as $r) {
+            $key = PoolService::videoKey($r['v']);
+            if (isset($seen[$key])) continue;
+            $seen[$key] = true;
+            $item = FeedService::itemFromVideo($r['profile'], $r['v'], $r['i'], false);
             if (self::itemComplete($item)) return $item;
+            if ($materialize && self::metadataComplete($item)) {
+                $url = (string)($r['v']['video_url'] ?? '');
+                if ($url === '' && (string)($r['v']['video_id'] ?? '') !== '')
+                    $url = 'https://www.tiktok.com/@' . $username . '/video/' . $r['v']['video_id'];
+                if ($url !== '' && class_exists('YtDlpDownload') && YtDlpDownload::isTikTokUrl($url)) {
+                    $dir = Backup::videosDir();
+                    if (!is_dir($dir)) @mkdir($dir, 0770, true);
+                    $stored = YtDlpDownload::download($url, 0, $dir, YtDlpDownload::MAX_BYTES);
+                    if ($stored !== null) {
+                        $item['local_path'] = '/storage/profile-videos/' . basename($stored);
+                        if (self::itemComplete($item)) {
+                            self::diag('materialized file @' . $username . ' ' . $key);
+                            return $item;
+                        }
+                    }
+                }
+            }
         }
         return null;
+    }
+    /** Complete except possibly the local file (fix274). */
+    private static function metadataComplete(array $it): bool {
+        $probe = $it; $probe['local_path'] = '/storage/profile-videos/__probe__';
+        // itemComplete also checks the file exists; check the rest
+        // by mirroring its non-file conditions.
+        if (!empty($it['is_photo'])) return false;
+        if (trim((string)($it['author_username'] ?? '')) === '') return false;
+        if (trim((string)($it['author_avatar'] ?? '')) === ''
+            && trim((string)($it['author_avatar_path'] ?? '')) === '') return false;
+        if (trim((string)($it['music'] ?? '')) === '') return false;
+        $disc = trim((string)($it['music_cover'] ?? ''));
+        $discPath = (string)($it['music_cover_path'] ?? '');
+        if ($disc === '' && ($discPath === '' || thumb_src($discPath) === '')) return false;
+        if (trim((string)($it['cover'] ?? '')) === ''
+            && trim((string)($it['cover_path'] ?? '')) === '') return false;
+        return true;
+    }
+    /** Accounts in the current bundle (fix274 ordering). */
+    private static function currentAccounts(int $wsId): array {
+        $out = [];
+        try {
+            $st = Database::pdo()->prepare(
+                'SELECT accounts FROM feed_home_sets WHERE workspace_id=? ORDER BY set_start DESC, id DESC LIMIT 1');
+            $st->execute([$wsId]);
+            foreach ((array)(json_decode((string)($st->fetchColumn() ?: ''), true) ?: []) as $a)
+                $out[strtolower((string)$a)] = true;
+        } catch (Throwable) {}
+        return $out;
     }
     private static function currentVideoKeys(int $wsId): array {
         $keys = [];
@@ -246,6 +378,7 @@ final class DailyHomeService {
         if (!$force && (int)self::nowPkt()->format('G') < self::WINDOW_START_HOUR)
             return ['ok' => false, 'reason' => 'outside_window'];
         PoolService::seedPool($wsId);
+        self::seedDailyAccounts($wsId); // fix274
         $exclude = self::currentVideoKeys($wsId);
         // 1) Resume partial progress from earlier attempt today.
         $items = [];
@@ -260,16 +393,21 @@ final class DailyHomeService {
         foreach ($items as $it) $used[strtolower((string)$it['author_username'])] = true;
         self::diag('run start day=' . $day . ' resumed=' . count($items)
             . '/' . self::COUNT . ' tried=' . count($tried)
-            . ' in_window=' . (self::inWindow() ? '1' : '0'));
+            . ' in_window=' . (self::inWindow() ? '1' : '0') . ' pool=' . count(self::EUROPEAN_ACCOUNTS));
         $candidates = self::EUROPEAN_ACCOUNTS;
         shuffle($candidates);
+        // fix274 fresh priority: accounts NOT in the current bundle
+        // first (new faces daily), current-bundle accounts last.
+        $curAcc = self::currentAccounts($wsId);
+        usort($candidates, fn($a, $b) =>
+            (isset($curAcc[$a]) ? 1 : 0) <=> (isset($curAcc[$b]) ? 1 : 0));
         // 2) Reuse already-complete fetched candidates, no fetch.
         $reused = 0;
         foreach ($candidates as $username) {
             if (count($items) >= self::COUNT) break;
             if (isset($used[$username])) continue;
             FeedService::clearAllProfilesCache();
-            $item = self::candidateItem($wsId, $username, $exclude);
+            $item = self::candidateItem($wsId, $username, $exclude, true); // fix274 materialize
             if ($item === null) continue;
             $items[] = $item; $used[$username] = true; $reused++;
             self::diag('reuse complete @' . $username . ' -> '
@@ -301,7 +439,7 @@ final class DailyHomeService {
                 $failed[] = $username . ':live_job';
             }
             FeedService::clearAllProfilesCache();
-            $item = self::candidateItem($wsId, $username, $exclude);
+            $item = self::candidateItem($wsId, $username, $exclude, true); // fix274 materialize
             if ($item === null) {
                 self::diag('fetch incomplete @' . $username . ' still '
                     . count($items) . '/' . self::COUNT);

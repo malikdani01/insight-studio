@@ -167,6 +167,7 @@ final class PoolService {
     public static function accountsWithProfiles(int $wsId): array {
         $out = [];
         foreach (self::allAccounts($wsId) as $row) {
+            if (($row['source'] ?? '') === 'reserve') continue; // fix274 daily-only, not weekly pool table
             $username = (string)($row['username'] ?? '');
             $p = $username !== '' ? self::freshestProfileFor($wsId, $username) : null;
             $row['has_profile'] = $p !== null;
