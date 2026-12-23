@@ -1,5 +1,6 @@
 // Insight Studio — Phase 1 client behaviour. No external dependencies.
 // Round 31: SHELL_VERSION — the running shell's version, matching the
+window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.test(location.search))location.reload();}); // fix275 BFCache stale editor
 // service worker CACHE name (insight-studio-vN) and the ?v=N on the
 // asset URLs in layout.php. A stale service-worker-cached app.js
 // reports its OLD version here (window.InsightStudioShell), so a live
@@ -183,7 +184,7 @@
 // fix261: splash device variants, app icon locked - v271.
 // fix262: Followers loading exact crop-fit 1s - v271.
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
-const SHELL_VERSION = 'insight-studio-v280';
+const SHELL_VERSION = 'insight-studio-v281';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -2335,7 +2336,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const trendName = tableKind === 'series' ? 'views' : tableKind.slice(6);
         const svg = document.querySelector('svg[data-chart="views"][data-trend="' + trendName + '"]');
         if (!svg) return;
-        const rows = readRows(tableKind).filter(r => r.a !== '' && r.b !== '' && !isNaN(parseFloat(r.b)));
+        // fix275: label/date optional — a row with a numeric value
+        // plots (dot + shape) even with an empty label.
+        const rows = readRows(tableKind).filter(r => r.b !== '' && !isNaN(parseFloat(r.b)));
         if (rows.length < 2) {
           // Fewer than 2 points: no line to draw — clear the old one
           // instead of leaving a stale chart behind (e.g. after the
@@ -2388,8 +2391,10 @@ document.addEventListener('DOMContentLoaded', () => {
         // see Chart::area) between the grid labels and the x labels.
         // The zero label itself is refreshed by class, when present.
         const nA = axes.length;
-        if (axes[nA - 2]) axes[nA - 2].textContent = svg.dataset.xStart || sorted[0].a;
-        if (axes[nA - 1]) axes[nA - 1].textContent = svg.dataset.xEnd || sorted[sorted.length - 1].a;
+        // fix275: axis dates = first/last LABELLED point (skip empties).
+        const filledLabs = sorted.map(r => (r.a || '').trim()).filter(a => a !== '');
+        if (axes[nA - 2]) axes[nA - 2].textContent = svg.dataset.xStart || filledLabs[0] || '';
+        if (axes[nA - 1]) axes[nA - 1].textContent = svg.dataset.xEnd || filledLabs[filledLabs.length - 1] || '';
         const zero = svg.querySelector('text.chart-zero');
         if (zero) zero.textContent = yOver[3] ? yOver[3] : fmtTrendAxis(tableKind, 0);
         svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());
@@ -3147,13 +3152,12 @@ document.addEventListener('DOMContentLoaded', () => {
       row.appendChild(bar);
       return row;
     };
-    // Round 47: defaults for a chart's "+ Add point" — a blank row
-    // adds NO dot (redrawChart only plots rows with a label AND a
-    // numeric value), so the new row is prefilled and a dot appears
-    // on tap. Trend tables (series / trend_*): the next date after
-    // the latest stored date (+1 day, "Aug 11" like the existing
-    // labels) and the latest point's value, so the line continues
-    // flat — the user then drags the dot or types the exact value.
+    // Round 47: defaults for a chart's "+ Add point" — the new row
+    // is prefilled with a value so a dot appears on tap.
+    // fix275: trend tables (series / trend_*) prefill ONLY the
+    // latest point's value (line continues flat) — the label/date
+    // stays EMPTY, never auto-filled; the user types a date only
+    // if they want one shown. Empty-label points plot normally.
     // Curves (retention / likes_series): the last time + 1s and the
     // last %, unless that runs past the video duration — then the
     // midpoint of the last segment, which is always inside the chart
@@ -3174,29 +3178,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const rows = readRows(kind);
       if (!rows.length) return null;
       if (isTrend) {
-        // Latest date in the table (max, not DOM-last — the table can
-        // sit out of order mid-edit) + its value.
-        let best = null;
+        // fix275: value only, label empty (no auto date).
         let lastVal = '';
         rows.forEach((r) => {
           const v = (r.b ?? '').trim();
           if (v !== '' && !isNaN(parseFloat(v))) lastVal = v;
-          const ts = Date.parse((r.a ?? '').trim());
-          if (!isNaN(ts) && (best === null || ts > best.ts)) best = { ts, val: v };
         });
-        if (best === null) {
-          // No parseable date (hour labels, say): leave the label
-          // blank but prefill the value, so a dot appears as soon as
-          // a label is typed. No numeric value either: stay blank.
-          return lastVal === '' ? null : { a: '', b: lastVal };
-        }
-        // setDate(+1) rather than +86400000ms, so a DST day still
-        // lands on the next calendar date.
-        const next = new Date(best.ts);
-        next.setDate(next.getDate() + 1);
-        const label = next.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        const val = (best.val !== '' && !isNaN(parseFloat(best.val))) ? best.val : lastVal;
-        return { a: label, b: val };
+        return lastVal === '' ? null : { a: '', b: lastVal };
       }
       // Curves: times are "m:ss" (parseMmss), values are %.
       let best = null;
@@ -4087,7 +4075,7 @@ try { window.__fxPtrInit(); } catch (e) {}
               .then(function (r2) { return r2.ok ? r2.text() : html; })
               .catch(function () { return html; });
           }
-          if (fx265Gen !== fx265SaveGen && cache[key]) delete cache[key]; // fix265 pre-save copy cache nahi
+          if (fx265Gen !== fx265SaveGen) { delete cache[key]; return load(u, true, isBg); } // fix275 pre-save copy swap bhi nahi, fresh lo
           return html;
         });
       cache[key].catch(function () { if (bg[key] === ctl) delete bg[key]; delete cache[key]; });
@@ -4461,6 +4449,7 @@ try { window.__fxPtrInit(); } catch (e) {}
   // ek dafa hi prerender (numbers fresh, stale editor kabhi nahi).
   var fx240Prerendered = {};
   function fx240PrerenderEditor(a) {
+    return; // fix275 prerendered stale editor latest save overwrite kar sakta tha
     try {
       if (!a || !HTMLScriptElement.supports || !HTMLScriptElement.supports('speculationrules')) return;
       var u = new URL(a.href, location.href);

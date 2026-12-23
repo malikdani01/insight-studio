@@ -360,7 +360,7 @@ $hic = [
 <div class="board-page<?= $edit ? ' editor-on' : '' ?>">
 <?php if ($edit): ?>
 <form id="editor-form" method="post" action="/boards/<?= (int)$board['id'] ?>/analysis" enctype="multipart/form-data">
-<?= Csrf::field() ?>
+<?= Csrf::field() ?><input type="hidden" name="fx_edit_version" value="<?= (int)($board['edit_version'] ?? 0) ?>">
 <input type="hidden" id="editor-touched" name="touched" value="">
 <?php /* Round 19: the active Key metrics tile rides along with the
    save — the redirect after Save keeps ?tile= so the chart the user

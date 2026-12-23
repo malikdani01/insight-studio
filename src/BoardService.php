@@ -280,8 +280,9 @@ final class BoardService {
         };
         $series = [];
         foreach ($input['series'] ?? [] as $p) {
-            if (trim((string)($p['label'] ?? '')) === '' || ($p['value'] ?? '') === '' || $p['value'] === null) continue;
-            $series[] = ['label' => trim((string)$p['label']), 'value' => (float)$p['value']];
+            // fix275: label/date optional — empty label + value still a point.
+            if (($p['value'] ?? '') === '' || $p['value'] === null) continue;
+            $series[] = ['label' => trim((string)($p['label'] ?? '')), 'value' => (float)$p['value']];
         }
         $retention = $timed($input['retention'] ?? []);
         $likes = $timed($input['likes_series'] ?? []);
@@ -317,8 +318,8 @@ final class BoardService {
         foreach (self::TREND_KINDS as $kind) {
             $pts = [];
             foreach ($input['trend_' . $kind] ?? [] as $p) {
-                if (trim((string)($p['label'] ?? '')) === '' || ($p['value'] ?? '') === '' || $p['value'] === null) continue;
-                $pts[] = ['label' => trim((string)$p['label']), 'value' => (float)$p['value']];
+                if (($p['value'] ?? '') === '' || $p['value'] === null) continue; // fix275 label optional
+                $pts[] = ['label' => trim((string)($p['label'] ?? '')), 'value' => (float)$p['value']];
             }
             if ($pts) $trends[$kind] = $pts;
         }
@@ -533,8 +534,7 @@ final class BoardService {
         if ($kind === 'retention' || $kind === 'likes') {
             return ['y' => Chart::pctYLabels($pts, $dur), 'x_start' => '', 'x_end' => '', 'start_date' => ''];
         }
-        $first = $pts ? (string)$pts[0]['label'] : '';
-        $last = $pts ? (string)$pts[count($pts) - 1]['label'] : '';
+        [$first, $last] = Chart::firstLastLabels($pts); // fix275 skip empty labels
         // Chart start date: first point label ("Aug 4") in the posted
         // year, else the posted date itself.
         $start = '';
@@ -1096,13 +1096,13 @@ final class BoardService {
             }
         }
         foreach (($input['series'] ?? []) as $p) {
-            if (($p['label'] ?? '') === '' || ($p['value'] ?? '') === '') continue;
+            if (($p['value'] ?? '') === '') continue; // fix275 label optional
             if (!is_numeric($p['value']) || (float)$p['value'] < 0) { $errs[] = 'Views-over-time values must be numbers ≥ 0.'; break; }
         }
         // Round 19 trend series: values ≥ 0; watched-full is a % (0–100).
         foreach (self::TREND_KINDS as $kind) {
             foreach (($input['trend_' . $kind] ?? []) as $p) {
-                if (($p['label'] ?? '') === '' || ($p['value'] ?? '') === '') continue;
+                if (($p['value'] ?? '') === '') continue; // fix275 label optional
                 if (!is_numeric($p['value']) || (float)$p['value'] < 0) { $errs[] = 'Trend values must be numbers ≥ 0.'; break 2; }
                 if ($kind === 'watched_full' && (float)$p['value'] > 100) { $errs[] = 'Watched-full trend values must be 0–100%.'; break 2; }
             }
@@ -1478,9 +1478,7 @@ final class BoardService {
         $posted = trim($posted);
         $start = strtotime($posted);
         if ($start === false) return $posted;
-        $first = trim((string)($series[0]['label'] ?? ''));
-        $last = end($series);
-        $lastLabel = trim((string)($last['label'] ?? ''));
+        [$first, $lastLabel] = Chart::firstLastLabels($series); // fix275 skip empty labels
         $end = false;
         $parsedFirst = $first !== '' ? self::labelDate($first, $start) : false;
         $parsedLast = $lastLabel !== '' ? self::labelDate($lastLabel, $start) : false;
@@ -1973,6 +1971,7 @@ final class BoardService {
                 $def = self::chartLabelDefaults($board, $kind);
                 if ($sd === ($def['start_date'] ?? '') || ($ts = strtotime($sd)) === false) continue;
                 foreach (array_values($input[$inKey]) as $i => $pt) {
+                    if (trim((string)($pt['label'] ?? '')) === '') continue; // fix275 empty stays empty
                     $input[$inKey][$i]['label'] = date('M j', strtotime($sd . ' +' . $i . ' days'));
                 }
             }
@@ -2115,8 +2114,8 @@ final class BoardService {
             if (array_key_exists('series', $input)) {
                 $pts = [];
                 foreach ($input['series'] as $p) {
-                    if (($p['label'] ?? '') === '' || ($p['value'] ?? '') === '') continue;
-                    $pts[] = ['label' => trim($p['label']), 'value' => (float)$p['value']];
+                    if (($p['value'] ?? '') === '') continue; // fix275 label optional
+                    $pts[] = ['label' => trim((string)($p['label'] ?? '')), 'value' => (float)$p['value']];
                 }
                 $oldPts = $normRows($board['series'] ?? [], ['label', 'value']);
                 $noteChange('series.views', json_encode($oldPts) !== json_encode($normRows($pts, ['label', 'value'])), count($oldPts) > 0,
@@ -2129,8 +2128,8 @@ final class BoardService {
                 if (array_key_exists($inKey, $input)) {
                     $pts = [];
                     foreach ($input[$inKey] as $p) {
-                        if (($p['label'] ?? '') === '' || ($p['value'] ?? '') === '') continue;
-                        $pts[] = ['label' => trim($p['label']), 'value' => (float)$p['value']];
+                        if (($p['value'] ?? '') === '') continue; // fix275 label optional
+                        $pts[] = ['label' => trim((string)($p['label'] ?? '')), 'value' => (float)$p['value']];
                     }
                     $oldPts = $normRows($board['trends'][$trendKind] ?? [], ['label', 'value']);
                     $noteChange('series.' . $trendKind, json_encode($oldPts) !== json_encode($normRows($pts, ['label', 'value'])), count($oldPts) > 0,
@@ -2383,13 +2382,15 @@ final class BoardService {
             // blank) removes its override.
             if (isset($input['chart_labels']) && is_array($input['chart_labels'])) {
                 $tmpBoard = $board;
-                $tmpBoard['series'] = array_values(array_filter(array_map(
+                // fix275: empty-label points count too (shape/max);
+                // defaults skip their labels via firstLastLabels.
+                $tmpBoard['series'] = array_values(array_map(
                     fn($pt) => ['label' => trim((string)($pt['label'] ?? '')), 'value' => (float)($pt['value'] ?? 0)],
-                    $input['series'] ?? $board['series'] ?? []), fn($pt) => $pt['label'] !== ''));
+                    $input['series'] ?? $board['series'] ?? []));
                 foreach (self::TREND_KINDS as $tk) {
-                    $tmpBoard['trends'][$tk] = array_values(array_filter(array_map(
+                    $tmpBoard['trends'][$tk] = array_values(array_map(
                         fn($pt) => ['label' => trim((string)($pt['label'] ?? '')), 'value' => (float)($pt['value'] ?? 0)],
-                        $input['trend_' . $tk] ?? $board['trends'][$tk] ?? []), fn($pt) => $pt['label'] !== ''));
+                        $input['trend_' . $tk] ?? $board['trends'][$tk] ?? []));
                 }
                 $tmpBoard['retention'] = $input['retention'] ?? $board['retention'] ?? [];
                 $tmpBoard['engagement']['likes'] = $input['likes_series'] ?? $board['engagement']['likes'] ?? [];
@@ -2479,7 +2480,7 @@ final class BoardService {
             // one with no value changes (reviewing everything and
             // finding it correct is still a review); a failed save
             // never reaches here (validation returns before commit).
-            $pdo->prepare("UPDATE analytics_boards SET reviewed_at=datetime('now') WHERE id=?")->execute([$id]);
+            $pdo->prepare("UPDATE analytics_boards SET reviewed_at=datetime('now'), edit_version=COALESCE(edit_version,0)+1 WHERE id=?")->execute([$id]); // fix275 first-save permanence
             $pdo->commit();
             // Step 3: the analysis changed — back it up.
             Backup::requestBackup();

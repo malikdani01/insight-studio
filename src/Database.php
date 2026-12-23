@@ -148,7 +148,7 @@ final class Database {
             // views/total_play/avg_watch/watched_full/new_followers/
             // retention/likes -> {y:[...],x_start,x_end,start_date}).
             // Only labels differing from computed defaults are stored.
-            'chart_labels' => "TEXT DEFAULT ''"];
+            'chart_labels' => "TEXT DEFAULT ''", 'edit_version' => 'INTEGER NOT NULL DEFAULT 0'];
         foreach ($badd as $col => $type) {
             if (!in_array($col, $bcols, true)) {
                 self::pdo()->exec("ALTER TABLE analytics_boards ADD COLUMN {$col} {$type}");
@@ -157,7 +157,7 @@ final class Database {
         // Profile Step 2 — Overview JSON per range (idempotent).
         $pcols = [];
         foreach (self::pdo()->query('PRAGMA table_info(profiles)')->fetchAll() as $r) $pcols[] = $r['name'];
-        $padd = ['overview_7d' => 'TEXT', 'overview_28d' => 'TEXT',
+        $padd = ['edit_version' => 'INTEGER NOT NULL DEFAULT 0', 'overview_7d' => 'TEXT', 'overview_28d' => 'TEXT',
             'overview_60d' => 'TEXT', 'overview_365d' => 'TEXT'];
         foreach ($padd as $col => $type) {
             if (!in_array($col, $pcols, true)) {

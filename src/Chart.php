@@ -17,6 +17,21 @@ final class Chart {
      * exact strings area() renders when no user-corrected label is
      * stored. Editor Mode prefills these; only edits that differ
      * are stored, so untouched graphs keep rescaling. */
+    /** fix275: x-axis dates = first LABELLED point (left) and last
+     * LABELLED point (right). Empty-label points still plot (dot +
+     * shape) but never show a date; empties before/between/after are
+     * skipped. All-empty labels -> both axis dates blank. */
+    public static function firstLastLabels(array $points): array {
+        $first = ''; $last = '';
+        foreach ($points as $p) {
+            $lab = trim((string)($p['label'] ?? ''));
+            if ($lab === '') continue;
+            if ($first === '') $first = $lab;
+            $last = $lab;
+        }
+        return [$first, $last];
+    }
+
     public static function areaYLabels(array $points, string $fmt = 'views'): array {
         if (count($points) < 2) return ['', '', ''];
         $max = max(array_column($points, 'value'));
@@ -148,8 +163,10 @@ final class Chart {
         // alone left the chart floating. Solid (no dasharray), at the
         // area baseline (h-20), present on the empty frame too.
         $grid .= sprintf('<line x1="%d" y1="%d" x2="%d" y2="%d" class="chart-axis-line"/>', $pad, $h - 20, $plotR, $h - 20);
-        $xStart = ($labels['x_start'] ?? '') !== '' ? (string)$labels['x_start'] : ($has ? (string)$points[0]['label'] : '');
-        $xEnd = ($labels['x_end'] ?? '') !== '' ? (string)$labels['x_end'] : ($has ? (string)end($points)['label'] : '');
+        // fix275: default axis dates skip empty-label points.
+        [$firstLab, $lastLab] = $has ? self::firstLastLabels($points) : ['', ''];
+        $xStart = ($labels['x_start'] ?? '') !== '' ? (string)$labels['x_start'] : $firstLab;
+        $xEnd = ($labels['x_end'] ?? '') !== '' ? (string)$labels['x_end'] : $lastLab;
         $xLabels = $has
             ? sprintf('<text x="%.1f" y="%d" class="chart-axis">%s</text>', $xs[0], $h - 4, e($xStart))
                 . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e($xEnd))

@@ -123,7 +123,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     </div>
   <?php endif; ?>
   <?php if ($edit): ?><form method="post" action="/profiles/<?= (int)$p['id'] ?>/edit" enctype="multipart/form-data"><?php endif; ?>
-  <?php if ($edit): ?><?= Csrf::field() ?><?php endif; ?>
+  <?php if ($edit): ?><?= Csrf::field() ?><input type="hidden" name="fx_edit_version" value="<?= (int)($p['edit_version'] ?? 0) ?>"><?php endif; ?>
   <div class="pf-top">
     <?php if ($edit): ?>
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?></span>

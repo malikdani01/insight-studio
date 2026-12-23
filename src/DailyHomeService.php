@@ -28,6 +28,17 @@ declare(strict_types=1);
 // is missing gets its file downloaded on the spot, accounts not in
 // the current bundle go first, and state/partial request a backup
 // so progress survives redeploy/restore.
+// fix275: Dec 21-23 pattern was exactly 2 new accounts + 13 repeat
+// every day. Root: reuse-first filled 15 from the ~17 stored-complete
+// accounts (15 yesterday + 2 others) so the fetch stage never ran and
+// ~78 pool accounts were never fetched. Now reuse AND fetch consider
+// ONLY accounts not in yesterday's bundle; yesterday's accounts are a
+// last-resort fallback (different video, current keys still excluded)
+// used only after every non-yesterday candidate was tried and 15 is
+// still incomplete — Home/Friends never empty/incomplete, old bundle
+// stays live until the atomic swap. Partial resume drops yesterday-
+// account items so a retry keeps fetching new accounts first.
+// Diagnostics/state record new vs overlap account counts.
 // Exactly 15 NEW playable videos, 15 different European accounts,
 // one each. The old bundle stays live until the new 15 are complete
 // and verified; only then one atomic swap replaces it. Failure keeps
@@ -121,7 +132,18 @@ final class DailyHomeService {
     /** fix274 diagnostics for Admin + logs: today's state summary. */
     public static function diagnostics(int $wsId): array {
         $s = self::state($wsId);
+        // fix275: new vs overlap accounts — installed bundle vs the
+        // bundle it replaced (state), partial progress vs live bundle.
+        $cur = self::currentAccounts($wsId);
+        $partial = array_values((array)($s['partial_accounts'] ?? []));
+        $partialOverlap = 0;
+        foreach ($partial as $a) if (isset($cur[strtolower((string)$a)])) $partialOverlap++;
         return [
+            'new_accounts' => (int)($s['new_count'] ?? 0),
+            'overlap_accounts' => (int)($s['overlap_count'] ?? 0),
+            'prev_accounts' => array_values((array)($s['prev_accounts'] ?? [])),
+            'partial_new' => count($partial) - $partialOverlap,
+            'partial_overlap' => $partialOverlap,
             'today' => self::todayPkt(), 'done_date' => (string)($s['done_date'] ?? ''),
             'status' => (string)($s['status'] ?? 'never'), 'got' => (int)($s['got'] ?? 0),
             'partial_accounts' => array_values((array)($s['partial_accounts'] ?? [])),
@@ -149,14 +171,19 @@ final class DailyHomeService {
         error_log('fix274 daily ' . $msg);
     }
     /** Validate persisted partial items: complete, European,
-        distinct account, not in current bundle. */
-    public static function validatePartialItems(array $items, array $excludeKeys): array {
+        distinct account, not in current bundle. fix275: items from
+        yesterday-bundle accounts ($excludeAccounts, lowercase keys)
+        are dropped on resume — they are fallback only, re-derivable
+        at the end of an attempt, and must never block fetching new
+        accounts on a retry. */
+    public static function validatePartialItems(array $items, array $excludeKeys, array $excludeAccounts = []): array {
         $out = []; $used = [];
         foreach ($items as $it) {
             if (!is_array($it) || !self::itemComplete($it)) continue;
             $u = strtolower(trim((string)($it['author_username'] ?? '')));
             if ($u === '' || isset($used[$u])) continue;
             if (!in_array($u, self::EUROPEAN_ACCOUNTS, true)) continue;
+            if (isset($excludeAccounts[$u])) continue; // fix275 fallback-only
             $k = (string)($it['video_id'] ?? '') !== '' ? 'id:' . $it['video_id']
                 : ((string)($it['video_url'] ?? '') !== '' ? 'url:' . $it['video_url'] : '');
             if ($k !== '' && isset($excludeKeys[$k])) continue;
@@ -323,6 +350,17 @@ final class DailyHomeService {
         } catch (Throwable) {}
         return $keys;
     }
+    /** fix275 pure split: candidates not in yesterday's bundle
+        (reuse/fetch stages) vs yesterday's accounts (fallback only).
+        Order inside each list preserved (caller shuffles first). */
+    public static function planOrder(array $candidates, array $curAcc): array {
+        $new = []; $fallback = [];
+        foreach ($candidates as $u) {
+            if (isset($curAcc[strtolower((string)$u)])) $fallback[] = $u;
+            else $new[] = $u;
+        }
+        return ['new' => $new, 'fallback' => $fallback];
+    }
     /** Atomic swap: only a complete verified 15 may replace. */
     public static function installBundle(int $wsId, array $items, string $day): bool {
         if (count($items) !== self::COUNT) return false;
@@ -334,6 +372,9 @@ final class DailyHomeService {
             $accounts[] = $u;
         }
         if (count($accounts) !== self::COUNT) return false;
+        // fix275: outgoing bundle accounts, for new/overlap record.
+        $prevAccounts = array_keys(self::currentAccounts($wsId));
+        $overlap = count(array_intersect($accounts, $prevAccounts));
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
@@ -355,10 +396,13 @@ final class DailyHomeService {
             return false;
         }
         self::saveState($wsId, ['done_date' => $day, 'status' => 'done',
-            'accounts' => $accounts, 'completed_ts' => time(),
+            'accounts' => $accounts, 'prev_accounts' => $prevAccounts,
+            'new_count' => self::COUNT - $overlap, 'overlap_count' => $overlap,
+            'completed_ts' => time(),
             'partial_date' => '', 'partial_items' => [], 'partial_accounts' => [],
             'tried_accounts' => [], 'got' => self::COUNT]);
-        self::diag('installed 15/15 day=' . $day . ' accounts=' . implode(',', $accounts));
+        self::diag('installed 15/15 day=' . $day . ' new=' . (self::COUNT - $overlap)
+            . ' overlap=' . $overlap . ' accounts=' . implode(',', $accounts));
         try { Backup::requestBackup(); } catch (Throwable) {}
         return true;
     }
@@ -380,11 +424,14 @@ final class DailyHomeService {
         PoolService::seedPool($wsId);
         self::seedDailyAccounts($wsId); // fix274
         $exclude = self::currentVideoKeys($wsId);
+        // fix275: yesterday's bundle accounts — excluded from reuse
+        // and fetch, fallback only (see header).
+        $curAcc = self::currentAccounts($wsId);
         // 1) Resume partial progress from earlier attempt today.
         $items = [];
         if (($state['partial_date'] ?? '') === $day
             && is_array($state['partial_items'] ?? null)) {
-            $items = self::validatePartialItems($state['partial_items'], $exclude);
+            $items = self::validatePartialItems($state['partial_items'], $exclude, $curAcc);
         }
         $tried = (($state['partial_date'] ?? '') === $day
             && is_array($state['tried_accounts'] ?? null))
@@ -396,14 +443,18 @@ final class DailyHomeService {
             . ' in_window=' . (self::inWindow() ? '1' : '0') . ' pool=' . count(self::EUROPEAN_ACCOUNTS));
         $candidates = self::EUROPEAN_ACCOUNTS;
         shuffle($candidates);
-        // fix274 fresh priority: accounts NOT in the current bundle
-        // first (new faces daily), current-bundle accounts last.
-        $curAcc = self::currentAccounts($wsId);
-        usort($candidates, fn($a, $b) =>
-            (isset($curAcc[$a]) ? 1 : 0) <=> (isset($curAcc[$b]) ? 1 : 0));
-        // 2) Reuse already-complete fetched candidates, no fetch.
+        // fix275: reuse/fetch ONLY accounts not in yesterday's
+        // bundle; yesterday's accounts are fallback-only, tried
+        // after every new candidate (stage 4). This is what makes
+        // the fetch stage actually run for reserve accounts.
+        $plan = self::planOrder($candidates, $curAcc);
+        $newCandidates = $plan['new'];
+        $fallbackCandidates = $plan['fallback'];
+        self::diag('plan new_candidates=' . count($newCandidates)
+            . ' fallback_yesterday=' . count($fallbackCandidates));
+        // 2) Reuse already-complete fetched NEW candidates, no fetch.
         $reused = 0;
-        foreach ($candidates as $username) {
+        foreach ($newCandidates as $username) {
             if (count($items) >= self::COUNT) break;
             if (isset($used[$username])) continue;
             FeedService::clearAllProfilesCache();
@@ -414,11 +465,12 @@ final class DailyHomeService {
                 . count($items) . '/' . self::COUNT);
             self::savePartial($wsId, $day, $items, $tried);
         }
-        // 3) Fetch only missing: untried first, then retry tried.
+        // 3) Fetch only missing NEW accounts: untried first, then
+        // retry tried. Yesterday's accounts are NOT fetched here.
         $fetchOrder = array_merge(
-            array_values(array_filter($candidates,
+            array_values(array_filter($newCandidates,
                 fn($u) => !isset($used[$u]) && !in_array($u, $tried, true))),
-            array_values(array_filter($candidates,
+            array_values(array_filter($newCandidates,
                 fn($u) => !isset($used[$u]) && in_array($u, $tried, true))));
         $fetched = 0; $failed = [];
         foreach ($fetchOrder as $username) {
@@ -451,18 +503,66 @@ final class DailyHomeService {
                 . count($items) . '/' . self::COUNT);
             self::savePartial($wsId, $day, $items, $tried);
         }
+        // 4) fix275 fallback: every new candidate tried and still
+        // incomplete — only now may yesterday's accounts fill the
+        // remaining slots (different video: current keys excluded),
+        // so Home/Friends is never empty/incomplete. Stored-complete
+        // first, then a fresh fetch of that account.
+        $fallbackUsed = 0;
+        if (count($items) < self::COUNT) {
+            self::diag('fallback yesterday accounts needed got=' . count($items)
+                . '/' . self::COUNT);
+            foreach ([false, true] as $fetchPass) {
+                foreach ($fallbackCandidates as $username) {
+                    if (count($items) >= self::COUNT) break 2;
+                    if (isset($used[$username])) continue;
+                    if ($fetchPass) {
+                        $tried[] = $username; $fetched++;
+                        if (!FetchJobService::hasLiveJob($wsId, $username)) {
+                            $jobId = FetchJobService::create($wsId, $userId, $username,
+                                'https://www.tiktok.com/@' . $username);
+                            FetchJobService::runJob($jobId);
+                            $job = FetchJobService::findAny($jobId);
+                            if (($job['status'] ?? '') === 'complete') {
+                                PoolService::generateCompletedJob($wsId, $jobId);
+                            } else {
+                                $failed[] = $username . ':' . (string)($job['status'] ?? 'unknown');
+                            }
+                        } else {
+                            $failed[] = $username . ':live_job';
+                        }
+                    }
+                    FeedService::clearAllProfilesCache();
+                    $item = self::candidateItem($wsId, $username, $exclude, true);
+                    if ($item === null) continue;
+                    $items[] = $item; $used[$username] = true; $fallbackUsed++;
+                    self::diag('fallback yesterday @' . $username . ' -> '
+                        . count($items) . '/' . self::COUNT);
+                    self::savePartial($wsId, $day, $items, $tried);
+                }
+            }
+        }
+        $overlapNow = 0;
+        foreach ($items as $it)
+            if (isset($curAcc[strtolower((string)$it['author_username'])])) $overlapNow++;
         self::diag('run end got=' . count($items) . '/' . self::COUNT
+            . ' new=' . (count($items) - $overlapNow) . ' overlap=' . $overlapNow
             . ' reused=' . $reused . ' fetch_attempts=' . $fetched
+            . ' fallback_used=' . $fallbackUsed
             . ' failed=' . ($failed ? implode(',', $failed) : 'none'));
         if (count($items) !== self::COUNT) {
             self::savePartial($wsId, $day, $items, $tried);
             error_log('fix270 daily incomplete ' . count($items) . '/15 — old bundle kept');
             return ['ok' => false, 'reason' => 'incomplete', 'got' => count($items),
-                'reused' => $reused, 'fetch_attempts' => $fetched];
+                'new' => count($items) - $overlapNow, 'overlap' => $overlapNow,
+                'reused' => $reused, 'fetch_attempts' => $fetched,
+                'fallback_used' => $fallbackUsed];
         }
         shuffle($items);
         $ok = self::installBundle($wsId, $items, $day);
         return ['ok' => $ok, 'reason' => $ok ? 'installed' : 'install_failed',
-            'got' => 15, 'reused' => $reused, 'fetch_attempts' => $fetched];
+            'got' => 15, 'new' => 15 - $overlapNow, 'overlap' => $overlapNow,
+            'reused' => $reused, 'fetch_attempts' => $fetched,
+            'fallback_used' => $fallbackUsed];
     }
 }

@@ -63,14 +63,15 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
   <?php endif; ?>
 </div>
 
-<?php /* fix274 — Daily 15 European bundle diagnostics */ $dd = $dailyDiag ?? null; ?>
+<?php /* fix274/fix275 — Daily 15 European bundle diagnostics */ $dd = $dailyDiag ?? null; ?>
 <?php if ($dd !== null): ?>
 <div class="card">
   <h3>Daily 15 European videos — diagnostics</h3>
   <p class="small">Today (PKT): <b><?= e((string)$dd['today']) ?></b> · Done date: <b><?= e((string)($dd['done_date'] !== '' ? $dd['done_date'] : '—')) ?></b> · Status: <b><?= e((string)$dd['status']) ?></b> · Progress: <b><?= (int)$dd['got'] ?> / 15</b> · Pool: <b><?= (int)$dd['pool_size'] ?> European accounts</b> · Tried today: <b><?= (int)$dd['tried'] ?></b> · Due now: <b><?= !empty($dd['due']) ? 'yes' : 'no' ?></b><?php if ((int)$dd['last_attempt_ts'] > 0): ?> · Last attempt: <b><?= e(date('Y-m-d H:i', (int)$dd['last_attempt_ts'])) ?></b><?php endif; ?></p>
+  <p class="small">New accounts: <b><?= (int)($dd['new_accounts'] ?? 0) ?></b> · Overlap (kal walay repeat): <b><?= (int)($dd['overlap_accounts'] ?? 0) ?></b><?php if (!empty($dd['partial_accounts'])): ?> · Partial new: <b><?= (int)($dd['partial_new'] ?? 0) ?></b> · Partial overlap: <b><?= (int)($dd['partial_overlap'] ?? 0) ?></b><?php endif; ?></p>
   <?php if (!empty($dd['accounts'])): ?><p class="small">Installed accounts: <?= e(implode(', ', array_map(fn($a) => '@' . $a, (array)$dd['accounts']))) ?></p><?php endif; ?>
   <?php if (!empty($dd['partial_accounts'])): ?><p class="small">Partial (resuming): <?= e(implode(', ', array_map(fn($a) => '@' . $a, (array)$dd['partial_accounts']))) ?></p><?php endif; ?>
-  <p class="small">Roz 06:00 PKT se due, 15 complete honay tak retry. Purana bundle tab tak live rehta hai jab tak naye 15 atomic install na hon. Logs: <code>fix274 daily …</code></p>
+  <p class="small">Roz 06:00 PKT se due, 15 complete honay tak retry. Purana bundle tab tak live rehta hai jab tak naye 15 atomic install na hon. Reuse/fetch sirf naye accounts; kal walay sirf fallback jab 15 poora na ho. Logs: <code>fix274 daily …</code></p>
 </div>
 <?php endif; ?>
 

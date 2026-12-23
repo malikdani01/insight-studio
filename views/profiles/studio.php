@@ -38,7 +38,7 @@ $deltaNum = function ($d): string {
 ?>
 <div class="pf-page pf-studio-page">
   <?php if ($edit): ?><form method="post" action="/profiles/<?= (int)$p['id'] ?>/studio"><?php endif; ?>
-  <?php if ($edit): ?><?= Csrf::field() ?><?php endif; ?>
+  <?php if ($edit): ?><?= Csrf::field() ?><input type="hidden" name="fx_edit_version" value="<?= (int)($p['edit_version'] ?? 0) ?>"><?php endif; ?>
   <header class="pf-studio-head">
     <?php if ($edit): ?>
       <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="Cancel editing" title="Cancel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></a>

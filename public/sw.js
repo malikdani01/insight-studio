@@ -405,13 +405,14 @@
 // fix272: daily bundle due from 06:00 until 15 done (missed window/state loss retries) - v278.
 // fix273: player status dark/light page visible honay par, stale saved color khatam - v279.
 // fix274: daily15 pool 95 European + any-video candidate + materialize file + state backup - v280.
-const CACHE = 'insight-studio-v280';
+// fix275: daily15 reuse/fetch sirf naye accounts, kal walay fallback only + new/overlap diagnostics - v281.
+const CACHE = 'insight-studio-v281';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=280',
-  '/assets/js/app.js?v=280',
+  '/assets/css/app.css?v=281',
+  '/assets/js/app.js?v=281',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -655,7 +656,7 @@ self.addEventListener('fetch', (event) => {
   // network-first (neeche), offline par cached fallback barqarar.
   var instantPage = (req.mode === 'navigate' || req.headers.get('x-spa') === '1') && !url.search.includes('mode=edit') &&
     !/^\/profiles\/\d+\/videos\/\d+\/insights$/.test(url.pathname) && !/^\/boards\/\d+$/.test(url.pathname) &&
-    url.pathname !== '/profile' && // fix252 profile resolver network-first, stale redirect kabhi nahi
+    url.pathname !== '/profile' && !/^\/profiles\/\d+(\/studio|\/analytics)?$/.test(url.pathname) && // fix275 partner save restart/back par stale SWR nahi // fix252 profile resolver network-first, stale redirect kabhi nahi
     !/^\/(login|setup|logout|offline|api|assets|app-icons|storage)(\/|$)/.test(url.pathname) &&
     url.pathname !== '/manifest.webmanifest' && url.pathname !== '/sw.js';
   if (instantPage) {
@@ -693,12 +694,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   // Pages: network-first, offline fallback.
+  const fx275Gen = fx265DataGen;
   event.respondWith(
     fetch(req).then(async (res) => {
       // fix232: Editor Mode page cache mein kabhi store nahi - Save
       // ke baad cached editor copy clean Profile par resurrect ho
       // kar editor khud khol deti thi. Editor hamesha fresh network.
-      if (res.ok && !res.redirected && !url.search.includes('mode=edit') && (req.mode === 'navigate' || req.destination === 'document') &&
+      if (fx275Gen === fx265DataGen && res.ok && !res.redirected && !url.search.includes('mode=edit') && (req.mode === 'navigate' || req.destination === 'document') &&
           !(await fx244ResponseIsEmptyFeed(url.pathname, res))) {
         const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy));
       }

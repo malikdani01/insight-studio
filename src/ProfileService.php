@@ -1837,6 +1837,7 @@ final class ProfileService {
      * or the "9+" overflow form (stored as text then, hence the cast).
      * Returns validation errors (empty = saved).
      */
+    public static function bumpEditVersion(int $id): void { try { Database::pdo()->prepare("UPDATE profiles SET edit_version=COALESCE(edit_version,0)+1 WHERE id=?")->execute([$id]); } catch (Throwable) {} } // fix275
     public static function update(int $id, array $input): array {
         $errs = [];
         $username = trim((string)($input['username'] ?? ''));
@@ -2225,7 +2226,12 @@ final class ProfileService {
     /** fix105: default X start/end labels for one metric. */
     public static function overviewXDefault(array $d, string $key, ?array $labels = null): array {
         $labs = $labels ?? ($d['series_labels'][$key] ?? null);
-        if (is_array($labs) && $labs) return [(string)$labs[0], (string)$labs[count($labs) - 1]];
+        if (is_array($labs) && $labs) {
+            // fix275: first/last LABELLED point dates (skip empties);
+            // all-empty labels -> blank axis dates, no fallback date.
+            $filled = array_values(array_filter(array_map(fn($x) => trim((string)$x), $labs), fn($x) => $x !== ''));
+            return $filled ? [$filled[0], $filled[count($filled) - 1]] : ['', ''];
+        }
         $xs = (string)($d['x_start'] ?? ''); $xe = (string)($d['x_end'] ?? '');
         if ($key === 'rewards') { // fix101: rewards dates shift +1 day
             foreach ([&$xs, &$xe] as &$x) {
@@ -3184,6 +3190,14 @@ final class ProfileService {
                 if (count($axis) === 3) $data[$field] = $axis;
             }
         }
+        // fix275: per-point labels (empty allowed) persist per metric.
+        foreach (($input['vpoints_json'] ?? []) as $k => $json) {
+            if (!in_array($k, ['total', 'new', 'returning'], true)) continue;
+            $rows = json_decode((string)$json, true);
+            if (!is_array($rows) || !$rows) continue;
+            $data['series_labels'][$k] = array_map(
+                fn($r) => mb_substr(trim((string)($r['label'] ?? '')), 0, 30), $rows);
+        }
         foreach (['vx_start' => 'x_start', 'vx_end' => 'x_end'] as $inKey => $field) {
             if (isset($input[$inKey]) && trim((string)$input[$inKey]) !== '') {
                 $data[$field] = mb_substr(trim((string)$input[$inKey]), 0, 60);
@@ -3552,6 +3566,14 @@ final class ProfileService {
                 }
                 if (count($axis) === $cnt) $data[$field] = $axis;
             }
+        }
+        // fix275: per-point labels (empty allowed) persist per metric.
+        foreach (($input['fpoints_json'] ?? []) as $k => $json) {
+            if (!in_array($k, ['total', 'net'], true)) continue;
+            $rows = json_decode((string)$json, true);
+            if (!is_array($rows) || !$rows) continue;
+            $data['series_labels'][$k] = array_map(
+                fn($r) => mb_substr(trim((string)($r['label'] ?? '')), 0, 30), $rows);
         }
         foreach (['fx_start' => 'x_start', 'fx_end' => 'x_end'] as $inKey => $field) {
             if (isset($input[$inKey]) && trim((string)$input[$inKey]) !== '') {

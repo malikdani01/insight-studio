@@ -333,7 +333,7 @@ $fmtDateShort = function (string $d): string {
 ?>
 <div class="pa-page">
   <?php if ($edit): ?><form method="post" action="/profiles/<?= (int)$p['id'] ?>/analytics"><?php endif; ?>
-  <?php if ($edit): ?><?= Csrf::field() ?><input type="hidden" name="range" value="<?= e($baseRange) ?>"><input type="hidden" name="tab" id="pa-edit-tab" value="<?= e($tab) ?>"><?php endif; ?>
+  <?php if ($edit): ?><?= Csrf::field() ?><input type="hidden" name="fx_edit_version" value="<?= (int)($p['edit_version'] ?? 0) ?>"><input type="hidden" name="range" value="<?= e($baseRange) ?>"><input type="hidden" name="tab" id="pa-edit-tab" value="<?= e($tab) ?>"><?php endif; ?>
   <header class="pa-head">
     <?php if ($edit): ?>
       <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>/analytics?range=<?= e($range) ?>&tab=<?= e($tab) ?>" aria-label="Cancel editing" title="Cancel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></a>
@@ -659,12 +659,13 @@ $fmtDateShort = function (string $d): string {
                 <?php $vCnt = count($viewers['series'][$skey] ?? []); foreach (($viewers['series'][$skey] ?? []) as $pi => $pv): ?>
                   <?php /* fix210: points days se kam hon (28d ke 7 points) to dates poori range par phailti hain — pehla Nov 16, aakhri Dec 13. */ $vOff = $vCnt > 1 ? (int)round($pi * ((int)$viewers['days'] - 1) / ($vCnt - 1)) : 0; ?>
                   <div class="pa-dp-row">
-                    <input class="pa-dp-label" type="text" value="<?= e($fmtDateShort(date('Y-m-d', strtotime($viewers['chart_start'] . ' +' . $vOff . ' days')))) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> label">
+                    <input class="pa-dp-label" type="text" value="<?= e($viewers['series_labels'][$skey][$pi] ?? $fmtDateShort(date('Y-m-d', strtotime($viewers['chart_start'] . ' +' . $vOff . ' days')))) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> label">
                     <input class="pa-dp-value" type="text" inputmode="decimal" value="<?= e(rtrim(rtrim(number_format((float)$pv, 4, '.', ''), '0'), '.')) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> value">
                     <span class="pa-dp-ctl"><button type="button" class="pa-dp-up" aria-label="Move point up">↑</button><button type="button" class="pa-dp-down" aria-label="Move point down">↓</button><button type="button" class="pa-dp-del" aria-label="Delete point">×</button></span>
                   </div>
                 <?php endforeach; ?>
               </div>
+              <input type="hidden" name="vpoints_json[<?= e($skey) ?>]" value="">
             </section>
           <?php endforeach; ?>
         </div>
@@ -957,12 +958,13 @@ $fmtDateShort = function (string $d): string {
                 <?php $fCnt = count($followers['series'][$skey] ?? []); foreach (($followers['series'][$skey] ?? []) as $pi => $pv): ?>
                   <?php $fOff = $fCnt > 1 ? (int)round($pi * ((int)$followers['days'] - 1) / ($fCnt - 1)) : 0; ?>
                   <div class="pa-dp-row">
-                    <input class="pa-dp-label" type="text" value="<?= e($fmtDateShort(date('Y-m-d', strtotime($followers['chart_start'] . ' +' . $fOff . ' days')))) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> label">
+                    <input class="pa-dp-label" type="text" value="<?= e($followers['series_labels'][$skey][$pi] ?? $fmtDateShort(date('Y-m-d', strtotime($followers['chart_start'] . ' +' . $fOff . ' days')))) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> label">
                     <input class="pa-dp-value" type="text" inputmode="decimal" value="<?= e(rtrim(rtrim(number_format((float)$pv, 4, '.', ''), '0'), '.')) ?>" aria-label="<?= e($slabel) ?> point <?= $pi + 1 ?> value">
                     <span class="pa-dp-ctl"><button type="button" class="pa-dp-up" aria-label="Move point up">↑</button><button type="button" class="pa-dp-down" aria-label="Move point down">↓</button><button type="button" class="pa-dp-del" aria-label="Delete point">×</button></span>
                   </div>
                 <?php endforeach; ?>
               </div>
+              <input type="hidden" name="fpoints_json[<?= e($skey) ?>]" value="">
             </section>
           <?php endforeach; ?>
         </div>
@@ -1742,7 +1744,8 @@ $fmtDateShort = function (string $d): string {
       tx.setAttribute('text-anchor', pair[2]);
       var labs = d.series_labels && d.series_labels[currentMetric];
       var clX = d.chart_labels && d.chart_labels[currentMetric];
-      var xl = clX && clX[pair[0] === 'start' ? 'x_start' : 'x_end'] ? clX[pair[0] === 'start' ? 'x_start' : 'x_end'] : (labs && labs.length ? (pair[0] === 'start' ? labs[0] : labs[labs.length - 1]) : (pair[0] === 'start' ? d.x_start : d.x_end));
+      var filledLabs = labs ? labs.map(function (x) { return String(x || '').trim(); }).filter(function (x) { return x !== ''; }) : [];
+      var xl = clX && clX[pair[0] === 'start' ? 'x_start' : 'x_end'] ? clX[pair[0] === 'start' ? 'x_start' : 'x_end'] : (labs && labs.length ? (pair[0] === 'start' ? (filledLabs[0] || '') : (filledLabs[filledLabs.length - 1] || '')) : (pair[0] === 'start' ? d.x_start : d.x_end)); // fix275 skip empty labels
       tx.textContent = (!clX && !labs && currentMetric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
       svg.appendChild(tx);
     });
@@ -1845,7 +1848,8 @@ $fmtDateShort = function (string $d): string {
       tx.setAttribute('class', 'pa-axis-label pa-x-label'); tx.setAttribute('text-anchor', pair[2]);
       var labs = d.series_labels && d.series_labels[metric];
       var clX = d.chart_labels && d.chart_labels[metric];
-      var xl = clX && clX[pair[0] === 'start' ? 'x_start' : 'x_end'] ? clX[pair[0] === 'start' ? 'x_start' : 'x_end'] : (labs && labs.length ? (pair[0] === 'start' ? labs[0] : labs[labs.length - 1]) : (pair[0] === 'start' ? d.x_start : d.x_end));
+      var filledLabs = labs ? labs.map(function (x) { return String(x || '').trim(); }).filter(function (x) { return x !== ''; }) : [];
+      var xl = clX && clX[pair[0] === 'start' ? 'x_start' : 'x_end'] ? clX[pair[0] === 'start' ? 'x_start' : 'x_end'] : (labs && labs.length ? (pair[0] === 'start' ? (filledLabs[0] || '') : (filledLabs[filledLabs.length - 1] || '')) : (pair[0] === 'start' ? d.x_start : d.x_end)); // fix275 skip empty labels
       tx.textContent = (!clX && !labs && metric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
       svgEl.appendChild(tx);
     });
@@ -2289,7 +2293,11 @@ $fmtDateShort = function (string $d): string {
       tx.setAttribute('y', 298);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', pair[2]);
-      tx.textContent = pair[0] === 'start' ? d.x_start : d.x_end;
+      var _sl=(d.series_labels&&d.series_labels.total)||null;
+      var _fl=_sl?_sl.map(function(x){return String(x||'').trim()}).filter(function(x){return x!==''}):[];
+      tx.textContent = (_sl && _sl.some(function(x){return String(x||'').trim()===''}))
+        ? (pair[0] === 'start' ? (_fl[0]||'') : (_fl[_fl.length-1]||''))
+        : (pair[0] === 'start' ? d.x_start : d.x_end); // fix275 skip empty labels
       viewersSvg.appendChild(tx);
     });
     var pts = series.map(function (v, i) { return [X(i), Y(v)]; });
@@ -2777,7 +2785,10 @@ $fmtDateShort = function (string $d): string {
       var d=VIEWERS[currentRange]||{};
       return metric==='total'?(d.y_axis_total||[]):(metric==='new'?(d.y_axis_new||[]):(d.y_axis_returning||[]));
     }
-    function sync(){if(seriesIn)seriesIn.value=vals().join(', ')}
+    function labs(){return [...rowsWrap.querySelectorAll('.pa-dp-label')].map(i=>i.value)}
+    function sync(){if(seriesIn)seriesIn.value=vals().join(', ');
+      var hid=document.querySelector('[name="vpoints_json['+metric+']"]');
+      if(hid)hid.value=JSON.stringify(labs().map(function(l,i){return{label:l,value:vals()[i]}}));}
     function draw(){
       var v=vals(),axis=axisVals(),max=parseAxis(axis[0])||Math.max(...v,1)*1.15;
       var W=560,H=320,pl=8,pr=50,pt=21,pb=48,B=H-pb;
@@ -2785,6 +2796,8 @@ $fmtDateShort = function (string $d): string {
       var pts=v.map((x,i)=>X(i)+','+Y(x)).join(' ');
       var xs=(document.querySelector('[name="vx_start"]')||{}).value||(VIEWERS[currentRange]||{}).x_start||'';
       var xe=(document.querySelector('[name="vx_end"]')||{}).value||(VIEWERS[currentRange]||{}).x_end||'';
+      var _labs=labs(),_filled=_labs.map(x=>String(x||'').trim()).filter(x=>x!=='');
+      if(_labs.some(x=>String(x||'').trim()==='')){xs=_filled[0]||'';xe=_filled[_filled.length-1]||'';} // fix275 first/last labelled
       var stepH=Math.max(1,Math.ceil(v.length/28));
       svg.innerHTML='<defs><linearGradient id="pa-vfill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.30"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
        +axis.map(function(a){var y=Y(parseAxis(a));return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" class="pa-gridline"/><text x="558" y="'+(y+8)+'" class="pa-axis-label" text-anchor="end">'+escapeHtml(a)+'</text>'}).join('')
@@ -2824,6 +2837,7 @@ $fmtDateShort = function (string $d): string {
     });
     function bind(row){
       row.querySelector('.pa-dp-value').addEventListener('input',function(){sync();draw()});
+      row.querySelector('.pa-dp-label').addEventListener('input',function(){sync();draw()});
       row.querySelector('.pa-dp-up').addEventListener('click',function(){var p=row.previousElementSibling;if(p)row.parentNode.insertBefore(row,p);sync();draw()});
       row.querySelector('.pa-dp-down').addEventListener('click',function(){var n=row.nextElementSibling;if(n)row.parentNode.insertBefore(n,row);sync();draw()});
       row.querySelector('.pa-dp-del').addEventListener('click',function(){if(row.parentNode.children.length<=2)return;row.remove();sync();draw()});
@@ -2863,7 +2877,10 @@ $fmtDateShort = function (string $d): string {
       var d=FOLLOWERS[currentRange]||{};
       return metric==='total'?(d.y_axis_total||[]):(d.y_axis_net||[]);
     }
-    function sync(){if(seriesIn)seriesIn.value=vals().join(', ')}
+    function labs(){return [...rowsWrap.querySelectorAll('.pa-dp-label')].map(i=>i.value)}
+    function sync(){if(seriesIn)seriesIn.value=vals().join(', ');
+      var hid=document.querySelector('[name="fpoints_json['+metric+']"]');
+      if(hid)hid.value=JSON.stringify(labs().map(function(l,i){return{label:l,value:vals()[i]}}));}
     function draw(){
       var v=vals(),axis=axisVals();
       var mx=parseAxis(axis[0]),mn=parseAxis(axis[axis.length-1]);
@@ -2874,6 +2891,8 @@ $fmtDateShort = function (string $d): string {
       var zeroY=Y(Math.max(mn,Math.min(mx,0)));
       var xs=(document.querySelector('[name="fx_start"]')||{}).value||(FOLLOWERS[currentRange]||{}).x_start||'';
       var xe=(document.querySelector('[name="fx_end"]')||{}).value||(FOLLOWERS[currentRange]||{}).x_end||'';
+      var _labs=labs(),_filled=_labs.map(x=>String(x||'').trim()).filter(x=>x!=='');
+      if(_labs.some(x=>String(x||'').trim()==='')){xs=_filled[0]||'';xe=_filled[_filled.length-1]||'';} // fix275 first/last labelled
       var stepH=Math.max(1,Math.ceil(v.length/28));
       svg.innerHTML='<defs><linearGradient id="pa-ffill-'+metric+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0374d8" stop-opacity="0.30"/><stop offset="1" stop-color="#0374d8" stop-opacity="0"/></linearGradient></defs>'
        +axis.map(function(a){var y=Y(parseAxis(a));return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" class="pa-gridline"/><text x="558" y="'+(y+8)+'" class="pa-axis-label" text-anchor="end">'+escapeHtml(a)+'</text>'}).join('')
@@ -2912,6 +2931,7 @@ $fmtDateShort = function (string $d): string {
     });
     function bind(row){
       row.querySelector('.pa-dp-value').addEventListener('input',function(){sync();draw()});
+      row.querySelector('.pa-dp-label').addEventListener('input',function(){sync();draw()});
       row.querySelector('.pa-dp-up').addEventListener('click',function(){var p=row.previousElementSibling;if(p)row.parentNode.insertBefore(row,p);sync();draw()});
       row.querySelector('.pa-dp-down').addEventListener('click',function(){var n=row.nextElementSibling;if(n)row.parentNode.insertBefore(n,row);sync();draw()});
       row.querySelector('.pa-dp-del').addEventListener('click',function(){if(row.parentNode.children.length<=2)return;row.remove();sync();draw()});
@@ -3385,7 +3405,11 @@ $fmtDateShort = function (string $d): string {
       tx.setAttribute('y', 298);
       tx.setAttribute('class', 'pa-axis-label pa-x-label');
       tx.setAttribute('text-anchor', pair[2]);
-      tx.textContent = pair[0] === 'start' ? d.x_start : d.x_end;
+      var _sl=(d.series_labels&&d.series_labels.total)||null;
+      var _fl=_sl?_sl.map(function(x){return String(x||'').trim()}).filter(function(x){return x!==''}):[];
+      tx.textContent = (_sl && _sl.some(function(x){return String(x||'').trim()===''}))
+        ? (pair[0] === 'start' ? (_fl[0]||'') : (_fl[_fl.length-1]||''))
+        : (pair[0] === 'start' ? d.x_start : d.x_end); // fix275 skip empty labels
       followersSvg.appendChild(tx);
     });
     var pts = series.map(function (v, i) { return [X(i), Y(v)]; });

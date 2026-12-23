@@ -94,6 +94,12 @@ if ($method === 'GET' && (($_GET['mode'] ?? '') === 'edit')) {
 // phone ki purani SW/SPA cache exact-match miss karti hai, view hamesha
 // fresh network se aata hai (save ho kar bhi purane numbers dikhne ka
 // asal masla yahi tha). Token sirf cache-bust hai, data nahi.
+// fix275 first-Save permanence: stale/prerendered/BFCache editor (ya
+// partner ke save ke baad khula purana editor) latest saved graph ko
+// overwrite nahi karega. Version mismatch/missing = latest reload.
+function fx275_stale_editor(array $row): bool {
+    return !isset($_POST['fx_edit_version']) || (int)$_POST['fx_edit_version'] !== (int)($row['edit_version'] ?? 0);
+}
 function fx195_saved(string $url): string {
     return $url . (str_contains($url, '?') ? '&' : '?') . 'saved=' . time() . bin2hex(random_bytes(3));
 }
@@ -1342,6 +1348,7 @@ if (preg_match('#^/profiles/(\d+)/edit$#', $path, $m) && $method === 'POST') {
     $id = (int)$m[1];
     $p = ProfileService::find($wid, $id);
     if (!$p) not_found();
+    if (fx275_stale_editor($p)) { flash('err', 'A newer save already exists — latest values loaded, nothing overwritten.'); redirect(fx195_saved('/profiles/' . $id . '?mode=edit')); }
     $avatar = store_upload('avatar', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 5 * 1024 * 1024);
     $input = $_POST;
     if ($avatar !== null && $avatar !== '') $input['avatar_path'] = $avatar;
@@ -1351,6 +1358,7 @@ if (preg_match('#^/profiles/(\d+)/edit$#', $path, $m) && $method === 'POST') {
         $_SESSION['profile_edit_old'] = $_POST;
         redirect('/profiles/' . $id . '?mode=edit');
     }
+    ProfileService::bumpEditVersion($id);
     Audit::log($wid, (int)$user['id'], 'profile.edit', 'profile', $id, 'whole-profile Edit Mode save');
     flash('ok', 'Profile updated.');
     redirect(fx195_saved('/profiles/' . $id));
@@ -1375,11 +1383,13 @@ if (preg_match('#^/profiles/(\d+)/studio$#', $path, $m) && $method === 'POST') {
     $id = (int)$m[1];
     $p = ProfileService::find($wid, $id);
     if (!$p) not_found();
+    if (fx275_stale_editor($p)) { flash('err', 'A newer save already exists — latest values loaded, nothing overwritten.'); redirect(fx195_saved('/profiles/' . $id . '/studio?mode=edit')); }
     $errs = ProfileService::updateStudio($id, $_POST);
     if ($errs) {
         $_SESSION['profile_studio_errors'] = $errs;
         redirect('/profiles/' . $id . '/studio?mode=edit');
     }
+    ProfileService::bumpEditVersion($id);
     Audit::log($wid, (int)$user['id'], 'profile.studio.edit', 'profile', $id, 'Studio Analytics-card edit save');
     flash('ok', 'Studio numbers updated.');
     redirect(fx195_saved('/profiles/' . $id . '/studio'));
@@ -1444,6 +1454,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
     $id = (int)$m[1];
     $p = ProfileService::find($wid, $id);
     if (!$p) not_found();
+    if (fx275_stale_editor($p)) { flash('err', 'A newer save already exists — latest values loaded, nothing overwritten.'); redirect(fx195_saved('/profiles/' . $id . '/analytics?range=' . ProfileService::overviewRange(trim((string)($_POST['range'] ?? '7d'))) . '&tab=' . ProfileService::analyticsTab(trim((string)($_POST['tab'] ?? 'overview'))) . '&mode=edit')); }
     $range = ProfileService::overviewRange(trim((string)($_POST['range'] ?? '7d')));
     // Step 4: the edit form carries the tab it was opened on — the
     // Viewers tab saves via updateViewers(), the Followers tab via
@@ -1458,6 +1469,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
             $_SESSION['profile_analytics_old'] = $_POST;
             redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=content&mode=edit');
         }
+        ProfileService::bumpEditVersion($id);
         Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Content ' . $range . ' edit save');
         flash('ok', 'Content top posts updated.');
         redirect(fx195_saved('/profiles/' . $id . '/analytics?range=' . $range . '&tab=content'));
@@ -1469,6 +1481,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
             $_SESSION['profile_analytics_old'] = $_POST;
             redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=viewers&mode=edit');
         }
+        ProfileService::bumpEditVersion($id);
         Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Viewers ' . $range . ' edit save');
         flash('ok', 'Viewers numbers updated.');
         redirect(fx195_saved('/profiles/' . $id . '/analytics?range=' . $range . '&tab=viewers'));
@@ -1480,6 +1493,7 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
             $_SESSION['profile_analytics_old'] = $_POST;
             redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=followers&mode=edit');
         }
+        ProfileService::bumpEditVersion($id);
         Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Followers ' . $range . ' edit save');
         flash('ok', 'Followers numbers updated.');
         redirect(fx195_saved('/profiles/' . $id . '/analytics?range=' . $range . '&tab=followers'));
@@ -1490,7 +1504,8 @@ if (preg_match('#^/profiles/(\d+)/analytics$#', $path, $m) && $method === 'POST'
         $_SESSION['profile_analytics_old'] = $_POST;
         redirect('/profiles/' . $id . '/analytics?range=' . $range . '&tab=overview&mode=edit');
     }
-    Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Overview ' . $range . ' edit save');
+    ProfileService::bumpEditVersion($id);
+        Audit::log($wid, (int)$user['id'], 'profile.analytics.edit', 'profile', $id, 'Overview ' . $range . ' edit save');
     flash('ok', 'Overview numbers updated.');
     redirect(fx195_saved('/profiles/' . $id . '/analytics?range=' . $range . '&tab=overview'));
 }
@@ -1896,6 +1911,7 @@ if (preg_match('#^/boards/(\d+)/analysis$#', $path, $m) && $method === 'POST') {
     Csrf::requireValid();
     $board = BoardService::find($wid, (int)$m[1]);
     if (!$board) not_found();
+    if (fx275_stale_editor($board)) { flash('err', 'A newer save already exists — latest graph loaded, nothing overwritten.'); redirect(fx195_saved('/boards/' . (int)$m[1] . '?mode=edit')); }
     $zip2 = function (array $arr, string $k1, string $k2): array {
         $out = [];
         $a = $arr[$k1] ?? []; $b = $arr[$k2] ?? [];
