@@ -1745,7 +1745,7 @@ $fmtDateShort = function (string $d): string {
       var labs = d.series_labels && d.series_labels[currentMetric];
       var clX = d.chart_labels && d.chart_labels[currentMetric];
       var filledLabs = labs ? labs.map(function (x) { return String(x || '').trim(); }).filter(function (x) { return x !== ''; }) : [];
-      var xl = clX && clX[pair[0] === 'start' ? 'x_start' : 'x_end'] ? clX[pair[0] === 'start' ? 'x_start' : 'x_end'] : (labs && labs.length ? (pair[0] === 'start' ? (filledLabs[0] || '') : (filledLabs[filledLabs.length - 1] || '')) : (pair[0] === 'start' ? d.x_start : d.x_end)); // fix275 skip empty labels
+      var xl = filledLabs.length ? (pair[0] === 'start' ? filledLabs[0] : filledLabs[filledLabs.length - 1]) : (clX && clX[pair[0] === 'start' ? 'x_start' : 'x_end'] ? clX[pair[0] === 'start' ? 'x_start' : 'x_end'] : (labs && labs.length ? '' : (pair[0] === 'start' ? d.x_start : d.x_end))); // fix276 labelled wins
       tx.textContent = (!clX && !labs && currentMetric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
       svg.appendChild(tx);
     });
@@ -1849,7 +1849,7 @@ $fmtDateShort = function (string $d): string {
       var labs = d.series_labels && d.series_labels[metric];
       var clX = d.chart_labels && d.chart_labels[metric];
       var filledLabs = labs ? labs.map(function (x) { return String(x || '').trim(); }).filter(function (x) { return x !== ''; }) : [];
-      var xl = clX && clX[pair[0] === 'start' ? 'x_start' : 'x_end'] ? clX[pair[0] === 'start' ? 'x_start' : 'x_end'] : (labs && labs.length ? (pair[0] === 'start' ? (filledLabs[0] || '') : (filledLabs[filledLabs.length - 1] || '')) : (pair[0] === 'start' ? d.x_start : d.x_end)); // fix275 skip empty labels
+      var xl = filledLabs.length ? (pair[0] === 'start' ? filledLabs[0] : filledLabs[filledLabs.length - 1]) : (clX && clX[pair[0] === 'start' ? 'x_start' : 'x_end'] ? clX[pair[0] === 'start' ? 'x_start' : 'x_end'] : (labs && labs.length ? '' : (pair[0] === 'start' ? d.x_start : d.x_end))); // fix276 labelled wins
       tx.textContent = (!clX && !labs && metric === 'rewards' && currentRange !== '365d') ? shiftLabel(xl, 1) : xl;
       svgEl.appendChild(tx);
     });
@@ -2295,7 +2295,7 @@ $fmtDateShort = function (string $d): string {
       tx.setAttribute('text-anchor', pair[2]);
       var _sl=(d.series_labels&&d.series_labels.total)||null;
       var _fl=_sl?_sl.map(function(x){return String(x||'').trim()}).filter(function(x){return x!==''}):[];
-      tx.textContent = (_sl && _sl.some(function(x){return String(x||'').trim()===''}))
+      tx.textContent = (_fl.length)
         ? (pair[0] === 'start' ? (_fl[0]||'') : (_fl[_fl.length-1]||''))
         : (pair[0] === 'start' ? d.x_start : d.x_end); // fix275 skip empty labels
       viewersSvg.appendChild(tx);
@@ -3407,7 +3407,7 @@ $fmtDateShort = function (string $d): string {
       tx.setAttribute('text-anchor', pair[2]);
       var _sl=(d.series_labels&&d.series_labels.total)||null;
       var _fl=_sl?_sl.map(function(x){return String(x||'').trim()}).filter(function(x){return x!==''}):[];
-      tx.textContent = (_sl && _sl.some(function(x){return String(x||'').trim()===''}))
+      tx.textContent = (_fl.length)
         ? (pair[0] === 'start' ? (_fl[0]||'') : (_fl[_fl.length-1]||''))
         : (pair[0] === 'start' ? d.x_start : d.x_end); // fix275 skip empty labels
       followersSvg.appendChild(tx);

@@ -184,7 +184,7 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // fix261: splash device variants, app icon locked - v271.
 // fix262: Followers loading exact crop-fit 1s - v271.
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
-const SHELL_VERSION = 'insight-studio-v281';
+const SHELL_VERSION = 'insight-studio-v282';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -2393,8 +2393,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const nA = axes.length;
         // fix275: axis dates = first/last LABELLED point (skip empties).
         const filledLabs = sorted.map(r => (r.a || '').trim()).filter(a => a !== '');
-        if (axes[nA - 2]) axes[nA - 2].textContent = svg.dataset.xStart || filledLabs[0] || '';
-        if (axes[nA - 1]) axes[nA - 1].textContent = svg.dataset.xEnd || filledLabs[filledLabs.length - 1] || '';
+        // fix276: last/first LABELLED point always wins over stale
+        // data-x-start/data-x-end overrides; axis inputs sync too so
+        // Save cannot re-store the old end date.
+        if (axes[nA - 2]) axes[nA - 2].textContent = filledLabs[0] || svg.dataset.xStart || '';
+        if (axes[nA - 1]) axes[nA - 1].textContent = filledLabs[filledLabs.length - 1] || svg.dataset.xEnd || '';
+        if (filledLabs.length) {
+          const xsIn = document.querySelector('[data-cl-x-start="' + trendName + '"]');
+          const xeIn = document.querySelector('[data-cl-x-end="' + trendName + '"]');
+          if (xsIn) xsIn.value = filledLabs[0];
+          if (xeIn) xeIn.value = filledLabs[filledLabs.length - 1];
+          svg.dataset.xStart = filledLabs[0];
+          svg.dataset.xEnd = filledLabs[filledLabs.length - 1];
+        }
         const zero = svg.querySelector('text.chart-zero');
         if (zero) zero.textContent = yOver[3] ? yOver[3] : fmtTrendAxis(tableKind, 0);
         svg.querySelectorAll('circle.chart-point').forEach(c => c.remove());

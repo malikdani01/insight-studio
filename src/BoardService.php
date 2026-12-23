@@ -2417,7 +2417,9 @@ final class BoardService {
                     if (array_filter($yKeep, fn($t) => $t !== '')) $keep['y'] = $yKeep;
                     foreach (['x_start', 'x_end'] as $xf) {
                         $xv = mb_substr(trim((string)($sub[$xf] ?? '')), 0, 30);
-                        if ($xv !== '' && $xv !== (string)($def[$xf] ?? '') && $xv !== (string)($defOld[$xf] ?? '')) $keep[$xf] = $xv;
+                        // fix276: labelled points own the axis — never
+                        // store an x override that can go stale.
+                        if (($def[$xf] ?? '') === '' && $xv !== '' && $xv !== (string)($defOld[$xf] ?? '')) $keep[$xf] = $xv;
                     }
                     $sd = trim((string)($sub['start_date'] ?? ''));
                     if ($sd !== '' && $sd !== (string)($def['start_date'] ?? '') && strtotime($sd) !== false) $keep['start_date'] = $sd;

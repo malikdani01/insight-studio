@@ -2244,6 +2244,10 @@ final class ProfileService {
     public static function overviewXFor(array $d, string $key): array {
         $cl = $d['chart_labels'][$key] ?? [];
         $def = self::overviewXDefault($d, $key);
+        // fix276: first/last labelled point wins over stale override.
+        $labs = $d['series_labels'][$key] ?? null;
+        $filled = is_array($labs) ? array_values(array_filter(array_map(fn($x) => trim((string)$x), $labs), fn($x) => $x !== '')) : [];
+        if ($filled) return [$filled[0], $filled[count($filled) - 1]];
         return [(string)($cl['x_start'] ?? $def[0]), (string)($cl['x_end'] ?? $def[1])];
     }
     public static function overviewChartStartFor(array $d, string $key): string {
@@ -2756,8 +2760,10 @@ final class ProfileService {
                     $v = trim((string)$in[$f]);
                     if ($v === '') { $errs[] = 'Chart X-axis labels cannot be empty.'; continue; }
                     $v = mb_substr($v, 0, 60);
-                    if ($v !== $oldX[$xi] && $v !== $newX[$xi]) $entry[$f] = $v;
-                    elseif (($clAll[$key][$f] ?? null) === $v) $entry[$f] = $v;
+                    // fix276: labelled points own axis, no stale override
+                    $labsFilled = array_filter(array_map(fn($x) => trim((string)$x), $seriesLabels[$key] ?? []), fn($x) => $x !== '');
+                    if (!$labsFilled && $v !== $oldX[$xi] && $v !== $newX[$xi]) $entry[$f] = $v;
+                    elseif (!$labsFilled && ($clAll[$key][$f] ?? null) === $v) $entry[$f] = $v;
                     if ($key === 'post_views' && isset($entry[$f])) $data[$f] = $v;
                 }
                 if (isset($in['chart_start']) && trim((string)$in['chart_start']) !== '') {
@@ -3203,6 +3209,9 @@ final class ProfileService {
                 $data[$field] = mb_substr(trim((string)$input[$inKey]), 0, 60);
             }
         }
+        // fix276: first/last labelled point sets axis dates on Save.
+        $fx276Labs = array_values(array_filter(array_map(fn($x) => trim((string)$x), $data['series_labels']['total'] ?? []), fn($x) => $x !== ''));
+        if ($fx276Labs) { $data['x_start'] = $fx276Labs[0]; $data['x_end'] = $fx276Labs[count($fx276Labs) - 1]; }
         if (isset($input['vchart_start']) && trim((string)$input['vchart_start']) !== '') {
             $cs = trim((string)$input['vchart_start']);
             $parts = explode('-', $cs);
@@ -3580,6 +3589,9 @@ final class ProfileService {
                 $data[$field] = mb_substr(trim((string)$input[$inKey]), 0, 60);
             }
         }
+        // fix276: first/last labelled point sets axis dates on Save.
+        $fx276Labs = array_values(array_filter(array_map(fn($x) => trim((string)$x), $data['series_labels']['total'] ?? []), fn($x) => $x !== ''));
+        if ($fx276Labs) { $data['x_start'] = $fx276Labs[0]; $data['x_end'] = $fx276Labs[count($fx276Labs) - 1]; }
         if (isset($input['fchart_start']) && trim((string)$input['fchart_start']) !== '') {
             $cs = trim((string)$input['fchart_start']);
             $parts = explode('-', $cs);

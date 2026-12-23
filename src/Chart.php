@@ -165,8 +165,10 @@ final class Chart {
         $grid .= sprintf('<line x1="%d" y1="%d" x2="%d" y2="%d" class="chart-axis-line"/>', $pad, $h - 20, $plotR, $h - 20);
         // fix275: default axis dates skip empty-label points.
         [$firstLab, $lastLab] = $has ? self::firstLastLabels($points) : ['', ''];
-        $xStart = ($labels['x_start'] ?? '') !== '' ? (string)$labels['x_start'] : $firstLab;
-        $xEnd = ($labels['x_end'] ?? '') !== '' ? (string)$labels['x_end'] : $lastLab;
+        // fix276: labelled points ALWAYS win — a stale stored x_end
+        // override (old Dec 20) must not hide the last labelled date.
+        $xStart = $firstLab !== '' ? $firstLab : (string)($labels['x_start'] ?? '');
+        $xEnd = $lastLab !== '' ? $lastLab : (string)($labels['x_end'] ?? '');
         $xLabels = $has
             ? sprintf('<text x="%.1f" y="%d" class="chart-axis">%s</text>', $xs[0], $h - 4, e($xStart))
                 . sprintf('<text x="%.1f" y="%d" class="chart-axis" text-anchor="end">%s</text>', end($xs), $h - 4, e($xEnd))
