@@ -184,7 +184,7 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // fix261: splash device variants, app icon locked - v271.
 // fix262: Followers loading exact crop-fit 1s - v271.
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
-const SHELL_VERSION = 'insight-studio-v282';
+const SHELL_VERSION = 'insight-studio-v283';
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves

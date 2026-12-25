@@ -6,6 +6,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(403); exit('CLI only'); }
 $wsId = (int)($argv[1] ?? 0);
 $userId = (int)($argv[2] ?? 0);
 $force = in_array('--force', $argv ?? [], true);
+$warm = in_array('--warm', $argv ?? [], true); // fix277
 if ($wsId <= 0) { fwrite(STDERR, "usage: php bin/daily-home-fetch.php <workspaceId> [userId] [--force]\n"); exit(1); }
 require __DIR__ . '/../config.php';
 require __DIR__ . '/../src/Database.php';
@@ -33,7 +34,20 @@ if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
     exit(0);
 }
 FetchJobService::sweepStale($wsId);
-$result = DailyHomeService::run($wsId, $userId, $force);
+if ($warm) {
+    $result = DailyHomeService::warmRun($wsId, $userId);
+} else {
+    // fix277: worker khud retry kare — keepalive spawn par hi
+    // nirbhar nahi. Incomplete ho to 45s baad dobara, 4 rounds.
+    $result = ['ok' => false];
+    for ($round = 1; $round <= 4; $round++) {
+        $result = DailyHomeService::run($wsId, $userId, $force);
+        error_log('fix277 daily round ' . $round . ': ' . json_encode($result));
+        if (!empty($result['ok'])) break;
+        if (($result['reason'] ?? '') === 'outside_window') break;
+        if ($round < 4) sleep(45);
+    }
+}
 error_log('fix270 daily result: ' . json_encode($result));
 flock($lock, LOCK_UN);
 fclose($lock);

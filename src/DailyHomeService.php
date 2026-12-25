@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
-// fix270/271/272/274: daily 06:00-08:00 PKT Home/Friends bundle.
+// fix277: Dec24 2/15 + Dec25 no replace. Roots: backup spawn per
+// partial item (OOM/slow on 512MB), 600s cooldown after worker death,
+// no heartbeat respawn, 13 reserve fetches all at 06:00. Now backup
+// throttled, cooldown 120s + stale-heartbeat respawn, worker self-
+// retries, pool pre-warm din bhar. // fix270/271/272/274: daily 06:00-08:00 PKT Home/Friends bundle.
 // fix271: first window failed live (old 10 kept): sequential fetch
 // discarded incomplete progress, retry restarted from zero and the
 // 08:00 cutoff stopped it. Now partial progress persists same-day,
@@ -53,7 +57,11 @@ final class DailyHomeService {
     public const TZ = 'Asia/Karachi';
     public const WINDOW_START_HOUR = 6;
     public const WINDOW_END_HOUR = 8;
-    public const RETRY_COOLDOWN_SECONDS = 600;
+    public const RETRY_COOLDOWN_SECONDS = 120; // fix277: 600 tha — worker mar jaye to 10min khamoshi
+    public const HEARTBEAT_STALE_SECONDS = 240; // fix277
+    public const BACKUP_THROTTLE_SECONDS = 900; // fix277
+    public const WARM_COOLDOWN_SECONDS = 600; // fix277 pool pre-warm
+    public const WARM_PER_RUN = 3; // fix277
     // European daily accounts (fix274: 80+). Media/sport/club
     // handles; an account only ever enters the bundle after a real
     // fetch returns its profile + a complete video — a dead/renamed
@@ -103,17 +111,22 @@ final class DailyHomeService {
         $d = $raw !== '' ? json_decode($raw, true) : null;
         return is_array($d) ? $d : [];
     }
-    private static function saveState(int $wsId, array $patch): void {
-        // Direct settings write; fix274: state must survive
-        // redeploy/restore, so every transition also requests a
-        // backup (pending-marker mechanism coalesces bursts).
+    private static function saveState(int $wsId, array $patch, bool $backup = false): void {
+        // fix277: pehle HAR transition (har partial item!) backup
+        // spawn karta tha — git backup process 512MB par fetch worker
+        // se takra kar OOM/slow karta tha, Dec24 sirf 2/15 hua.
+        // Ab backup sirf install par + partial par 15min throttle se.
         Settings::ensure();
-        $next = array_merge(self::state($wsId), $patch);
+        $cur = self::state($wsId);
+        if ($backup && time() - (int)($cur['last_backup_req_ts'] ?? 0) >= self::BACKUP_THROTTLE_SECONDS) {
+            $patch['last_backup_req_ts'] = time();
+        } else { $backup = false; }
+        $next = array_merge($cur, $patch);
         Database::pdo()->prepare(
             "INSERT INTO settings (key,value,updated_at) VALUES (?,?,datetime('now'))
              ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')")
             ->execute([self::stateKey($wsId), json_encode($next)]);
-        try { Backup::requestBackup(); } catch (Throwable) {}
+        if ($backup) { try { Backup::requestBackup(); } catch (Throwable) {} }
     }
     /** fix274: seed daily accounts into feed_pool as
         source='reserve', status='retired' (CHECK-safe daily-only
@@ -152,6 +165,9 @@ final class DailyHomeService {
             'pool_size' => count(self::EUROPEAN_ACCOUNTS),
             'last_attempt_ts' => (int)($s['last_attempt_ts'] ?? 0),
             'due' => self::due($wsId),
+            'heartbeat_ts' => (int)($s['heartbeat_ts'] ?? 0),
+            'warm_last_ts' => (int)($s['warm_last_ts'] ?? 0),
+            'warm_accounts' => array_values((array)($s['warm_accounts'] ?? [])),
         ];
     }
     public static function due(int $wsId, ?int $ts = null): bool {
@@ -163,8 +179,14 @@ final class DailyHomeService {
         // redeploy/restore, and a missed 06-08 window must not
         // kill the whole day). Before 06:00 never.
         if ((int)self::nowPkt($ts)->format('G') < self::WINDOW_START_HOUR) return false;
+        $now = $ts ?? time();
+        // fix277: worker queued/running tha lekin heartbeat ruk gaya
+        // (OOM/restart) to cooldown ka wait nahi — foran respawn due.
+        $hb = (int)($s['heartbeat_ts'] ?? 0);
+        if (in_array((string)($s['status'] ?? ''), ['queued','running','incomplete'], true)
+            && $hb > 0 && ($now - $hb) >= self::HEARTBEAT_STALE_SECONDS) return true;
         $last = (int)($s['last_attempt_ts'] ?? 0);
-        return $last === 0 || (($ts ?? time()) - $last) >= self::RETRY_COOLDOWN_SECONDS;
+        return $last === 0 || ($now - $last) >= self::RETRY_COOLDOWN_SECONDS;
     }
     /** fix271 diagnostics: one log line per state transition. */
     private static function diag(string $msg): void {
@@ -198,7 +220,7 @@ final class DailyHomeService {
             'partial_accounts' => array_map(
                 fn($it) => strtolower((string)($it['author_username'] ?? '')), $items),
             'tried_accounts' => array_values(array_unique($tried)),
-            'got' => count($items), 'last_attempt_ts' => time()]);
+            'got' => count($items), 'last_attempt_ts' => time(), 'heartbeat_ts' => time()], true);
         self::diag('partial saved ' . count($items) . '/' . self::COUNT
             . ' accounts=' . implode(',', array_map(
                 fn($it) => (string)($it['author_username'] ?? ''), $items)));
@@ -210,13 +232,22 @@ final class DailyHomeService {
     public static function maybeSpawn(int $wsId, int $userId = 0): bool {
         try {
             if (self::$spawnDisabled) return false;
-            if ($wsId <= 0 || !self::due($wsId)) return false;
-            self::saveState($wsId, ['last_attempt_ts' => time(), 'status' => 'queued',
-                'date' => self::todayPkt()]);
+            if ($wsId <= 0) return false;
+            $warm = false;
+            if (!self::due($wsId)) {
+                if (!self::warmDue($wsId)) return false;
+                $warm = true;
+            }
+            if ($warm) {
+                self::saveState($wsId, ['warm_last_ts' => time()]);
+            } else {
+                self::saveState($wsId, ['last_attempt_ts' => time(), 'heartbeat_ts' => time(),
+                    'status' => 'queued', 'date' => self::todayPkt()]);
+            }
             $php = PHP_BINARY !== '' ? PHP_BINARY : 'php';
             $log = APP_ROOT . '/storage/daily-home.log';
             $cmd = escapeshellarg($php) . ' ' . escapeshellarg(APP_ROOT . '/bin/daily-home-fetch.php')
-                . ' ' . escapeshellarg((string)$wsId) . ' ' . escapeshellarg((string)$userId)
+                . ' ' . escapeshellarg((string)$wsId) . ' ' . escapeshellarg((string)$userId) . ($warm ? ' --warm' : '')
                 . ' >> ' . escapeshellarg($log) . ' 2>&1 &';
             @exec($cmd, $out, $code);
             return true;
@@ -421,6 +452,7 @@ final class DailyHomeService {
         // started-today state was lost in a redeploy/restore.
         if (!$force && (int)self::nowPkt()->format('G') < self::WINDOW_START_HOUR)
             return ['ok' => false, 'reason' => 'outside_window'];
+        self::saveState($wsId, ['status' => 'running', 'heartbeat_ts' => time(), 'date' => $day]);
         PoolService::seedPool($wsId);
         self::seedDailyAccounts($wsId); // fix274
         $exclude = self::currentVideoKeys($wsId);
@@ -564,5 +596,45 @@ final class DailyHomeService {
             'got' => 15, 'new' => 15 - $overlapNow, 'overlap' => $overlapNow,
             'reused' => $reused, 'fetch_attempts' => $fetched,
             'fallback_used' => $fallbackUsed];
+    }
+    /** fix277 pool pre-warm: subah 06:00 par 13 reserve accounts
+        ek saath fetch karna hi asal bojh tha (Dec24 2/15). Din bhar
+        keepalive par thoday thoday reserve accounts pehle se fetch
+        karke stored-complete pool bara rakho, taake subah reuse se
+        15 foran complete hon. Sirf tab jab aaj ka bundle done ho ya
+        06:00 se pehle ho — daily run se kabhi takrao nahi (same lock). */
+    public static function warmDue(int $wsId, ?int $ts = null): bool {
+        $s = self::state($wsId); $now = $ts ?? time();
+        if (self::due($wsId, $ts)) return false;
+        if (($s['done_date'] ?? '') !== self::todayPkt($ts)
+            && (int)self::nowPkt($ts)->format('G') >= self::WINDOW_START_HOUR) return false;
+        return ($now - (int)($s['warm_last_ts'] ?? 0)) >= self::WARM_COOLDOWN_SECONDS;
+    }
+    public static function warmRun(int $wsId, int $userId = 0): array {
+        PoolService::seedPool($wsId); self::seedDailyAccounts($wsId);
+        $curAcc = self::currentAccounts($wsId);
+        $exclude = self::currentVideoKeys($wsId);
+        $cands = self::planOrder(self::EUROPEAN_ACCOUNTS, $curAcc)['new'];
+        shuffle($cands); $warmed = [];
+        foreach ($cands as $username) {
+            if (count($warmed) >= self::WARM_PER_RUN) break;
+            FeedService::clearAllProfilesCache();
+            if (self::candidateItem($wsId, $username, $exclude, false) !== null) continue;
+            if (!FetchJobService::hasLiveJob($wsId, $username)) {
+                $jobId = FetchJobService::create($wsId, $userId, $username,
+                    'https://www.tiktok.com/@' . $username);
+                FetchJobService::runJob($jobId);
+                $job = FetchJobService::findAny($jobId);
+                if (($job['status'] ?? '') === 'complete')
+                    PoolService::generateCompletedJob($wsId, $jobId);
+            }
+            FeedService::clearAllProfilesCache();
+            if (self::candidateItem($wsId, $username, $exclude, true) !== null) {
+                $warmed[] = $username;
+                self::diag('warm complete @' . $username);
+            } else self::diag('warm incomplete @' . $username);
+        }
+        self::saveState($wsId, ['warm_last_ts' => time(), 'warm_accounts' => $warmed]);
+        return ['ok' => true, 'warmed' => $warmed];
     }
 }
