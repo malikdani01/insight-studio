@@ -597,6 +597,7 @@ $emptyTab = function (string $what) use ($board): string {
       <p class="small" style="margin-top:10px"><label><input type="hidden" name="trend_note_visible_present" value="1"><input type="checkbox" name="trend_note_visible" value="1" data-trend-note-toggle<?= $trendNoteOn ? ' checked' : '' ?>> Show 7-days trend note under views graph</label></p>
       <div class="row between"><h3 style="margin-top:14px">Data points</h3>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="series">+ Add point</button></div>
+      <button type="button" class="btn btn-ghost btn-sm" data-autofill="series">Auto Fill Graph</button>
       <p class="small">Drag dots to reshape. Edit label (date/time) and views value per point.</p>
       <?= $dpTable('series', array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['series']), 'Label (date / hour)', 'Views', 'label', 'value', 'text', BoardService::sectionIsTemporary($src, ['series.views'])) ?>
       <?php /* Round 35: every trend series has its OWN chart, directly
@@ -611,6 +612,7 @@ $emptyTab = function (string $what) use ($board): string {
         <?= Chart::area($board['trends'][$kind] ?? [], 640, 336, $darkTheme, $kind, $board['chart_labels'][$kind] ?? null) ?>
         <?= $dpTable('trend_' . $kind, array_map(fn($p) => ['label' => $p['label'], 'value' => $p['value']], $board['trends'][$kind] ?? []), 'Label (date)', $trendDefs[$kind]['unit'], 'label', 'value', 'text', BoardService::sectionIsTemporary($src, ['series.' . $kind])) ?>
         <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_<?= e($kind) ?>">+ Add point</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-autofill="trend_<?= e($kind) ?>">Auto Fill Graph</button>
       <?php endforeach; ?>
     <?php endif; ?>
   <?php endif; ?>
@@ -659,6 +661,7 @@ $emptyTab = function (string $what) use ($board): string {
     <p class="small">Drag dots to reshape. Double-tap chart to add a point, double-tap a dot to delete. Auto graph builds a starter curve from the average-watched % you entered above — drag it to match your real curve.</p>
     <?= $dpTable('retention', $board['retention'], 'Time (s)', '% watching', 't', 'pct', 'text', BoardService::sectionIsTemporary($src, ['retention'])) ?>
     <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="retention">+ Add point</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-autofill="retention">Auto Fill Graph</button>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -939,6 +942,7 @@ $emptyTab = function (string $what) use ($board): string {
     <p class="small">Drag dots to reshape. Double-tap chart to add a point, double-tap a dot to delete. Auto graph builds a starter curve peaking at the “most liked” time you entered above.</p>
     <?= $dpTable('likes_series', $board['engagement']['likes'], 'Time (s)', '% of likes', 't', 'pct', 'text', BoardService::sectionIsTemporary($src, ['engagement.likes'])) ?>
     <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="likes_series">+ Add point</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-autofill="likes_series">Auto Fill Graph</button>
   <?php endif; ?>
 </div>
 <?php endif; ?>

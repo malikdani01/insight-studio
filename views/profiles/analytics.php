@@ -437,6 +437,7 @@ $fmtDateShort = function (string $d): string {
                 <div class="pa-tooltip" id="pa-tooltip-<?= e($key) ?>" hidden></div>
               </div>
               <div class="pa-dp-head"><h4>Data points</h4><button type="button" class="pa-add-point" data-pa-add="<?= e($key) ?>">+ Add point</button></div>
+              <button type="button" class="pa-add-point" data-pa-autofill="<?= e($key) ?>">Auto Fill Graph</button>
               <p class="pa-drag-hint">Drag dots to reshape. Edit label (date) and value per point.</p>
               <div class="pa-dp-cols"><span>LABEL (DATE)</span><span>VALUE</span><span></span></div>
               <div class="pa-dp-rows" data-pa-rows="<?= e($key) ?>">
@@ -653,6 +654,7 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-source-pill"><?= (($viewers['is_temp'] ?? true) && !($reviewed['viewers'] ?? false)) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
               <div class="pa-chart pa-chart-edit"><svg id="pa-vchart-svg-<?= e($skey) ?>" viewBox="0 0 560 320" role="img" aria-label="<?= e($slabel) ?> graph"></svg></div>
               <div class="pa-dp-head"><h4>Data points</h4><button type="button" class="pa-add-point" data-pa-vadd="<?= e($skey) ?>">+ Add point</button></div>
+              <button type="button" class="pa-add-point" data-pa-vautofill="<?= e($skey) ?>">Auto Fill Graph</button>
               <p class="pa-drag-hint">Drag dots to reshape. Edit label (date) and value per point.</p>
               <div class="pa-dp-cols"><span>LABEL (DATE)</span><span>VALUE</span><span></span></div>
               <div class="pa-dp-rows" data-pa-vrows="<?= e($skey) ?>">
@@ -952,6 +954,7 @@ $fmtDateShort = function (string $d): string {
               <span class="pa-source-pill"><?= (($followers['is_temp'] ?? true) && !($reviewed['followers'] ?? false)) ? 'Temporary — correct from your own TikTok Studio record' : 'Manual entry — corrected from your own TikTok Studio record' ?></span>
               <div class="pa-chart pa-chart-edit"><svg id="pa-fchart-svg-<?= e($skey) ?>" viewBox="0 0 560 320" role="img" aria-label="<?= e($slabel) ?> graph"></svg></div>
               <div class="pa-dp-head"><h4>Data points</h4><button type="button" class="pa-add-point" data-pa-fadd="<?= e($skey) ?>">+ Add point</button></div>
+              <button type="button" class="pa-add-point" data-pa-fautofill="<?= e($skey) ?>">Auto Fill Graph</button>
               <p class="pa-drag-hint">Drag dots to reshape. Edit label (date) and value per point.</p>
               <div class="pa-dp-cols"><span>LABEL (DATE)</span><span>VALUE</span><span></span></div>
               <div class="pa-dp-rows" data-pa-frows="<?= e($skey) ?>">
@@ -2063,6 +2066,30 @@ $fmtDateShort = function (string $d): string {
         row.querySelector('.pa-dp-label').focus();
       });
     });
+    /* fix278 Auto Fill Graph (Overview) */
+    KEYS.forEach(function (metric) {
+      var afBtn = document.querySelector('[data-pa-autofill="' + metric + '"]');
+      if (!afBtn) return;
+      afBtn.addEventListener('click', function () {
+        var rows = $$('[data-pa-rows="' + metric + '"] .pa-dp-row');
+        var pts = rows.map(function (r) { return { label: r.querySelector('.pa-dp-label').value, value: r.querySelector('.pa-dp-value').value }; });
+        window.__fxAutoFill('profile_' + metric, pts, { graph: metric }, afBtn).then(function (d) {
+          var wrap = $('[data-pa-rows="' + metric + '"]');
+          wrap.innerHTML = '';
+          d.points.forEach(function (p) {
+            var row = document.createElement('div'); row.className = 'pa-dp-row';
+            row.innerHTML = '<input class="pa-dp-label" type="text" aria-label="Point label">'
+              + '<input class="pa-dp-value" type="text" inputmode="decimal" aria-label="Point value">'
+              + '<span class="pa-dp-ctl"><button type="button" class="pa-dp-up">↑</button>'
+              + '<button type="button" class="pa-dp-down">↓</button><button type="button" class="pa-dp-del">×</button></span>';
+            row.querySelector('.pa-dp-label').value = p.label;
+            row.querySelector('.pa-dp-value').value = p.value;
+            wrap.appendChild(row); bindRow(metric, row);
+          });
+          syncPoints(metric); drawGraph($('#pa-chart-svg-' + metric), metric, null);
+        }).catch(function () { afBtn.textContent = 'Auto Fill Graph (try again)'; });
+      });
+    });
     /* fix104 traffic rule (user correction 2026-12-10): NO
        auto-distribution, total is NOT forced to 100 — Following /
        For You / Sound can be 0% (no traffic from there) and
@@ -2859,6 +2886,18 @@ $fmtDateShort = function (string $d): string {
     ['vaxis_total','vaxis_new','vaxis_returning','vx_start','vx_end'].forEach(function(n){
       document.querySelectorAll('[name^="'+n+'"]').forEach(function(inp){inp.addEventListener('input',draw)});
     });
+    var afBtn=document.querySelector('[data-pa-vautofill="'+metric+'"]');
+    if(afBtn)afBtn.addEventListener('click',function(){
+      var pts=[...rowsWrap.querySelectorAll('.pa-dp-row')].map(function(r){return{label:r.querySelector('.pa-dp-label').value,value:r.querySelector('.pa-dp-value').value}});
+      window.__fxAutoFill('viewers_'+metric,pts,{graph:'viewers '+metric},afBtn).then(function(d){
+        rowsWrap.innerHTML='';
+        d.points.forEach(function(p){var row=document.createElement('div');row.className='pa-dp-row';
+          row.innerHTML='<input class="pa-dp-label" type="text"><input class="pa-dp-value" type="text" inputmode="decimal"><span class="pa-dp-ctl"><button type="button" class="pa-dp-up">↑</button><button type="button" class="pa-dp-down">↓</button><button type="button" class="pa-dp-del">×</button></span>';
+          row.querySelector('.pa-dp-label').value=p.label;row.querySelector('.pa-dp-value').value=p.value;
+          rowsWrap.appendChild(row);bind(row);});
+        sync();draw();
+      }).catch(function(){afBtn.textContent='Auto Fill Graph (try again)';});
+    });
     sync();draw();
   });
   /* fix111 + fix210: Followers Editor drag graphs (Total/Net) —
@@ -2952,6 +2991,18 @@ $fmtDateShort = function (string $d): string {
     });
     ['faxis_total','faxis_net','fx_start','fx_end'].forEach(function(n){
       document.querySelectorAll('[name^="'+n+'"]').forEach(function(inp){inp.addEventListener('input',draw)});
+    });
+    var afBtn=document.querySelector('[data-pa-fautofill="'+metric+'"]');
+    if(afBtn)afBtn.addEventListener('click',function(){
+      var pts=[...rowsWrap.querySelectorAll('.pa-dp-row')].map(function(r){return{label:r.querySelector('.pa-dp-label').value,value:r.querySelector('.pa-dp-value').value}});
+      window.__fxAutoFill('followers_'+metric,pts,{graph:'followers '+metric},afBtn).then(function(d){
+        rowsWrap.innerHTML='';
+        d.points.forEach(function(p){var row=document.createElement('div');row.className='pa-dp-row';
+          row.innerHTML='<input class="pa-dp-label" type="text"><input class="pa-dp-value" type="text" inputmode="decimal"><span class="pa-dp-ctl"><button type="button" class="pa-dp-up">↑</button><button type="button" class="pa-dp-down">↓</button><button type="button" class="pa-dp-del">×</button></span>';
+          row.querySelector('.pa-dp-label').value=p.label;row.querySelector('.pa-dp-value').value=p.value;
+          rowsWrap.appendChild(row);bind(row);});
+        sync();draw();
+      }).catch(function(){afBtn.textContent='Auto Fill Graph (try again)';});
     });
     sync();draw();
   });

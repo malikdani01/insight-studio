@@ -184,7 +184,41 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // fix261: splash device variants, app icon locked - v271.
 // fix262: Followers loading exact crop-fit 1s - v271.
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
-const SHELL_VERSION = 'insight-studio-v283';
+const SHELL_VERSION = 'insight-studio-v284';
+/* fix278 Auto Fill Graph shared caller: Gemini server-side, local
+   fallback server-side. Fills editor rows only, never auto-saves. */
+window.__fxAutoFill = function (kind, points, context, btn) {
+  var csrfEl = document.querySelector('input[name="csrf"]');
+  var old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Auto filling…'; }
+  return fetch('/api/auto-fill-graph', { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ csrf: csrfEl ? csrfEl.value : '', kind: kind, points: points, context: context || {} }) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { if (!d || !d.ok || !d.points || !d.points.length) throw new Error('autofill'); return d; })
+    .finally(function () { if (btn) { btn.disabled = false; btn.textContent = old; } });
+};
+/* fix278: Create-form graph editors (board editor has own handler) */
+document.addEventListener('click', function (ev) {
+  var btn = ev.target.closest && ev.target.closest('[data-autofill]');
+  if (!btn || btn.closest('.board-page.editor-on')) return;
+  var kind = btn.dataset.autofill;
+  var g = document.querySelector('.dp-group[data-kind="' + kind + '"]');
+  if (!g) return;
+  var pts = [...g.querySelectorAll('tbody tr')].map(function (r) {
+    var ins = r.querySelectorAll('input'); return { label: ins[0] ? ins[0].value : '', value: ins[1] ? ins[1].value : '' };
+  });
+  window.__fxAutoFill(kind, pts, {}, btn).then(function (d) {
+    var body = g.querySelector('tbody'); var tpl = body.querySelector('tr');
+    if (!tpl) return;
+    body.innerHTML = '';
+    d.points.forEach(function (p) {
+      var row = tpl.cloneNode(true); var ins = row.querySelectorAll('input');
+      if (ins[0]) ins[0].value = p.label; if (ins[1]) ins[1].value = p.value;
+      body.appendChild(row);
+    });
+  }).catch(function () { btn.textContent = 'Auto Fill Graph (try again)'; });
+});
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window !== 'undefined' && window) window.InsightStudioShell = SHELL_VERSION;
   // fix222: trend-note tick/untick live preview; hidden note leaves
@@ -3365,6 +3399,27 @@ document.addEventListener('DOMContentLoaded', () => {
           writeRows('likes_series', rows, ['t', 'pct']);
           redrawChart('likes_series');
         }
+      });
+    });
+
+    // fix278 Auto Fill Graph (board): entered dates/quantities se
+    // Gemini organic graph, rows fill + instant redraw, Save user ka.
+    document.querySelectorAll('[data-autofill]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.autofill;
+        const pts = readRows(kind).map((r) => ({ label: r.a, value: r.b }));
+        const ctx = {};
+        ['views','likes','comments','shares','saves','video_duration_s','avg_watched_pct','most_stopped_at','most_liked_at'].forEach((n) => {
+          const el = form && form.querySelector('[name="metrics[' + n + ']"]');
+          if (el && el.value.trim() !== '') ctx[n] = el.value.trim();
+        });
+        ctx.total = ctx.views || ''; ctx.duration = ctx.video_duration_s || '';
+        window.__fxAutoFill(kind, pts, ctx, btn).then((d) => {
+          const timed = kind === 'retention' || kind === 'likes_series';
+          writeRows(kind, d.points.map((p) => timed ? { t: p.label, pct: p.value } : { label: p.label, value: p.value }),
+            timed ? ['t', 'pct'] : ['label', 'value']);
+          redrawChart(kind); syncTyped(kind); refreshPreviews();
+        }).catch(() => { btn.textContent = 'Auto Fill Graph (try again)'; });
       });
     });
 

@@ -177,6 +177,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <p class="small">One row per point — label (date / hour) and views. Leave the table empty if you don’t have this series.</p>
       <?= $dpTable('series', 'Label (date / hour)', 'Views', 'label', 'value') ?>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="series">+ Add point</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-autofill="series">Auto Fill Graph</button>
     </div>
 
     <div class="card">
@@ -185,15 +186,19 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <h3>Total play time (hours per day)</h3>
       <?= $dpTable('trend_total_play', 'Label (date)', 'Hours', 'label', 'value') ?>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_total_play">+ Add point</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-autofill="trend_total_play">Auto Fill Graph</button>
       <h3 style="margin-top:18px">Average watch time (seconds per day)</h3>
       <?= $dpTable('trend_avg_watch', 'Label (date)', 'Seconds', 'label', 'value') ?>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_avg_watch">+ Add point</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-autofill="trend_avg_watch">Auto Fill Graph</button>
       <h3 style="margin-top:18px">Watched full video (% per day)</h3>
       <?= $dpTable('trend_watched_full', 'Label (date)', '%', 'label', 'value') ?>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_watched_full">+ Add point</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-autofill="trend_watched_full">Auto Fill Graph</button>
       <h3 style="margin-top:18px">New followers (per day)</h3>
       <?= $dpTable('trend_new_followers', 'Label (date)', 'Followers', 'label', 'value') ?>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="trend_new_followers">+ Add point</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-autofill="trend_new_followers">Auto Fill Graph</button>
     </div>
 
     <div class="card">
@@ -201,6 +206,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <p class="small">One row per point — time in seconds and % still watching. Or leave empty and use Generate AI below: it builds a starter curve from the avg watched % and duration you entered above, which you can then correct point by point in Editor Mode.</p>
       <?= $dpTable('retention', 'Time (s)', '% watching', 't', 'pct') ?>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="retention">+ Add point</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-autofill="retention">Auto Fill Graph</button>
     </div>
 
     <div class="card">
@@ -306,6 +312,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
       <p class="small">When likes happened — time in seconds and % of total likes by then. Leave empty and Generate AI will build a starter curve peaking at the “Most liked at” time above, if you entered one.</p>
       <?= $dpTable('likes_series', 'Time (s)', '% of likes', 't', 'pct') ?>
       <button type="button" class="btn btn-ghost btn-sm dp-add" data-table="likes_series">+ Add point</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-autofill="likes_series">Auto Fill Graph</button>
     </div>
 
     <p class="eyebrow">Inspiration</p>

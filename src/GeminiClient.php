@@ -302,4 +302,98 @@ final class GeminiClient {
         }
         return ['source' => 'gemini', 'data' => $data, 'notes' => $notes];
     }
+    /* fix278 Auto Fill Graph: one graph at a time. Gemini builds an
+       organic realistic curve from the entered dates/quantities; entered
+       labelled anchors stay exact, inserted points carry EMPTY labels
+       (first/last labelled dates keep showing, fix275/276). No key or
+       any Gemini failure = local organic generation, button always
+       works. Result only fills editor rows; user adjusts then Saves. */
+    public static function parseQty278($v): ?float {
+        if (is_numeric($v)) return (float)$v;
+        $s = trim(str_replace([',','%'], '', (string)$v));
+        if ($s === '' || !preg_match('/^-?\d+(?:\.\d+)?([kKmM])?$/', $s, $m)) return null;
+        $n = (float)$s;
+        if (!empty($m[1])) $n *= (strtolower($m[1]) === 'k' ? 1000 : 1000000);
+        return $n;
+    }
+    public static function localAutoFill(string $kind, array $points, array $context = []): array {
+        $pct = in_array($kind, ['retention','likes_series','trend_watched_full'], true);
+        $timed = in_array($kind, ['retention','likes_series'], true);
+        $anchors = [];
+        foreach ($points as $p) {
+            $v = self::parseQty278($p['value'] ?? '');
+            if ($v === null) continue;
+            $anchors[] = ['label' => trim((string)($p['label'] ?? '')), 'value' => $pct ? max(0,min(100,$v)) : $v];
+        }
+        if (count($anchors) < 2) {
+            $total = self::parseQty278($context['total'] ?? '') ?? ($anchors[0]['value'] ?? 100);
+            $n = 13; $out = [];
+            $first = $anchors[0]['label'] ?? ''; $last = $anchors[count($anchors)-1]['label'] ?? '';
+            $dur = self::parseQty278($context['duration'] ?? '') ?? 30;
+            for ($i=0;$i<$n;$i++) {
+                $x = $i/($n-1);
+                if ($kind === 'retention') $v = 100*pow(1-$x, 1.6) + 4*sin($x*9)*(1-$x);
+                elseif ($kind === 'likes_series') $v = 100*exp(-pow(($x-0.35)/0.30,2)) + 3*sin($x*11);
+                else { $w = 0.35 + 1.5*pow($x,1.7) + 0.18*sin($x*12.6); $v = $total/$n*$w/0.95; }
+                $lab = $timed ? (string)round($dur*$x,1) : ($i===0?$first:($i===$n-1?$last:''));
+                $out[] = ['label'=>$lab,'value'=>round($pct?max(0,min(100,$v)):max(0,$v),2)];
+            }
+            return $out;
+        }
+        $target = min(31, max(13, count($anchors)*2-1));
+        $pts = $anchors;
+        $seed = 0; foreach ($anchors as $a) $seed += (int)round(abs($a['value'])*7);
+        $guard = 0;
+        while (count($pts) < $target && $guard++ < 80) {
+            // split the segment with the biggest value jump first
+            $bi = 0; $bd = -1;
+            for ($i=0;$i<count($pts)-1;$i++) { $d=abs($pts[$i+1]['value']-$pts[$i]['value']); if($d>$bd){$bd=$d;$bi=$i;} }
+            $a=$pts[$bi]; $b=$pts[$bi+1];
+            $wig = sin(($seed+$bi*3+count($pts))*1.7) * (abs($b['value']-$a['value'])*0.08 + max(1,abs($b['value']))*0.012);
+            $v = ($a['value']+$b['value'])/2 + $wig;
+            if ($pct) $v=max(0,min(100,$v)); elseif ($kind!=='followers_net') $v=max(0,$v);
+            $lab='';
+            if ($timed) { $ta=self::parseQty278($a['label']); $tb=self::parseQty278($b['label']);
+                if($ta!==null&&$tb!==null) $lab=(string)round(($ta+$tb)/2,1); }
+            array_splice($pts,$bi+1,0,[['label'=>$lab,'value'=>round($v,2)]]);
+        }
+        return $pts;
+    }
+    public static function autoFillGraph(string $kind, array $points, array $context = [], ?callable $http = null): array {
+        $local = self::localAutoFill($kind,$points,$context);
+        if (!self::configured()) return ['source'=>'local','points'=>$local];
+        $target = count($local);
+        $prompt = 'You build ONE organic, realistic TikTok analytics graph, as perfect as possible, from the owner entered dates and quantities. '
+          .'Return ONLY JSON {"points":[{"label":"...","value":123}]} with exactly '.$target.' points. '
+          .'Rules: preserve every entered point that has a non-empty label EXACTLY (same label, same value) in the same order; inserted points between them must have label "" (empty) so only first/last entered dates show; never invent dates. '
+          .'Shape must look organic like real views/likes/shares/saves growth: smooth overall trend matching entered quantities, small natural ups and downs, no straight lines, no wild spikes. '
+          .($kind==='retention'?'Retention: start near 100%, steep early drop, then flatten; values 0-100, labels are seconds. ':'')
+          .($kind==='likes_series'?'Likes timing: rise to a peak then fall; values 0-100, labels are seconds. ':'')
+          .'Graph kind: '.$kind.'. Context: '.json_encode($context).'. Entered points: '.json_encode($points);
+        $body = json_encode(['contents'=>[['parts'=>[['text'=>$prompt]]]],
+            'generationConfig'=>['responseMimeType'=>'application/json','temperature'=>0.35,'maxOutputTokens'=>2048]]);
+        $http = $http ?? function (string $url, string $body): array {
+            $ch=curl_init($url); curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>20,
+              CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body,
+              CURLOPT_HTTPHEADER=>['Content-Type: application/json','x-goog-api-key: '.self::apiKey()]]);
+            $raw=curl_exec($ch); $code=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE); curl_close($ch);
+            return [$code,$raw===false?'':(string)$raw];
+        };
+        try { [$code,$raw]=$http(self::ENDPOINT,$body); } catch (Throwable $e) { return ['source'=>'local','points'=>$local]; }
+        if ($code<200||$code>=300) return ['source'=>'local','points'=>$local];
+        $env=json_decode((string)$raw,true);
+        $text=$env['candidates'][0]['content']['parts'][0]['text']??null;
+        if(!is_string($text)) return ['source'=>'local','points'=>$local];
+        $text=preg_replace('/^```(?:json)?\s*/i','',trim($text)); $text=preg_replace('/\s*```$/','',$text);
+        $data=json_decode(trim($text),true);
+        $pts=[];
+        foreach (($data['points']??[]) as $p) { $v=self::parseQty278($p['value']??''); if($v===null) continue;
+            $pts[]=['label'=>trim((string)($p['label']??'')),'value'=>round($v,2)]; }
+        if (count($pts)<8) return ['source'=>'local','points'=>$local];
+        // entered first/last labelled dates always win (fix276)
+        $lab=array_values(array_filter($points,fn($p)=>trim((string)($p['label']??''))!==''));
+        if($lab){$pts[0]['label']=trim((string)$lab[0]['label']);$pts[count($pts)-1]['label']=trim((string)$lab[count($lab)-1]['label']);}
+        if(in_array($kind,['retention','likes_series'],true)) foreach($pts as &$p)$p['value']=max(0,min(100,$p['value']));
+        return ['source'=>'gemini','points'=>$pts];
+    }
 }

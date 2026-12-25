@@ -433,6 +433,27 @@ if ($path === '/api/permanent-videos' && $method === 'GET') {
     echo json_encode(['ok' => true] + FeedWarmupService::permanentVideoUrls($wid));
     exit;
 }
+if ($path === '/api/auto-fill-graph' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    $body = json_decode((string)file_get_contents('php://input'), true);
+    header('Content-Type: application/json'); header('Cache-Control: no-store');
+    if (!is_array($body) || !Csrf::check($body['csrf'] ?? null)) {
+        http_response_code(419); echo json_encode(['ok'=>false,'error'=>'csrf']); exit;
+    }
+    $kind = preg_replace('/[^a-z0-9_]/', '', strtolower((string)($body['kind'] ?? 'series')));
+    $points = [];
+    foreach (array_slice(is_array($body['points'] ?? null) ? $body['points'] : [], 0, 60) as $p) {
+        if (is_array($p)) $points[] = ['label'=>substr(trim((string)($p['label'] ?? '')),0,40),
+            'value'=>substr(trim((string)($p['value'] ?? '')),0,30)];
+    }
+    $context = [];
+    foreach (array_slice(is_array($body['context'] ?? null) ? $body['context'] : [], 0, 20, true) as $k=>$v) {
+        if (is_scalar($v)) $context[substr((string)$k,0,40)] = substr((string)$v,0,120);
+    }
+    $r = GeminiClient::autoFillGraph($kind ?: 'series', $points, $context);
+    echo json_encode(['ok'=>true,'source'=>$r['source'],'points'=>$r['points']]);
+    exit;
+}
 if ($path === '/dashboard') {
     admin_gate('dashboard_enabled', 'Studio Panel');
     $counts = BoardService::counts($wid);
