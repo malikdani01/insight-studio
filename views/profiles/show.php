@@ -386,6 +386,9 @@ $tempCls = function (string $field) use ($tempFields): string {
             <button type="button" class="pf-player-rail-item pf-player-heart<?= !empty($m['liked']) ? ' pf-player-heart-liked' : '' ?>" aria-label="Like video"><span class="pf-player-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="pf-player-rail-likes"><?= e($m['likes']) ?></span></button>
             <button type="button" class="pf-player-rail-item fx-comments-open" aria-label="View comments" data-comments="<?= e(json_encode($m['commentsSample'] ?? [])) ?>" data-comments-count="<?= (int)$m['commentsRaw'] ?>" data-video-key="<?= e((string)($m['videoKey'] ?? $si)) ?>"><span class="pf-player-rail-ico tk-ico-comment" aria-hidden="true"></span><span class="pf-player-rail-comments<?= (int)$m['commentsRaw'] <= 0 ? ' fx-add-first' : '' ?>"><?= e(((int)$m['commentsRaw'] <= 0) ? 'Add 1st' : $m['comments']) ?></span></button>
             <button type="button" class="pf-player-rail-item pf-player-bookmark<?= !empty($m['saved']) ? ' pf-player-bookmark-saved' : '' ?>" aria-label="Save video"><span class="pf-player-rail-ico tk-ico-bookmark" aria-hidden="true"></span><span class="pf-player-rail-saves"><?= e($m['saves']) ?></span></button>
+            <?php /* fix295: new TikTok player - share rail mein (three dots gaya), Home/Friends wala hi share icon + count. */ ?>
+            <button type="button" class="pf-player-rail-item pf-player-share" aria-label="Share video"><span class="pf-player-rail-ico tk-ico-share" aria-hidden="true"><img src="/assets/img/rail-share-real.png" alt=""></span><span class="pf-player-rail-shares"><?= e(((int)$m['sharesRaw'] <= 0) ? 'Share' : $m['shares']) ?></span></button>
+            <?php if ($hasDisc): ?><span class="pf-player-disc pf-player-rail-disc pf-player-disc-img" style="background-image:url(&quot;<?= e(str_replace('"', '', (string)$m['musicCover'])) ?>&quot;)" aria-hidden="true"></span><?php endif; ?>
           </div>
           <button type="button" class="pf-player-play" aria-label="Play video" hidden><svg viewBox="0 0 32 38" aria-hidden="true"><path d="M3 2 L29 19 L3 36 Z"/></svg></button>
           <span class="pf-player-big-heart" hidden><svg class="pf-player-big-heart-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg><svg class="pf-player-big-heart-front" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6.5 16.8 3 13.8 3 9.9 3 7 5.2 5 7.8 5c1.7 0 3.2.9 4.2 2.3C13 5.9 14.5 5 16.2 5 18.8 5 21 7 21 9.9c0 3.9-3.5 6.9-9 10.6z"/></svg></span>
@@ -394,10 +397,9 @@ $tempCls = function (string $field) use ($tempFields): string {
         </div>
         <div class="pf-player-panel">
           <button type="button" class="pf-player-repost"<?= empty($m['repostPill']) ? ' hidden' : '' ?>>🔁 Repost to followers</button>
-          <button type="button" class="pf-player-panel-more" aria-label="More options"></button>
           <p class="pf-player-who"><b><?= e($pfDisplayName) ?></b><span class="pf-player-who-dim"><?= e($whoDim) ?></span></p>
-          <div class="pf-player-caption-wrap<?= $discInCaption ? ' pf-player-caption-wrap--disc' : '' ?>"><p class="pf-player-caption"><?= e($m['title']) ?></p><?php if ($discInCaption): ?><span class="pf-player-disc pf-player-disc-img" style="background-image:url(&quot;<?= e(str_replace('"', '', (string)$m['musicCover'])) ?>&quot;)"></span><?php endif; ?></div>
-          <?php if ($hasAuthor): ?><div class="pf-player-music"><span class="pf-player-music-note">♫</span><span class="pf-player-music-title"><?= e($m['music']) ?></span><span class="pf-player-disc<?= $hasDisc ? ' pf-player-disc-img' : '' ?>"<?php if ($hasDisc): ?> style="background-image:url(&quot;<?= e(str_replace('"', '', (string)$m['musicCover'])) ?>&quot;)"<?php endif; ?>></span></div><?php endif; ?>
+          <div class="pf-player-caption-wrap"><p class="pf-player-caption"><?= e($m['title']) ?></p></div>
+          <?php if ($hasAuthor): ?><div class="pf-player-music"><span class="pf-player-music-note">♫</span><span class="pf-player-music-title"><?= e($m['music']) ?></span></div><?php endif; ?>
           <div class="pf-player-progress"><div class="pf-player-progress-fill"></div><span class="pf-player-progress-knob"></span></div>
           <div class="pf-player-bottom">
             <span class="pf-player-stats"><span class="pf-player-stat"><svg class="pf-player-stat-play" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 1.2 L9 6 L1 10.8 Z" fill="currentColor"/></svg> <b><?= e($m['views']) ?></b></span><span class="pf-player-stat"><img class="pf-player-stat-ico" src="/assets/img/stats-share-real.png" alt="" aria-hidden="true"> <b><?= e($m['shares']) ?></b></span></span>
@@ -783,8 +785,15 @@ $tempCls = function (string $field) use ($tempFields): string {
   function setupMore(st) {
     var captionEl = st.captionEl;
     if (!captionEl) return;
-    var old = captionEl.querySelector('.pf-player-caption-more');
-    if (old) old.remove();
+    // fix295: real new player caption ~308 CSS wide, dusri line ke
+    // aakhir mein grey '...more' visible (ours full text fit ho jata
+    // tha, more nahi aata tha). Text truncate karke more lagao,
+    // tap par full wapas. Editor save ke baad naya text hi full hai
+    // (truncated state flag se pehchante hain).
+    if (captionEl.dataset.fxTrunc !== '1') captionEl.dataset.fxFull = captionEl.textContent;
+    var full = captionEl.dataset.fxFull || '';
+    captionEl.dataset.fxTrunc = '';
+    captionEl.textContent = full;
     captionEl.classList.remove('pf-player-caption-full');
     requestAnimationFrame(function () {
       if (captionEl.scrollHeight > captionEl.clientHeight + 2) {
@@ -793,10 +802,21 @@ $tempCls = function (string $field) use ($tempFields): string {
         more.textContent = '...more'; // fix93: real shows three dots, not ellipsis glyph
         more.addEventListener('click', function (ev) {
           ev.stopPropagation();
+          captionEl.dataset.fxTrunc = '';
+          captionEl.textContent = full;
           captionEl.classList.add('pf-player-caption-full');
-          more.remove();
         });
+        var chars = Array.from(full);
+        var lo = 0, hi = chars.length;
+        while (lo < hi) {
+          var mid = Math.ceil((lo + hi) / 2);
+          captionEl.textContent = chars.slice(0, mid).join('').replace(/\s+$/, '');
+          captionEl.appendChild(more);
+          if (captionEl.scrollHeight > captionEl.clientHeight + 2) hi = mid - 1; else lo = mid;
+        }
+        captionEl.textContent = chars.slice(0, lo).join('').replace(/\s+$/, '');
         captionEl.appendChild(more);
+        captionEl.dataset.fxTrunc = '1';
       }
     });
   }

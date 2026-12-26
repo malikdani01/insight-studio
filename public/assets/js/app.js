@@ -4666,7 +4666,7 @@ try { window.__fxPtrInit(); } catch (e) {}
   document.addEventListener('fx:page', function () { setOpen(false); });
 })();
 
-/* fix146 player three-dots Send to sheet: slide up, video/scrim/X
+/* fix295 player share Send to sheet (fix146 three-dots wala): slide up, video/scrim/X
    click slide down, Analytics icon current slide ki video analytics. */
 (function () {
   if (typeof document === 'undefined') return;
@@ -4684,7 +4684,7 @@ try { window.__fxPtrInit(); } catch (e) {}
     if (scrim) scrim.tabIndex = open ? 0 : -1;
   }
   document.addEventListener('click', function (e) {
-    var more = e.target.closest && e.target.closest('.pf-player-panel-more');
+    var more = e.target.closest && e.target.closest('.pf-player-share');
     if (more) { setOpen(true, more.closest('.pf-player-slide')); return; }
     if (e.target.closest && (e.target.closest('.pf-sendto-scrim') || e.target.closest('.pf-sendto-x'))) setOpen(false);
   });

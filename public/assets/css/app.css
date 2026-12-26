@@ -4468,3 +4468,20 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .tk-nav-item:nth-child(5) svg{width:22px;height:22px}
 .pf-create-main,.tk-create-dark-main{left:3.9px;right:3.9px;border-radius:8.5px}
 .pf-create-edge,.tk-create-dark-edge{width:39.6px;border-radius:8.5px}
+
+/* fix295 profile player new TikTok (real 100143 vs ours 100142,
+   899x2048 scale2.288): rail mein three dots ki jagah share icon+count
+   (Home/Friends wala rail-share-real.png), disc caption se rail mein
+   share ke neeche (real disc 41.5 wide, avatar 41.6 exact, heart ink
+   28.5/25.8, comment 28/27.6, bookmark 28/24.1, share ink 28/25.8,
+   pitch real 59-61 vs ours 61.3 -> gap 14.5). Caption real text
+   ~308 wide dusri line '...more' (ours 332 full fit) -> padding-right
+   64. Search ink real x355-375.5 vs ours 351-371.6 -> right 13.
+   Who/caption/stats/pill sizes measured exact, untouched. Boost
+   banner real mein promo hai, add NAHI kiya (user kahe to). */
+.pf-player-rail{gap:14.5px}
+.pf-player-share{background:none;border:0;padding:0;cursor:pointer}
+.pf-player-rail-disc{position:static;width:41.6px;height:41.6px;margin:0;flex:none}
+.pf-player-caption{padding-right:64px}
+.pf-player-music{padding-right:64px}
+.pf-player-search{right:13px}
