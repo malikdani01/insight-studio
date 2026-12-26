@@ -4730,3 +4730,22 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    trending texts (show.php + app.js same list/hash). */
 .pf-thought-bubble{right:.4px;max-width:100px;padding:9.5px 12.5px;border-color:#e7e7e7;border-radius:19px;box-shadow:0 1px 4px rgba(0,0,0,.05);color:#858585;font-size:13.5px;font-weight:400;letter-spacing:-.1px;line-height:16.5px}
 .pf-thought-bubble::after{border-color:#e7e7e7}
+
+/* fix317 TikTok Studio button text font exact (user: text ka font
+   exact correct kro, icon mat chhero). Real 02-11 vs ours 02-15
+   (899x2048 scale2.288): pill dono ~118x29.3 CSS, text offset
+   pill-left se dono 58shot exact. Real text ink x95-283 y627-649
+   = 189x23shot (82.6x10.1 CSS), stroke runs zyada tar 4shot,
+   core px thr80/100/120/150/180 = 1251/1302/1400/1566/1689.
+   Ours phone x91-277 y615-636 = 187x22shot, stroke 3-4shot,
+   core 1050/1195/1349/1567/1727 — size taqreeban exact lekin
+   core halka/patla, edges blurry (fix303 erosion + button PNG
+   URL unversioned honay se phone par purani cached PNG thi).
+   Fix: sirf composite PNG text region (x125-570,y40-115) par
+   gamma1.55 + contrast stretch40-210 curve — core real jitna
+   dark, halo nahi barhta. Shot-scale (270x67) sim ab
+   1252/1337/1385/1550/1678, w188 h21-23, stroke runs 4.
+   Icon x<120 byte-identical, pill border/size/position
+   untouched. Button img + SW precache ab ?v=322 versioned
+   taake phone nayi PNG le (pehle unversioned thi). Koi CSS
+   rule change nahi, sirf CACHE/asset ?v=322. */
