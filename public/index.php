@@ -192,8 +192,9 @@ if ($method === 'GET' && session_status() === PHP_SESSION_ACTIVE
 // ---------- Public routes ----------
 if ($path === '/manifest.webmanifest') {
     // fix261: splash-only device variants. Launcher icons (192/320)
-    // bilkul locked; sirf 512 splash icon Redmi 12 par bara ratio
-    // leta hai. Samsung A32/default current exact chota splash.
+    // bilkul locked. fix323: default 512 splash bhi bara exact ratio
+    // (ink 259/512) — device detection fail ho tab bhi splash bara,
+    // chota wala variant khatam. Redmi variant same artwork.
     $device = (string)($_GET['device'] ?? '');
     if ($device === '') {
         $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
@@ -205,7 +206,7 @@ if ($path === '/manifest.webmanifest') {
     $manifest = json_decode((string)file_get_contents(__DIR__ . '/manifest.webmanifest'), true);
     if ($device === 'redmi12' && is_array($manifest)) {
         foreach ($manifest['icons'] as &$icon) {
-            if (($icon['sizes'] ?? '') === '512x512') $icon['src'] = '/app-icons/icon-splash-redmi12-512.png?v=327'; // fix322 versioned, purani cache na aaye
+            if (($icon['sizes'] ?? '') === '512x512') $icon['src'] = '/app-icons/icon-splash-redmi12-512.png?v=328'; // fix322 versioned, purani cache na aaye
         }
         unset($icon);
     }
@@ -1300,7 +1301,7 @@ if (preg_match('#^/v/(\d+)/(\d+)$#', $path, $m) && $method === 'GET') {
         . '.dots{display:flex;gap:1px}.dots i{width:10px;height:10px;border-radius:50%;animation:sw .55s ease-in-out infinite}'
         . '.dots i:nth-child(1){background:#25f4ee}.dots i:nth-child(2){background:#fe2c55;animation-delay:.27s}'
         . '@keyframes sw{0%,100%{transform:scale(.85)}50%{transform:scale(1.15)}}</style></head>'
-        . '<body><div class="sp"><img src="/app-icons/icon-splash-512.png" alt="TikTok">'
+        . '<body><div class="sp"><img src="/app-icons/icon-splash-512.png?v=328" alt="TikTok">'
         . '<div class="dots"><i></i><i></i></div></div>'
         . '<script>setTimeout(function(){location.replace(' . json_encode($target) . ')},900);</script>'
         . '</body></html>';
