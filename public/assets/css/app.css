@@ -4716,3 +4716,17 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 /* fix314 friends active full fill (user phone 02:06 Friends selected lekin body outline thi; heads pehle se filled r4.9/3.6, ab body bhi filled silhouette: main dome outer bbox outline jitna x0.35-16.05 peak11.35 bottom19.75, small dome x14.9-23.65; inactive outline, Profile/Inbox/badge barqarar, label .on bold white pehle se, koi CSS rule change nahi, sirf CACHE/asset ?v=319) */
 
 /* fix315 profile nav head circle little bit chota (user: head circle just thora sa chota; ON r5.9->5.6, OFF r4.82->4.52 stroke2.15 outer5.9->5.6, centre cx11.89 cy7.21 same, body/label/Friends/Inbox/badge barqarar, koi CSS rule change nahi, sirf CACHE/asset ?v=320) */
+
+/* fix316 avatar bubble exact dobara (real 02-11 Spill the tea,
+   899x2048 scale2.288): bubble x642-861 y229-315 shot =
+   95.7x37.6 CSS, right edge avatar right (862) se 1shot andar,
+   text ink x671-831 y255-282 = 69.9 wide, cap ~9.2, core
+   132-138 -> #858585, side pad ~12.7. Font 15 -> 13.5/400,
+   line-height16.5, padding9.5x12.5 (height37.5), radius19,
+   border #e7e7e7 (real border ~234), shadow halka. Width
+   max-content auto-fit cap100, lamba text 2 lines wrap real
+   jaisa; tail dots barqarar, border rang bubble jaisa.
+   Text har 25min (1500s bucket) randomly change, chotay
+   trending texts (show.php + app.js same list/hash). */
+.pf-thought-bubble{right:.4px;max-width:100px;padding:9.5px 12.5px;border-color:#e7e7e7;border-radius:19px;box-shadow:0 1px 4px rgba(0,0,0,.05);color:#858585;font-size:13.5px;font-weight:400;letter-spacing:-.1px;line-height:16.5px}
+.pf-thought-bubble::after{border-color:#e7e7e7}
