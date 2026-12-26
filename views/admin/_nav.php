@@ -71,24 +71,31 @@ foreach ($admGroups as $admItems) foreach ($admItems as $admIt)
   <?php endforeach; ?>
 </nav>
 <script>
-(function(){var b=document.getElementById('admBurger'),s=document.getElementById('admSide'),
-c=document.getElementById('admClose'),sc=document.getElementById('admScrim');
-if(!b||!s||!sc)return;
-function open(){s.classList.add('open');sc.hidden=false;requestAnimationFrame(function(){sc.classList.add('show')});
-b.setAttribute('aria-expanded','true');document.body.style.overflow='hidden';}
-function close(){s.classList.remove('open');sc.classList.remove('show');
-b.setAttribute('aria-expanded','false');document.body.style.overflow='';
-setTimeout(function(){if(!s.classList.contains('open'))sc.hidden=true;},260);}
-b.addEventListener('click',open);
-if(c)c.addEventListener('click',close);
-sc.addEventListener('click',close);
+/* fix332: sidebar sirf three-lines (burger) click par open, page
+   select / cross (X) / bahir click / Escape par close. Document
+   delegation + guard: SPA soft-nav ke baad naya _nav DOM aaye to
+   bhi burger/cross kaam karein (inline script dobara nahi chalta). */
+(function(){if(window.__admNavBound)return;window.__admNavBound=true;
+function side(){return document.getElementById('admSide');}
+function open(){var s=side(),sc=document.getElementById('admScrim'),
+b=document.getElementById('admBurger');if(!s)return;
+s.classList.add('open');if(sc){sc.hidden=false;sc.classList.add('show');}
+if(b)b.setAttribute('aria-expanded','true');document.body.style.overflow='hidden';}
+function close(){var s=side(),sc=document.getElementById('admScrim'),
+b=document.getElementById('admBurger');if(s)s.classList.remove('open');
+if(sc){sc.classList.remove('show');sc.hidden=true;}
+if(b)b.setAttribute('aria-expanded','false');document.body.style.overflow='';}
+document.addEventListener('click',function(e){
+if(e.target.closest('#admBurger')){open();return;}
+if(e.target.closest('#admClose')||e.target.closest('#admScrim')){close();return;}
+var s=side();if(s&&s.classList.contains('open')&&e.target.closest('#admSide a'))close();});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
-s.querySelectorAll('a').forEach(function(a){a.addEventListener('click',close);});
-var q=document.getElementById('admSearch');
-if(q){q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();
+document.addEventListener('input',function(e){
+if(!e.target.closest||!e.target.closest('#admSearch'))return;
+var s=side();if(!s)return;var v=e.target.value.trim().toLowerCase();
 s.querySelectorAll('.adm-menu a').forEach(function(a){
 a.style.display=(!v||a.textContent.toLowerCase().indexOf(v)>-1)?'':'none';});
-s.querySelectorAll('.adm-group').forEach(function(g){g.style.display=v?'none':'';});});}
+s.querySelectorAll('.adm-group').forEach(function(g){g.style.display=v?'none':'';});});
 /* fix331: count-up animation khatam (user order). */
 })();
 </script>

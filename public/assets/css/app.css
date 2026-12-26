@@ -5296,3 +5296,17 @@ body:has(.adm-side)::before,body:has(.adm-hero)::before{
   animation:none!important;transition:none!important}
 body:has(.adm-side) .app>*{opacity:1;transform:none}
 .adm-bar i,.adm-progress i{transform:none}
+
+/* fix332: admin sidebar sirf three-lines click par open (user
+   2026-12-27). Wajah: fix331 ka .app>*{transform:none} sidebar ka
+   translateX(-105%) override kar raha tha, sidebar hamesha open
+   dikhta tha aur cross se hide nahi hota tha. Ab closed = screen
+   se bahir + visibility hidden, .open = visible; page select /
+   cross / bahir click par JS .open hata deta hai. Animation band
+   barqarar (transition none fix331 se). Desktop par sidebar
+   hamesha fixed jaisa pehle tha. User panel untouched. */
+body:has(.adm-side) .adm-side{transform:translateX(-105%);visibility:hidden}
+body:has(.adm-side) .adm-side.open{transform:translateX(0);visibility:visible}
+.adm-scrim[hidden]{display:none!important}
+@media(min-width:900px){
+  body:has(.adm-side) .adm-side{transform:translateX(0);visibility:visible}}
