@@ -4714,3 +4714,5 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 /* fix313 friends body curve little bit kam (minimum step): main arc peak y12->12.3, height 6.8->6.5; small arc y13.4->13.6, height 5.4->5.2; endpoints/heads/stroke1.9/badge/Profile/Inbox barqarar, koi CSS rule change nahi, sirf CACHE/asset ?v=318 */
 
 /* fix314 friends active full fill (user phone 02:06 Friends selected lekin body outline thi; heads pehle se filled r4.9/3.6, ab body bhi filled silhouette: main dome outer bbox outline jitna x0.35-16.05 peak11.35 bottom19.75, small dome x14.9-23.65; inactive outline, Profile/Inbox/badge barqarar, label .on bold white pehle se, koi CSS rule change nahi, sirf CACHE/asset ?v=319) */
+
+/* fix315 profile nav head circle little bit chota (user: head circle just thora sa chota; ON r5.9->5.6, OFF r4.82->4.52 stroke2.15 outer5.9->5.6, centre cx11.89 cy7.21 same, body/label/Friends/Inbox/badge barqarar, koi CSS rule change nahi, sirf CACHE/asset ?v=320) */
