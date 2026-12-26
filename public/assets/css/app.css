@@ -4618,3 +4618,18 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    8.3->14, width 10.5->11.5, height 6.1->6.5, margin-left 3.5->2.6.
    Naam bilkul untouched. */
 .pf-name-caret{width:11.5px;height:6.5px;margin-left:2.6px;vertical-align:14px}
+
+/* fix306: add-friends icon dobara check (real 100161 vs ours phone
+   100162, 899x2048 scale 2.288). Real ink x713-760 y122-167 shot =
+   20.98x20.1 CSS, darkpx<100=607. Current pf-add-friends.png
+   (192x184, fix298 tight real crop) CSS 20.98x20.1 par simulated
+   render 48x46 shot: ink 48x46, darkpx 596, saara ink real ink ke
+   andar, mean abs diff 4.3 — shape/stroke/size exact hai. Lekin
+   phone par ink 46x42, darkpx 434, x720 se shuru: purana icon
+   chal raha tha. Wajah: icon URL unversioned tha aur .htaccess
+   image/png ko 1 saal expiry deta hai, SW precache bhi HTTP cache
+   se purani PNG utha leta tha — fix298/299 ke naye header icons
+   phone tak pahunche hi nahi. Fix: chaaron header icons
+   (pf-edit/pf-calendar/pf-add-friends/pf-menu) preload+img+SW
+   precache mein ?v=311 versioned, CACHE/asset v311. Icon artwork,
+   size, position bilkul untouched. */
