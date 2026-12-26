@@ -159,7 +159,7 @@ $tempCls = function (string $field) use ($tempFields): string {
           </div>
           <div class="pf-user-in"><span>@</span><input class="pf-in<?= $tempCls('username') ?>" type="text" name="username" value="<?= e($f['username']) ?>" placeholder="username" aria-label="Username"></div>
         <?php else: ?>
-          <h1 class="pf-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if (!empty($p['verified'])): ?> <svg class="pf-verified" viewBox="0 0 24 24" aria-label="Verified account" role="img"><circle cx="12" cy="12" r="12" fill="#20d5ec"/><path d="M5.6 11.6l4.4 4.3 7.6-7.8" fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg><?php endif; ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></h1>
+          <h1 class="pf-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if (!empty($p['verified'])): ?> <svg class="pf-verified" viewBox="0 0 24 24" aria-label="Verified account" role="img"><circle cx="12" cy="12" r="12" fill="#20d5ec"/><path d="M5.6 11.6l4.4 4.3 7.6-7.8" fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg><?php endif; ?><span class="pf-name-caret" aria-hidden="true">▾</span></h1>
           <p class="pf-user">@<?= e($f['username']) ?></p>
         <?php endif; ?>
         <div class="pf-counts">
@@ -174,7 +174,7 @@ $tempCls = function (string $field) use ($tempFields): string {
         <?php else: ?>
           <span class="pf-avatar pf-avatar-fallback"><?= e(mb_strtoupper(mb_substr($f['display_name'] !== '' ? $f['display_name'] : $f['username'], 0, 1))) ?></span>
         <?php endif; ?>
-        <span class="pf-plus" aria-hidden="true">+</span>
+        <span class="pf-plus" aria-hidden="true">+</span><?php if (!$edit): ?><span class="pf-thought-bubble" aria-hidden="true">What's good?</span><?php endif; ?>
       </div>
     </div>
     <?php if ($edit): ?>

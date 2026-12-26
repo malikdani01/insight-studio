@@ -22,8 +22,6 @@ $ownAvatar = $ownAvatar ?? '';
 <div class="tk-feed" data-tk-feed>
   <header class="tk-feed-top">
     <nav class="tk-top-tabs" aria-label="Feed tabs">
-      <a href="/home?tab=stem" class="<?= $tab === 'stem' ? ' on' : '' ?>">STEM</a>
-      <a href="/home?tab=community" class="<?= $tab === 'community' ? ' on' : '' ?>">Community</a>
       <a href="/home?tab=nearby" class="<?= $tab === 'nearby' ? ' on' : '' ?>">Nearby</a>
       <a href="/home?tab=following" class="<?= $tab === 'following' ? ' on' : '' ?>">Following</a>
       <a href="/home?tab=foryou" class="<?= $tab === 'foryou' ? ' on' : '' ?>">For You</a>
@@ -44,7 +42,7 @@ $ownAvatar = $ownAvatar ?? '';
       <?php endforeach; ?>
     <?php endif; ?>
   </div>
-  <?php $navActive = 'home'; $navDark = true; $profileId = $profileId ?? null; /* navfix: Profile link target — /profiles/{id} when set, fetch form when no profile exists yet */ include APP_ROOT . '/views/feed/_nav.php'; ?>
+  <?php $navActive = 'home'; $navFriendsAvatar = $ownAvatar; $navDark = true; $profileId = $profileId ?? null; /* navfix: Profile link target — /profiles/{id} when set, fetch form when no profile exists yet */ include APP_ROOT . '/views/feed/_nav.php'; ?>
   <input type="hidden" id="tk-csrf" value="<?= e(Csrf::token()) ?>">
 </div>
 <?php include APP_ROOT . '/views/feed/_feedjs.php'; ?>
