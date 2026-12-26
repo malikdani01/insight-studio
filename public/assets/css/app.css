@@ -4608,3 +4608,13 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    (270x67 downscale) text ink thr100 1215 -> 1111 (-8.6%), thr150
    1511 -> 1360. Size/position/pill border untouched, koi CSS rule
    change nahi. */
+
+/* fix304: naam caret position exact (real 100161 vs ours phone 100162,
+   899x2048 scale 2.288). Real caret ink x400-423 y272-285 shot =
+   10.5x6.1 CSS, naam se gap 8 shot=3.5 CSS, caret bottom naam
+   baseline (y318) se 33 shot=14.4 CSS upar. Ours ink x398-418
+   y287-299: bottom baseline se sirf 8.7 CSS upar (6.6 CSS neeche),
+   ink width 9.2 (clip-path edges halke), gap 4.4. Fix: vertical-align
+   8.3->14, width 10.5->11.5, height 6.1->6.5, margin-left 3.5->2.6.
+   Naam bilkul untouched. */
+.pf-name-caret{width:11.5px;height:6.5px;margin-left:2.6px;vertical-align:14px}
