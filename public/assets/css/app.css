@@ -4554,3 +4554,23 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    ~28-29, left edge stays right-of-centre on the corner. Height 17,
    font 11/700, top -5, right -13, colour #fe2c55 unchanged. */
 .tk-nav-badge{box-sizing:border-box;min-width:17px;height:17px;padding:0 4.5px;font-size:11px;font-weight:700;line-height:17px;top:-5px;right:-13px;border-radius:999px;background:#fe2c55}
+
+/* fix301 player side rail position restore (user phone 01-03 vs real
+   100143, 899x2048 scale2.288): rail ~110-122 CSS too high. Root:
+   fix295 share+disc rail items + fix296 banner panel taller -> video
+   area shorter, rail bottom:11 anchored to video bottom, so whole
+   rail shifted up; disc sat mid-video instead of caption level.
+   Measured icon tops CSS real vs ours: avatar 438.3/328, heart
+   510.5/388.5, comment 569.5/448.9, bookmark 631.1/510.1, share
+   684.0/565.6, disc bottom 769.7/660.8. Right gap/sizes exact
+   (heart ink x348.3-377.2 both) untouched. Real avatar->heart gap
+   30.6 (ours 18.9), share count->disc gap 3.9 (ours 14.5).
+   Fix: rail bottom -97 (shift +108, disc overlays panel right at
+   caption level like real; video overflow visible so not clipped),
+   gap 13.5, avatar margin-bottom 17.1, disc margin-top -11.
+   Predicted: heart 510.2, disc bottom 769.5, avatar 438. Banner/
+   caption/bottom chain untouched. */
+.pf-player-video{overflow:visible}
+.pf-player-rail{bottom:-97px;gap:13.5px}
+.pf-player-rail-avatar{margin-bottom:17.1px}
+.pf-player-rail-disc{margin-top:-11px}
