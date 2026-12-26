@@ -4675,3 +4675,18 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .tk-bottomnav:not(.tk-bottomnav-dark) .tk-nav-item.on{color:#000;font-weight:600}
 .tk-nav-item:nth-child(4) svg,.tk-nav-item:nth-child(5) svg{width:24px;height:24px}
 .tk-nav-badge{top:-4.25px;right:-13.15px}
+
+/* fix309 nav Friends curve + badge proportion (real 100161 vs ours
+   phone 100162, 899x2048 scale2.288; Profile perfect untouched,
+   Inbox shape user clarification par bilkul untouched).
+   Friends real ink x243-297 y1955-1996: big head d23shot, small
+   d17, main body x244-276 top1982 bottom1996, small body x277-296
+   top1985 bottom1996. Fix308 cubic arcs bbox sahi lekin sides slim/
+   compress lagti theen. Ab elliptical arcs rx6.35/ry5.0 aur
+   rx4.96/ry4.4: curve fuller, body upar ki taraf lamba, endpoints/
+   bbox real opposite; heads outer size wohi, stroke2.15->2.2.
+   Badge real90 pill25.8x16.6; fix307 99+ font12/pad5.5 se red bg
+   zyada bara laga. Ab height16.4, font11.4, padding4.1,
+   letter-spacing-.55: pill ~27.9 wide real proportion, digit height
+   ~8.4, right edge687shot/top1940shot real opposite. */
+.tk-nav-badge{height:16.4px;line-height:16.4px;padding:0 4.1px;font-size:11.4px;letter-spacing:-.55px;top:-4.1px;right:-13.15px}
