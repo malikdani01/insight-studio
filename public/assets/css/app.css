@@ -4763,3 +4763,18 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    rotation/auto-fit fix316 barqarar. */
 .pf-thought-bubble{border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.06)}
 .pf-thought-bubble::after{left:12px;bottom:-6px;width:13px;height:13px;background:#fff;border:none;border-right:1px solid #e7e7e7;border-bottom:1px solid #e7e7e7;border-radius:0 0 4px 0;transform:rotate(48deg) skew(6deg,6deg);box-shadow:none}
+
+/* fix319 bubble tail curved (user: tail ko curved kro; real image
+   100180 zoom: tail pointed nahi, gol curved lobe hai — bubble
+   bottom se neeche chota half-ellipse nub, sides concave notch,
+   bottom fully curved. Measure crop 308x127 scale~2.67: lobe
+   x~64-104 (bubble-left32 se ~12 CSS), width ~40crop=15 CSS,
+   bubble bottom y~106 se tip y~120 = depth ~5.2 CSS.
+   Fix318 rotated square straight/pointed tha. Ab ::after
+   15x10.5 ellipse (border-radius:50%), bottom:-5.25 taake
+   center bubble bottom par, neeche wala half curved lobe,
+   upar wala half z-index:-1 se bubble background ke peeche
+   hidden (andar koi line nahi). Border #e7e7e7 1px, left
+   11.5 real opposite. Bubble pill/text/font/25min rotation/
+   auto-fit sab barqarar, sirf tail curve.) */
+.pf-thought-bubble::after{left:11.5px;bottom:-5.25px;width:15px;height:10.5px;background:#fff;border:1px solid #e7e7e7;border-radius:50%;transform:none;box-shadow:none;z-index:-1}
