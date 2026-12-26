@@ -4574,3 +4574,28 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-player-rail{bottom:-97px;gap:13.5px}
 .pf-player-rail-avatar{margin-bottom:17.1px}
 .pf-player-rail-disc{margin-top:-11px}
+
+/* fix302 banner text/icon + position chain exact (real 100157 vs ours
+   phone 100158, 899x2048 scale2.288): bg dono #242424 exact, text/
+   flame/chev core safed #fff dono — farq size/boldness tha. Real text
+   cap 21shot=9.2, ink/char 114 vs ours 77, same-text real pehle wrap
+   (100146 line1 x75-722, ours x77-785 boost.Spend samet), text ink
+   x32.8 vs ours 33.7, bands pitch 34shot=14.9 exact rakha. Flame ink
+   real 12.7x14.4 x13.6 n637 vs ours 11.4x12.2 x14.4 n443; chev real
+   6.6x11.4 x373.8-379.9 n131 vs ours 5.2x10.1 x374.2-379.0 n96.
+   Chain: who real722.6/ours713.9, caption752.3/743.2, banner
+   794.3-846.3/785.6-838.0 (h52 dono exact), pill top852.9/848.5,
+   bottom text863.4/859.0 — who->banner gap exact tha, excess banner
+   ke neeche tha: insights vertical margins 4.1+4.1 + padding-bottom
+   6.9. Margins 0 + padding 6.3 = panel -8.8: who/caption/banner
+   +8.8 real par, pill/bottom +4.7 real par, progress banner bottom
+   edge par, pill gap ~6.6, screen bottom gap ~6.3. Rail absolute
+   position fix301 wali barqarar: video area +8.8 taller honay par
+   rail bottom offset -97 -> -105.8 compensate, icons wahin rahenge. */
+.pf-player-boost{gap:5.6px;padding:0 12.6px 0 12.6px}
+.pf-player-boost-flame{width:13.7px;height:16.5px}
+.pf-player-boost-text{padding-right:14px;font-size:13px;line-height:14.9px;font-weight:500;letter-spacing:.45px;color:#fff}
+.pf-player-boost-chev{width:6.6px;height:11.4px}
+.pf-player-panel{padding-bottom:calc(6.3px + env(safe-area-inset-bottom,0px))}
+.pf-player-insights{margin-top:0;margin-bottom:0}
+.pf-player-rail{bottom:-105.8px}
