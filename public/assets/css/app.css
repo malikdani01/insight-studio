@@ -4414,3 +4414,17 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-tab-ic-heart{width:20.1px;height:18.4px}
 .pf-thought-bubble{width:99px;min-height:57px;border-radius:18px}
 .pf-thought-bubble::after{left:15px;bottom:-7px;width:12px;height:12px;border:1px solid #eee;border-radius:50%;transform:none;box-shadow:-13px 10px 0 -3.5px #fff}
+
+/* fix290 avatar/nav plus exact (real 100134 vs ours phone, 899x2048
+   scale2.288): avatar cyan disc 54shot=23.6 CSS #15ccf4, white ring
+   ~2.2, plus arm 28shot=12.2 thickness 4shot=1.75; ours disc 63shot
+   teal #27d0d5, plus 40shot thickness 8shot. Nav plus arm 29shot=12.7
+   thickness 3shot=1.3, cyan #23d6ec pink #fb2d6e main #161823;
+   ours thickness 6shot, #25f4ee/#fe2c55/black. */
+.pf-plus{width:28px;height:28px;right:0;bottom:2px;background:#15ccf4;border:2.2px solid #fff;font-size:0;padding-bottom:0;box-sizing:border-box}
+.pf-plus::before,.pf-plus::after{content:"";position:absolute;left:50%;top:50%;background:#fff;border-radius:.4px;transform:translate(-50%,-50%)}
+.pf-plus::before{width:12.2px;height:1.8px}
+.pf-plus::after{width:1.8px;height:12.2px}
+.pf-create-cyan,.tk-create-dark-cyan{background:#23d6ec}
+.pf-create-pink,.tk-create-dark-pink{background:#fb2d6e}
+.tk-create-dark-main{background:#161823}
