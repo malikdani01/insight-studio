@@ -407,13 +407,13 @@
 // fix274: daily15 pool 95 European + any-video candidate + materialize file + state backup - v280.
 // fix275: daily15 reuse/fetch sirf naye accounts, kal walay fallback only + new/overlap diagnostics - v281.
 // fix276: last labelled date axis par hamesha, stale x_end override khatam - v282.
-const CACHE = 'insight-studio-v322';
+const CACHE = 'insight-studio-v323';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=322',
-  '/assets/js/app.js?v=322',
+  '/assets/css/app.css?v=323',
+  '/assets/js/app.js?v=323',
   '/app-icons/icon-192.png',
   '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
@@ -423,13 +423,13 @@ const SHELL = [
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
   '/app-icons/splash.jpg',
-  '/assets/img/pf-edit.png?v=322',
-  '/assets/img/pf-calendar.png?v=322',
-  '/assets/img/pf-add-friends.png?v=322',
-  '/assets/img/pf-menu.png?v=322',
+  '/assets/img/pf-edit.png?v=323',
+  '/assets/img/pf-calendar.png?v=323',
+  '/assets/img/pf-add-friends.png?v=323',
+  '/assets/img/pf-menu.png?v=323',
   '/assets/img/pf-menu-drawer-real.jpg',
   '/assets/img/pf-player-sendto-real.jpg',
-  '/assets/img/pf-studio-btn2.png?v=322',
+  '/assets/img/pf-studio-btn2.png?v=323',
   '/assets/img/pa-info-real-v3.png',
   '/assets/img/inbox-head-real.jpg',
   '/assets/img/inbox-list-real.jpg',

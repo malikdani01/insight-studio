@@ -4749,3 +4749,17 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    untouched. Button img + SW precache ab ?v=322 versioned
    taake phone nayi PNG le (pehle unversioned thi). Koi CSS
    rule change nahi, sirf CACHE/asset ?v=322. */
+
+/* fix318 bubble shape design exact (user image 100180 Spill the tea
+   crop 308x127): bubble x32-286 y15-116 crop = 254x101, scale
+   ~2.67 crop-px/CSS vs hamara 95.7x37.6. Compare image
+   100179 (ours Tea time vs real Spill the tea) zoom: real
+   zyada rounded pill hai, humara zyada rectangular lagta tha
+   — radius full pill 999px. Tail: neeche-left
+   chota pointed curved nub, tip ~x68 y121 crop = bubble-left se
+   ~13.5 CSS, bottom se ~2-4 CSS neeche; puranay round dots
+   (fix289) hata diye. Border #e7e7e7 1px, shadow halka neeche
+   (0 2px 6px rgba(0,0,0,.06)) image jaisa. Text/font/25min
+   rotation/auto-fit fix316 barqarar. */
+.pf-thought-bubble{border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.06)}
+.pf-thought-bubble::after{left:12px;bottom:-6px;width:13px;height:13px;background:#fff;border:none;border-right:1px solid #e7e7e7;border-bottom:1px solid #e7e7e7;border-radius:0 0 4px 0;transform:rotate(48deg) skew(6deg,6deg);box-shadow:none}
