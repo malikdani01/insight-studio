@@ -4646,3 +4646,32 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    right -13->-14.3 taake right edge real ke opposite exact aaye,
    top/height/colour/min-width barqarar. */
 .tk-nav-badge{padding:0 5.5px;font-size:12px;right:-14.3px}
+
+/* fix308 bottom nav teeno icons ek saath (real 100161 vs ours phone
+   100162 + strip 100151, 899x2048 scale 2.288). Har icon alag
+   measure: Friends real ink x243-297 y1955-1996 = 24.0x18.4, big
+   head cx260 cy1966 d23 stroke5shot, small head cx283 cy1972 d17,
+   shoulder arc top1982 bottom1996; ours ink 23.6x19.2, big head
+   top1952, small head cx279 top1959, shoulder top1976 (gap nahi).
+   Inbox real ink x606-651 y1954-2000 = 20.1x20.5, wall5shot,
+   dash x620-637 y1973-1976, tail tip2000; ours 19.7x17.9,
+   top1957 bottom1997 wall4shot. Profile real ink x789-828
+   y1953-2001 = 17.5x21.0, head cx809 cy1966 d27, shoulder
+   top1982 bottom2001; ours 17.1x18.8, head d25, bottom1996.
+   Labels: Friends real x231-310 y2012-2028 ours230-310/2011-2029
+   qareeb; Inbox real600-659/2012-2028 ours599-659/2009-2026;
+   Profile real774-846/2011-2028 ours772-847/2008-2026 (chora/
+   bold zyada). Inactive colour real core131-137, ours #737373
+   core113-118 -> #858585. Active real core0, ours #111 -> #000,
+   weight700->600. Fix _nav.php mein teeno icons (on+off dono
+   states) real ink geometry par dobara, stroke2.1-2.15; Inbox/
+   Profile svg box 22.5/22 -> 24 (Friends/Home pehle se 24) taake
+   icon top852 + label box877 teeno par real opposite aaye.
+   Badge fix307 size/font/padding barqarar; sirf wrap box 22.5->24
+   ki compensation top-5->-4.25 right-14.3->-13.15 taake badge
+   absolute top1940/right687 shot wahin rahe. Home/plus untouched
+   (shared colour Home par bhi real jaisa: Home real core135). */
+.tk-bottomnav:not(.tk-bottomnav-dark) .tk-nav-item:not(.on){color:#858585}
+.tk-bottomnav:not(.tk-bottomnav-dark) .tk-nav-item.on{color:#000;font-weight:600}
+.tk-nav-item:nth-child(4) svg,.tk-nav-item:nth-child(5) svg{width:24px;height:24px}
+.tk-nav-badge{top:-4.25px;right:-13.15px}
