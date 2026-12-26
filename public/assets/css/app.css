@@ -4378,3 +4378,39 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-thought-bubble{top:-38.4px}
 .pf-bio{margin-top:22.3px}
 .pf-actions{margin-top:4.3px}
+
+/* fix287 profile vs user phone 2026-12-27 (measured real vs ours-new
+   899x2048 scale2.288): name ink 173.1 vs real 168.3, stats +1.7,
+   bubble top 90.4 vs 100.5, avatar top +2.2, bio +6.1, tabs +10,
+   grid 353.2 vs 344.5; bottom nav lines exact, untouched */
+.pf-top .pf-ic-btn{transform:translateY(4.1px)}
+.pf-top>.pf-ic-btn:first-child{margin-left:8.7px}
+.pf-hero{padding-left:14.6px}
+.pf-name{font-size:32.1px}
+.pf-counts{margin-top:15.7px}
+.pf-avatar-wrap{margin-top:17.8px}
+.pf-thought-bubble{top:-28.3px}
+.pf-bio{margin-top:16.2px}
+.pf-tabs{margin-top:17.5px}
+
+/* fix288 pencil underline (real 100134: line ink x46-87 y164-168 shot
+   = 17.9x2.2 CSS, black, rounded, 1.3 gap below pencil; ours missing) */
+.pf-fetch-open{position:relative}
+.pf-fetch-open::after{content:"";position:absolute;left:.4px;top:calc(100% + 1.3px);width:17.9px;height:2.2px;border-radius:1.1px;background:#000}
+
+/* fix289 profile tab first icon + bubble shape (real 100134 vs ours phone,
+   899x2048 scale2.288): real first icon = 6 dashes 3col x 2row, bar
+   1.9x7.9, pitch 6.5, row gap 2.6, total 15.7x18.4; ours was 3 full
+   2.6x17 bars. Caret real 6.6x3.9, underline 39.4x1.7. Other icons
+   measured: lock 16.6x20.1, repost 21.4x17.9, bookmark 14.9x18.4,
+   heart 20.1x18.4. Bubble real 98.8 wide, radius ~18, overlaps avatar,
+   thought tail = round dots bottom-left, ours pointed triangle. */
+.pf-tab-ic-grid{width:2px;height:7.9px;border-radius:1px;box-shadow:6.5px 0 0 currentColor,13px 0 0 currentColor,0 10.5px 0 currentColor,6.5px 10.5px 0 currentColor,13px 10.5px 0 currentColor;transform:translate(-6.5px,-8.5px)}
+.pf-tab .pf-tab-drop{width:6.6px;height:3.9px;left:calc(50% + 12px)}
+.pf-tab.on::after{width:39.4px;height:1.7px}
+.pf-tab-ic-lock{width:16.6px;height:20.1px}
+.pf-tab-ic-repost{width:21.4px;height:17.9px}
+.pf-tab-ic-bookmark{width:14.9px;height:18.4px}
+.pf-tab-ic-heart{width:20.1px;height:18.4px}
+.pf-thought-bubble{width:99px;min-height:57px;border-radius:18px}
+.pf-thought-bubble::after{left:15px;bottom:-7px;width:12px;height:12px;border:1px solid #eee;border-radius:50%;transform:none;box-shadow:-13px 10px 0 -3.5px #fff}
