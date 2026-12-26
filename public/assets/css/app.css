@@ -4485,3 +4485,22 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-player-caption{padding-right:64px}
 .pf-player-music{padding-right:64px}
 .pf-player-search{right:13px}
+
+/* fix296 player boost banner exact (real 100143-100146, 899x2048
+   scale2.288): banner y1817-1936shot=794.1-846.2 CSS h52, bg #242424
+   full-bleed; flame ink x13.5-25.8 y812.4-826.4 (12.3x14); text x32.8
+   bands 807.3/822.1 pitch14.9 cap8.3 -> 12px/14.9px; chevron ink
+   x373.7-379.8 y814.2-825.2 (6.1x11, right gap13.2). Panel chain:
+   caption pitch real17.0 (bands1721/1760) lh19->17, caption margin
+   7.6->9.5, banner margin-top11.1, progress overlaps banner bottom
+   edge (real track y845.7), bottom margin6.5, panel padding-bottom
+   6.9 -> who/caption ~45 up, pill ~6.5 down, real positions. */
+.pf-player-panel{padding-bottom:calc(6.9px + env(safe-area-inset-bottom,0px))}
+.pf-player-caption-wrap{margin-top:9.5px}
+.pf-player-caption{line-height:17px}
+.pf-player-boost{display:flex;align-items:center;gap:7px;height:52px;margin:11.1px -8px 0 -12.5px;padding:0 13.2px 0 13.5px;background:#242424;color:#fff;box-sizing:border-box}
+.pf-player-boost-flame{flex:none;width:12.3px;height:14px}
+.pf-player-boost-text{flex:1;min-width:0;padding-right:12px;font-size:12px;line-height:14.9px;font-weight:400}
+.pf-player-boost-chev{flex:none;width:6.1px;height:11px}
+.pf-player-progress{margin-top:-2px}
+.pf-player-bottom{margin-top:6.5px}
