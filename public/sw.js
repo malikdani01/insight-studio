@@ -407,17 +407,18 @@
 // fix274: daily15 pool 95 European + any-video candidate + materialize file + state backup - v280.
 // fix275: daily15 reuse/fetch sirf naye accounts, kal walay fallback only + new/overlap diagnostics - v281.
 // fix276: last labelled date axis par hamesha, stale x_end override khatam - v282.
-// fix323: default splash bhi bara (detection fail tab bhi) - v328.
-const CACHE = 'insight-studio-v328';
+// fix324: sab splash variants bara byte-identical, Samsung bhi - v329.
+const CACHE = 'insight-studio-v329';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=328',
-  '/assets/js/app.js?v=328',
+  '/assets/css/app.css?v=329',
+  '/assets/js/app.js?v=329',
   '/app-icons/icon-192.png',
-  '/app-icons/icon-splash-512.png?v=328',
-  '/app-icons/icon-splash-redmi12-512.png?v=328',
+  '/app-icons/icon-splash-512.png?v=329',
+  '/app-icons/icon-splash-redmi12-512.png?v=329',
+  '/app-icons/icon-splash-samsung-a32-512.png?v=329',
   '/app-icons/icon-320.png',
   '/app-icons/icon-maskable-320.png',
   '/assets/img/rail-heart.png',
@@ -425,13 +426,13 @@ const SHELL = [
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
   '/app-icons/splash.jpg',
-  '/assets/img/pf-edit.png?v=328',
-  '/assets/img/pf-calendar.png?v=328',
-  '/assets/img/pf-add-friends.png?v=328',
-  '/assets/img/pf-menu.png?v=328',
+  '/assets/img/pf-edit.png?v=329',
+  '/assets/img/pf-calendar.png?v=329',
+  '/assets/img/pf-add-friends.png?v=329',
+  '/assets/img/pf-menu.png?v=329',
   '/assets/img/pf-menu-drawer-real.jpg',
   '/assets/img/pf-player-sendto-real.jpg',
-  '/assets/img/pf-studio-btn2.png?v=328',
+  '/assets/img/pf-studio-btn2.png?v=329',
   '/assets/img/pa-info-real-v3.png',
   '/assets/img/inbox-head-real.jpg',
   '/assets/img/inbox-list-real.jpg',
