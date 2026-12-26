@@ -10,7 +10,7 @@
     <?= Csrf::field() ?>
     <label class="fl" for="csvfile">CSV file</label>
     <input class="in" id="csvfile" name="csvfile" type="file" accept=".csv,text/csv" required>
-    <p class="small">Template: <a href="/docs/csv-template.csv">csv-template.csv</a> — columns are documented in <a href="/docs/csv.md">docs/csv.md</a>. Audience and time-series columns are optional and are only stored when your export contains them.</p>
+    <p class="small">Template: <a href="/docs/csv-template.csv" download>csv-template.csv</a> — columns are documented in <a href="/docs/csv.md" download>docs/csv.md</a>. Audience and time-series columns are optional and are only stored when your export contains them.</p>
     <div style="height:12px"></div>
     <button class="btn" type="submit">Validate &amp; preview</button>
   </form>

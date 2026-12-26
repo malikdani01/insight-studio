@@ -408,17 +408,19 @@
 // fix275: daily15 reuse/fetch sirf naye accounts, kal walay fallback only + new/overlap diagnostics - v281.
 // fix276: last labelled date axis par hamesha, stale x_end override khatam - v282.
 // fix324: sab splash variants bara byte-identical, Samsung bhi - v329.
-const CACHE = 'insight-studio-v329';
+// fix325: top loading line bilkul khatam - POST purge ke baad Home
+// re-warm (app open cache-hit instant), editor fresh prerender - v330.
+const CACHE = 'insight-studio-v330';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=329',
-  '/assets/js/app.js?v=329',
+  '/assets/css/app.css?v=330',
+  '/assets/js/app.js?v=330',
   '/app-icons/icon-192.png',
-  '/app-icons/icon-splash-512.png?v=329',
-  '/app-icons/icon-splash-redmi12-512.png?v=329',
-  '/app-icons/icon-splash-samsung-a32-512.png?v=329',
+  '/app-icons/icon-splash-512.png?v=330',
+  '/app-icons/icon-splash-redmi12-512.png?v=330',
+  '/app-icons/icon-splash-samsung-a32-512.png?v=330',
   '/app-icons/icon-320.png',
   '/app-icons/icon-maskable-320.png',
   '/assets/img/rail-heart.png',
@@ -426,13 +428,13 @@ const SHELL = [
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
   '/app-icons/splash.jpg',
-  '/assets/img/pf-edit.png?v=329',
-  '/assets/img/pf-calendar.png?v=329',
-  '/assets/img/pf-add-friends.png?v=329',
-  '/assets/img/pf-menu.png?v=329',
+  '/assets/img/pf-edit.png?v=330',
+  '/assets/img/pf-calendar.png?v=330',
+  '/assets/img/pf-add-friends.png?v=330',
+  '/assets/img/pf-menu.png?v=330',
   '/assets/img/pf-menu-drawer-real.jpg',
   '/assets/img/pf-player-sendto-real.jpg',
-  '/assets/img/pf-studio-btn2.png?v=329',
+  '/assets/img/pf-studio-btn2.png?v=330',
   '/assets/img/pa-info-real-v3.png',
   '/assets/img/inbox-head-real.jpg',
   '/assets/img/inbox-list-real.jpg',
@@ -579,7 +581,8 @@ self.addEventListener('message', (event) => {
 // thay (user 2026-12-14: editor 49/25, view 45/28). Purge POST ke
 // server round-trip ke dauran ho jata hai, redirect GET cache-miss
 // par fresh network se aata hai aur wahi fresh copy cache hoti hai.
-let fx265DataGen = 0; // fix265: pre-save background copy save ke baad cache nahi hogi
+let fx265DataGen = 0;
+let fx325WarmAt = 0; // fix325 Home re-warm throttle // fix265: pre-save background copy save ke baad cache nahi hogi
 async function fx194PurgeDataPages() {
   try {
     const cache = await caches.open(CACHE);
@@ -599,7 +602,30 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (req.method !== 'GET') { fx265DataGen++; event.waitUntil(fx194PurgeDataPages()); return; }
+  if (req.method !== 'GET') {
+    fx265DataGen++;
+    // fix325: purge ke baad Home cache khali reh jata tha - agli
+    // app open cache-miss network wait + Chrome top loading line.
+    // Purge ke baad Home dobara warm (throttle 60s, delay 4s taake
+    // POST ke redirect/swap se compete na kare) - app open hamesha
+    // cache-hit instant, line ka mauqa hi nahi. Empty-feed/redirect
+    // copy kabhi store nahi (fix244 guard barqarar).
+    event.waitUntil(fx194PurgeDataPages().then(async () => {
+      const now = Date.now();
+      if (now - fx325WarmAt < 60000) return;
+      fx325WarmAt = now;
+      await new Promise((r) => setTimeout(r, 4000));
+      try {
+        const res = await fetch('/home?tab=foryou', { credentials: 'same-origin' });
+        if (res.ok && !res.redirected && new URL(res.url).pathname === '/home' &&
+            !(await fx244ResponseIsEmptyFeed('/home', res))) {
+          const c = await caches.open(CACHE);
+          await c.put('/home?tab=foryou', res);
+        }
+      } catch (e) {}
+    }));
+    return;
+  }
 
   if (url.pathname.startsWith('/storage/profile-videos/')) {
     event.respondWith(permanentVideo(req, event).catch(() => fetch(req)));

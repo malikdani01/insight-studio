@@ -360,7 +360,7 @@ if (!$crows) $crows = [['parent' => '', 'label' => '', 'pct' => '']];
 
   <div class="card">
     <h3>CSV import — your own TikTok Studio export</h3>
-    <p>Upload a CSV in the documented template. You will preview every row and confirm before anything is saved. <a href="/docs/csv-template.csv">Download the CSV template</a> · <a href="/boards/csv">Import a CSV</a></p>
+    <p>Upload a CSV in the documented template. You will preview every row and confirm before anything is saved. <a href="/docs/csv-template.csv" download>Download the CSV template</a> · <a href="/boards/csv">Import a CSV</a></p>
   </div>
 
   <div class="card">

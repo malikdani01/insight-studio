@@ -1,6 +1,6 @@
 // Insight Studio — Phase 1 client behaviour. No external dependencies.
 // Round 31: SHELL_VERSION — the running shell's version, matching the
-window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.test(location.search))location.reload();}); // fix275 BFCache stale editor
+window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.test(location.search)){var u=new URL(location.href);u.searchParams.delete('mode');var go=function(){if(window.__fxGo&&window.__fxGo(u.pathname+u.search))return;setTimeout(go,300);};go();}}); // fix325 BFCache stale editor: reload/loading line kabhi nahi, clean page soft-go (stale editor save fix275 guard barqarar)
 // service worker CACHE name (insight-studio-vN) and the ?v=N on the
 // asset URLs in layout.php. A stale service-worker-cached app.js
 // reports its OLD version here (window.InsightStudioShell), so a live
@@ -184,7 +184,9 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // fix261: splash device variants, app icon locked - v271.
 // fix262: Followers loading exact crop-fit 1s - v271.
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
-const SHELL_VERSION = 'insight-studio-v329';
+// fix325: top loading line bilkul khatam - editor prerender fresh,
+// form/location fallbacks soft, SW POST-purge ke baad Home re-warm - v330.
+const SHELL_VERSION = 'insight-studio-v330';
 /* fix278 Auto Fill Graph shared caller: Gemini server-side, local
    fallback server-side. Fills editor rows only, never auto-saves. */
 window.__fxAutoFill = function (kind, points, context, btn) {
@@ -667,7 +669,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ev.preventDefault();
       showConfirmDialog(el.dataset.confirm, () => {
         el.dataset.fxConfirmed = '1';
-        if (el.requestSubmit) el.requestSubmit(); else el.submit();
+        if (el.requestSubmit) el.requestSubmit(); else el.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); // fix325 native submit/loading line nahi, soft handler pakrega
       });
     });
   });
@@ -3881,7 +3883,7 @@ window.__fxPtrInit = function () {
             if (d.status === 'complete') {
               clearInterval(poll);
               pfPost('/profiles/generate', 'csrf=' + encodeURIComponent(pfCsrf) + '&ajax=1&sync=1&job=' + jobId + '&replace_profile_id=' + encodeURIComponent(pfId)).then(function (g) {
-                if (g.ok && g.data.ok && g.data.redirect) { if (!(window.__fxGo && window.__fxGo(g.data.redirect))) location.href = g.data.redirect; } else pfFail(); // fix177: SPA soft nav, loading line nahi
+                if (g.ok && g.data.ok && g.data.redirect) { if (!(window.__fxGo && window.__fxGo(g.data.redirect)) && window.__fxSoftRefresh) window.__fxSoftRefresh(); } else pfFail(); // fix325: full navigation/loading line kabhi nahi
               }).catch(pfFail);
             } else if (d.status === 'failed' || d.ok === false) { clearInterval(poll); pfFail(); }
           }).catch(function () {});
@@ -4418,6 +4420,18 @@ try { window.__fxPtrInit(); } catch (e) {}
   // swap, URL push - line ka mauqa hi nahi. Fetch/generate/login/
   // setup/backup jaisay khaas flows full navigation rehte hain;
   // un ke apne handlers pehle preventDefault karte hain.
+  // fix325: soft submit fail ho to native f.submit() (full
+  // navigation = Chrome top loading line) kabhi nahi - wahi page
+  // par chota toast, user dobara try kar sakta hai.
+  function fx325Toast(msg) {
+    try {
+      var t = document.createElement('div');
+      t.textContent = msg;
+      t.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:9999;background:rgba(20,20,20,.92);color:#fff;font-size:13px;font-weight:600;padding:9px 14px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.25);pointer-events:none';
+      document.body.appendChild(t);
+      setTimeout(function () { t.remove(); }, 2600);
+    } catch (err) {}
+  }
   document.addEventListener('submit', function (e) {
     if (e.defaultPrevented) return;
     var f = e.target;
@@ -4479,7 +4493,7 @@ try { window.__fxPtrInit(); } catch (e) {}
     }).then(function (res) {
       if (!res || seq !== navSeq) return;
       busy = false;
-      if (!res.html || res.html.indexOf('class="app') === -1) { f.submit(); return; }
+      if (!res.html || res.html.indexOf('class="app') === -1) { fx325Toast('Network issue — dobara try karo'); return; } // fix325 native submit/loading line nahi
       var u = res.finalU;
       // fix232: saved token = Save SUCCESS - editor URL kabhi restore
       // nahi. Pehle same-pathname heuristic (Studio/Analytics POST
@@ -4503,7 +4517,7 @@ try { window.__fxPtrInit(); } catch (e) {}
           !(!/[?&]mode=edit/.test(u.search) && isEditorHtml(res.html))) {
         cache[u.pathname + u.search] = Promise.resolve(res.html);
       }
-    }).catch(function () { if (seq === navSeq) { busy = false; f.submit(); } });
+    }).catch(function () { if (seq === navSeq) { busy = false; fx325Toast('Network issue — dobara try karo'); } }); // fix325 native submit/loading line nahi
   });
   // fix240: Editor Mode entry full navigation hai (editor init
   // DOMContentLoaded par direct bind hota hai, SPA swap par drag/
@@ -4513,18 +4527,25 @@ try { window.__fxPtrInit(); } catch (e) {}
   // activate - Chrome progress line ka mauqa hi nahi. Prerender na
   // ho sakay to normal navigation fallback waisa hi hai. Har URL
   // ek dafa hi prerender (numbers fresh, stale editor kabhi nahi).
-  var fx240Prerendered = {};
+  // fix325: editor entry full navigation hai (init DOMContentLoaded
+  // bind) - wahi Chrome top loading line lata tha. Pointerdown
+  // (tap shuru) par FRESH prerender: editor page peeche network se
+  // load+init, click par instant activate, line ka mauqa nahi.
+  // fix275 stale risk: prerender sirf tap ke lamhay mein banta hai
+  // (mouseover/hover par kabhi nahi, purana rules element har dafa
+  // replace), SW editor ko network-first deta hai, aur Save par
+  // edit_version stale guard latest data protect karta hai.
   function fx240PrerenderEditor(a) {
-    return; // fix275 prerendered stale editor latest save overwrite kar sakta tha
     try {
       if (!a || !HTMLScriptElement.supports || !HTMLScriptElement.supports('speculationrules')) return;
       var u = new URL(a.href, location.href);
       if (u.origin !== location.origin || !/[?&]mode=edit/.test(u.search)) return;
       var key = u.pathname + u.search;
-      if (fx240Prerendered[key]) return;
-      fx240Prerendered[key] = 1;
+      var old = document.getElementById('fx325-editor-prerender');
+      if (old) old.remove();
       var sc = document.createElement('script');
       sc.type = 'speculationrules';
+      sc.id = 'fx325-editor-prerender';
       sc.textContent = JSON.stringify({ prerender: [{ source: 'list', urls: [key], eagerness: 'immediate' }] });
       document.head.appendChild(sc);
     } catch (e) {}
@@ -4536,10 +4557,8 @@ try { window.__fxPtrInit(); } catch (e) {}
     var u = eligible(a);
     if (u) load(u).catch(function () {});
   }, { passive: true });
-  document.addEventListener('mouseover', function (e) {
-    var a = e.target.closest && e.target.closest('a[href]');
-    if (a) fx240PrerenderEditor(a);
-  }, { passive: true });
+  // fix325: mouseover prerender nahi (stale editor risk) - sirf
+  // pointerdown fresh prerender upar hai.
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; // fix200: quantity edit tap redirect nahi

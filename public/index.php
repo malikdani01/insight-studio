@@ -206,8 +206,8 @@ if ($path === '/manifest.webmanifest') {
     $manifest = json_decode((string)file_get_contents(__DIR__ . '/manifest.webmanifest'), true);
     if (($device === 'redmi12' || $device === 'samsung-a32') && is_array($manifest)) {
         // fix324: Samsung variant bhi bara artwork byte-identical (259/512),
-        // sab 512 entries (any+maskable) device splash par, versioned ?v=329.
-        $splash = $device === 'redmi12' ? '/app-icons/icon-splash-redmi12-512.png?v=329' : '/app-icons/icon-splash-samsung-a32-512.png?v=329';
+        // sab 512 entries (any+maskable) device splash par, versioned ?v=330.
+        $splash = $device === 'redmi12' ? '/app-icons/icon-splash-redmi12-512.png?v=330' : '/app-icons/icon-splash-samsung-a32-512.png?v=330';
         foreach ($manifest['icons'] as &$icon) {
             if (($icon['sizes'] ?? '') === '512x512') $icon['src'] = $splash;
         }
@@ -1304,7 +1304,7 @@ if (preg_match('#^/v/(\d+)/(\d+)$#', $path, $m) && $method === 'GET') {
         . '.dots{display:flex;gap:1px}.dots i{width:10px;height:10px;border-radius:50%;animation:sw .55s ease-in-out infinite}'
         . '.dots i:nth-child(1){background:#25f4ee}.dots i:nth-child(2){background:#fe2c55;animation-delay:.27s}'
         . '@keyframes sw{0%,100%{transform:scale(.85)}50%{transform:scale(1.15)}}</style></head>'
-        . '<body><div class="sp"><img src="/app-icons/icon-splash-512.png?v=329" alt="TikTok">'
+        . '<body><div class="sp"><img src="/app-icons/icon-splash-512.png?v=330" alt="TikTok">'
         . '<div class="dots"><i></i><i></i></div></div>'
         . '<script>setTimeout(function(){location.replace(' . json_encode($target) . ')},900);</script>'
         . '</body></html>';
