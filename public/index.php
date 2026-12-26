@@ -424,6 +424,9 @@ if (AdminControl::enabled('maintenance_mode') && !Auth::isAdmin()
     admin_blocked_page(AdminControl::text('maintenance_message'));
 }
 
+if (AdminControl::workspaceDisabled($wid) && !Auth::isAdmin() && !str_starts_with($path, '/admin') && $path !== '/logout') {
+    admin_blocked_page('This workspace is disabled by the admin right now.');
+}
 if ($path === '/') $path = '/home'; // fix177: root par redirect nahi (dusri navigation = Chrome loading line splash par) - Home seedha yahin serve, Studio Panel sirf calendar icon se
 if ($path === '/api/permanent-videos' && $method === 'GET') {
     FeedService::ensureAlwaysReady($wid, (int)$user['id']); // fix239
@@ -2070,9 +2073,46 @@ if ($path === '/admin' && $method === 'GET') {
         'profiles' => FeedService::allProfiles($wid), 'ownProfile' => FeedService::ownProfile($wid),
         'recentAudit' => Audit::recent($wid, 10), 'jobs' => AdminControl::jobs($wid, 10),
         'backupConfigured' => !empty(Backup::status()['configured']),
+        'backupStatus' => Backup::status(), 'workspaces' => AdminControl::workspaces(),
+        'dailyDiag' => DailyHomeService::diagnostics($wid),
+        'analytics' => AdminControl::analyticsOverview($wid), 'currentWid' => $wid,
         'adminLoginEmail' => AdminControl::text('admin_login_email'),
         'active' => 'settings'], 'Admin Control Centre');
     exit;
+}
+if (preg_match('#^/admin/workspaces/(\d+)/(disable|enable|delete)$#', $path, $m) && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    $target = (int)$m[1];
+    if ($target === $wid) { flash('err', 'Apna current workspace disable/delete nahi kar sakte.'); redirect('/admin'); }
+    if ($m[2] === 'delete') {
+        if (($_POST['confirm'] ?? '') !== 'DELETE') { flash('err', 'Delete ke liye DELETE type karke confirm karein.'); redirect('/admin'); }
+        try { AdminControl::deleteWorkspace($target); flash('ok', 'Workspace #' . $target . ' delete ho gaya.'); }
+        catch (Throwable $e) { flash('err', 'Delete fail: ' . $e->getMessage()); }
+        Audit::log($wid, (int)$user['id'], 'admin.workspace.delete', 'workspace', $target, 'Workspace deleted');
+    } else {
+        AdminControl::setWorkspaceDisabled($target, $m[2] === 'disable');
+        Audit::log($wid, (int)$user['id'], 'admin.workspace.' . $m[2], 'workspace', $target, 'Workspace ' . $m[2] . 'd');
+        flash('ok', 'Workspace #' . $target . ' ' . ($m[2] === 'disable' ? 'disable' : 'enable') . ' ho gaya.');
+    }
+    redirect('/admin');
+}
+if ($path === '/admin/daily/run' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    $spawned = DailyHomeService::maybeSpawn($wid, (int)$user['id']);
+    Audit::log($wid, (int)$user['id'], 'admin.daily.run', 'feed', null, 'Daily-15 manual trigger');
+    flash('ok', $spawned ? 'Daily-15 fetch worker start ho gaya — status neeche dekhein.' : 'Daily-15 abhi due nahi / worker pehle se chal raha hai — status neeche dekhein.');
+    redirect('/admin');
+}
+if ($path === '/admin/feed/refresh' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin']);
+    Csrf::requireValid();
+    FeedService::regenerateDay($wid, 'home');
+    FeedService::regenerateDay($wid, 'friends');
+    Audit::log($wid, (int)$user['id'], 'admin.feed.refresh', 'feed', null, 'Home/Friends re-shuffled');
+    flash('ok', 'Home + Friends feed refresh (re-shuffle) ho gaya.');
+    redirect('/admin');
 }
 if ($path === '/admin/control' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin']);

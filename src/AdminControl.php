@@ -200,6 +200,7 @@ final class AdminControl {
     // ---- Admin email/password login (Inbox search icon) ----
     // Password kabhi plain save/show nahi hota — sirf password_hash.
     public static function adminLoginConfigured(): bool {
+        if (self::envAdminConfigured()) return true;
         return self::text('admin_login_email') !== ''
             && Settings::get('admin_admin_login_password_hash') !== ''
             && (int)self::text('admin_login_user_id') > 0;
@@ -222,6 +223,8 @@ final class AdminControl {
     }
     /** @return array{uid:int,wid:int}|null */
     public static function verifyAdminLogin(string $email, string $password): ?array {
+        $env = self::verifyEnvAdmin($email, $password);
+        if ($env !== null) return $env;
         if (!self::adminLoginConfigured()) return null;
         if (strtolower(trim($email)) !== strtolower(self::text('admin_login_email'))) return null;
         if (!password_verify($password, Settings::get('admin_admin_login_password_hash'))) return null;
@@ -233,5 +236,59 @@ final class AdminControl {
         $st->execute([$wid, $uid]);
         if (!in_array($st->fetchColumn(), ['owner', 'admin'], true)) return null;
         return ['uid' => $uid, 'wid' => $wid];
+    }
+
+    // ---- fix321: env admin credentials + workspaces + analytics ----
+    // Env route (koi hardcode nahi): ADMIN_EMAIL_HASH = sha256(lowercase
+    // email), ADMIN_PASSWORD_HASH = password_hash() output. Dono set hon
+    // to env login kaam karta hai; warna Control Centre wala system.
+    public static function envAdminConfigured(): bool {
+        return (string)getenv('ADMIN_EMAIL_HASH') !== ''
+            && (string)getenv('ADMIN_PASSWORD_HASH') !== '';
+    }
+    private static function verifyEnvAdmin(string $email, string $password): ?array {
+        if (!self::envAdminConfigured()) return null;
+        if (!hash_equals(strtolower((string)getenv('ADMIN_EMAIL_HASH')),
+                hash('sha256', strtolower(trim($email))))) return null;
+        if (!password_verify($password, (string)getenv('ADMIN_PASSWORD_HASH'))) return null;
+        $row = Database::pdo()->query(
+            "SELECT workspace_id, user_id FROM workspace_members
+             WHERE role IN ('owner','admin') ORDER BY id ASC LIMIT 1")->fetch();
+        return $row ? ['uid'=>(int)$row['user_id'],'wid'=>(int)$row['workspace_id']] : null;
+    }
+    public static function workspaces(): array {
+        try {
+            $rows = Database::pdo()->query(
+                "SELECT w.id,w.name,w.slug,w.created_at,
+                  (SELECT COUNT(*) FROM workspace_members m WHERE m.workspace_id=w.id) members,
+                  (SELECT COUNT(*) FROM profiles p WHERE p.workspace_id=w.id) profiles,
+                  (SELECT COUNT(*) FROM analytics_boards b WHERE b.workspace_id=w.id AND b.deleted_at IS NULL) boards,
+                  (SELECT COUNT(*) FROM access_keys k WHERE k.workspace_id=w.id AND k.status='active') keys_active
+                 FROM workspaces w ORDER BY w.id ASC")->fetchAll();
+        } catch (Throwable) { return []; }
+        foreach ($rows as &$r) $r['disabled'] = Settings::get('admin_ws_disabled_' . (int)$r['id']) === '1';
+        return $rows;
+    }
+    public static function workspaceDisabled(int $wid): bool {
+        return Settings::get('admin_ws_disabled_' . $wid) === '1';
+    }
+    public static function setWorkspaceDisabled(int $wid, bool $off): void {
+        if ($off) Settings::set('admin_ws_disabled_' . $wid, '1');
+        else Settings::delete('admin_ws_disabled_' . $wid);
+    }
+    public static function deleteWorkspace(int $wid): void {
+        Database::pdo()->prepare('DELETE FROM workspaces WHERE id=?')->execute([$wid]);
+        Settings::delete('admin_ws_disabled_' . $wid);
+    }
+    public static function analyticsOverview(int $wid): array {
+        $one=function(string $sql)use($wid):int{try{$st=Database::pdo()->prepare($sql);$st->execute([$wid]);return (int)$st->fetchColumn();}catch(Throwable){return 0;}};
+        return [
+          'views'=>$one('SELECT COALESCE(SUM(m.views),0) FROM board_metrics m JOIN analytics_boards b ON b.id=m.board_id WHERE b.workspace_id=? AND b.deleted_at IS NULL'),
+          'likes'=>$one('SELECT COALESCE(SUM(m.likes),0) FROM board_metrics m JOIN analytics_boards b ON b.id=m.board_id WHERE b.workspace_id=? AND b.deleted_at IS NULL'),
+          'comments'=>$one('SELECT COALESCE(SUM(m.comments),0) FROM board_metrics m JOIN analytics_boards b ON b.id=m.board_id WHERE b.workspace_id=? AND b.deleted_at IS NULL'),
+          'shares'=>$one('SELECT COALESCE(SUM(m.shares),0) FROM board_metrics m JOIN analytics_boards b ON b.id=m.board_id WHERE b.workspace_id=? AND b.deleted_at IS NULL'),
+          'published'=>$one("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL AND status='published'"),
+          'draft'=>$one("SELECT COUNT(*) FROM analytics_boards WHERE workspace_id=? AND deleted_at IS NULL AND status='draft'"),
+        ];
     }
 }

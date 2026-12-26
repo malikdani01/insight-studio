@@ -16,6 +16,7 @@
       <div style="height:18px"></div>
       <button class="btn btn-block" type="submit">Continue &nbsp;→</button>
     </form>
+    <a class="btn btn-ghost btn-block adm-login-btn" href="/admin/login">Admin login &nbsp;→</a>
     <div class="shield">🛡 End-to-end encrypted session</div>
   </div>
   <p class="login-foot">Don&rsquo;t have a key? Contact your workspace admin.</p>

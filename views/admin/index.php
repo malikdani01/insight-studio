@@ -2,9 +2,10 @@
 $c = $control ?? []; $s = $stats ?? []; $own = $ownProfile ?? null;
 $fmtBytes = fn($b) => $b >= 1048576 ? round($b / 1048576, 1) . ' MB' : round($b / 1024, 1) . ' KB';
 ?>
-<p class="eyebrow">Admin Panel</p>
+<div class="adm-hero"><p class="eyebrow">✦ Admin Panel</p>
 <h1 class="display">Control <span class="grad">Centre</span></h1>
 <p class="lede">Yahan se pura user panel control hota hai — har page, har section, har tab on/off, Editor Mode locks (har Analytics tab alag), fetch/generate, maintenance, announcement, main profile aur inbox badge. Locks sirf editor/viewer par lagte hain; owner/admin hamesha bypass karte hain taake aap khud lock-out na hon. Har change Save par permanent ho jata hai (backup mein bhi jata hai).</p>
+</div>
 <?php include __DIR__ . '/_nav.php'; ?>
 
 <div class="tiles">
@@ -49,6 +50,71 @@ $fmtBytes = fn($b) => $b >= 1048576 ? round($b / 1048576, 1) . ' MB' : round($b 
       </tr>
     <?php endforeach; ?>
     </tbody></table></div>
+</div>
+
+
+<div class="card adm-card">
+  <h3>📊 Analytics overview <span class="small muted">(real stored board data)</span></h3>
+  <div class="adm-stats">
+    <div><b><?= number_format((int)($analytics['views'] ?? 0)) ?></b><span>Views</span></div>
+    <div><b><?= number_format((int)($analytics['likes'] ?? 0)) ?></b><span>Likes</span></div>
+    <div><b><?= number_format((int)($analytics['comments'] ?? 0)) ?></b><span>Comments</span></div>
+    <div><b><?= number_format((int)($analytics['shares'] ?? 0)) ?></b><span>Shares</span></div>
+    <div><b><?= (int)($analytics['published'] ?? 0) ?> / <?= (int)($analytics['draft'] ?? 0) ?></b><span>Published / Draft</span></div>
+  </div>
+</div>
+
+<div class="card adm-card">
+  <h3>🗂 User panels / Workspaces</h3>
+  <?php if (empty($workspaces)): ?><p>Workspaces not available.</p><?php else: ?>
+  <div style="overflow-x:auto"><table class="adm-table">
+    <thead><tr><th>#</th><th>Workspace</th><th>Members</th><th>Profiles</th><th>Boards</th><th>Keys</th><th>State</th><th>Manage</th></tr></thead>
+    <tbody><?php foreach ($workspaces as $w): ?>
+      <tr><td><?= (int)$w['id'] ?></td>
+      <td><b><?= e($w['name']) ?></b><br><span class="small muted"><?= e($w['slug']) ?> · <?= e($w['created_at']) ?></span></td>
+      <td><?= (int)$w['members'] ?></td><td><?= (int)$w['profiles'] ?></td><td><?= (int)$w['boards'] ?></td><td><?= (int)$w['keys_active'] ?></td>
+      <td><?= !empty($w['disabled']) ? '⛔ Disabled' : '✅ Active' ?><?= (int)$w['id'] === (int)($currentWid ?? 0) ? ' (current)' : '' ?></td>
+      <td><?php if ((int)$w['id'] !== (int)($currentWid ?? 0)): ?>
+        <form method="post" action="/admin/workspaces/<?= (int)$w['id'] ?>/<?= !empty($w['disabled']) ? 'enable' : 'disable' ?>" style="display:inline">
+          <?= Csrf::field() ?><button class="btn btn-sm btn-ghost" type="submit"><?= !empty($w['disabled']) ? 'Enable' : 'Disable' ?></button></form>
+        <form method="post" action="/admin/workspaces/<?= (int)$w['id'] ?>/delete" style="display:inline"
+              onsubmit="return prompt('Workspace delete permanent hai. Confirm ke liye DELETE likhein:')==='DELETE' && (this.confirm.value='DELETE',true)">
+          <?= Csrf::field() ?><input type="hidden" name="confirm" value="">
+          <button class="btn btn-sm btn-danger" type="submit">Delete</button></form>
+      <?php else: ?><span class="small muted">protected</span><?php endif; ?></td></tr>
+    <?php endforeach; ?></tbody></table></div><?php endif; ?>
+</div>
+
+<div class="card adm-card">
+  <h3>🎬 Daily-15 + Feed control</h3>
+  <p>Status: <b><?= e($dailyDiag['status'] ?? 'not available') ?></b>
+   · Done date: <b><?= e(($dailyDiag['done_date'] ?? '') ?: '—') ?></b>
+   · Got: <b><?= (int)($dailyDiag['got'] ?? 0) ?>/15</b>
+   · New accounts: <b><?= (int)($dailyDiag['new_accounts'] ?? 0) ?></b>
+   · Overlap: <b><?= (int)($dailyDiag['overlap_accounts'] ?? 0) ?></b>
+   · Partial: <b><?= count($dailyDiag['partial_accounts'] ?? []) ?></b>
+   · Warm ready: <b><?= (int)($dailyDiag['warm_ready'] ?? 0) ?>/<?= (int)($dailyDiag['warm_target'] ?? 0) ?></b>
+   · Pool: <b><?= (int)($dailyDiag['pool_size'] ?? 0) ?> accounts</b>
+   · Due now: <b><?= !empty($dailyDiag['due']) ? 'YES' : 'no' ?></b></p>
+  <?php if (!empty($dailyDiag['accounts'])): ?><p class="small">Bundle: <?= e(implode(', ', array_map(fn($a)=>'@'.$a, $dailyDiag['accounts']))) ?></p><?php endif; ?>
+  <form method="post" action="/admin/daily/run" style="display:inline"><?= Csrf::field() ?>
+    <button class="btn btn-sm" type="submit">▶ Daily-15 fetch trigger</button></form>
+  <form method="post" action="/admin/feed/refresh" style="display:inline"><?= Csrf::field() ?>
+    <button class="btn btn-sm btn-ghost" type="submit">↻ Feed refresh (Home+Friends)</button></form>
+  <a class="btn btn-sm btn-ghost" href="/admin/feed">Feed &amp; Pool full control →</a>
+</div>
+
+<div class="card adm-card">
+  <h3>⛁ Backup + diagnostics</h3>
+  <p>Configured: <b><?= !empty($backupStatus['configured']) ? 'YES' : 'NO — not available' ?></b>
+   · Repo host: <b><?= e($backupStatus['repo_host'] ?? '—') ?></b>
+   · Local DB usable: <b><?= !empty($backupStatus['local_db_usable']) ? 'YES' : 'NO' ?></b>
+   · Restore failed: <b><?= !empty($backupStatus['restore_failed']) ? 'YES ⚠' : 'no' ?></b>
+   <?php if (!empty($backupStatus['config_error'])): ?>· Error: <b><?= e($backupStatus['config_error']) ?></b><?php endif; ?></p>
+  <p class="small">Last backup: <?= !empty($backupStatus['last_backup']) ? e(json_encode($backupStatus['last_backup'])) : 'not available' ?></p>
+  <a class="btn btn-sm" href="/admin/backup">Backup now / restore →</a>
+  <a class="btn btn-sm btn-ghost" href="/admin/audit">Logs / audit →</a>
+  <a class="btn btn-sm btn-ghost" href="/admin/diag/yt-dlp">yt-dlp diagnostic →</a>
 </div>
 
 <form method="post" action="/admin/control">
