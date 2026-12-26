@@ -4599,3 +4599,12 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-player-panel{padding-bottom:calc(6.3px + env(safe-area-inset-bottom,0px))}
 .pf-player-insights{margin-top:0;margin-bottom:0}
 .pf-player-rail{bottom:-105.8px}
+/* fix303: TikTok Studio button text boldness little bit kam (user
+   2026-12-27, OURS 100159 vs REAL 100160). Button ek composite PNG
+   hai (pf-studio-btn2.png 610x155, icon+text ek saath); icon bilkul
+   wohi rakha — x<120 region byte-identical verified. Sirf text region
+   (x125-565, y45-110) par darkness erosion blend 0.3: core black
+   barqarar, edge pixels halke, stroke minimum step patla. Shot-scale
+   (270x67 downscale) text ink thr100 1215 -> 1111 (-8.6%), thr150
+   1511 -> 1360. Size/position/pill border untouched, koi CSS rule
+   change nahi. */
