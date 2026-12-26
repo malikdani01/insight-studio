@@ -4699,3 +4699,12 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    4.4->4.9 aur curved/lamba, stroke2.2->2.0 boldness little bit
    kam. Profile/Inbox untouched.) */
 .tk-nav-badge{padding:0 2.9px;letter-spacing:-.75px}
+
+/* fix311 badge numbers font real jaisa (real90 digit ink h20shot=
+   8.74CSS, digit w14-15shot, pitch17shot, stroke~4shot=1.75CSS,
+   side pad~5.9CSS; ours99+ Inter700 11.4 digit h19shot=8.3CSS,
+   chunky/short. Ab Roboto/system (Android real font ke qareeb)
+   12.2px/600: digit h~8.7CSS real jitna, stroke halka real ratio,
+   letter-spacing-1 + padding4.3 se pill width~25.2/height16.4/
+   top/right fix310 wali exact barqarar.) */
+.tk-nav-badge{font-family:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12.2px;font-weight:600;letter-spacing:-1px;padding:0 4.3px}
