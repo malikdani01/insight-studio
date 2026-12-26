@@ -4366,3 +4366,15 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-tab{color:#8a8a8a}
 .pf-tab.on{color:#111}
 .pf-tab-ic-grid{width:2.6px;box-shadow:6.5px 0 0 currentColor,13px 0 0 currentColor;transform:translate(-6.5px,-3.3px)}
+
+/* fix286 profile lined compare (real lines 393x895): predicted-after-fix285
+   residual shifts measured vs real screenshot positions */
+.pf-top .pf-ic-btn{transform:translateY(3.6px)}
+.pf-top>.pf-ic-btn:first-child{margin-left:8.3px}
+.pf-hero{padding-left:15.9px}
+.pf-user{margin-top:6px}
+.pf-counts{margin-top:17.4px}
+.pf-avatar-wrap{margin-top:20px}
+.pf-thought-bubble{top:-38.4px}
+.pf-bio{margin-top:22.3px}
+.pf-actions{margin-top:4.3px}
