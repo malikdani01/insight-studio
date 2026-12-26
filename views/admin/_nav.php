@@ -41,10 +41,11 @@ foreach ($admGroups as $admItems) foreach ($admItems as $admIt)
 <aside class="adm-side" id="admSide" aria-label="Admin navigation">
   <div class="adm-side-head">
     <a class="adm-brand" href="/admin"><span class="adm-brand-ic">♛</span>
-      <span><b>Admin Panel</b><small>INSIGHT STUDIO</small></span></a>
+      <span><b>Admin Panel</b><small>♛ ROYAL CONTROL</small></span></a>
     <button type="button" class="adm-close" id="admClose" aria-label="Close admin menu">✕</button>
   </div>
-  <nav class="adm-menu">
+  <input class="adm-side-search" id="admSearch" type="search" placeholder="🔍 Section search karein…" aria-label="Search admin sections">
+  <nav class="adm-menu" id="admMenu">
   <?php foreach ($admGroups as $admGroup => $admItems): ?>
     <p class="adm-group"><?= e($admGroup) ?></p>
     <?php foreach ($admItems as [$admHref, $admIc, $admLabel]): ?>
@@ -57,6 +58,8 @@ foreach ($admGroups as $admItems) foreach ($admItems as $admIt)
     <a href="/home?tab=foryou"><span class="adm-ic">▶</span><span>User Panel</span></a>
     <a href="/logout"><span class="adm-ic">↪</span><span>Sign out</span></a>
   </nav>
+  <div class="adm-side-foot"><i></i><b>System online</b><br>
+  <span class="small muted">Pura user panel yahin se control hota hai.</span></div>
 </aside>
 
 <nav class="adm-bottomnav" aria-label="Admin main sections">
@@ -81,5 +84,17 @@ if(c)c.addEventListener('click',close);
 sc.addEventListener('click',close);
 document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
 s.querySelectorAll('a').forEach(function(a){a.addEventListener('click',close);});
+var q=document.getElementById('admSearch');
+if(q){q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();
+s.querySelectorAll('.adm-menu a').forEach(function(a){
+a.style.display=(!v||a.textContent.toLowerCase().indexOf(v)>-1)?'':'none';});
+s.querySelectorAll('.adm-group').forEach(function(g){g.style.display=v?'none':'';});});}
+/* Royal count-up: sirf pure integer numbers animate hote hain. */
+document.querySelectorAll('.t-num,.adm-stats b').forEach(function(el){
+var raw=el.textContent.trim().replace(/,/g,'');
+if(!/^\d+$/.test(raw))return;var target=parseInt(raw,10);if(target<2)return;
+var t0=null;function step(ts){if(!t0)t0=ts;var k=Math.min(1,(ts-t0)/750);
+el.textContent=Math.round(target*(1-Math.pow(1-k,3))).toLocaleString('en-US');
+if(k<1)requestAnimationFrame(step);}requestAnimationFrame(step);});
 })();
 </script>

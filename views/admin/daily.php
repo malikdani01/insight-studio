@@ -13,6 +13,12 @@
     <div><b><?= (int)($dailyDiag['warm_ready'] ?? 0) ?>/<?= (int)($dailyDiag['warm_target'] ?? 0) ?></b><span>Warm ready</span></div>
     <div><b><?= (int)($dailyDiag['pool_size'] ?? 0) ?></b><span>Pool accounts</span></div>
   </div>
+  <p class="small" style="margin-top:14px">Aaj ke videos progress — <?= (int)($dailyDiag['got'] ?? 0) ?>/15</p>
+  <div class="adm-progress"><i style="width:<?= max(2, min(100, (int)round(((int)($dailyDiag['got'] ?? 0) / 15) * 100))) ?>%"></i></div>
+  <?php if ((int)($dailyDiag['warm_target'] ?? 0) > 0): ?>
+  <p class="small">Warm pool — <?= (int)($dailyDiag['warm_ready'] ?? 0) ?>/<?= (int)$dailyDiag['warm_target'] ?></p>
+  <div class="adm-progress"><i style="width:<?= max(2, min(100, (int)round(((int)($dailyDiag['warm_ready'] ?? 0) / max(1, (int)$dailyDiag['warm_target'])) * 100))) ?>%"></i></div>
+  <?php endif; ?>
   <p style="margin-top:14px">Status: <b><?= e($dailyDiag['status'] ?? 'not available') ?></b>
    · Done date: <b><?= e(($dailyDiag['done_date'] ?? '') ?: '—') ?></b>
    · Due now: <b><?= !empty($dailyDiag['due']) ? 'YES' : 'no' ?></b></p>

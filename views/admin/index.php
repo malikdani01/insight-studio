@@ -2,9 +2,38 @@
 $c = $control ?? []; $s = $stats ?? []; $own = $ownProfile ?? null;
 $fmtBytes = fn($b) => $b >= 1048576 ? round($b / 1048576, 1) . ' MB' : round($b / 1024, 1) . ' KB';
 include __DIR__ . '/_nav.php'; ?>
-<div class="adm-hero"><p class="eyebrow">✦ Admin Panel</p>
+<div class="adm-hero"><div class="adm-crest">♛</div><p class="eyebrow">✦ Royal Admin Panel</p>
 <h1 class="display">Control <span class="grad">Centre</span></h1>
 <p class="lede">Pura user panel yahan se control hota hai. Left sidebar (mobile par ☰ menu) se har section ka apna page khulta hai — Workspaces, Profiles, Videos, Daily-15, Analytics, Keys, Backup, Settings sab alag.</p>
+<div class="adm-quick">
+  <a href="/admin/workspaces">🗂 Workspaces</a><a href="/admin/daily">🎬 Daily-15</a>
+  <a href="/admin/keys">🔑 Access Keys</a><a href="/admin/analytics">📊 Analytics</a>
+  <a href="/admin/backup">⛁ Backup</a><a href="/admin/settings">⚙ Settings</a>
+</div>
+</div>
+
+<?php $chartMax = max(1, (int)($s['profiles'] ?? 0), (int)($s['boards'] ?? 0),
+  (int)($s['users'] ?? 0), (int)($s['keys_active'] ?? 0),
+  (int)($s['pool_active'] ?? 0), (int)($s['inbox_unread'] ?? 0)); ?>
+<div class="card">
+  <h3>👑 Panel overview <span class="small muted">(real counts)</span></h3>
+  <div class="adm-chart">
+  <?php foreach ([['Profiles', $s['profiles'] ?? 0], ['Boards', $s['boards'] ?? 0],
+      ['Users', $s['users'] ?? 0], ['Active keys', $s['keys_active'] ?? 0],
+      ['Feed pool', $s['pool_active'] ?? 0], ['Inbox unread', $s['inbox_unread'] ?? 0]]
+      as [$cl, $cv]): ?>
+    <div class="adm-bar-row"><b><?= e($cl) ?></b>
+      <span class="adm-bar"><i style="width:<?= max(2, (int)round(((int)$cv / $chartMax) * 100)) ?>%"></i></span>
+      <output><?= number_format((int)$cv) ?></output></div>
+  <?php endforeach; ?>
+  </div>
+  <div class="adm-pills">
+    <span class="adm-pill<?= ApifyClient::configured() ? '' : ' off' ?>"><i></i>Apify <?= ApifyClient::configured() ? 'ready' : 'not configured' ?></span>
+    <span class="adm-pill<?= GeminiClient::configured() ? '' : ' off' ?>"><i></i>Gemini <?= GeminiClient::configured() ? 'ready' : 'not configured' ?></span>
+    <span class="adm-pill<?= !empty($backupConfigured) ? '' : ' off' ?>"><i></i>Backup <?= !empty($backupConfigured) ? 'ready' : 'not configured' ?></span>
+    <span class="adm-pill<?= ($c['maintenance_mode'] ?? '0') === '1' ? ' off' : '' ?>"><i></i>Maintenance <?= ($c['maintenance_mode'] ?? '0') === '1' ? 'ON' : 'OFF' ?></span>
+    <span class="adm-pill<?= ($c['editor_mode'] ?? '1') === '1' ? '' : ' off' ?>"><i></i>Editor <?= ($c['editor_mode'] ?? '1') === '1' ? 'ON' : 'LOCKED' ?></span>
+  </div>
 </div>
 
 <div class="tiles">

@@ -1,5 +1,5 @@
 <?php // fix198: Admin login — Inbox search icon yahan lata hai. ?>
-<div class="adm-hero"><p class="eyebrow">✦ Admin Panel</p>
+<div class="adm-hero"><div class="adm-crest">♛</div><p class="eyebrow">✦ Royal Admin Panel</p>
 <h1 class="display">Admin <span class="grad">login</span></h1>
 <p class="lede">Email aur password se Admin Panel kholein — pura user panel yahin se control hota hai.</p>
 

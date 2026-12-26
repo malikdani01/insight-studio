@@ -13,6 +13,17 @@
     <div><b><?= (int)($analytics['published'] ?? 0) ?> / <?= (int)($analytics['draft'] ?? 0) ?></b><span>Published / Draft</span></div>
     <div><b><?= (int)($stats['boards'] ?? 0) ?></b><span>Total boards</span></div>
   </div>
+  <?php $aMax = max(1, (int)($analytics['views'] ?? 0), (int)($analytics['likes'] ?? 0),
+    (int)($analytics['comments'] ?? 0), (int)($analytics['shares'] ?? 0)); ?>
+  <div class="adm-chart" style="margin-top:16px">
+  <?php foreach ([['Views', $analytics['views'] ?? 0], ['Likes', $analytics['likes'] ?? 0],
+      ['Comments', $analytics['comments'] ?? 0], ['Shares', $analytics['shares'] ?? 0]]
+      as [$al, $av]): ?>
+    <div class="adm-bar-row"><b><?= e($al) ?></b>
+      <span class="adm-bar"><i style="width:<?= max(2, (int)round(((int)$av / $aMax) * 100)) ?>%"></i></span>
+      <output><?= number_format((int)$av) ?></output></div>
+  <?php endforeach; ?>
+  </div>
   <p style="margin-top:14px"><a class="btn btn-sm" href="/admin/boards">All videos / boards →</a>
   <a class="btn btn-sm btn-ghost" href="/dashboard">Studio Panel analytics →</a></p>
 </div>
