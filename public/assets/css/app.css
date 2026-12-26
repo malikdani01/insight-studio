@@ -4428,3 +4428,14 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-create-cyan,.tk-create-dark-cyan{background:#23d6ec}
 .pf-create-pink,.tk-create-dark-pink{background:#fb2d6e}
 .tk-create-dark-main{background:#161823}
+
+/* fix291 profile full zoom (real 100134 vs ours phone 00:11, 899x2048
+   scale2.288): caret ink real 10.5x6.1 vs ours glyph ~18.8 tall at 20px;
+   username ink ours +3.9 low; menu ink 18.8x14 vs ours 18.4x16.2;
+   top icon PNGs regenerated from real crops (pencil/person stroke thin).
+   Nav Home real empty outline 23.2 wide (ours inner line, 21.4);
+   Inbox real square corners (ours round bubble). Rest measured exact:
+   stats/bio/studio/tabs/grid/badge colour/labels untouched. */
+.pf-name-caret{font-size:12px;margin-left:4px;vertical-align:11px}
+.pf-user{margin-top:3px}
+.pf-ic-menu{width:18.8px;height:15.1px}
