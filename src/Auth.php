@@ -37,12 +37,18 @@ final class Auth {
     }
 
     private static function ensureRememberTable(): void {
-        Database::pdo()->exec("CREATE TABLE IF NOT EXISTS remember_tokens (
+        $pdo = Database::pdo();
+        $pdo->exec("CREATE TABLE IF NOT EXISTS remember_tokens (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL, workspace_id INTEGER NOT NULL,
             token_hash TEXT NOT NULL UNIQUE,
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             last_used_at TEXT)");
+        // fix329: remember token usi access key se bandha ho, taake
+        // auto-login device/IP lock ko bypass na kare.
+        $cols = [];
+        foreach ($pdo->query('PRAGMA table_info(remember_tokens)')->fetchAll() as $r) $cols[] = $r['name'];
+        if (!in_array('key_id', $cols, true)) $pdo->exec('ALTER TABLE remember_tokens ADD COLUMN key_id INTEGER');
     }
     private static function rememberCookie(string $token): void {
         if (headers_sent()) return;
@@ -51,12 +57,12 @@ final class Auth {
             'httponly' => true, 'samesite' => 'Lax',
             'secure' => (defined('APP_ENV') && APP_ENV === 'production')]);
     }
-    private static function issueRememberToken(int $uid, int $wid): void {
+    private static function issueRememberToken(int $uid, int $wid, ?int $keyId = null): void {
         try {
             self::ensureRememberTable();
             $token = bin2hex(random_bytes(32));
-            Database::pdo()->prepare('INSERT INTO remember_tokens (user_id, workspace_id, token_hash) VALUES (?,?,?)')
-                ->execute([$uid, $wid, hash('sha256', $token)]);
+            Database::pdo()->prepare('INSERT INTO remember_tokens (user_id, workspace_id, token_hash, key_id) VALUES (?,?,?,?)')
+                ->execute([$uid, $wid, hash('sha256', $token), $keyId]);
             self::rememberCookie($token);
         } catch (Throwable) {}
     }
@@ -69,6 +75,32 @@ final class Auth {
             $st->execute([hash('sha256', $token)]);
             $row = $st->fetch();
             if (!$row) return false;
+            // fix329: auto-login bhi device/IP lock ke andar hai.
+            // Key wala token: key active + expiry + wahi mobile/IP.
+            // Purana token (key_id nahi): sirf owner/admin, warna
+            // delete karke key login lazmi (wahi pehla bind hoga).
+            $keyId = isset($row['key_id']) && $row['key_id'] !== null ? (int)$row['key_id'] : null;
+            if ($keyId !== null) {
+                AccessKeys::ensureBindingColumns();
+                $kst = Database::pdo()->prepare('SELECT * FROM access_keys WHERE id=?');
+                $kst->execute([$keyId]);
+                $krow = $kst->fetch() ?: null;
+                $exp = $krow['expires_at'] ?? null;
+                $expOk = $exp === null || $exp === ''
+                    || (strlen((string)$exp) === 10 ? $exp . ' 23:59:59' : (string)$exp) >= gmdate('Y-m-d H:i:s');
+                if (!$krow || $krow['status'] !== 'active' || !$expOk
+                    || !AccessKeys::bindingMatches($krow)) return false;
+                $_SESSION['key_id'] = $keyId;
+            } else {
+                $rst = Database::pdo()->prepare(
+                    'SELECT role FROM workspace_members WHERE workspace_id=? AND user_id=?');
+                $rst->execute([(int)$row['workspace_id'], (int)$row['user_id']]);
+                if (!AccessKeys::isLockBypassRole($rst->fetchColumn() ?: null)) {
+                    Database::pdo()->prepare('DELETE FROM remember_tokens WHERE id=?')->execute([(int)$row['id']]);
+                    return false;
+                }
+                unset($_SESSION['key_id']);
+            }
             $_SESSION['uid'] = (int)$row['user_id'];
             $_SESSION['wid'] = (int)$row['workspace_id'];
             if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
@@ -79,9 +111,43 @@ final class Auth {
         } catch (Throwable) { return false; }
     }
 
+    private static ?string $sessionCheckedFor = null;
+
     public static function user(): ?array {
         if (empty($_SESSION['uid'])) self::restoreFromRemember();
         if (empty($_SESSION['uid'])) return null;
+        // fix329: chalti session bhi lock check kare — IP/mobile
+        // badla, key revoke/expire/unbind hui to session band.
+        // Owner/admin bypass; bina key_id wali purani editor/viewer
+        // session ek dafa key login par majboor (pehla bind wahi).
+        $checkKey = (int)$_SESSION['uid'] . ':' . (int)($_SESSION['wid'] ?? 0)
+            . ':' . (int)($_SESSION['key_id'] ?? 0);
+        if (self::$sessionCheckedFor !== $checkKey) {
+            self::$sessionCheckedFor = $checkKey;
+            try {
+                $role = self::role();
+                if (!AccessKeys::isLockBypassRole($role)) {
+                    $kid = (int)($_SESSION['key_id'] ?? 0);
+                    $ok = false;
+                    if ($kid > 0) {
+                        AccessKeys::ensureBindingColumns();
+                        $kst = Database::pdo()->prepare('SELECT * FROM access_keys WHERE id=?');
+                        $kst->execute([$kid]);
+                        $krow = $kst->fetch() ?: null;
+                        $exp = $krow['expires_at'] ?? null;
+                        $expOk = $exp === null || $exp === ''
+                            || (strlen((string)$exp) === 10 ? $exp . ' 23:59:59' : (string)$exp) >= gmdate('Y-m-d H:i:s');
+                        $ok = $krow && $krow['status'] === 'active' && $expOk
+                            && (int)$krow['user_id'] === (int)$_SESSION['uid']
+                            && AccessKeys::bindingMatches($krow);
+                    }
+                    if (!$ok) {
+                        unset($_SESSION['uid'], $_SESSION['wid'], $_SESSION['key_id']);
+                        return null;
+                    }
+                }
+            } catch (Throwable) {}
+        }
         $st = Database::pdo()->prepare('SELECT * FROM users WHERE id=?');
         $st->execute([$_SESSION['uid']]);
         return $st->fetch() ?: null;
@@ -109,7 +175,7 @@ final class Auth {
         $normalized = AccessKeys::normalizeGenerated($key);
         $candidates = [$key];
         if ($normalized !== null && $normalized !== $key) $candidates[] = $normalized;
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        $ip = AccessKeys::clientIp();
         $prefix = substr($normalized ?? $key, 0, 8);
         // Rate limit: 5 failed attempts per key-prefix + IP in 15 minutes.
         // The prefix (not the full key) is what login_attempts records.
@@ -160,15 +226,25 @@ final class Auth {
                 }
             }
         }
+        // fix329: sahi key ke baad device/IP lock — pehli dafa bind,
+        // doosra mobile/IP saaf message ke saath band. Owner/admin
+        // bypass, is liye existing owner login kabhi nahi rukta.
+        $lockError = null;
+        if ($ok && $row) {
+            $lockError = AccessKeys::checkAndBind($row);
+            if ($lockError !== null) $ok = false;
+        }
         $pdo->prepare('INSERT INTO login_attempts (email, ip, success) VALUES (?,?,?)')
             ->execute([$prefix, $ip, $ok ? 1 : 0]);
         // Generic failure — never reveal revoked / expired / not-found.
-        if (!$ok || !$row) return 'Invalid access key. Please try again.';
+        if (!$ok || !$row) return $lockError ?? 'Invalid access key. Please try again.';
         if (!headers_sent()) session_regenerate_id(true);
         $_SESSION['uid'] = (int)$row['user_id'];
         $_SESSION['wid'] = (int)$row['workspace_id'];
+        $_SESSION['key_id'] = (int)$row['id'];
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
-        self::issueRememberToken((int)$row['user_id'], (int)$row['workspace_id']);
+        self::$sessionCheckedFor = null;
+        self::issueRememberToken((int)$row['user_id'], (int)$row['workspace_id'], (int)$row['id']);
         $pdo->prepare("UPDATE access_keys SET last_used_at=datetime('now') WHERE id=?")
             ->execute([(int)$row['id']]);
         return null;
@@ -179,7 +255,9 @@ final class Auth {
         if (!headers_sent()) session_regenerate_id(true);
         $_SESSION['uid'] = $uid;
         $_SESSION['wid'] = $wid;
+        unset($_SESSION['key_id']); // admin email login: lock bypass
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
+        self::$sessionCheckedFor = null;
         self::issueRememberToken($uid, $wid);
     }
 

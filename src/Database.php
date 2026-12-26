@@ -100,6 +100,20 @@ final class Database {
             self::pdo()->exec('DROP TABLE field_sources_old');
             self::pdo()->exec('CREATE INDEX IF NOT EXISTS idx_fs_board ON field_sources(board_id)');
         }
+        // fix329: access key device/IP lock columns (idempotent).
+        $akcols = [];
+        foreach (self::pdo()->query('PRAGMA table_info(access_keys)')->fetchAll() as $r) $akcols[] = $r['name'];
+        foreach (['device_hash' => 'TEXT', 'device_ua' => 'TEXT', 'bound_ip' => 'TEXT',
+                  'bound_at' => 'TEXT', 'duration_label' => "TEXT NOT NULL DEFAULT ''"] as $col => $type) {
+            if ($akcols !== [] && !in_array($col, $akcols, true)) {
+                self::pdo()->exec("ALTER TABLE access_keys ADD COLUMN {$col} {$type}");
+            }
+        }
+        $rtcols = [];
+        foreach (self::pdo()->query('PRAGMA table_info(remember_tokens)')->fetchAll() as $r) $rtcols[] = $r['name'];
+        if ($rtcols !== [] && !in_array('key_id', $rtcols, true)) {
+            self::pdo()->exec('ALTER TABLE remember_tokens ADD COLUMN key_id INTEGER');
+        }
         // Phase 2 columns on board_metrics (idempotent: only add if missing,
         // so re-running migrate on an existing Phase 1 database is safe).
         $cols = [];

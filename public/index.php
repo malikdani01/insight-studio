@@ -2344,9 +2344,13 @@ if ($path === '/admin/keys' && $method === 'POST') {
     $mode = ($_POST['key_mode'] ?? 'random') === 'manual' ? 'manual' : 'random';
     $manual = trim($_POST['manual_key'] ?? '');
     $expires = trim($_POST['expires_at'] ?? '');
+    // fix329: duration lifetime/monthly/custom days/custom date.
+    $duration = in_array($_POST['duration'] ?? '', ['lifetime', 'monthly', 'custom_days', 'custom_date'], true)
+        ? $_POST['duration'] : 'lifetime';
+    $customDays = isset($_POST['custom_days']) && $_POST['custom_days'] !== '' ? (int)$_POST['custom_days'] : null;
     try {
         $created = AccessKeys::createKey($wid, (int)$user['id'], $holder, $hemail, $role, $mode,
-            $mode === 'manual' ? $manual : null, $expires === '' ? null : $expires);
+            $mode === 'manual' ? $manual : null, $expires === '' ? null : $expires, $duration, $customDays);
     } catch (Throwable $e) {
         View::render('admin/keys', ['keys' => AccessKeys::listKeys($wid), 'active' => 'settings', 'error' => $e->getMessage()], 'Access keys');
         exit;
@@ -2360,7 +2364,7 @@ if ($path === '/admin/keys' && $method === 'POST') {
     ], 'Access key created');
     exit;
 }
-if (preg_match('#^/admin/keys/(\d+)/(revoke|reactivate|delete)$#', $path, $m) && $method === 'POST') {
+if (preg_match('#^/admin/keys/(\d+)/(revoke|reactivate|delete|unbind)$#', $path, $m) && $method === 'POST') {
     Auth::requireRole(['owner', 'admin']);
     Csrf::requireValid();
     $kid = (int)$m[1];
@@ -2368,7 +2372,13 @@ if (preg_match('#^/admin/keys/(\d+)/(revoke|reactivate|delete)$#', $path, $m) &&
     $k = AccessKeys::find($wid, $kid);
     if (!$k) not_found();
     $detail = 'key ' . $action . 'd for ' . $k['holder_name'] . ' (prefix ' . $k['key_prefix'] . ')';
-    if ($action === 'delete') {
+    if ($action === 'unbind') {
+        // fix329: device/IP lock reset — agli login par naya bind.
+        AccessKeys::unbind($wid, $kid);
+        Audit::log($wid, (int)$user['id'], 'key.unbind', 'access_key', $kid,
+            'device/IP lock reset for ' . $k['holder_name'] . ' (prefix ' . $k['key_prefix'] . ')');
+        flash('ok', 'Key ka device/IP lock reset ho gaya. Agli login jis mobile/IP se hogi, key usi se bind ho jayegi.');
+    } elseif ($action === 'delete') {
         AccessKeys::deleteKey($wid, $kid);
         Audit::log($wid, (int)$user['id'], 'key.delete', 'access_key', $kid, $detail);
         flash('ok', 'Access key deleted.');

@@ -52,6 +52,11 @@ CREATE TABLE IF NOT EXISTS access_keys (
   status ENUM('active','revoked') NOT NULL DEFAULT 'active',
   expires_at TIMESTAMP NULL,
   last_used_at TIMESTAMP NULL,
+  device_hash VARCHAR(64) NULL,
+  device_ua VARCHAR(255) NULL,
+  bound_ip VARCHAR(45) NULL,
+  bound_at TIMESTAMP NULL,
+  duration_label VARCHAR(64) NOT NULL DEFAULT '',
   created_by BIGINT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_access_keys_ws (workspace_id, created_at),
@@ -443,6 +448,7 @@ CREATE TABLE IF NOT EXISTS remember_tokens (
   user_id BIGINT UNSIGNED NOT NULL,
   workspace_id BIGINT UNSIGNED NOT NULL,
   token_hash VARCHAR(64) NOT NULL UNIQUE,
+  key_id BIGINT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_used_at TIMESTAMP NULL
 );

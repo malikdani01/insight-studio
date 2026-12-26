@@ -9,6 +9,155 @@ final class AccessKeys {
     /** Alphabet for random keys: no 0/O/1/I (easy to confuse). */
     private const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     private const ROLES = ['owner', 'admin', 'editor', 'viewer'];
+    // fix329: device/IP lock. Owner/admin keys bypass (existing owner
+    // login kabhi na toote); editor/viewer key pehle successful login
+    // par usi mobile (device cookie + UA hash) aur usi IP se bind ho
+    // jati hai. Doosra mobile ya doosri IP = login band, admin panel
+    // se Reset/Unbind karne par agli dafa naya mobile/IP bind hoga.
+    public const DEVICE_COOKIE = 'insight_device';
+    private static bool $colsReady = false;
+
+    public static function ensureBindingColumns(): void {
+        if (self::$colsReady) return;
+        self::$colsReady = true;
+        try {
+            $pdo = Database::pdo();
+            $cols = [];
+            foreach ($pdo->query('PRAGMA table_info(access_keys)')->fetchAll() as $r) $cols[] = $r['name'];
+            if ($cols === []) return;
+            foreach (['device_hash' => 'TEXT', 'device_ua' => 'TEXT', 'bound_ip' => 'TEXT',
+                      'bound_at' => 'TEXT', 'duration_label' => "TEXT NOT NULL DEFAULT ''"] as $col => $type) {
+                if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE access_keys ADD COLUMN {$col} {$type}");
+            }
+        } catch (Throwable) {}
+    }
+
+    public static function isLockBypassRole(?string $role): bool {
+        return in_array($role, ['owner', 'admin'], true);
+    }
+
+    /** Real client IP: Render proxy X-Forwarded-For deta hai, warna REMOTE_ADDR. */
+    public static function clientIp(): string {
+        $xff = (string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
+        foreach (explode(',', $xff) as $part) {
+            $ip = trim($part);
+            if (filter_var($ip, FILTER_VALIDATE_IP)) return $ip;
+        }
+        $ip = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+        return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : $ip;
+    }
+
+    private static function normalizedUa(): string {
+        $ua = strtolower(trim((string)($_SERVER['HTTP_USER_AGENT'] ?? '')));
+        // Version numbers hata do taake browser update par wahi mobile
+        // lock-out na ho; device model + browser family rehta hai.
+        $ua = preg_replace('/[0-9]+(?:\.[0-9]+)*/', '', $ua) ?? $ua;
+        return trim(preg_replace('/\s+/', ' ', $ua) ?? $ua);
+    }
+
+    /**
+     * Device fingerprint = long-lived device cookie + UA hash.
+     * $create=true sirf pehle bind par (cookie na ho to bana kar set
+     * karo); check par cookie missing = doosra mobile / cookie clear.
+     */
+    public static function deviceHash(bool $create = false): ?string {
+        $token = trim((string)($_COOKIE[self::DEVICE_COOKIE] ?? ''));
+        if (!preg_match('/^[a-f0-9]{32,64}$/', $token)) {
+            if (!$create) return null;
+            $token = bin2hex(random_bytes(24));
+            $_COOKIE[self::DEVICE_COOKIE] = $token;
+            if (!headers_sent()) {
+                setcookie(self::DEVICE_COOKIE, $token, [
+                    'expires' => time() + 315360000, 'path' => '/',
+                    'httponly' => true, 'samesite' => 'Lax',
+                    'secure' => (defined('APP_ENV') && APP_ENV === 'production')]);
+            }
+        }
+        return hash('sha256', $token . '|' . self::normalizedUa());
+    }
+
+    /**
+     * Login par lock check/bind. Return null = allow, warna saaf error.
+     * Bound IP error mein nahi dikhate (doosre ko leak na ho).
+     */
+    public static function checkAndBind(array $row): ?string {
+        if (self::isLockBypassRole($row['role'] ?? null)) return null;
+        self::ensureBindingColumns();
+        $pdo = Database::pdo();
+        $st = $pdo->prepare('SELECT device_hash, bound_ip FROM access_keys WHERE id=?');
+        $st->execute([(int)$row['id']]);
+        $cur = $st->fetch() ?: [];
+        $boundHash = trim((string)($cur['device_hash'] ?? ''));
+        $boundIp = trim((string)($cur['bound_ip'] ?? ''));
+        $ip = self::clientIp();
+        if ($boundHash === '' && $boundIp === '') {
+            $hash = self::deviceHash(true);
+            $pdo->prepare("UPDATE access_keys SET device_hash=?, device_ua=?, bound_ip=?, bound_at=datetime('now') WHERE id=?")
+                ->execute([$hash, substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255), $ip, (int)$row['id']]);
+            Backup::requestBackup();
+            return null;
+        }
+        $hash = self::deviceHash(false);
+        if ($hash === null || !hash_equals($boundHash, $hash)) {
+            return 'Ye access key pehle hi kisi aur mobile par lock hai. Sirf usi mobile se login hoga jahan pehli dafa login hua tha. Mobile change karna hai to admin se key Reset/Unbind karwayein.';
+        }
+        if ($boundIp !== '' && $ip !== $boundIp) {
+            return 'Ye access key is mobile par lock hai lekin IP change ho gayi hai. Sirf usi IP se login hoga jahan pehli dafa login hua tha. IP change hai to admin se key Reset/Unbind karwayein.';
+        }
+        return null;
+    }
+
+    /** Session/remember check: bind nahi karta, sirf match verify. */
+    public static function bindingMatches(array $row): bool {
+        if (self::isLockBypassRole($row['role'] ?? null)) return true;
+        self::ensureBindingColumns();
+        $boundHash = trim((string)($row['device_hash'] ?? ''));
+        $boundIp = trim((string)($row['bound_ip'] ?? ''));
+        if ($boundHash === '' && $boundIp === '') return false; // abhi bind nahi: key login lazmi
+        $hash = self::deviceHash(false);
+        return $hash !== null && hash_equals($boundHash, $hash)
+            && ($boundIp === '' || self::clientIp() === $boundIp);
+    }
+
+    /** Admin Reset/Unbind: agli login par naya mobile/IP bind hoga. */
+    public static function unbind(int $workspaceId, int $id): bool {
+        self::ensureBindingColumns();
+        $pdo = Database::pdo();
+        $st = $pdo->prepare('UPDATE access_keys SET device_hash=NULL, device_ua=NULL, bound_ip=NULL, bound_at=NULL WHERE workspace_id=? AND id=?');
+        $st->execute([$workspaceId, $id]);
+        $changed = $st->rowCount() > 0;
+        if ($changed) {
+            // Us key ke purane remember sessions bhi khatam, taake
+            // purana mobile auto-login se andar na rahe.
+            try {
+                $cols = [];
+                foreach ($pdo->query('PRAGMA table_info(remember_tokens)')->fetchAll() as $r) $cols[] = $r['name'];
+                if (in_array('key_id', $cols, true)) {
+                    $pdo->prepare('DELETE FROM remember_tokens WHERE key_id=?')->execute([$id]);
+                }
+            } catch (Throwable) {}
+            Backup::requestBackup();
+        }
+        return $changed;
+    }
+
+    /** Duration option se expiry + label. lifetime/monthly/custom. */
+    public static function durationExpiry(?string $duration, ?int $customDays, ?string $customDate): array {
+        $duration = trim((string)$duration);
+        if ($duration === '' || $duration === 'lifetime') return [null, 'Lifetime'];
+        if ($duration === 'monthly') return [gmdate('Y-m-d H:i:s', strtotime('+1 month')), 'Monthly (1 month)'];
+        if ($duration === 'custom_days') {
+            $days = (int)$customDays;
+            if ($days < 1 || $days > 3650) throw new InvalidArgumentException('Custom duration 1 se 3650 din ke darmiyan rakhein.');
+            return [gmdate('Y-m-d H:i:s', time() + $days * 86400), 'Custom (' . $days . ' days)'];
+        }
+        if ($duration === 'custom_date') {
+            $exp = self::normalizeExpires($customDate);
+            if ($exp === null) throw new InvalidArgumentException('Custom expiry date chunein.');
+            return [$exp, 'Custom date'];
+        }
+        throw new InvalidArgumentException('Duration option theek nahi hai.');
+    }
 
     public static function generateRandom(): string {
         $parts = [];
@@ -163,7 +312,7 @@ final class AccessKeys {
      * The plaintext 'key' is returned ONCE — callers must show it on a
      * show-once page and never store, log or re-display it.
      */
-    public static function createKey(int $workspaceId, ?int $createdBy, string $holderName, string $holderEmail, string $role, string $mode, ?string $manualKey = null, ?string $expiresAt = null): array {
+    public static function createKey(int $workspaceId, ?int $createdBy, string $holderName, string $holderEmail, string $role, string $mode, ?string $manualKey = null, ?string $expiresAt = null, ?string $duration = null, ?int $customDays = null): array {
         $holderName = trim($holderName);
         $holderEmail = trim($holderEmail);
         if ($holderName === '') throw new InvalidArgumentException('Holder name is required.');
@@ -172,7 +321,15 @@ final class AccessKeys {
         }
         if (!in_array($role, self::ROLES, true)) throw new InvalidArgumentException('Role is not valid.');
         if (!in_array($mode, ['random', 'manual'], true)) throw new InvalidArgumentException('Key mode is not valid.');
-        $expires = self::normalizeExpires($expiresAt);
+        // fix329: duration option (lifetime/monthly/custom) expiry
+        // decide karta hai; purana seedha expiresAt bhi chalta hai.
+        if ($duration !== null && trim($duration) !== '') {
+            [$expires, $durationLabel] = self::durationExpiry($duration, $customDays, $expiresAt);
+        } else {
+            $expires = self::normalizeExpires($expiresAt);
+            $durationLabel = $expires === null ? 'Lifetime' : 'Custom date';
+        }
+        self::ensureBindingColumns();
 
         $pdo = Database::pdo();
         // Pick the plaintext key (random retries on the astronomically
@@ -226,9 +383,9 @@ final class AccessKeys {
                     ->execute([$workspaceId, $userId, $role]);
             }
             $st = $pdo->prepare(
-                'INSERT INTO access_keys (workspace_id, user_id, holder_name, holder_email, key_hash, key_prefix, role, status, expires_at, created_by)
-                 VALUES (?,?,?,?,?,?,?,?,?,?)');
-            $st->execute([$workspaceId, $userId, $holderName, $holderEmail, self::hashKey($key), self::prefix($key), $role, 'active', $expires, $createdBy]);
+                'INSERT INTO access_keys (workspace_id, user_id, holder_name, holder_email, key_hash, key_prefix, role, status, expires_at, created_by, duration_label)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+            $st->execute([$workspaceId, $userId, $holderName, $holderEmail, self::hashKey($key), self::prefix($key), $role, 'active', $expires, $createdBy, $durationLabel]);
             $id = (int)$pdo->lastInsertId();
             if ($ownTx) $pdo->commit();
             // Step 3: a key was created — back it up (only when this call
@@ -243,6 +400,7 @@ final class AccessKeys {
     }
 
     public static function listKeys(int $workspaceId): array {
+        self::ensureBindingColumns();
         $st = Database::pdo()->prepare(
             'SELECT * FROM access_keys WHERE workspace_id=? ORDER BY created_at DESC, id DESC');
         $st->execute([$workspaceId]);

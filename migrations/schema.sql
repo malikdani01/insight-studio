@@ -48,6 +48,11 @@ CREATE TABLE IF NOT EXISTS access_keys (
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')),
   expires_at TEXT,
   last_used_at TEXT,
+  device_hash TEXT,
+  device_ua TEXT,
+  bound_ip TEXT,
+  bound_at TEXT,
+  duration_label TEXT NOT NULL DEFAULT '',
   created_by INTEGER REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -529,6 +534,7 @@ CREATE TABLE IF NOT EXISTS remember_tokens (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE,
+  key_id INTEGER REFERENCES access_keys(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   last_used_at TEXT
 );
