@@ -4326,3 +4326,13 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-tab-ic-grid{width:3px;height:17px;-webkit-mask-image:none;mask-image:none;background:currentColor;border-radius:2px;box-shadow:7px 0 0 currentColor,14px 0 0 currentColor;transform:translate(-7px,-3.3px)}
 .pf-thought-bubble{right:0;top:-44px;width:97px;min-height:54px;display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;font-size:15px;line-height:1.25;padding:8px 10px;box-sizing:border-box}
 .pf-thought-bubble::after{left:18px}
+
+/* fix283 Home exact (user phone 2026-12-26 23:49, real vs ours 899x2048 scale2.288):
+   real tabs ink x87.0-306.4 centre196.7, ink gaps19.3, search x355.0-375.1;
+   ours tabs left x14.4 (stale ?v=285 CSS) + Friends avatar strip. Asset
+   version bumped to 289 in layout+sw so new CSS actually loads. */
+.tk-feed-top{justify-content:center;padding-left:0;padding-right:0}
+.tk-feed-top .tk-top-tabs{gap:15px}
+.tk-feed-top .tk-top-tabs a{font-size:16px;font-weight:500;letter-spacing:normal;padding-left:2px;padding-right:2px;color:rgba(255,255,255,.72)}
+.tk-feed-top .tk-top-tabs a.on{font-size:17px;font-weight:700;color:#fff}
+.tk-feed .tk-caption{bottom:10px}
