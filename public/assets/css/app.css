@@ -4348,3 +4348,21 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-create,.tk-create-dark{width:43.5px;height:28.5px}
 .pf-create-main,.tk-create-dark-main{height:28.5px;border-radius:8px}
 .pf-create-edge,.tk-create-dark-edge{height:28.5px;border-radius:8px}
+
+/* fix285 profile exact vs real 2026-12-26 (measured 899x2048 scale2.288) */
+.pf-top .pf-ic-btn{transform:translateY(3px)}
+.pf-top>.pf-ic-btn:first-child{margin-left:8px}
+.pf-hero{padding-top:25px}
+.pf-name{font-size:33px}
+.pf-name-caret{font-size:20px;margin-left:5px;vertical-align:3px}
+.pf-user{margin-top:8px}
+.pf-counts{gap:28.5px}
+.pf-avatar-wrap{margin-top:23px}
+.pf-thought-bubble{top:-40px}
+.pf-plus{width:33px;height:33px;font-size:33px}
+.pf-bio{font-size:13.4px;margin-top:20px}
+.pf-actions{margin-top:5px}
+.pf-tabs{margin-top:21px}
+.pf-tab{color:#8a8a8a}
+.pf-tab.on{color:#111}
+.pf-tab-ic-grid{width:2.6px;box-shadow:6.5px 0 0 currentColor,13px 0 0 currentColor;transform:translate(-6.5px,-3.3px)}
