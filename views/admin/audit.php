@@ -1,8 +1,8 @@
 <?php // fix198: Admin audit log. ?>
+<?php include __DIR__ . '/_nav.php'; ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Audit <span class="grad">log</span></h1>
 <p class="lede">Har admin aur editor action yahan record hota hai — kis ne, kab, kya change kiya.</p>
-<?php include __DIR__ . '/_nav.php'; ?>
 <div class="card">
   <h3>Recent activity (<?= count($entries ?? []) ?>)</h3>
   <?php if (empty($entries)): ?><p>No activity yet.</p><?php else: ?>

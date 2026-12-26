@@ -1,10 +1,10 @@
 <?php // fix198: Admin profiles — har profile ka full control.
 $mainId = (string)($control['main_profile_id'] ?? '');
 ?>
+<?php include __DIR__ . '/_nav.php'; ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Pro<span class="grad">files</span></h1>
 <p class="lede">Har fetched profile yahan se control karein — main profile set karein, avatar manually upload karein, profile/studio/analytics/editor kholein, ya profile delete karein. Delete permanent hai (confirmation ke sath).</p>
-<?php include __DIR__ . '/_nav.php'; ?>
 
 <div class="card">
   <form method="get" action="/admin/profiles" style="display:flex;gap:10px;flex-wrap:wrap">

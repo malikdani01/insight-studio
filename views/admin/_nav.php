@@ -1,10 +1,85 @@
-<?php // fix321: modern admin nav pills. ?>
-<nav class="adm-nav">
-  <a href="/admin">⌂ Dashboard</a><a href="/admin/profiles">◎ Profiles</a>
-  <a href="/admin/users">⚿ Users</a><a href="/admin/keys">🔑 Keys</a>
-  <a href="/admin/feed">▦ Feed &amp; Pool</a><a href="/admin/boards">▤ Boards</a>
-  <a href="/admin/inbox">✉ Inbox</a><a href="/admin/audit">☰ Audit</a>
-  <a href="/admin/apify">⚡ Apify</a><a href="/admin/gemini">✦ Gemini</a>
-  <a href="/admin/backup">⛁ Backup</a><a href="/dashboard">Studio Panel</a>
-  <a href="/home?tab=foryou">▶ User Panel</a>
+<?php // fix326: admin sidebar + hamburger drawer — har section apna page.
+$admPath = parse_url($_SERVER['REQUEST_URI'] ?? '/admin', PHP_URL_PATH) ?: '/admin';
+$admGroups = [
+  'Main' => [
+    ['/admin', '⌂', 'Dashboard'],
+    ['/admin/workspaces', '🗂', 'Workspaces / User Panels'],
+    ['/admin/profiles', '◎', 'Profiles'],
+    ['/admin/boards', '▤', 'Videos / Boards'],
+  ],
+  'Content' => [
+    ['/admin/feed', '▦', 'Feed &amp; Pool'],
+    ['/admin/daily', '🎬', 'Daily-15'],
+    ['/admin/analytics', '📊', 'Analytics'],
+    ['/admin/inbox', '✉', 'Inbox'],
+  ],
+  'Access' => [
+    ['/admin/users', '⚿', 'Users / Roles'],
+    ['/admin/keys', '🔑', 'Access Keys'],
+  ],
+  'System' => [
+    ['/admin/settings', '⚙', 'Settings / Control'],
+    ['/admin/backup', '⛁', 'Backup'],
+    ['/admin/audit', '☰', 'Logs / Audit'],
+    ['/admin/diagnostics', '🩺', 'Diagnostics'],
+    ['/admin/apify', '⚡', 'Apify'],
+    ['/admin/gemini', '✦', 'Gemini'],
+  ],
+];
+$admTitle = 'Admin Panel';
+foreach ($admGroups as $admItems) foreach ($admItems as $admIt)
+  if ($admIt[0] === $admPath) $admTitle = html_entity_decode(strip_tags($admIt[2]));
+?>
+<header class="adm-topbar">
+  <button type="button" class="adm-burger" id="admBurger" aria-label="Open admin menu" aria-expanded="false" aria-controls="admSide">
+    <span></span><span></span><span></span>
+  </button>
+  <b class="adm-topbar-title"><?= e($admTitle) ?></b>
+  <a class="adm-topbar-user" href="/home?tab=foryou">▶ User Panel</a>
+</header>
+<div class="adm-scrim" id="admScrim" hidden></div>
+<aside class="adm-side" id="admSide" aria-label="Admin navigation">
+  <div class="adm-side-head">
+    <a class="adm-brand" href="/admin"><span class="adm-brand-ic">♛</span>
+      <span><b>Admin Panel</b><small>INSIGHT STUDIO</small></span></a>
+    <button type="button" class="adm-close" id="admClose" aria-label="Close admin menu">✕</button>
+  </div>
+  <nav class="adm-menu">
+  <?php foreach ($admGroups as $admGroup => $admItems): ?>
+    <p class="adm-group"><?= e($admGroup) ?></p>
+    <?php foreach ($admItems as [$admHref, $admIc, $admLabel]): ?>
+    <a href="<?= e($admHref) ?>" class="<?= $admPath === $admHref ? 'on' : '' ?>">
+      <span class="adm-ic"><?= $admIc ?></span><span><?= $admLabel ?></span></a>
+    <?php endforeach; ?>
+  <?php endforeach; ?>
+    <p class="adm-group">Panels</p>
+    <a href="/dashboard"><span class="adm-ic">▦</span><span>Studio Panel</span></a>
+    <a href="/home?tab=foryou"><span class="adm-ic">▶</span><span>User Panel</span></a>
+    <a href="/logout"><span class="adm-ic">↪</span><span>Sign out</span></a>
+  </nav>
+</aside>
+
+<nav class="adm-bottomnav" aria-label="Admin main sections">
+  <?php foreach ([['/admin','⌂','Home'],['/admin/workspaces','🗂','Panels'],
+      ['/admin/daily','🎬','Daily-15'],['/admin/analytics','📊','Analytics'],
+      ['/admin/settings','⚙','Settings']] as [$admBHref,$admBIc,$admBLabel]): ?>
+  <a href="<?= e($admBHref) ?>" class="<?= $admPath === $admBHref ? 'on' : '' ?>">
+    <span class="adm-bic"><?= $admBIc ?></span><span><?= $admBLabel ?></span></a>
+  <?php endforeach; ?>
 </nav>
+<script>
+(function(){var b=document.getElementById('admBurger'),s=document.getElementById('admSide'),
+c=document.getElementById('admClose'),sc=document.getElementById('admScrim');
+if(!b||!s||!sc)return;
+function open(){s.classList.add('open');sc.hidden=false;requestAnimationFrame(function(){sc.classList.add('show')});
+b.setAttribute('aria-expanded','true');document.body.style.overflow='hidden';}
+function close(){s.classList.remove('open');sc.classList.remove('show');
+b.setAttribute('aria-expanded','false');document.body.style.overflow='';
+setTimeout(function(){if(!s.classList.contains('open'))sc.hidden=true;},260);}
+b.addEventListener('click',open);
+if(c)c.addEventListener('click',close);
+sc.addEventListener('click',close);
+document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
+s.querySelectorAll('a').forEach(function(a){a.addEventListener('click',close);});
+})();
+</script>

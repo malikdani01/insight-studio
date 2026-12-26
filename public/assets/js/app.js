@@ -186,7 +186,7 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
 // fix325: top loading line bilkul khatam - editor prerender fresh,
 // form/location fallbacks soft, SW POST-purge ke baad Home re-warm - v330.
-const SHELL_VERSION = 'insight-studio-v330';
+const SHELL_VERSION = 'insight-studio-v333';
 /* fix278 Auto Fill Graph shared caller: Gemini server-side, local
    fallback server-side. Fills editor rows only, never auto-saves. */
 window.__fxAutoFill = function (kind, points, context, btn) {

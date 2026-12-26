@@ -20,7 +20,7 @@
    Chrome ki white loading line lambi rakhi thi; swap se text foran. */ ?>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/assets/css/app.css?v=330">
+<link rel="stylesheet" href="/assets/css/app.css?v=333">
 <?php /* fix129: rail icons + splash preload - splash ke baad Home
    video/icons instant, load wait nahi. */ ?>
 <link rel="preload" as="image" href="/assets/img/rail-heart.png">
@@ -31,7 +31,6 @@
 <?php /* fix258: actual first Home/Friends hero head mein preload. */
 foreach (($headPreloads ?? []) as $hp): if (!empty($hp['href'])): ?><link rel="preload" as="<?= e((string)$hp['as']) ?>" href="<?= e((string)$hp['href']) ?>" fetchpriority="high"><?php endif; endforeach; ?>
 <link rel="manifest" href="/manifest.webmanifest">
-<script>(function(){try{var swap=function(m){var d=/23053RN02|23076RN4B|Redmi\s*12/i.test(m||'')?'redmi12':(/SM-A32[56]|Galaxy\s*A32/i.test(m||'')?'samsung-a32':'');if(d){var l=document.querySelector('link[rel="manifest"]');if(l)l.href='/manifest.webmanifest?device='+d;}};swap(navigator.userAgent);if(navigator.userAgentData&&navigator.userAgentData.getHighEntropyValues){navigator.userAgentData.getHighEntropyValues(['model']).then(function(v){swap(v&&v.model);}).catch(function(){});}}catch(e){}})();</script>
 <?php /* fix132: instant nav prerender/prefetch main pages */ ?>
 <?php /* fix135: har internal page link prerender (touch/hover par) -
    activation instant, Chrome progress line ka mauqa nahi. SPA soft
@@ -100,6 +99,6 @@ foreach (($headPreloads ?? []) as $hp): if (!empty($hp['href'])): ?><link rel="p
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
   <?php endif; ?>
 </div>
-<script src="/assets/js/app.js?v=330"></script>
+<script src="/assets/js/app.js?v=333"></script>
 </body>
 </html>

@@ -1,9 +1,9 @@
 <?php // Admin Panel — all boards overview (Step 3, Phase B). Owner/admin only (route-enforced). ?>
+<?php include __DIR__ . '/_nav.php'; ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">All <span class="grad">boards</span></h1>
 <p class="lede">Every analytics board in this workspace, with its owner and key stats. Open a board to view it, or delete it (with confirmation).</p>
 
-<?php include __DIR__ . '/_nav.php'; ?>
 
 <?php $t = $totals ?? []; ?>
 <div class="card">

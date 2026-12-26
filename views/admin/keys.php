@@ -1,9 +1,9 @@
 <?php // Admin Panel — access keys. Owner/admin only (route-enforced). ?>
+<?php include __DIR__ . '/_nav.php'; ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Access <span class="grad">keys</span></h1>
 <p class="lede">Sign-in is by access key only — no email login. Create one key per person, share it with them once, and revoke it any time. Full keys are never shown again after creation; only the first 8 characters (prefix) are listed here.</p>
 
-<?php include __DIR__ . '/_nav.php'; ?>
 
 <div class="card">
   <h3>Create an access key</h3>

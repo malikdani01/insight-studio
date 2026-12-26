@@ -1,4 +1,5 @@
 <?php // Admin Panel — Home / Friends feed settings (Step 9). Owner/admin only (route-enforced). ?>
+<?php include __DIR__ . '/_nav.php'; ?>
 <?php // fix37: the active pool count drives the intro copy below (dynamic —
 // the pool is 29 accounts, not the hardcoded 25) and the Pool section
 // heading. $poolAccounts is route-passed (enriched with has_profile /
@@ -9,7 +10,6 @@ $poolActiveCount = count(array_filter($poolAccounts, fn($a) => ($a['status'] ?? 
 <h1 class="display">Feed <span class="grad">settings</span></h1>
 <p class="lede">Each week, a set of exactly 10 videos is picked from the feed pool below (<?= (int)$poolActiveCount ?> accounts → up to <?= (int)PoolService::POOL_SIZE ?> reels, no repeats) — one video per account, preferring accounts not used the previous week. Home shows the set; Friends shows the same 10 videos as Home. The set's order shuffles on every profile fetch, and a new set is picked every 7 days. Until the pool accounts are fetched, the feeds stay short — your own videos show only in your Profile, never on Home/Friends.</p>
 
-<?php include __DIR__ . '/_nav.php'; ?>
 
 <?php /* fix251 — Admin 10 video links Home setup (user ka system,
    sab se upar): 10 TikTok video links paste karo, Fetch videos

@@ -192,31 +192,26 @@ if ($method === 'GET' && session_status() === PHP_SESSION_ACTIVE
 // ---------- Public routes ----------
 if ($path === '/manifest.webmanifest') {
     // fix261: splash-only device variants. Launcher icons (192/320)
-    // bilkul locked. fix323: default 512 splash bhi bara exact ratio
-    // (ink 259/512) — device detection fail ho tab bhi splash bara,
-    // chota wala variant khatam. Redmi variant same artwork.
+    // bilkul locked; sirf 512 splash icon Redmi 12 par bara ratio
+    // leta hai. Samsung A32/default current exact chota splash.
     $device = (string)($_GET['device'] ?? '');
     if ($device === '') {
         $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
         $model = (string)($_SERVER['HTTP_SEC_CH_UA_MODEL'] ?? '');
         $hint = $ua . ' ' . $model;
-        if (preg_match('/Redmi\\s*12|23053RN02|23076RN4B/i', $hint)) $device = 'redmi12'; // fix322
+        if (preg_match('/Redmi\\s*12|23053RN02/i', $hint)) $device = 'redmi12';
         elseif (preg_match('/SM-A32[56]|Galaxy\\s*A32/i', $hint)) $device = 'samsung-a32';
     }
     $manifest = json_decode((string)file_get_contents(__DIR__ . '/manifest.webmanifest'), true);
-    if (($device === 'redmi12' || $device === 'samsung-a32') && is_array($manifest)) {
-        // fix324: Samsung variant bhi bara artwork byte-identical (259/512),
-        // sab 512 entries (any+maskable) device splash par, versioned ?v=330.
-        $splash = $device === 'redmi12' ? '/app-icons/icon-splash-redmi12-512.png?v=330' : '/app-icons/icon-splash-samsung-a32-512.png?v=330';
+    if ($device === 'redmi12' && is_array($manifest)) {
         foreach ($manifest['icons'] as &$icon) {
-            if (($icon['sizes'] ?? '') === '512x512') $icon['src'] = $splash;
+            if (($icon['sizes'] ?? '') === '512x512') $icon['src'] = '/app-icons/icon-splash-redmi12-512.png';
         }
         unset($icon);
     }
     header('Content-Type: application/manifest+json');
     header('Cache-Control: no-cache');
     header('Vary: User-Agent, Sec-CH-UA-Model');
-    header('Accept-CH: Sec-CH-UA-Model'); // fix322 model hint pakka mile
     echo json_encode($manifest, JSON_UNESCAPED_SLASHES);
     exit;
 }
@@ -1304,7 +1299,7 @@ if (preg_match('#^/v/(\d+)/(\d+)$#', $path, $m) && $method === 'GET') {
         . '.dots{display:flex;gap:1px}.dots i{width:10px;height:10px;border-radius:50%;animation:sw .55s ease-in-out infinite}'
         . '.dots i:nth-child(1){background:#25f4ee}.dots i:nth-child(2){background:#fe2c55;animation-delay:.27s}'
         . '@keyframes sw{0%,100%{transform:scale(.85)}50%{transform:scale(1.15)}}</style></head>'
-        . '<body><div class="sp"><img src="/app-icons/icon-splash-512.png?v=330" alt="TikTok">'
+        . '<body><div class="sp"><img src="/app-icons/icon-splash-512.png" alt="TikTok">'
         . '<div class="dots"><i></i><i></i></div></div>'
         . '<script>setTimeout(function(){location.replace(' . json_encode($target) . ')},900);</script>'
         . '</body></html>';
@@ -2085,13 +2080,47 @@ if ($path === '/admin' && $method === 'GET') {
         'active' => 'settings'], 'Admin Control Centre');
     exit;
 }
+// fix326: har admin section ka apna page (sidebar navigation).
+if ($path === '/admin/workspaces' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/workspaces', ['workspaces' => AdminControl::workspaces(),
+        'currentWid' => $wid, 'active' => 'settings'], 'Admin workspaces');
+    exit;
+}
+if ($path === '/admin/daily' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/daily', ['dailyDiag' => DailyHomeService::diagnostics($wid),
+        'active' => 'settings'], 'Admin Daily-15');
+    exit;
+}
+if ($path === '/admin/analytics' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/analytics', ['analytics' => AdminControl::analyticsOverview($wid),
+        'stats' => AdminControl::stats($wid), 'active' => 'settings'], 'Admin analytics');
+    exit;
+}
+if ($path === '/admin/settings' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/settings', ['control' => AdminControl::all(),
+        'profiles' => FeedService::allProfiles($wid), 'ownProfile' => FeedService::ownProfile($wid),
+        'adminLoginEmail' => AdminControl::text('admin_login_email'),
+        'active' => 'settings'], 'Admin settings');
+    exit;
+}
+if ($path === '/admin/diagnostics' && $method === 'GET') {
+    Auth::requireRole(['owner', 'admin']);
+    View::render('admin/diagnostics', ['control' => AdminControl::all(),
+        'stats' => AdminControl::stats($wid), 'backupStatus' => Backup::status(),
+        'jobs' => AdminControl::jobs($wid, 20), 'active' => 'settings'], 'Admin diagnostics');
+    exit;
+}
 if (preg_match('#^/admin/workspaces/(\d+)/(disable|enable|delete)$#', $path, $m) && $method === 'POST') {
     Auth::requireRole(['owner', 'admin']);
     Csrf::requireValid();
     $target = (int)$m[1];
-    if ($target === $wid) { flash('err', 'Apna current workspace disable/delete nahi kar sakte.'); redirect('/admin'); }
+    if ($target === $wid) { flash('err', 'Apna current workspace disable/delete nahi kar sakte.'); redirect('/admin/workspaces'); }
     if ($m[2] === 'delete') {
-        if (($_POST['confirm'] ?? '') !== 'DELETE') { flash('err', 'Delete ke liye DELETE type karke confirm karein.'); redirect('/admin'); }
+        if (($_POST['confirm'] ?? '') !== 'DELETE') { flash('err', 'Delete ke liye DELETE type karke confirm karein.'); redirect('/admin/workspaces'); }
         try { AdminControl::deleteWorkspace($target); flash('ok', 'Workspace #' . $target . ' delete ho gaya.'); }
         catch (Throwable $e) { flash('err', 'Delete fail: ' . $e->getMessage()); }
         Audit::log($wid, (int)$user['id'], 'admin.workspace.delete', 'workspace', $target, 'Workspace deleted');
@@ -2100,15 +2129,15 @@ if (preg_match('#^/admin/workspaces/(\d+)/(disable|enable|delete)$#', $path, $m)
         Audit::log($wid, (int)$user['id'], 'admin.workspace.' . $m[2], 'workspace', $target, 'Workspace ' . $m[2] . 'd');
         flash('ok', 'Workspace #' . $target . ' ' . ($m[2] === 'disable' ? 'disable' : 'enable') . ' ho gaya.');
     }
-    redirect('/admin');
+    redirect('/admin/workspaces');
 }
 if ($path === '/admin/daily/run' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin']);
     Csrf::requireValid();
     $spawned = DailyHomeService::maybeSpawn($wid, (int)$user['id']);
     Audit::log($wid, (int)$user['id'], 'admin.daily.run', 'feed', null, 'Daily-15 manual trigger');
-    flash('ok', $spawned ? 'Daily-15 fetch worker start ho gaya — status neeche dekhein.' : 'Daily-15 abhi due nahi / worker pehle se chal raha hai — status neeche dekhein.');
-    redirect('/admin');
+    flash('ok', $spawned ? 'Daily-15 fetch worker start ho gaya — status yahan dekhein.' : 'Daily-15 abhi due nahi / worker pehle se chal raha hai — status yahan dekhein.');
+    redirect('/admin/daily');
 }
 if ($path === '/admin/feed/refresh' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin']);
@@ -2117,7 +2146,7 @@ if ($path === '/admin/feed/refresh' && $method === 'POST') {
     FeedService::regenerateDay($wid, 'friends');
     Audit::log($wid, (int)$user['id'], 'admin.feed.refresh', 'feed', null, 'Home/Friends re-shuffled');
     flash('ok', 'Home + Friends feed refresh (re-shuffle) ho gaya.');
-    redirect('/admin');
+    redirect('/admin/daily');
 }
 if ($path === '/admin/control' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin']);
@@ -2126,14 +2155,14 @@ if ($path === '/admin/control' && $method === 'POST') {
     $mainId = (int)($_POST['main_profile_id'] ?? 0);
     if ($mainId > 0 && !ProfileService::find($wid, $mainId)) {
         flash('err', 'Main profile not found in this workspace.');
-        redirect('/admin');
+        redirect('/admin/settings');
     }
     AdminControl::save($_POST);
     Audit::log($wid, (int)$user['id'], 'admin.control.update', 'settings', null,
         'Full control settings updated (maintenance ' . (isset($_POST['maintenance_mode']) ? 'ON' : 'OFF')
         . ', editor ' . (isset($_POST['editor_mode']) ? 'ON' : 'LOCKED') . ')');
     flash('ok', 'Full control saved — changes user panel par foran apply ho gaye hain.');
-    redirect('/admin');
+    redirect('/admin/settings');
 }
 if ($path === '/admin/credentials' && $method === 'POST') {
     Auth::requireRole(['owner', 'admin']);
@@ -2142,16 +2171,16 @@ if ($path === '/admin/credentials' && $method === 'POST') {
         AdminControl::clearAdminCredentials();
         Audit::log($wid, (int)$user['id'], 'admin.credentials.clear', 'settings', null, 'Admin email/password login removed');
         flash('ok', 'Admin email/password login band kar diya gaya hai. Access key login waisa hi chalega.');
-        redirect('/admin');
+        redirect('/admin/settings');
     }
     $err = AdminControl::setAdminCredentials($wid, (int)$user['id'],
         trim((string)($_POST['admin_email'] ?? '')), (string)($_POST['admin_password'] ?? ''),
         (string)($_POST['admin_password_confirm'] ?? ''));
-    if ($err !== null) { flash('err', $err); redirect('/admin'); }
+    if ($err !== null) { flash('err', $err); redirect('/admin/settings'); }
     Audit::log($wid, (int)$user['id'], 'admin.credentials.update', 'settings', null,
         'Admin email/password login set for ' . trim((string)($_POST['admin_email'] ?? '')));
     flash('ok', 'Admin login set ho gaya hai — Inbox search icon se email/password se Admin Panel khulega.');
-    redirect('/admin');
+    redirect('/admin/settings');
 }
 if ($path === '/admin/profiles' && $method === 'GET') {
     Auth::requireRole(['owner', 'admin']);
@@ -2297,7 +2326,7 @@ if (preg_match('#^/admin/jobs/(\d+)/cancel$#', $path, $m) && $method === 'POST')
         ->execute([(int)$m[1], $wid]);
     Audit::log($wid, (int)$user['id'], 'admin.job.cancel', 'fetch_job', (int)$m[1], 'Fetch job cancelled by admin');
     flash('ok', 'Fetch job cancel kar diya gaya hai.');
-    redirect('/admin');
+    redirect('/admin/diagnostics');
 }
 
 // ---------- Admin Panel: access keys (owner/admin only) ----------

@@ -407,20 +407,19 @@
 // fix274: daily15 pool 95 European + any-video candidate + materialize file + state backup - v280.
 // fix275: daily15 reuse/fetch sirf naye accounts, kal walay fallback only + new/overlap diagnostics - v281.
 // fix276: last labelled date axis par hamesha, stale x_end override khatam - v282.
-// fix324: sab splash variants bara byte-identical, Samsung bhi - v329.
+// fix328: admin sidebar/bottomnav (fix326) + splash reverse purana
+// setup (fix327, fix320 c91e507) combine - v333.
 // fix325: top loading line bilkul khatam - POST purge ke baad Home
 // re-warm (app open cache-hit instant), editor fresh prerender - v330.
-const CACHE = 'insight-studio-v330';
+const CACHE = 'insight-studio-v333';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=330',
-  '/assets/js/app.js?v=330',
+  '/assets/css/app.css?v=333',
+  '/assets/js/app.js?v=333',
   '/app-icons/icon-192.png',
-  '/app-icons/icon-splash-512.png?v=330',
-  '/app-icons/icon-splash-redmi12-512.png?v=330',
-  '/app-icons/icon-splash-samsung-a32-512.png?v=330',
+  '/app-icons/icon-splash-512.png',
   '/app-icons/icon-320.png',
   '/app-icons/icon-maskable-320.png',
   '/assets/img/rail-heart.png',
@@ -428,13 +427,13 @@ const SHELL = [
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
   '/app-icons/splash.jpg',
-  '/assets/img/pf-edit.png?v=330',
-  '/assets/img/pf-calendar.png?v=330',
-  '/assets/img/pf-add-friends.png?v=330',
-  '/assets/img/pf-menu.png?v=330',
+  '/assets/img/pf-edit.png?v=333',
+  '/assets/img/pf-calendar.png?v=333',
+  '/assets/img/pf-add-friends.png?v=333',
+  '/assets/img/pf-menu.png?v=333',
   '/assets/img/pf-menu-drawer-real.jpg',
   '/assets/img/pf-player-sendto-real.jpg',
-  '/assets/img/pf-studio-btn2.png?v=330',
+  '/assets/img/pf-studio-btn2.png?v=333',
   '/assets/img/pa-info-real-v3.png',
   '/assets/img/inbox-head-real.jpg',
   '/assets/img/inbox-list-real.jpg',

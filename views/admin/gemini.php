@@ -3,11 +3,11 @@
 $masked = GeminiClient::maskedKey();
 $keySource = GeminiClient::apiKeySource();
 ?>
+<?php include __DIR__ . '/_nav.php'; ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Gemini <span class="grad">settings</span></h1>
 <p class="lede">Paste your Gemini API key here so Generate AI and Generate Graphs use Gemini. Gemini only builds starter graphs/curves from the numbers you entered in the form — it never fetches TikTok data and never invents traffic sources, gender, age, locations, search queries or top words.</p>
 
-<?php include __DIR__ . '/_nav.php'; ?>
 
 <div class="card">
   <h3>Generate AI / Generate Graphs — <?= GeminiClient::configured() ? 'Configured' : 'Not configured' ?></h3>

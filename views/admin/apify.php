@@ -10,11 +10,11 @@ $actor2Value = $actor2Db !== '' ? $actor2Db : APIFY_ACTOR2_ID;
 $actor2Source = ApifyClient::actor2Source();
 $budget = ScrapeAnalytics::ledger(); $cap = ScrapeAnalytics::monthlyCapUsd();
 ?>
+<?php include __DIR__ . '/_nav.php'; ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Apify <span class="grad">settings</span></h1>
 <p class="lede">Paste your Apify API key and Actor ID here to enable TikTok link fetch. A fetch only ever returns public fields (title, thumbnail, duration, posted date, author, views, likes, comments, shares, saves) — detailed data is never available from a link.</p>
 
-<?php include __DIR__ . '/_nav.php'; ?>
 
 <div class="card">
   <h3>TikTok link fetch — <?= ApifyClient::configured() ? 'Configured' : 'Not configured' ?></h3>

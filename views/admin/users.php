@@ -1,8 +1,8 @@
 <?php // fix198: Admin users — role change + session revoke. ?>
+<?php include __DIR__ . '/_nav.php'; ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Us<span class="grad">ers</span></h1>
 <p class="lede">Har user ka role yahan se badlein aur unke signed-in sessions revoke karein. Owner ka role yahan se nahi badalta, aur aap apna khud ka role bhi nahi gira sakte — lock-out se bachne ke liye. Naya user chahiye to <a href="/admin/keys">Access keys</a> se key banayein.</p>
-<?php include __DIR__ . '/_nav.php'; ?>
 
 <div class="card">
   <h3>All users (<?= count($users ?? []) ?>)</h3>

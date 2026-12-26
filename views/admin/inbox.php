@@ -1,8 +1,8 @@
 <?php // fix198: Admin inbox control. ?>
+<?php include __DIR__ . '/_nav.php'; ?>
 <p class="eyebrow">Admin Panel</p>
 <h1 class="display">Inbox <span class="grad">control</span></h1>
 <p class="lede">Inbox badge aur unread counts yahan se control karein. Badge override Control Centre mein hai (khali = auto real unread, 0 = hide, ya fixed number).</p>
-<?php include __DIR__ . '/_nav.php'; ?>
 
 <div class="card">
   <h3>Unread</h3>
