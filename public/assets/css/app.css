@@ -4513,3 +4513,25 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    capped 99 (long prompts wrap 2 lines like real), padding 9x12,
    line-height 17. Right edge + top anchor + tail dots unchanged. */
 .pf-thought-bubble{width:max-content;max-width:99px;min-height:0;height:auto;padding:9px 12px;line-height:17px}
+
+/* fix298 profile top header zoom (real 00-46 vs ours phone 00-11,
+   899x2048 scale2.288): real ink pencil x47-86 y122-161=17.5x17.5
+   (ours 19.7x20.1 too big), calendar x615-662 y122-166=21x19.7,
+   person-plus x713-760 y122-167=21x20.1 (ours ink 19.9x19.2 small),
+   menu x811-853 y130-161=18.8x14, lines 43shot long, thickness
+   4-5shot=1.9, pitch 13.5shot=5.9, line gaps 9shot=3.9 (ours ink
+   16.8x13, pitch 7.2). Icon PNGs regenerated as tight real crops so
+   ink = img box exactly; sizes below = real ink. Ink gaps cal->add
+   and add->menu both ~21.8; right ink edge 373.3, pencil ink x20.5,
+   underline x20.1 (0.4 left of pencil), gap 1.3 below pencil.
+   Pencil centre sits 1.4 above other centres (underline below it). */
+.pf-ic-edit{width:17.48px;height:17.48px}
+.pf-ic-cal{width:20.98px;height:19.67px}
+.pf-ic-add{width:20.98px;height:20.1px}
+.pf-ic-menu{width:18.79px;height:13.99px}
+.pf-top{padding-right:13.7px}
+.pf-top .pf-top-right{gap:9.85px}
+.pf-top .pf-ic-btn:has(.pf-ic-menu){padding:0 6px}
+.pf-top>.pf-ic-btn:first-child{margin-left:9.5px}
+.pf-top .pf-fetch-open{transform:translateY(2.7px)}
+.pf-fetch-open::after{left:-.4px}
