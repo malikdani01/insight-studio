@@ -4336,3 +4336,15 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .tk-feed-top .tk-top-tabs a{font-size:16px;font-weight:500;letter-spacing:normal;padding-left:2px;padding-right:2px;color:rgba(255,255,255,.72)}
 .tk-feed-top .tk-top-tabs a.on{font-size:17px;font-weight:700;color:#fff}
 .tk-feed .tk-caption{bottom:10px}
+
+/* fix284 bottom nav exact real new TikTok: inactive grey outline,
+   active filled; badge/plus measured 899px scale 2.288 */
+.tk-bottomnav .tk-nav-item:not(.on){color:#8a8a8a;font-weight:500}
+.tk-bottomnav:not(.tk-bottomnav-dark) .tk-nav-item:not(.on){color:#737373}
+.tk-bottomnav .tk-nav-item.on{font-weight:700}
+.tk-bottomnav-dark .tk-nav-item.on{color:#fff}
+.tk-bottomnav:not(.tk-bottomnav-dark) .tk-nav-item.on{color:#111}
+.tk-nav-badge{top:-5px;right:-13px;min-width:24px;height:17px;padding:0 5px;font-size:11px;line-height:17px;background:#fe2c55}
+.pf-create,.tk-create-dark{width:43.5px;height:28.5px}
+.pf-create-main,.tk-create-dark-main{height:28.5px;border-radius:8px}
+.pf-create-edge,.tk-create-dark-edge{height:28.5px;border-radius:8px}
