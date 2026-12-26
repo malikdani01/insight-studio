@@ -199,19 +199,20 @@ if ($path === '/manifest.webmanifest') {
         $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
         $model = (string)($_SERVER['HTTP_SEC_CH_UA_MODEL'] ?? '');
         $hint = $ua . ' ' . $model;
-        if (preg_match('/Redmi\\s*12|23053RN02/i', $hint)) $device = 'redmi12';
+        if (preg_match('/Redmi\\s*12|23053RN02|23076RN4B/i', $hint)) $device = 'redmi12'; // fix322
         elseif (preg_match('/SM-A32[56]|Galaxy\\s*A32/i', $hint)) $device = 'samsung-a32';
     }
     $manifest = json_decode((string)file_get_contents(__DIR__ . '/manifest.webmanifest'), true);
     if ($device === 'redmi12' && is_array($manifest)) {
         foreach ($manifest['icons'] as &$icon) {
-            if (($icon['sizes'] ?? '') === '512x512') $icon['src'] = '/app-icons/icon-splash-redmi12-512.png';
+            if (($icon['sizes'] ?? '') === '512x512') $icon['src'] = '/app-icons/icon-splash-redmi12-512.png?v=327'; // fix322 versioned, purani cache na aaye
         }
         unset($icon);
     }
     header('Content-Type: application/manifest+json');
     header('Cache-Control: no-cache');
     header('Vary: User-Agent, Sec-CH-UA-Model');
+    header('Accept-CH: Sec-CH-UA-Model'); // fix322 model hint pakka mile
     echo json_encode($manifest, JSON_UNESCAPED_SLASHES);
     exit;
 }
