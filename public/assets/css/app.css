@@ -4439,3 +4439,12 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-name-caret{font-size:12px;margin-left:4px;vertical-align:11px}
 .pf-user{margin-top:3px}
 .pf-ic-menu{width:18.8px;height:15.1px}
+
+/* fix292 profile name+caret zoom (real 100134 vs ours phone 00:11,
+   899x2048 scale2.288): real name ink x38-391=154.6 CSS wide, cap
+   h22.7, stroke median 4.81; ours (33px shot) ink 161.5 wide, cap
+   23.6, stroke median same 4.81 -> size 31.5 exact, weight 750 kept.
+   Caret real ink 10.5x6.1, gap 3.5 from name, bottom 8.3 above
+   baseline; glyph caret replaced with exact clipped triangle. */
+.pf-name{font-size:31.5px}
+.pf-name-caret{display:inline-block;width:10.5px;height:6.1px;margin-left:3.5px;vertical-align:8.3px;font-size:0;color:transparent;background:#111;clip-path:polygon(0 0,100% 0,50% 100%)}
