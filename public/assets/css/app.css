@@ -4535,3 +4535,13 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-top>.pf-ic-btn:first-child{margin-left:9.5px}
 .pf-top .pf-fetch-open{transform:translateY(2.7px)}
 .pf-fetch-open::after{left:-.4px}
+
+/* fix299 pencil+underline boldness zoom (real 100134_93 / 00-46,
+   899x2048 scale2.288): pencil ink x47-86 y122-161=17.5x17.5,
+   stroke runs 5-7shot (2.2-3.1 CSS diagonal), dark core <50=420px
+   @40shot. Old pf-edit.png soft-alpha upscale rendered core 411/
+   <128=518 vs real 420/523 -> patla lagta tha. PNG regenerated
+   native real crop alpha=darkness, nearest 4x: core 414/<128=525,
+   size/stroke geometry unchanged 17.48. Underline real x46-86
+   (41shot=17.9) rows164-168 (5shot=2.2), gap 1.3: CSS 17.9x2.2
+   solid #000 already exact, unchanged. */
