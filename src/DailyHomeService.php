@@ -1,5 +1,15 @@
 <?php
 declare(strict_types=1);
+// fix279: Dec26 08:20 par sirf 11/15 new, install nahi hua.
+// Sequential mehenga fetch asal wajah thi: TikWM fail par har
+// (dead bhi) reserve handle Apify light minutes khata, 10 videos
+// ke cover+disc, 2 files x 3 attempts x 90s, reuse stage mein
+// bina cap materialize downloads, retry rounds tried dobara,
+// warm sirf 3/10min aur bundle done na ho to din bhar warm band.
+// Ab daily halka mode (FetchJobService env): TikWM-only pehle,
+// Apify sirf aakhri capped pass, 3 covers, 1 file, 1 attempt;
+// parallel-2 batches deadline ke saath; known-good pehle, fail
+// counts yaad, tried dobara nahi; warm 6/5min target 20 ready.
 // fix277: Dec24 2/15 + Dec25 no replace. Roots: backup spawn per
 // partial item (OOM/slow on 512MB), 600s cooldown after worker death,
 // no heartbeat respawn, 13 reserve fetches all at 06:00. Now backup
@@ -60,8 +70,16 @@ final class DailyHomeService {
     public const RETRY_COOLDOWN_SECONDS = 120; // fix277: 600 tha — worker mar jaye to 10min khamoshi
     public const HEARTBEAT_STALE_SECONDS = 240; // fix277
     public const BACKUP_THROTTLE_SECONDS = 900; // fix277
-    public const WARM_COOLDOWN_SECONDS = 600; // fix277 pool pre-warm
-    public const WARM_PER_RUN = 3; // fix277
+    public const WARM_COOLDOWN_SECONDS = 300; // fix279: 600 tha
+    public const WARM_PER_RUN = 6; // fix279: 3 tha
+    public const WARM_TARGET_READY = 20; // fix279: kal ke 15 + buffer
+    public const FETCH_PARALLEL = 2; // fix279: 512MB par itna hi safe
+    public const BATCH_DEADLINE_SECONDS = 300; // fix279 atka child kill
+    public const MATERIALIZE_TIMEOUT_S = 60; // fix279
+    public const MATERIALIZE_MAX_PER_ACCOUNT = 2; // fix279
+    public const REUSE_MATERIALIZE_MAX = 8; // fix279 reuse stage cap
+    public const APIFY_PASS_MAX = 6; // fix279 aakhri pass cap
+    public const FAIL_DEPRIORITIZE_AT = 3; // fix279 dead handle aakhir mein
     // European daily accounts (fix274: 80+). Media/sport/club
     // handles; an account only ever enters the bundle after a real
     // fetch returns its profile + a complete video — a dead/renamed
@@ -168,6 +186,9 @@ final class DailyHomeService {
             'heartbeat_ts' => (int)($s['heartbeat_ts'] ?? 0),
             'warm_last_ts' => (int)($s['warm_last_ts'] ?? 0),
             'warm_accounts' => array_values((array)($s['warm_accounts'] ?? [])),
+            'warm_ready' => (int)($s['warm_ready'] ?? 0),
+            'warm_target' => self::WARM_TARGET_READY,
+            'fail_accounts' => count((array)($s['fail_counts'] ?? [])),
         ];
     }
     public static function due(int $wsId, ?int $ts = null): bool {
@@ -214,13 +235,14 @@ final class DailyHomeService {
         }
         return $out;
     }
-    private static function savePartial(int $wsId, string $day, array $items, array $tried): void {
+    private static function savePartial(int $wsId, string $day, array $items, array $tried, ?array $failCounts = null): void {
         self::saveState($wsId, ['status' => 'incomplete', 'date' => $day,
             'partial_date' => $day, 'partial_items' => array_values($items),
             'partial_accounts' => array_map(
                 fn($it) => strtolower((string)($it['author_username'] ?? '')), $items),
             'tried_accounts' => array_values(array_unique($tried)),
-            'got' => count($items), 'last_attempt_ts' => time(), 'heartbeat_ts' => time()], true);
+            'got' => count($items), 'last_attempt_ts' => time(), 'heartbeat_ts' => time()]
+            + ($failCounts !== null ? ['fail_counts' => $failCounts] : []), true);
         self::diag('partial saved ' . count($items) . '/' . self::COUNT
             . ' accounts=' . implode(',', array_map(
                 fn($it) => (string)($it['author_username'] ?? ''), $items)));
@@ -293,7 +315,7 @@ final class DailyHomeService {
         video whose local file is missing (restore wipe / below
         top-2 download) gets its file downloaded on the spot when
         $materialize is true (worker only, never a web request). */
-    public static function candidateItem(int $wsId, string $username, array $excludeKeys, bool $materialize = false): ?array {
+    public static function candidateItem(int $wsId, string $username, array $excludeKeys, bool $materialize = false, &$materializeAttempts = null): ?array {
         $st = Database::pdo()->prepare(
             'SELECT * FROM profiles WHERE workspace_id=? AND LOWER(username)=LOWER(?) ORDER BY id DESC');
         $st->execute([$wsId, $username]);
@@ -309,6 +331,7 @@ final class DailyHomeService {
             }
         }
         usort($rows, fn($a, $b) => $b['ts'] <=> $a['ts']);
+        $matStart = (int)($materializeAttempts ?? 0); // fix279 per-account cap
         $seen = [];
         foreach ($rows as $r) {
             $key = PoolService::videoKey($r['v']);
@@ -316,14 +339,18 @@ final class DailyHomeService {
             $seen[$key] = true;
             $item = FeedService::itemFromVideo($r['profile'], $r['v'], $r['i'], false);
             if (self::itemComplete($item)) return $item;
-            if ($materialize && self::metadataComplete($item)) {
+            if ($materialize && self::metadataComplete($item)
+                && ($materializeAttempts === null
+                    || ($materializeAttempts - $matStart) < self::MATERIALIZE_MAX_PER_ACCOUNT)) {
                 $url = (string)($r['v']['video_url'] ?? '');
                 if ($url === '' && (string)($r['v']['video_id'] ?? '') !== '')
                     $url = 'https://www.tiktok.com/@' . $username . '/video/' . $r['v']['video_id'];
                 if ($url !== '' && class_exists('YtDlpDownload') && YtDlpDownload::isTikTokUrl($url)) {
                     $dir = Backup::videosDir();
                     if (!is_dir($dir)) @mkdir($dir, 0770, true);
-                    $stored = YtDlpDownload::download($url, 0, $dir, YtDlpDownload::MAX_BYTES);
+                    if ($materializeAttempts !== null) $materializeAttempts++;
+                    $stored = YtDlpDownload::download($url, 0, $dir, YtDlpDownload::MAX_BYTES,
+                        null, null, self::MATERIALIZE_TIMEOUT_S); // fix279
                     if ($stored !== null) {
                         $item['local_path'] = '/storage/profile-videos/' . basename($stored);
                         if (self::itemComplete($item)) {
@@ -437,11 +464,130 @@ final class DailyHomeService {
         try { Backup::requestBackup(); } catch (Throwable) {}
         return true;
     }
+    /** fix279 pure fetch ordering: already-known accounts (stored
+        profile row = fetch pehle kaam kar chuka hai) pehle, unknown
+        reserve baad mein, baar baar fail honay walay (dead/renamed
+        handle) sab se aakhir mein. Aaj tried walay excluded — retry
+        round unhi dead accounts ko dobara fetch karke subah nahi
+        khayega. Shuffle order groups ke andar barqarar (stable). */
+    public static function orderFetchCandidates(array $cands, array $known, array $triedSet, array $failCounts): array {
+        $out = [];
+        foreach ($cands as $u) {
+            $u = strtolower((string)$u);
+            if ($u === '' || isset($triedSet[$u])) continue;
+            $out[] = $u;
+        }
+        usort($out, function ($a, $b) use ($known, $failCounts) {
+            $score = fn($u) => ((int)($failCounts[$u] ?? 0) >= self::FAIL_DEPRIORITIZE_AT)
+                ? 2 : (isset($known[$u]) ? 0 : 1);
+            return $score($a) <=> $score($b);
+        });
+        return $out;
+    }
+    /** Accounts jinki stored profile row hai (fetch kabhi kaam kiya). */
+    private static function storedUsernames(int $wsId): array {
+        $out = [];
+        try {
+            $st = Database::pdo()->prepare('SELECT DISTINCT LOWER(username) FROM profiles WHERE workspace_id=?');
+            $st->execute([$wsId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $out[strtolower((string)$u)] = true;
+        } catch (Throwable) {}
+        return $out;
+    }
+    /** Ek account fetch (sequential fallback / single). Daily halka
+        mode env se FetchJobService ko milta hai (fix279). */
+    private static function fetchOne(int $wsId, int $userId, string $username, bool $apify): bool {
+        putenv('INSIGHT_DAILY_FETCH=1');
+        putenv('INSIGHT_DAILY_APIFY=' . ($apify ? '1' : '0'));
+        try {
+            if (FetchJobService::hasLiveJob($wsId, $username)) return false;
+            $jobId = FetchJobService::create($wsId, $userId, $username,
+                'https://www.tiktok.com/@' . $username);
+            FetchJobService::runJob($jobId);
+            $job = FetchJobService::findAny($jobId);
+            if (($job['status'] ?? '') === 'complete') {
+                PoolService::generateCompletedJob($wsId, $jobId);
+                return true;
+            }
+            return false;
+        } finally {
+            putenv('INSIGHT_DAILY_FETCH');
+            putenv('INSIGHT_DAILY_APIFY');
+        }
+    }
+    /** fix279 limited parallel fetch: FETCH_PARALLEL child workers
+        (bin/daily-fetch-one.php), har batch ki deadline — atka hua
+        child kill, baqi aagay. 512MB par 2 se zyada nahi. proc_open
+        na chale to sequential fallback, kaam kabhi rukta nahi.
+        Parent heartbeat touch karta rehta hai taake respawn logic
+        zinda worker ko mara hua na samjhe. */
+    private static function fetchBatch(int $wsId, int $userId, array $usernames, bool $apify): void {
+        $usernames = array_values(array_filter(array_map(
+            fn($u) => strtolower((string)$u), $usernames)));
+        if ($usernames === []) return;
+        self::saveState($wsId, ['heartbeat_ts' => time()]);
+        if (count($usernames) === 1 || !function_exists('proc_open')) {
+            foreach ($usernames as $u) self::fetchOne($wsId, $userId, $u, $apify);
+            return;
+        }
+        $php = PHP_BINARY !== '' ? PHP_BINARY : 'php';
+        $env = getenv();
+        if (!is_array($env)) $env = [];
+        $env['INSIGHT_DAILY_FETCH'] = '1';
+        $env['INSIGHT_DAILY_APIFY'] = $apify ? '1' : '0';
+        $log = APP_ROOT . '/storage/daily-home.log';
+        $procs = [];
+        foreach ($usernames as $u) {
+            if (FetchJobService::hasLiveJob($wsId, $u)) continue;
+            $cmd = [$php, APP_ROOT . '/bin/daily-fetch-one.php',
+                (string)$wsId, (string)$userId, $u];
+            $proc = @proc_open($cmd,
+                [['pipe', 'r'], ['file', $log, 'a'], ['file', $log, 'a']],
+                $pipes, APP_ROOT, $env);
+            if (is_resource($proc)) {
+                fclose($pipes[0]);
+                $procs[$u] = $proc;
+            } else {
+                self::diag('parallel spawn failed @' . $u . ' — sequential');
+                self::fetchOne($wsId, $userId, $u, $apify);
+            }
+        }
+        $deadline = time() + self::BATCH_DEADLINE_SECONDS;
+        $lastBeat = time();
+        while ($procs !== []) {
+            foreach ($procs as $u => $proc) {
+                $st = proc_get_status($proc);
+                if (!$st['running']) { proc_close($proc); unset($procs[$u]); }
+            }
+            if ($procs === []) break;
+            if (time() >= $deadline) {
+                foreach ($procs as $u => $proc) {
+                    self::diag('batch deadline kill @' . $u);
+                    proc_terminate($proc, 9);
+                    proc_close($proc);
+                }
+                break;
+            }
+            if (time() - $lastBeat >= 20) {
+                $lastBeat = time();
+                self::saveState($wsId, ['heartbeat_ts' => time()]);
+            }
+            usleep(500000);
+        }
+        self::saveState($wsId, ['heartbeat_ts' => time()]);
+    }
     /** Worker body. fix271 resume-first:
         1) reload today's persisted partial items (validated);
         2) reuse already-complete fetched European candidates;
         3) fetch only the missing accounts, persisting after each;
-        4) no 08:00 cutoff once started — run to 15 or exhausted. */
+        4) no 08:00 cutoff once started — run to 15 or exhausted.
+        fix279: Dec26 08:20 par 11/15 — sequential mehenga fetch
+        (Apify dead handles par, 20 covers, 2 files x3 attempts,
+        reuse stage mein bina cap materialize downloads, retry
+        rounds mein tried dobara). Ab: reuse pehle bina download,
+        materialize capped, known-good pehle, tried dobara nahi,
+        TikWM-only parallel-2 batches, Apify sirf aakhri pass mein
+        chand accounts par, fallback kal walay hi aakhir mein. */
     public static function run(int $wsId, int $userId = 0, bool $force = false): array {
         $day = self::todayPkt();
         $state = self::state($wsId);
@@ -459,6 +605,11 @@ final class DailyHomeService {
         // fix275: yesterday's bundle accounts — excluded from reuse
         // and fetch, fallback only (see header).
         $curAcc = self::currentAccounts($wsId);
+        // fix279: fail counts dinon ke paar yaad rehte hain.
+        $failCounts = [];
+        foreach ((array)($state['fail_counts'] ?? []) as $u => $n)
+            if (is_string($u)) $failCounts[strtolower($u)] = (int)$n;
+        $known = self::storedUsernames($wsId);
         // 1) Resume partial progress from earlier attempt today.
         $items = [];
         if (($state['partial_date'] ?? '') === $day
@@ -485,55 +636,85 @@ final class DailyHomeService {
         self::diag('plan new_candidates=' . count($newCandidates)
             . ' fallback_yesterday=' . count($fallbackCandidates));
         // 2) Reuse already-complete fetched NEW candidates, no fetch.
+        // fix279 pass A bina download (stored-complete foran), pass B
+        // materialize lekin total capped — pehle har candidate file
+        // download try kar sakta tha, reuse stage hi ghanton khaati.
         $reused = 0;
-        foreach ($newCandidates as $username) {
-            if (count($items) >= self::COUNT) break;
-            if (isset($used[$username])) continue;
-            FeedService::clearAllProfilesCache();
-            $item = self::candidateItem($wsId, $username, $exclude, true); // fix274 materialize
-            if ($item === null) continue;
-            $items[] = $item; $used[$username] = true; $reused++;
-            self::diag('reuse complete @' . $username . ' -> '
-                . count($items) . '/' . self::COUNT);
-            self::savePartial($wsId, $day, $items, $tried);
-        }
-        // 3) Fetch only missing NEW accounts: untried first, then
-        // retry tried. Yesterday's accounts are NOT fetched here.
-        $fetchOrder = array_merge(
-            array_values(array_filter($newCandidates,
-                fn($u) => !isset($used[$u]) && !in_array($u, $tried, true))),
-            array_values(array_filter($newCandidates,
-                fn($u) => !isset($used[$u]) && in_array($u, $tried, true))));
-        $fetched = 0; $failed = [];
-        foreach ($fetchOrder as $username) {
-            if (count($items) >= self::COUNT) break;
-            if (isset($used[$username])) continue;
-            $tried[] = $username; $fetched++;
-            if (!FetchJobService::hasLiveJob($wsId, $username)) {
-                $jobId = FetchJobService::create($wsId, $userId, $username,
-                    'https://www.tiktok.com/@' . $username);
-                FetchJobService::runJob($jobId);
-                $job = FetchJobService::findAny($jobId);
-                if (($job['status'] ?? '') === 'complete') {
-                    PoolService::generateCompletedJob($wsId, $jobId);
-                } else {
-                    $failed[] = $username . ':' . (string)($job['status'] ?? 'unknown');
-                }
-            } else {
-                $failed[] = $username . ':live_job';
-            }
-            FeedService::clearAllProfilesCache();
-            $item = self::candidateItem($wsId, $username, $exclude, true); // fix274 materialize
-            if ($item === null) {
-                self::diag('fetch incomplete @' . $username . ' still '
+        foreach ([false, true] as $materialize) {
+            $matAttempts = 0;
+            foreach ($newCandidates as $username) {
+                if (count($items) >= self::COUNT) break 2;
+                if (isset($used[$username])) continue;
+                if ($materialize && $matAttempts >= self::REUSE_MATERIALIZE_MAX) break;
+                FeedService::clearAllProfilesCache();
+                $item = self::candidateItem($wsId, $username, $exclude, $materialize, $matAttempts);
+                if ($item === null) continue;
+                $items[] = $item; $used[$username] = true; $reused++;
+                unset($failCounts[$username]);
+                self::diag('reuse complete @' . $username . ' -> '
                     . count($items) . '/' . self::COUNT);
-                self::savePartial($wsId, $day, $items, $tried);
-                continue;
+                self::savePartial($wsId, $day, $items, $tried, $failCounts);
             }
-            $items[] = $item; $used[$username] = true;
-            self::diag('fetched complete @' . $username . ' -> '
-                . count($items) . '/' . self::COUNT);
-            self::savePartial($wsId, $day, $items, $tried);
+        }
+        // 3) Fetch missing NEW accounts: known-good pehle, aaj tried
+        // dobara nahi, TikWM-only parallel batches (dead handle
+        // seconds mein skip — Apify minutes nahi khayega).
+        $triedSet = array_fill_keys(array_map('strtolower', $tried), true);
+        $queue = self::orderFetchCandidates(
+            array_values(array_filter($newCandidates, fn($u) => !isset($used[$u]))),
+            $known, $triedSet, $failCounts);
+        $fetched = 0; $failed = []; $tikwmFailed = [];
+        while (count($items) < self::COUNT && $queue !== []) {
+            $need = self::COUNT - count($items);
+            $batch = array_splice($queue, 0, min(self::FETCH_PARALLEL, $need));
+            foreach ($batch as $u) { $tried[] = $u; $fetched++; }
+            self::fetchBatch($wsId, $userId, $batch, false);
+            foreach ($batch as $username) {
+                FeedService::clearAllProfilesCache();
+                $mat = 0;
+                $item = self::candidateItem($wsId, $username, $exclude, true, $mat);
+                if ($item === null) {
+                    $failed[] = $username . ':incomplete';
+                    $tikwmFailed[] = $username;
+                    $failCounts[$username] = (int)($failCounts[$username] ?? 0) + 1;
+                    self::diag('fetch incomplete @' . $username . ' still '
+                        . count($items) . '/' . self::COUNT);
+                    continue;
+                }
+                $items[] = $item; $used[$username] = true;
+                unset($failCounts[$username]);
+                self::diag('fetched complete @' . $username . ' -> '
+                    . count($items) . '/' . self::COUNT);
+            }
+            self::savePartial($wsId, $day, $items, $tried, $failCounts);
+        }
+        // 3b) fix279 Apify pass: TikWM se 15 na bane to hi capped
+        // light Apify, sirf chand best failed accounts par — cap
+        // mehfooz, dead handles par minutes zaya nahi.
+        if (count($items) < self::COUNT && $tikwmFailed !== []) {
+            $apifyQueue = array_slice(self::orderFetchCandidates(
+                $tikwmFailed, $known, [], $failCounts), 0, self::APIFY_PASS_MAX);
+            self::diag('apify pass accounts=' . implode(',', $apifyQueue));
+            while (count($items) < self::COUNT && $apifyQueue !== []) {
+                $need = self::COUNT - count($items);
+                $batch = array_splice($apifyQueue, 0, min(self::FETCH_PARALLEL, $need));
+                $fetched += count($batch);
+                self::fetchBatch($wsId, $userId, $batch, true);
+                foreach ($batch as $username) {
+                    FeedService::clearAllProfilesCache();
+                    $mat = 0;
+                    $item = self::candidateItem($wsId, $username, $exclude, true, $mat);
+                    if ($item === null) {
+                        $failed[] = $username . ':apify_incomplete';
+                        continue;
+                    }
+                    $items[] = $item; $used[$username] = true;
+                    unset($failCounts[$username]);
+                    self::diag('apify fetched complete @' . $username . ' -> '
+                        . count($items) . '/' . self::COUNT);
+                }
+                self::savePartial($wsId, $day, $items, $tried, $failCounts);
+            }
         }
         // 4) fix275 fallback: every new candidate tried and still
         // incomplete — only now may yesterday's accounts fill the
@@ -544,34 +725,36 @@ final class DailyHomeService {
         if (count($items) < self::COUNT) {
             self::diag('fallback yesterday accounts needed got=' . count($items)
                 . '/' . self::COUNT);
-            foreach ([false, true] as $fetchPass) {
-                foreach ($fallbackCandidates as $username) {
-                    if (count($items) >= self::COUNT) break 2;
-                    if (isset($used[$username])) continue;
-                    if ($fetchPass) {
-                        $tried[] = $username; $fetched++;
-                        if (!FetchJobService::hasLiveJob($wsId, $username)) {
-                            $jobId = FetchJobService::create($wsId, $userId, $username,
-                                'https://www.tiktok.com/@' . $username);
-                            FetchJobService::runJob($jobId);
-                            $job = FetchJobService::findAny($jobId);
-                            if (($job['status'] ?? '') === 'complete') {
-                                PoolService::generateCompletedJob($wsId, $jobId);
-                            } else {
-                                $failed[] = $username . ':' . (string)($job['status'] ?? 'unknown');
-                            }
-                        } else {
-                            $failed[] = $username . ':live_job';
-                        }
-                    }
+            $matAttempts = 0;
+            foreach ($fallbackCandidates as $username) {
+                if (count($items) >= self::COUNT) break;
+                if (isset($used[$username])) continue;
+                FeedService::clearAllProfilesCache();
+                $item = self::candidateItem($wsId, $username, $exclude,
+                    $matAttempts < self::REUSE_MATERIALIZE_MAX, $matAttempts);
+                if ($item === null) continue;
+                $items[] = $item; $used[$username] = true; $fallbackUsed++;
+                self::diag('fallback yesterday @' . $username . ' -> '
+                    . count($items) . '/' . self::COUNT);
+                self::savePartial($wsId, $day, $items, $tried, $failCounts);
+            }
+            $fbQueue = array_values(array_filter($fallbackCandidates,
+                fn($u) => !isset($used[$u]) && !in_array($u, $tried, true)));
+            while (count($items) < self::COUNT && $fbQueue !== []) {
+                $need = self::COUNT - count($items);
+                $batch = array_splice($fbQueue, 0, min(self::FETCH_PARALLEL, $need));
+                foreach ($batch as $u) { $tried[] = $u; $fetched++; }
+                self::fetchBatch($wsId, $userId, $batch, false);
+                foreach ($batch as $username) {
                     FeedService::clearAllProfilesCache();
-                    $item = self::candidateItem($wsId, $username, $exclude, true);
-                    if ($item === null) continue;
+                    $mat = 0;
+                    $item = self::candidateItem($wsId, $username, $exclude, true, $mat);
+                    if ($item === null) { $failed[] = $username . ':fallback_incomplete'; continue; }
                     $items[] = $item; $used[$username] = true; $fallbackUsed++;
-                    self::diag('fallback yesterday @' . $username . ' -> '
+                    self::diag('fallback fetched @' . $username . ' -> '
                         . count($items) . '/' . self::COUNT);
-                    self::savePartial($wsId, $day, $items, $tried);
                 }
+                self::savePartial($wsId, $day, $items, $tried, $failCounts);
             }
         }
         $overlapNow = 0;
@@ -583,7 +766,7 @@ final class DailyHomeService {
             . ' fallback_used=' . $fallbackUsed
             . ' failed=' . ($failed ? implode(',', $failed) : 'none'));
         if (count($items) !== self::COUNT) {
-            self::savePartial($wsId, $day, $items, $tried);
+            self::savePartial($wsId, $day, $items, $tried, $failCounts);
             error_log('fix270 daily incomplete ' . count($items) . '/15 — old bundle kept');
             return ['ok' => false, 'reason' => 'incomplete', 'got' => count($items),
                 'new' => count($items) - $overlapNow, 'overlap' => $overlapNow,
@@ -602,7 +785,10 @@ final class DailyHomeService {
         keepalive par thoday thoday reserve accounts pehle se fetch
         karke stored-complete pool bara rakho, taake subah reuse se
         15 foran complete hon. Sirf tab jab aaj ka bundle done ho ya
-        06:00 se pehle ho — daily run se kabhi takrao nahi (same lock). */
+        06:00 se pehle ho — daily run se kabhi takrao nahi (same lock).
+        fix279: warm zyada (6/run, 5min cooldown, parallel-2, TikWM-
+        only), target 20 ready accounts — kal ke 15 + buffer tayyar
+        hon to warm ruk jata hai, fail walay accounts skip. */
     public static function warmDue(int $wsId, ?int $ts = null): bool {
         $s = self::state($wsId); $now = $ts ?? time();
         if (self::due($wsId, $ts)) return false;
@@ -612,29 +798,51 @@ final class DailyHomeService {
     }
     public static function warmRun(int $wsId, int $userId = 0): array {
         PoolService::seedPool($wsId); self::seedDailyAccounts($wsId);
+        $state = self::state($wsId);
+        $failCounts = [];
+        foreach ((array)($state['fail_counts'] ?? []) as $u => $n)
+            if (is_string($u)) $failCounts[strtolower($u)] = (int)$n;
         $curAcc = self::currentAccounts($wsId);
         $exclude = self::currentVideoKeys($wsId);
         $cands = self::planOrder(self::EUROPEAN_ACCOUNTS, $curAcc)['new'];
-        shuffle($cands); $warmed = [];
+        shuffle($cands);
+        // Pehle gin lo kitne ready hain (bina download) — target
+        // poora ho to fetch hi nahi, TikWM/Apify bacha.
+        $ready = 0; $notReady = [];
         foreach ($cands as $username) {
-            if (count($warmed) >= self::WARM_PER_RUN) break;
+            if ($ready >= self::WARM_TARGET_READY) break;
             FeedService::clearAllProfilesCache();
-            if (self::candidateItem($wsId, $username, $exclude, false) !== null) continue;
-            if (!FetchJobService::hasLiveJob($wsId, $username)) {
-                $jobId = FetchJobService::create($wsId, $userId, $username,
-                    'https://www.tiktok.com/@' . $username);
-                FetchJobService::runJob($jobId);
-                $job = FetchJobService::findAny($jobId);
-                if (($job['status'] ?? '') === 'complete')
-                    PoolService::generateCompletedJob($wsId, $jobId);
-            }
-            FeedService::clearAllProfilesCache();
-            if (self::candidateItem($wsId, $username, $exclude, true) !== null) {
-                $warmed[] = $username;
-                self::diag('warm complete @' . $username);
-            } else self::diag('warm incomplete @' . $username);
+            if (self::candidateItem($wsId, $username, $exclude, false) !== null) $ready++;
+            else $notReady[] = $username;
         }
-        self::saveState($wsId, ['warm_last_ts' => time(), 'warm_accounts' => $warmed]);
-        return ['ok' => true, 'warmed' => $warmed];
+        $warmed = [];
+        if ($ready < self::WARM_TARGET_READY && $notReady !== []) {
+            $known = self::storedUsernames($wsId);
+            $queue = array_slice(self::orderFetchCandidates(
+                $notReady, $known, [], $failCounts), 0, self::WARM_PER_RUN);
+            // Baar baar fail walay warm mein bhi aakhir mein hain;
+            // queue sirf WARM_PER_RUN ki hai, dead par waqt zaya nahi.
+            while ($queue !== []) {
+                $batch = array_splice($queue, 0, self::FETCH_PARALLEL);
+                self::fetchBatch($wsId, $userId, $batch, false);
+                foreach ($batch as $username) {
+                    FeedService::clearAllProfilesCache();
+                    $mat = 0;
+                    if (self::candidateItem($wsId, $username, $exclude, true, $mat) !== null) {
+                        $warmed[] = $username; $ready++;
+                        unset($failCounts[$username]);
+                        self::diag('warm complete @' . $username . ' ready=' . $ready);
+                    } else {
+                        $failCounts[$username] = (int)($failCounts[$username] ?? 0) + 1;
+                        self::diag('warm incomplete @' . $username);
+                    }
+                }
+            }
+        }
+        self::saveState($wsId, ['warm_last_ts' => time(), 'warm_accounts' => $warmed,
+            'warm_ready' => $ready, 'fail_counts' => $failCounts]);
+        self::diag('warm end ready=' . $ready . '/' . self::WARM_TARGET_READY
+            . ' warmed=' . implode(',', $warmed));
+        return ['ok' => true, 'warmed' => $warmed, 'ready' => $ready];
     }
 }

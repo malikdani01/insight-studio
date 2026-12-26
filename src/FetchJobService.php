@@ -440,8 +440,8 @@ final class FetchJobService {
         pool videos phir bhi load hon). Real fetched data hi hai:
         avatar/bio/counts + videos caption/cover/music/counts/
         play_url. Kuch invent nahi hota. */
-    private static function tikwmProfile(string $username): array {
-        $posts = TikWmClient::userPosts($username, 25);
+    private static function tikwmProfile(string $username, int $count = 25): array {
+        $posts = TikWmClient::userPosts($username, $count);
         if (!(($posts['ok'] ?? false) === true) || empty($posts['videos'])) {
             return ['ok' => false, 'error' => (string)($posts['error'] ?? 'tikwm_empty')];
         }
@@ -484,13 +484,26 @@ final class FetchJobService {
             // Own/manual profile full fix217 pipeline par rehta hai.
             $isPool = $username !== '' && strcasecmp($username, 'vaultclips9') !== 0
                 && self::isPoolAccount($wsId, $username);
+            // fix279: daily-15 worker ka halka mode (env se). Dec26
+            // 08:20 tak sirf 11/15 thay: har account par TikWM fail ->
+            // Apify light (~minutes, dead reserve handles par bhi),
+            // 10 videos ke cover+disc (20 image fetch), 2 video files
+            // x 3 attempts x 90s, aur har job ke baad feed warm-up
+            // spawn jo worker se takrata tha. Daily ko sirf EK
+            // complete video chahiye: TikWM-only pehle (dead handle
+            // ~10s mein skip, Apify sirf jab worker INSIGHT_DAILY_
+            // APIFY=1 de), 12 posts, 3 covers/discs, 1 file, 1 attempt
+            // (yt-dlp ke andar retries 2 pehle se hain), warm-up/
+            // shuffle nahi. Own/manual fetch bilkul waisa hi hai.
+            $daily = $isPool && getenv('INSIGHT_DAILY_FETCH') === '1';
             self::progress($jobId, 'fetching', 0, 0, 0);
             // fix270: daily pool pehle FREE TikWM, phir capped light
             // Apify fallback — 15/day Apify-first monthly free cap
             // ~3 din mein khatam kar deta. Own profile unchanged.
             if ($isPool) {
-                $res = self::tikwmProfile($username);
-                if (!($res['ok'] ?? false)) $res = ApifyClient::fetchProfileLight($input);
+                $res = self::tikwmProfile($username, $daily ? 12 : 25);
+                if (!($res['ok'] ?? false) && (!$daily || getenv('INSIGHT_DAILY_APIFY') === '1'))
+                    $res = ApifyClient::fetchProfileLight($input);
             } else {
                 $res = ApifyClient::fetchProfile($input);
             }
@@ -530,7 +543,7 @@ final class FetchJobService {
             foreach ($videos as $vi => &$v) {
                 // fix249: pool par sirf pehle 10 covers/disc local;
                 // baaki cover_url remote fallback se show hote hain.
-                if ($isPool && $vi >= 10) { $v['cover_path'] = ''; $v['music_cover_path'] = ''; continue; }
+                if ($isPool && $vi >= ($daily ? 3 : 10)) { $v['cover_path'] = ''; $v['music_cover_path'] = ''; continue; } // fix279 daily: 3 hi kaafi
                 $v['cover_path'] = '';
                 if (!empty($v['cover_url'])) {
                     // fix67: the cover download runs through the test
@@ -572,7 +585,7 @@ final class FetchJobService {
             $dir = self::videoDownloadDir();
             if (!is_dir($dir)) mkdir($dir, 0770, true);
             $total = count($videos);
-            $topDownloads = $isPool ? self::POOL_TOP_DOWNLOADS : self::TOP_DOWNLOADS;
+            $topDownloads = $isPool ? ($daily ? 1 : self::POOL_TOP_DOWNLOADS) : self::TOP_DOWNLOADS; // fix279
             $fileTotal = min($total, $topDownloads);
             $done = 0; $failed = 0; $failedTitles = []; $fileDone = 0;
             foreach ($videos as $i => &$v) {
@@ -604,7 +617,7 @@ final class FetchJobService {
                     self::progress($jobId, 'downloading', $fileDone, $fileTotal, $failed);
                     continue;
                 } else {
-                    for ($attempt = 1; $attempt <= self::VIDEO_ATTEMPTS; $attempt++) {
+                    for ($attempt = 1; $attempt <= ($daily ? 1 : self::VIDEO_ATTEMPTS); $attempt++) { // fix279
                         if (time() >= $deadline) break; // bound the job at 15 min (fix62)
                         $stored = YtDlpDownload::download($url, 0, $dir, YtDlpDownload::MAX_BYTES, self::$downloadRunner);
                         if ($stored !== null) break;
@@ -676,7 +689,7 @@ final class FetchJobService {
             // nice-to-have background optimisation, never part of the
             // fetch itself: swallow it and log it.
             try {
-                FeedWarmupService::requestWarmup($wsId);
+                if (!$daily) FeedWarmupService::requestWarmup($wsId); // fix279: daily worker se takrao nahi
             } catch (Throwable $warmupErr) {
                 error_log('Insight Studio fetch job ' . $jobId . ' warm-up failed (ignored, fetch is complete): ' . $warmupErr->getMessage());
             }
@@ -691,7 +704,7 @@ final class FetchJobService {
             // above: a shuffle failure must never fail a completed
             // fetch (shuffleHomeFeedOrder itself never throws either).
             try {
-                FeedService::shuffleHomeFeedOrder($wsId);
+                if (!$daily) FeedService::shuffleHomeFeedOrder($wsId); // fix279
             } catch (Throwable $shuffleErr) {
                 error_log('Insight Studio fetch job ' . $jobId . ' Home shuffle failed (ignored, fetch is complete): ' . $shuffleErr->getMessage());
             }

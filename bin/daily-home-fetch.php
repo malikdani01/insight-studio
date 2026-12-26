@@ -38,14 +38,26 @@ if ($warm) {
     $result = DailyHomeService::warmRun($wsId, $userId);
 } else {
     // fix277: worker khud retry kare — keepalive spawn par hi
-    // nirbhar nahi. Incomplete ho to 45s baad dobara, 4 rounds.
+    // nirbhar nahi. fix279: 15s baad dobara, 6 rounds (tried
+    // accounts dobara fetch nahi hotay, round sasta hai).
     $result = ['ok' => false];
-    for ($round = 1; $round <= 4; $round++) {
+    for ($round = 1; $round <= 6; $round++) {
         $result = DailyHomeService::run($wsId, $userId, $force);
         error_log('fix277 daily round ' . $round . ': ' . json_encode($result));
         if (!empty($result['ok'])) break;
         if (($result['reason'] ?? '') === 'outside_window') break;
-        if ($round < 4) sleep(45);
+        if ($round < 6) sleep(15);
+    }
+    // fix279: install hotay hi kal ke liye pool warm shuru — isi
+    // lock ke andar, keepalive ka wait nahi. Warm fail ho to
+    // install par koi asar nahi.
+    if (!empty($result['ok'])) {
+        try {
+            $warmResult = DailyHomeService::warmRun($wsId, $userId);
+            error_log('fix279 warm after install: ' . json_encode($warmResult));
+        } catch (Throwable $e) {
+            error_log('fix279 warm after install failed (ignored): ' . $e->getMessage());
+        }
     }
 }
 error_log('fix270 daily result: ' . json_encode($result));

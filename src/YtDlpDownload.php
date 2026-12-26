@@ -62,16 +62,19 @@ final class YtDlpDownload {
      * binary / network is never touched when a runner is injected.
      * Returns the stored path or null on ANY failure. Never throws.
      */
-    public static function download(string $url, int $boardId, ?string $dir = null, int $maxBytes = self::MAX_BYTES, ?callable $runner = null, ?string $binary = null): ?string {
+    public static function download(string $url, int $boardId, ?string $dir = null, int $maxBytes = self::MAX_BYTES, ?callable $runner = null, ?string $binary = null, ?int $timeoutS = null): ?string {
         try {
-            return self::doDownload($url, $boardId, $dir, $maxBytes, $runner, $binary);
+            return self::doDownload($url, $boardId, $dir, $maxBytes, $runner, $binary, $timeoutS);
         } catch (Throwable) {
             error_log('Insight Studio yt-dlp download failed for board ' . $boardId . ': unexpected error.');
             return null;
         }
     }
 
-    private static function doDownload(string $url, int $boardId, ?string $dir, int $maxBytes, ?callable $runner, ?string $binary): ?string {
+    private static function doDownload(string $url, int $boardId, ?string $dir, int $maxBytes, ?callable $runner, ?string $binary, ?int $timeoutS = null): ?string {
+        // fix279: daily materialize par chhota timeout — ek atka
+        // download poori subah na khaye. Default purana 90s hi hai.
+        $timeoutS = $timeoutS !== null && $timeoutS > 0 ? $timeoutS : self::TIMEOUT_S;
         if (!self::isTikTokUrl($url)) {
             $host = (string)(parse_url($url, PHP_URL_HOST) ?? '?');
             error_log('Insight Studio yt-dlp skipped for board ' . $boardId . ': not a TikTok link (host ' . $host . ').');
@@ -159,7 +162,7 @@ final class YtDlpDownload {
             // prefers any H.264 (any height) before plain `best`, so
             // a high-res-only video downloads H.264 instead of HEVC.
             $sizeArg = $maxBytes >= 1048576 ? (string)intdiv($maxBytes, 1048576) . 'M' : (string)$maxBytes;
-            $cmd = 'timeout ' . self::TIMEOUT_S . ' ' . escapeshellarg($bin)
+            $cmd = 'timeout ' . $timeoutS . ' ' . escapeshellarg($bin)
                 . ' --no-playlist --no-warnings --quiet --no-cache-dir --retries 2 --socket-timeout 15'
                 . ' --format ' . escapeshellarg('best[height<=1280][vcodec=h264][ext=mp4]/best[height<=1280][ext=mp4]/best[height<=1280]/best[vcodec=h264][ext=mp4]/best[vcodec=h264]/best')
                 . ' --max-filesize ' . escapeshellarg($sizeArg)
@@ -167,7 +170,7 @@ final class YtDlpDownload {
                 . ' ' . escapeshellarg($url);
             [$code, $output] = ($runner ?? self::defaultRunner(...))($cmd);
             if ($code === 124) {
-                error_log('Insight Studio yt-dlp download failed for board ' . $boardId . ': timed out after ' . self::TIMEOUT_S . 's.');
+                error_log('Insight Studio yt-dlp download failed for board ' . $boardId . ': timed out after ' . $timeoutS . 's.');
                 return null;
             }
             if ($code !== 0) {
