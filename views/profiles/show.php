@@ -174,7 +174,15 @@ $tempCls = function (string $field) use ($tempFields): string {
         <?php else: ?>
           <span class="pf-avatar pf-avatar-fallback"><?= e(mb_strtoupper(mb_substr($f['display_name'] !== '' ? $f['display_name'] : $f['username'], 0, 1))) ?></span>
         <?php endif; ?>
-        <span class="pf-plus" aria-hidden="true">+</span><?php if (!$edit): ?><span class="pf-thought-bubble" aria-hidden="true">On your mind...</span><?php endif; ?>
+        <span class="pf-plus" aria-hidden="true">+</span><?php if (!$edit): ?><?php
+          // fix297: bubble prompt har 5 ghante randomly badalta hai —
+          // time bucket (5h) se deterministic hash, sab devices par
+          // ek hi waqt ek hi text. Bubble size text ke hisaab se
+          // auto-fit hota hai (CSS max-content, cap 99px).
+          $pfBubbleTexts = ["What's up?", 'On your mind...', "What's good?", 'Whisper, whisper', 'Say something...', 'Share a thought...', "How's it going?", 'Any updates?'];
+          $pfBubbleBucket = intdiv(time(), 18000);
+          $pfBubbleIdx = (int)floor((($pfBubbleBucket * 2654435761) % 4294967296) / 4294967296 * count($pfBubbleTexts));
+        ?><span class="pf-thought-bubble" aria-hidden="true"><?= e($pfBubbleTexts[$pfBubbleIdx]) ?></span><?php endif; ?>
       </div>
     </div>
     <?php if ($edit): ?>

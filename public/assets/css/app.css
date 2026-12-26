@@ -4504,3 +4504,12 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-player-boost-chev{flex:none;width:6.1px;height:11px}
 .pf-player-progress{margin-top:-2px}
 .pf-player-bottom{margin-top:6.5px}
+
+/* fix297 avatar bubble auto-fit + 5h random text (real 00-46 What's up?
+   vs old Whisper,whisper, 899x2048 scale2.288): bubble top y229 both;
+   new x650-855=89.6 CSS wide, bottom ~315 (h37.6), text ink x679-827
+   (65.1) -> side padding ~12; old x638-866=99.7 wide, bottom ~348
+   (h52), line pitch 39shot=17.0. So width/height fit text: max-content
+   capped 99 (long prompts wrap 2 lines like real), padding 9x12,
+   line-height 17. Right edge + top anchor + tail dots unchanged. */
+.pf-thought-bubble{width:max-content;max-width:99px;min-height:0;height:auto;padding:9px 12px;line-height:17px}

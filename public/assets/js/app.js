@@ -4827,3 +4827,20 @@ try { window.__fxPtrInit(); } catch (e) {}
   },true);
   document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
 })();
+
+/* fix297: avatar bubble prompt — har 5 ghante randomly change.
+   Server (show.php) wahi text render karta hai; ye JS sirf cached
+   page / boundary cross par text fresh rakhta hai. Bucket hash
+   dono taraf ek jaisa: sab devices same waqt same text. */
+(function(){
+  var TEXTS=["What's up?",'On your mind...',"What's good?",'Whisper, whisper','Say something...','Share a thought...',"How's it going?",'Any updates?'];
+  function apply(){
+    var el=document.querySelector('.pf-thought-bubble');if(!el)return;
+    var bucket=Math.floor(Date.now()/1000/18000);
+    var idx=Math.floor(((bucket*2654435761)%4294967296)/4294967296*TEXTS.length);
+    if(el.textContent!==TEXTS[idx])el.textContent=TEXTS[idx];
+  }
+  document.addEventListener('DOMContentLoaded',apply);
+  document.addEventListener('fx:page',apply);
+  setInterval(apply,60000);
+})();
