@@ -4448,3 +4448,11 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    baseline; glyph caret replaced with exact clipped triangle. */
 .pf-name{font-size:31.5px}
 .pf-name-caret{display:inline-block;width:10.5px;height:6.1px;margin-left:3.5px;vertical-align:8.3px;font-size:0;color:transparent;background:#111;clip-path:polygon(0 0,100% 0,50% 100%)}
+
+/* fix293 nav compare real dark vs ours light: plus button sat ~4.8px
+   too low (real top y5.8 h28.4, ours top y10.6), labels ~5% small
+   (real Home label ink 28.0 vs ours 26.6). Friends stroke + inbox
+   corner radius fixed in _nav.php. Shapes/bboxes otherwise exact:
+   Friends 23.7x18.2 both, Profile 17.5 wide both. */
+.tk-nav-item{font-size:10.5px}
+.tk-nav-create .pf-create,.tk-nav-create .tk-create-dark{transform:translateY(-4.5px)}
