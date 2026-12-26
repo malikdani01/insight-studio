@@ -4708,3 +4708,5 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    letter-spacing-1 + padding4.3 se pill width~25.2/height16.4/
    top/right fix310 wali exact barqarar.) */
 .tk-nav-badge{font-family:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12.2px;font-weight:600;letter-spacing:-1px;padding:0 4.3px}
+
+/* fix312 friends icon before wala wapas (user: ours before wala hi theek hai) — _nav.php Friends on/off SVG db22cfb (fix308 se pehle) wala restore, Badge/Profile/Inbox barqarar, koi CSS rule change nahi, sirf CACHE/asset ?v=317 */
