@@ -18,7 +18,7 @@
 // 49px fixed. Top-bar icons are the user's supplied original PNGs
 // (pf-edit/pf-calendar/pf-add-friends/pf-menu), never redrawn; their
 // sizes/gaps are measured from the real screenshot (ink 19-21px,
-// gaps 19px). The "What's good?" tooltip above the avatar is a
+// gaps 19px). The "On your mind..." tooltip above the avatar is a
 // transient TikTok tip — deliberately NOT built.
 // GRID TILES (fix39, 2026-12-08): the overlay shows "▷ 14.4K"
 // bottom-left ONLY — no duration pill, no date on tiles. The user
@@ -174,7 +174,7 @@ $tempCls = function (string $field) use ($tempFields): string {
         <?php else: ?>
           <span class="pf-avatar pf-avatar-fallback"><?= e(mb_strtoupper(mb_substr($f['display_name'] !== '' ? $f['display_name'] : $f['username'], 0, 1))) ?></span>
         <?php endif; ?>
-        <span class="pf-plus" aria-hidden="true">+</span><?php if (!$edit): ?><span class="pf-thought-bubble" aria-hidden="true">What's good?</span><?php endif; ?>
+        <span class="pf-plus" aria-hidden="true">+</span><?php if (!$edit): ?><span class="pf-thought-bubble" aria-hidden="true">On your mind...</span><?php endif; ?>
       </div>
     </div>
     <?php if ($edit): ?>

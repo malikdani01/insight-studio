@@ -407,7 +407,7 @@
 // fix274: daily15 pool 95 European + any-video candidate + materialize file + state backup - v280.
 // fix275: daily15 reuse/fetch sirf naye accounts, kal walay fallback only + new/overlap diagnostics - v281.
 // fix276: last labelled date axis par hamesha, stale x_end override khatam - v282.
-const CACHE = 'insight-studio-v286';
+const CACHE = 'insight-studio-v287';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [

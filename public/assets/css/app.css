@@ -4319,3 +4319,10 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
 .pf-thought-bubble::after{content:"";position:absolute;left:22px;bottom:-5px;width:9px;height:9px;background:#fff;border-right:1px solid #eee;border-bottom:1px solid #eee;transform:rotate(45deg)}
 .fx185-bubble{white-space:nowrap;width:auto;padding-right:10px}
 .pf-studio-page>img.pf-studio-dummy:nth-of-type(1){height:165.517vw}
+
+/* fix281 line-by-line pass2: measured real 899x2048 scale2.288 */
+.tk-feed-top{padding-left:0;padding-right:0}
+.tk-feed-top .tk-top-tabs a{letter-spacing:normal;padding-left:2px;padding-right:2px}
+.pf-tab-ic-grid{width:3px;height:17px;-webkit-mask-image:none;mask-image:none;background:currentColor;border-radius:2px;box-shadow:7px 0 0 currentColor,14px 0 0 currentColor;transform:translate(-7px,-3.3px)}
+.pf-thought-bubble{right:0;top:-44px;width:97px;min-height:54px;display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;font-size:15px;line-height:1.25;padding:8px 10px;box-sizing:border-box}
+.pf-thought-bubble::after{left:18px}

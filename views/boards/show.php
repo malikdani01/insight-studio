@@ -635,9 +635,7 @@ $emptyTab = function (string $what) use ($board): string {
          extraction concatenates inline nodes with no separator, so it
          read "watched9%of" although the source carried literal
          spaces. One text node per sentence keeps the spaces. */ ?>
-    <?php if (($m['avg_watched_pct'] ?? null) !== null && ($m['avg_watched_pct'] ?? '') !== ''): ?>
-      <p class="bp-lead">On average, viewers watched <?= e($trimPct($m['avg_watched_pct'])) ?> of your video.</p>
-    <?php endif; ?>
+    <?php /* fix281: new TikTok Retention view mein "On average" line nahi, sirf Most viewers line hai. Editor input untouched. */ ?>
     <?php if (($m['most_stopped_at'] ?? '') !== ''): ?>
       <p class="bp-sub">Most viewers stopped watching at <?= e($m['most_stopped_at']) ?>. Check out the moment in your video where most viewers lost interest.</p>
     <?php endif; ?>
@@ -669,7 +667,7 @@ $emptyTab = function (string $what) use ($board): string {
 <?php if ($sec['traffic'] || $edit): ?>
 <div class="bp-card bp-traf-card">
   <div class="bp-card-head"><h2>Traffic sources</h2><span class="bp-info" title="Traffic sources">ⓘ</span><?= $edit ? $provBadge(['audience.traffic']) : '' ?></div>
-  <?php if (!empty($aud['traffic'])): ?><?= Chart::bars($aud['traffic'], false, true) ?>
+  <?php if (!empty($aud['traffic'])): ?><?= Chart::bars(array_values(array_filter($aud['traffic'], fn($r) => strcasecmp(trim((string)($r['label'] ?? '')), 'Direct') !== 0)), false, true) ?>
   <?php elseif (!$edit): ?><p><span class="na"><?= e(na()) ?></span></p><?php endif; ?>
   <?php if ($edit): ?>
     <?= $audEditor('traffic', $aud['traffic'] ?? [], [['label' => 'Search', 'pct' => ''], ['label' => 'For You', 'pct' => ''], ['label' => 'Other', 'pct' => ''], ['label' => 'Personal profile', 'pct' => ''], ['label' => 'Sound', 'pct' => ''], ['label' => 'Following', 'pct' => '']], BoardService::sectionIsTemporary($src, ['audience.traffic']), false) ?>
