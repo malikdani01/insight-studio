@@ -89,12 +89,6 @@ if(q){q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();
 s.querySelectorAll('.adm-menu a').forEach(function(a){
 a.style.display=(!v||a.textContent.toLowerCase().indexOf(v)>-1)?'':'none';});
 s.querySelectorAll('.adm-group').forEach(function(g){g.style.display=v?'none':'';});});}
-/* Royal count-up: sirf pure integer numbers animate hote hain. */
-document.querySelectorAll('.t-num,.adm-stats b').forEach(function(el){
-var raw=el.textContent.trim().replace(/,/g,'');
-if(!/^\d+$/.test(raw))return;var target=parseInt(raw,10);if(target<2)return;
-var t0=null;function step(ts){if(!t0)t0=ts;var k=Math.min(1,(ts-t0)/750);
-el.textContent=Math.round(target*(1-Math.pow(1-k,3))).toLocaleString('en-US');
-if(k<1)requestAnimationFrame(step);}requestAnimationFrame(step);});
+/* fix331: count-up animation khatam (user order). */
 })();
 </script>

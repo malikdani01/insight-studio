@@ -5286,3 +5286,13 @@ body:has(.adm-side) ::-webkit-scrollbar-thumb{border-radius:9px;
 body:has(.adm-side) ::-webkit-scrollbar-track{background:rgba(10,6,20,.6)}
 @media(prefers-reduced-motion:reduce){
   body:has(.adm-side)::before,.adm-crest,.adm-bar i,.adm-progress i{animation:none}}
+
+/* fix331: ADMIN ANIMATION KHATAM (user 2026-12-27) — admin panel
+   ki sab animation/transition band, design royal waisa hi static.
+   Scope sirf admin pages (adm-side/adm-hero), user panel untouched. */
+body:has(.adm-side) *,body:has(.adm-side) *::before,body:has(.adm-side) *::after,
+body:has(.adm-hero) *,body:has(.adm-hero) *::before,body:has(.adm-hero) *::after,
+body:has(.adm-side)::before,body:has(.adm-hero)::before{
+  animation:none!important;transition:none!important}
+body:has(.adm-side) .app>*{opacity:1;transform:none}
+.adm-bar i,.adm-progress i{transform:none}
