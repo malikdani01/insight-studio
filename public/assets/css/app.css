@@ -4456,3 +4456,15 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    Friends 23.7x18.2 both, Profile 17.5 wide both. */
 .tk-nav-item{font-size:10.5px}
 .tk-nav-create .pf-create,.tk-nav-create .tk-create-dark{transform:translateY(-4.5px)}
+
+/* fix294 nav icons final shape (real dark 100140 + real light 100134 vs
+   ours 100141): Home real ink 23.8x21.2 eaves+door slit, ours pentagon
+   21.1 no door; Friends real two plain arcs, ours hook blob; Inbox real
+   square bubble 20 wide tail centre, ours wavy; Profile filled dome
+   shoulders, ours trapezoid. Plus peek 3.9/side main 35.5, arm 1.8. */
+.tk-nav-item:nth-child(1) svg{width:24px;height:24px}
+.tk-nav-item:nth-child(2) svg{width:24px;height:24px}
+.tk-nav-item:nth-child(4) svg{width:22.5px;height:22.5px}
+.tk-nav-item:nth-child(5) svg{width:22px;height:22px}
+.pf-create-main,.tk-create-dark-main{left:3.9px;right:3.9px;border-radius:8.5px}
+.pf-create-edge,.tk-create-dark-edge{width:39.6px;border-radius:8.5px}
