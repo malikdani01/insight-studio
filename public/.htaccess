@@ -1,5 +1,10 @@
 # Insight Studio — route every non-file request through the front controller.
 RewriteEngine On
+# fix334: manifest static file hai, !-f rule PHP device-handler ko
+# kabhi chalne hi nahi deta tha (Redmi variant + no-cache dead thay,
+# Chrome purana cached manifest/icon uthata tha). Manifest hamesha
+# front controller se jaye.
+RewriteRule ^manifest\.webmanifest$ index.php [QSA,L]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ index.php [QSA,L]
@@ -18,6 +23,13 @@ RewriteRule ^ index.php [QSA,L]
   ExpiresByType font/woff2 "access plus 1 year"
 </IfModule>
 <FilesMatch "^sw\.js$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </IfModule>
+  ExpiresActive Off
+</FilesMatch>
+
+<FilesMatch "^manifest\.webmanifest$">
   <IfModule mod_headers.c>
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </IfModule>

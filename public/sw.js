@@ -411,18 +411,22 @@
 // setup (fix327, fix320 c91e507) combine - v338.
 // fix325: top loading line bilkul khatam - POST purge ke baad Home
 // re-warm (app open cache-hit instant), editor fresh prerender - v330.
-// fix333: splash icon URLs ?v=338 versioned - reinstall par Chrome
+// fix334: manifest handler zinda (.htaccess rewrite) + SW manifest
+// network-first + splash icon URLs ?v=339 - reinstall par purana
+// cached bara splash nahi, pehle wala exact (Samsung chota /
+// Redmi variant) fresh aayega - v339.
+// fix333: splash icon URLs versioned - reinstall par Chrome
 // purana bara cached icon nahi uthayega, artwork purana byte-identical
 // (Samsung default chota dbc85bb5, Redmi bara f749fe4c) - v338.
-const CACHE = 'insight-studio-v338';
+const CACHE = 'insight-studio-v339';
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=338',
-  '/assets/js/app.js?v=338',
+  '/assets/css/app.css?v=339',
+  '/assets/js/app.js?v=339',
   '/app-icons/icon-192.png',
-  '/app-icons/icon-splash-512.png?v=338',
+  '/app-icons/icon-splash-512.png?v=339',
   '/app-icons/icon-320.png',
   '/app-icons/icon-maskable-320.png',
   '/assets/img/rail-heart.png',
@@ -430,13 +434,13 @@ const SHELL = [
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
   '/app-icons/splash.jpg',
-  '/assets/img/pf-edit.png?v=338',
-  '/assets/img/pf-calendar.png?v=338',
-  '/assets/img/pf-add-friends.png?v=338',
-  '/assets/img/pf-menu.png?v=338',
+  '/assets/img/pf-edit.png?v=339',
+  '/assets/img/pf-calendar.png?v=339',
+  '/assets/img/pf-add-friends.png?v=339',
+  '/assets/img/pf-menu.png?v=339',
   '/assets/img/pf-menu-drawer-real.jpg',
   '/assets/img/pf-player-sendto-real.jpg',
-  '/assets/img/pf-studio-btn2.png?v=338',
+  '/assets/img/pf-studio-btn2.png?v=339',
   '/assets/img/pa-info-real-v3.png',
   '/assets/img/inbox-head-real.jpg',
   '/assets/img/inbox-list-real.jpg',
@@ -446,7 +450,6 @@ const SHELL = [
   '/assets/img/pf-tab-bookmark.png',
   '/assets/img/pf-tab-heart.png',
   '/assets/img/pf-tab-drop.png',
-  '/manifest.webmanifest',
   '/assets/img/rail-threedot.png',
   '/assets/img/stats-share-real.png',
   '/assets/img/studio-below-analytics.jpg',
@@ -644,8 +647,21 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+  // fix334: manifest NETWORK-FIRST. Pehle cache-first tha: WebAPK
+  // uninstall Chrome origin ka SW/cache nahi mitata, reinstall par
+  // purana cached manifest (bara splash icon) hi milta tha. Ab har
+  // dafa fresh manifest, offline par hi cached fallback.
+  if (url.pathname === '/manifest.webmanifest') {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        return res;
+      }).catch(() => caches.match(req))
+    );
+    return;
+  }
   // Static assets: cache-first.
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/app-icons/') || url.pathname === '/manifest.webmanifest') {
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/app-icons/')) {
     event.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
