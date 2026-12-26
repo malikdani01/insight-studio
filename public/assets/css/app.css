@@ -4690,3 +4690,12 @@ html.fx227-board-loading .board-page{animation:none;transform:none}
    letter-spacing-.55: pill ~27.9 wide real proportion, digit height
    ~8.4, right edge687shot/top1940shot real opposite. */
 .tk-nav-badge{height:16.4px;line-height:16.4px;padding:0 4.1px;font-size:11.4px;letter-spacing:-.55px;top:-4.1px;right:-13.15px}
+
+/* fix310 badge width kam + friends curve/boldness (real 100161:
+   badge90 pill25.8x16.6, digit h8.7, side pad~5.9; fix309 99+
+   pill~27.9 user ko ab bhi chora laga. Padding4.1->2.9,
+   letter-spacing-.55->-.75: pill~25.2 wide, height16.4/top/right
+   exact barqarar, font11.4 wohi. Friends body arc ry5.0->5.55,
+   4.4->4.9 aur curved/lamba, stroke2.2->2.0 boldness little bit
+   kam. Profile/Inbox untouched.) */
+.tk-nav-badge{padding:0 2.9px;letter-spacing:-.75px}
