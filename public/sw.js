@@ -422,13 +422,13 @@
 // icon filenames (purana artwork byte-identical copies) - Chrome
 // cached manifest/icon wala purana app nahi, bilkul naya app samjhega,
 // splash pehle wala exact fresh aayega - v340.
-const CACHE = 'insight-studio-v348'; // fix343 instant nav prefetch/SWR throttle (identity app=v344 + v344 icons waisay hi)
+const CACHE = 'insight-studio-v349'; // fix344 gehra instant SWR 60s + server/client tez (identity app=v344 + v344 icons waisay hi)
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=348',
-  '/assets/js/app.js?v=348',
+  '/assets/css/app.css?v=349',
+  '/assets/js/app.js?v=349',
   '/app-icons/icon-launcher-192-v344.png',
   '/app-icons/icon-splash-512-v344.png',
   '/app-icons/icon-launcher-320-v344.png',
@@ -438,13 +438,13 @@ const SHELL = [
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
   '/app-icons/splash.jpg',
-  '/assets/img/pf-edit.png?v=348',
-  '/assets/img/pf-calendar.png?v=348',
-  '/assets/img/pf-add-friends.png?v=348',
-  '/assets/img/pf-menu.png?v=348',
+  '/assets/img/pf-edit.png?v=349',
+  '/assets/img/pf-calendar.png?v=349',
+  '/assets/img/pf-add-friends.png?v=349',
+  '/assets/img/pf-menu.png?v=349',
   '/assets/img/pf-menu-drawer-real.jpg',
   '/assets/img/pf-player-sendto-real.jpg',
-  '/assets/img/pf-studio-btn2.png?v=348',
+  '/assets/img/pf-studio-btn2.png?v=349',
   '/assets/img/pa-info-real-v3.png',
   '/assets/img/inbox-head-real.jpg',
   '/assets/img/inbox-list-real.jpg',
@@ -742,7 +742,7 @@ self.addEventListener('fetch', (event) => {
       if (hit && !hitEmpty) {
         const dateHdr = hit.headers.get('date');
         const ageMs = dateHdr ? Date.now() - Date.parse(dateHdr) : NaN;
-        if (ageMs >= 0 && ageMs < 20000) return hit;
+        if (ageMs >= 0 && ageMs < 60000) return hit; // fix344: 20s->60s, har tap ke peeche full revalidation agli tap se compete karti thi; SPA refresh bhi 60s hai
       }
       const fx265Gen = fx265DataGen;
       const net = (event.preloadResponse ? event.preloadResponse.then((r) => r || fetch(req)) : fetch(req)).then(async (res) => {

@@ -441,6 +441,16 @@ final class FeedWarmupService {
         no fresh warm-up is running. One cheap check per Home/Friends
         visit; a no-op when everything is already warm. */
     public static function maybeRequestWarmup(int $wsId): bool {
+        // fix344 instant: missing-scan (saare profiles decode + feed +
+        // file checks) har Home/Friends/Profile request par chalti thi
+        // aur page ko slow karti thi. Ab 180s mein ek dafa scan; worker
+        // chal raha ho ya files ready hon to scan waisay hi bekaar tha.
+        // Throttle file na ban sakay to purana behaviour (scan har dafa).
+        try {
+            $stamp = APP_ROOT . '/storage/.warmup-check-' . $wsId;
+            if (is_file($stamp) && time() - (int)@filemtime($stamp) < 180) return false;
+            if (is_dir(dirname($stamp))) @touch($stamp);
+        } catch (Throwable) {}
         $day = self::today();
         if (self::runningRun($wsId, $day) !== null) return false;
         // fix65 — never spawn a warm-up while a fetch is running: the

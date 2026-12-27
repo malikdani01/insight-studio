@@ -351,8 +351,12 @@
   }
   function primeNeighbours(item) {
     var i = items.indexOf(item);
-    primeItem(items[i - 2]); primeItem(items[i - 1]);
-    primeItem(items[i + 1]); primeItem(items[i + 2]);
+    // fix344 instant: pehle +-2 (active mila kar 5 videos preload=auto
+    // buffer karte thay) - slow mobile par neighbours active video ki
+    // bandwidth kha jate thay, play late hota tha. Ab sirf +-1: agli
+    // swipe wali hamesha primed, +2 wali +1 bante hi prime ho jayegi.
+    primeItem(items[i - 1]);
+    primeItem(items[i + 1]);
   }
   function trimSources(item) {
     var i = items.indexOf(item);

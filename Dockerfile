@@ -27,6 +27,9 @@ RUN apt-get update \
 # keep-alive ping + ~3 s status polls, so 2–3 children are plenty;
 # MaxConnectionsPerChild bounds RSS creep from long-lived children.
 RUN printf '<IfModule mpm_prefork_module>\nStartServers 2\nMinSpareServers 1\nMaxSpareServers 3\nMaxRequestWorkers 8\nMaxConnectionsPerChild 200\n</IfModule>\n' > /etc/apache2/mods-available/mpm_prefork.conf
+# fix344 instant: keep-alive lamba - page ke baad videos/images/prefetch
+# usi connection par, har request par naya TLS handshake nahi.
+RUN printf 'KeepAlive On\nMaxKeepAliveRequests 200\nKeepAliveTimeout 15\n' >> /etc/apache2/apache2.conf
 
 # yt-dlp (free TikTok video download, user-approved 2026-12-04):
 # standalone binary, PINNED to the version proven against the live

@@ -188,7 +188,9 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // form/location fallbacks soft, SW POST-purge ke baad Home re-warm - v330.
 // fix343: instant nav - Profile-first 2-lane prefetch, hover prime,
 // background refresh delay - v348.
-const SHELL_VERSION = 'insight-studio-v348';
+// fix344: gehra instant - /profile alias (duplicate fetch khatam),
+// secondary prefetch 3s delay - v349.
+const SHELL_VERSION = 'insight-studio-v349';
 /* fix278 Auto Fill Graph shared caller: Gemini server-side, local
    fallback server-side. Fills editor rows only, never auto-saves. */
 window.__fxAutoFill = function (kind, points, context, btn) {
@@ -4046,6 +4048,7 @@ try { window.__fxPtrInit(); } catch (e) {}
   // navigation + loading line.
   var OK = /^\/(home|friends|profile|inbox(\/\d+)?|search|dashboard|login|setup|settings(\/(profile|theme))?|team|boards(\/new|\/csv|\/\d+)?|profiles\/\d+(\/studio|\/analytics|\/videos\/\d+\/insights)?|admin(\/[a-z0-9-]+)*)$/;
   var cache = {}, busy = false, refreshedAt = {}, bg = {}, bgGen = 0, navSeq = 0, finals = {}, fx265SaveGen = 0; // fix265 save race guard // fix216 latest tap wins; fix231 redirect final URL
+  var fx344ProfileAlias = ''; // fix344: /profile resolver ka direct /profiles/{id} (idlePrefetch set karta hai)
   // fix194: editor save permanent har jagah - koi bhi successful POST
   // (player-edit AJAX, like/save, sync) ya form Save SPA ke prefetched
   // purane pages clear kar de, warna save ke baad purane numbers wapas
@@ -4106,6 +4109,15 @@ try { window.__fxPtrInit(); } catch (e) {}
   }
   function load(u, force, isBg) {
     var key = u.pathname + u.search;
+    // fix344 instant: /profile tap par resolver round-trip (redirect +
+    // poora Profile page dobara) wait nahi - page par maujood direct
+    // /profiles/{id} copy pehle se prefetched hai, wahi swap. Alias
+    // sirf tab jab woh copy cache mein asal mein hai; warna purana
+    // resolver raasta (new key / profile missing) bilkul waisa hi.
+    if (key === '/profile' && !force && fx344ProfileAlias && cache[fx344ProfileAlias]) {
+      finals[key] = fx344ProfileAlias;
+      return cache[fx344ProfileAlias];
+    }
     if (!isBg && bg[key]) delete bg[key]; // user intent: promote, abort nahi
     if (force) delete cache[key];
     if (!cache[key]) {
@@ -4397,6 +4409,7 @@ try { window.__fxPtrInit(); } catch (e) {}
     document.querySelectorAll('a[href^="/profiles/"]').forEach(function (a) {
       var u = eligible(a);
       if (u && /^\/profiles\/\d+$/.test(u.pathname)) {
+        fx344ProfileAlias = u.pathname; // fix344 /profile tap isi copy par
         [u.pathname, u.pathname + '/studio', u.pathname + '/analytics'].forEach(function (x) {
           if (urls.indexOf(x) === -1 && x !== location.pathname + location.search) urls.push(x);
         });
@@ -4423,19 +4436,44 @@ try { window.__fxPtrInit(); } catch (e) {}
     // mein ready. User tap par abortBackground dono lanes rok deta
     // hai, tap wala page hamesha pehle. Current page dobara prefetch
     // nahi (wahi page network se phir lana sirf competition tha).
-    var queue = urls.slice(0, 8) /* fix248: sirf essential pages pehle, baaki tap/pointerdown par - lambi prefetch chain server ko busy rakh kar tap slow karti thi */.filter(function (path) {
+    // fix344 instant: /profile resolver AUR /profiles/{id} dono
+    // prefetch hotay thay - ek hi bhari Profile page do dafa network
+    // se, dono lanes wahi kha jati theen aur Friends/Inbox/Home
+    // peeche reh jate thay. Direct id maloom ho to resolver prefetch
+    // nahi (tap alias se wahi copy legi); id na ho to resolver hi.
+    if (fx344ProfileAlias) urls = urls.filter(function (p) { return p !== '/profile'; });
+    var all = urls.slice(0, 8) /* fix248: sirf essential pages pehle, baaki tap/pointerdown par - lambi prefetch chain server ko busy rakh kar tap slow karti thi */.filter(function (path) {
       if (path === location.pathname + location.search) return false;
       if (path === '/profile' && /^\/profiles\/\d+$/.test(location.pathname)) return false;
       return true;
     });
-    function lane() {
-      if (gen !== bgGen || document.hidden) return;
-      var path = queue.shift();
-      if (!path) return;
-      if (cache[path]) { lane(); return; }
-      load(new URL(path, location.href), false, true).catch(function () {}).then(lane);
+    // fix344: essential (bottom-nav 4) foran 2 lanes par; secondary
+    // (Studio/Analytics/anchors) 3s baad - pehle woh bhi essential ke
+    // saath server/bandwidth ke liye larte thay aur pehli tap slow
+    // hoti thi. Studio tap Profile se hota hai, wahan woh essential
+    // ke baad bhi waqt par ready ho jata hai.
+    var essential = all.filter(function (p) {
+      return p === '/profile' || p === '/friends' || p === '/inbox' ||
+        p === '/home?tab=foryou' || p === fx344ProfileAlias;
+    }).sort(function (a, b) { // Profile direct sab se pehle lane par
+      var rank = function (p) { return (p === fx344ProfileAlias || p === '/profile') ? 0 : 1; };
+      return rank(a) - rank(b);
+    });
+    var secondary = all.filter(function (p) { return essential.indexOf(p) === -1; });
+    function runQueue(queue) {
+      function lane() {
+        if (gen !== bgGen || document.hidden) return;
+        var path = queue.shift();
+        if (!path) return;
+        if (cache[path]) { lane(); return; }
+        load(new URL(path, location.href), false, true).catch(function () {}).then(lane);
+      }
+      lane(); lane();
     }
-    lane(); lane();
+    runQueue(essential.slice());
+    if (secondary.length) setTimeout(function () {
+      if (gen === bgGen && !document.hidden) runQueue(secondary.slice());
+    }, 3000);
   }
   // fix343: 350ms wait bhi tap se pehle ka waqt kha jata tha - page
   // settle hote hi (80ms) prefetch shuru, low priority par.

@@ -157,12 +157,20 @@ final class Auth {
         return $_SESSION['wid'] ?? null;
     }
 
+    // fix344 instant: role() har admin_gate/isAdmin/View par DB query
+    // thi - ek page par darjanon. Request-cache (uid:wid key, login
+    // badle to key badal jati hai; role change aglay request se).
+    private static ?string $roleCacheKey = null;
+    private static ?string $roleCache = null;
     public static function role(): ?string {
         if (empty($_SESSION['wid']) || empty($_SESSION['uid'])) return null;
+        $k = (int)$_SESSION['uid'] . ':' . (int)$_SESSION['wid'];
+        if (self::$roleCacheKey === $k) return self::$roleCache;
         $st = Database::pdo()->prepare(
             'SELECT role FROM workspace_members WHERE workspace_id=? AND user_id=?');
         $st->execute([$_SESSION['wid'], $_SESSION['uid']]);
-        return $st->fetchColumn() ?: null;
+        self::$roleCacheKey = $k;
+        return self::$roleCache = ($st->fetchColumn() ?: null);
     }
 
     /** @return string|null error message, null on success */

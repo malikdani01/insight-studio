@@ -26,6 +26,15 @@ final class Database {
             // fail-fast behaviour.
             self::$pdo->exec('PRAGMA busy_timeout = 60000');
             self::$pdo->exec('PRAGMA foreign_keys = ON');
+            // fix344 instant: WAL - fetch/backup worker likh raha ho to
+            // page reads writer ke peeche queue nahi hotay (rollback
+            // journal mein reader/writer ek dusre ko rokte thay, yahi
+            // page late khulne ki ek asal wajah thi). synchronous
+            // NORMAL WAL ke saath safe + tez; temp/cache memory mein.
+            foreach (['PRAGMA journal_mode = WAL', 'PRAGMA synchronous = NORMAL',
+                      'PRAGMA temp_store = MEMORY', 'PRAGMA cache_size = -8000'] as $pragma) {
+                try { self::$pdo->exec($pragma); } catch (Throwable) {}
+            }
         }
         return self::$pdo;
     }

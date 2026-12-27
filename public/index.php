@@ -1665,7 +1665,7 @@ if ($path === '/home' && $method === 'GET') {
         fn($it) => (string)($it['video_id'] ?? '') !== '' ? 'v:' . (string)$it['video_id']
             : ((string)($it['video_url'] ?? '') !== '' ? 'u:' . (string)$it['video_url']
             : (int)($it['profile_id'] ?? 0) . ':' . (int)($it['video_index'] ?? 0)), $homeItems);
-    View::render('feed/home', ['hideChrome' => true, 'tab' => $tab,
+    View::render('feed/home', ['hideChrome' => true, 'feedPage' => true, 'tab' => $tab,
         'themeColor' => '#000000', 'headPreloads' => FeedService::heroPreloads($homeItems),
         'items' => $homeItems,
         'ownAvatar' => $ownAvatar,
@@ -1688,7 +1688,7 @@ if ($path === '/friends' && $method === 'GET') {
     FeedWarmupService::maybeRequestWarmup($wid);
     $friendItems = FeedService::orderForOpen(FeedService::feedItems($wid, 'friends'),
         is_array($_SESSION['fx142_feed_order'] ?? null) ? $_SESSION['fx142_feed_order'] : null, false);
-    View::render('feed/friends', ['hideChrome' => true,
+    View::render('feed/friends', ['hideChrome' => true, 'feedPage' => true,
         'themeColor' => '#000000', 'headPreloads' => FeedService::heroPreloads($friendItems),
         'items' => $friendItems,
         'ownAvatar' => (function () use ($own): string {
