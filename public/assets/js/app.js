@@ -191,7 +191,7 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // fix344: gehra instant - /profile alias (duplicate fetch khatam),
 // secondary prefetch 3s delay - v349.
 // fix346: tap-to-load button khatam, permanent videos sync retry - v351.
-const SHELL_VERSION = 'insight-studio-v354';
+const SHELL_VERSION = 'insight-studio-v355';
 /* fix278 Auto Fill Graph shared caller: Gemini server-side, local
    fallback server-side. Fills editor rows only, never auto-saves. */
 window.__fxAutoFill = function (kind, points, context, btn) {

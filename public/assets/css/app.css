@@ -1579,7 +1579,7 @@ details.card[open] summary::after{content:" ⌄"}
 /* fix103: rail icons REAL measured user pair 96239/96241 — heart ink 28.9x25.8, comment 28x27.5, bookmark 21x23.6 (ours ink 28x24 / 28.9x26.7 / 18.4x23.6). */
 .pf-player-rail-ico.tk-ico-heart{width:28.9px;height:25.8px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
 .pf-player-rail-ico.tk-ico-comment{width:28px;height:27.5px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
-.pf-player-rail-ico.tk-ico-bookmark{width:24px;height:23.6px;-webkit-mask-image:url(/assets/img/rail-bookmark.png?v=354);mask-image:url(/assets/img/rail-bookmark.png?v=354)}
+.pf-player-rail-ico.tk-ico-bookmark{width:24px;height:23.6px;-webkit-mask-image:url(/assets/img/rail-bookmark.png?v=355);mask-image:url(/assets/img/rail-bookmark.png?v=355)}
 /* Bookmark toggle (spec 2 §3): a button, not a label. Saved = yellow
    filled (#efd31a, measured from the recording's rail crop) + count+1;
    unsaved = white outline. No toast. */
@@ -2736,7 +2736,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-rail-ico{display:block;background-color:#fff;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
 .tk-ico-heart{width:28px;height:24px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
 .tk-ico-comment{width:28px;height:26px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
-.tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png?v=354);mask-image:url(/assets/img/rail-bookmark.png?v=354)}
+.tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png?v=355);mask-image:url(/assets/img/rail-bookmark.png?v=355)}
 .tk-ico-share{width:30.6px;height:28.85px;margin:-3.18px 0;transform:translate(-0.2px,0.9px);background:none;-webkit-mask-image:none;mask-image:none;flex:none}
 .tk-ico-share img{display:block;width:100%;height:100%}
 .tk-rail-count{font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);line-height:16px}
@@ -5370,7 +5370,23 @@ body:has(.adm-side) .adm-side.open{transform:translateX(0);visibility:visible}
    par rail absolute position barqarar rakhnay ke liye bottom offset
    -92.9 -> -116.9 compensate (fix347 positions wahin). */
 .pf-player-panel{margin-top:-27.9px;background:linear-gradient(to bottom,transparent 0,transparent 24px,#000 24px,#000 100%)}
-.pf-player-rail{bottom:-116.9px}
+
+/* fix350 player side rail position restore (user phone screenshot
+   2026-12-27 19:51, 899x2048 scale2.288): rail ~48 CSS neeche thi,
+   disc banner par (disc 784.1-824.7, banner top 793), avatar
+   488.6, heart 559.9, comment 619.3, bookmark 678.3, share 739.5.
+   Root cause fix348 compensation sign ulta tha: panel margin-top
+   -27.9 se video bottom 24 CSS neeche gaya, rail absolute wahin
+   rakhnay ke liye bottom -92.9 -> -68.9 hona chahiye tha (kam
+   negative), -116.9 karne se rail aur 24 neeche chali gayi, kul
+   +48. Fix: bottom -116.9 -> -68.9 (rail 48 upar, fix347 wali
+   real jagah: avatar ~440.6, heart ~511.9, comment ~571.3,
+   bookmark ~630.3, share ~691.5, disc bottom ~776.7, banner top
+   793 se ~16 upar). Black band panel rule + bookmark bilkul
+   waisay hi. Avatar/disc par white hissa source image ke andar
+   hai (disc ghoomta hai to white hissa bhi ghoomta hai), img
+   circle full cover karta hai, kata nahi hai. */
+.pf-player-rail{bottom:-68.9px}
 
 /* fix348 bookmark icon: upar walay corners curve (PNG top radius
    barhaya, ?v=354 versioned taake phone par naya icon aaye), player
