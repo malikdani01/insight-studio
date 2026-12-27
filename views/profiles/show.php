@@ -103,10 +103,10 @@ $tempCls = function (string $field) use ($tempFields): string {
   <?php /* fix135: avatar/header icons foran - grey avatar, black
      thumbs aur gayab add/person icon lazy/uncached images ki wajah
      se thay. */ ?>
-  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png?v=341">
-  <link rel="preload" as="image" href="/assets/img/pf-calendar.png?v=341">
-  <link rel="preload" as="image" href="/assets/img/pf-edit.png?v=341">
-  <link rel="preload" as="image" href="/assets/img/pf-menu.png?v=341">
+  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png?v=343">
+  <link rel="preload" as="image" href="/assets/img/pf-calendar.png?v=343">
+  <link rel="preload" as="image" href="/assets/img/pf-edit.png?v=343">
+  <link rel="preload" as="image" href="/assets/img/pf-menu.png?v=343">
   <?php if ($avatarSrc !== ''): ?><link rel="preload" as="image" href="<?= e($avatarSrc) ?>"><?php endif; ?>
   <?php /* fix142: pehle 9 thumbnails bhi preload - grid instant, black tiles nahi */ foreach (array_slice($videos, 0, 9) as $pv): $pc = pf_cover_src($pv); if ($pc !== ''): ?><link rel="preload" as="image" href="<?= e($pc) ?>"><?php endif; endforeach; ?>
   <?php $pruneReport = $pruneReport ?? null; ?>
@@ -129,12 +129,12 @@ $tempCls = function (string $field) use ($tempFields): string {
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?></span>
       <span class="pf-top-right"><button class="pf-save-btn" type="submit">Save</button></span>
     <?php else: ?>
-      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png?v=341" alt="" aria-hidden="true"></button>
+      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png?v=343" alt="" aria-hidden="true"></button>
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></span>
       <span class="pf-top-right">
-        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png?v=341" alt="" aria-hidden="true"></a>
-        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png?v=341" alt="" aria-hidden="true"></a>
-        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png?v=341" alt="" aria-hidden="true"></button>
+        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png?v=343" alt="" aria-hidden="true"></a>
+        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png?v=343" alt="" aria-hidden="true"></a>
+        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png?v=343" alt="" aria-hidden="true"></button>
       </span>
     <?php endif; ?>
   </div>
@@ -175,12 +175,12 @@ $tempCls = function (string $field) use ($tempFields): string {
           <span class="pf-avatar pf-avatar-fallback"><?= e(mb_strtoupper(mb_substr($f['display_name'] !== '' ? $f['display_name'] : $f['username'], 0, 1))) ?></span>
         <?php endif; ?>
         <span class="pf-plus" aria-hidden="true">+</span><?php if (!$edit): ?><?php
-          // fix316: bubble prompt har 25 minute randomly badalta hai —
-          // time bucket (1500s) se deterministic hash, sab devices par
+          // fix316: bubble prompt har 24 ghante randomly badalta hai —
+          // time bucket (86400s = 24 hours) se deterministic hash, sab devices par
           // ek hi waqt ek hi text. Chotay trending texts; bubble size
           // text ke hisaab se auto-fit (CSS max-content, cap 100px).
           $pfBubbleTexts = ["Spill the tea", "What's up?", "What's good?", 'On your mind...', 'Hot take?', 'Tea time', 'Say less', 'Vibe check', 'Thoughts?', 'Your turn'];
-          $pfBubbleBucket = intdiv(time(), 1500);
+          $pfBubbleBucket = intdiv(time(), 86400);
           $pfBubbleIdx = (int)floor((($pfBubbleBucket * 2654435761) % 4294967296) / 4294967296 * count($pfBubbleTexts));
         ?><span class="pf-thought-bubble" aria-hidden="true"><?= e($pfBubbleTexts[$pfBubbleIdx]) ?></span><?php endif; ?>
       </div>
@@ -192,7 +192,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php if (($p['bio'] ?? '') !== ''): ?><p class="pf-bio"><?= e($p['bio']) ?></p><?php endif; ?>
     <?php endif; ?>
     <div class="pf-actions">
-      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png?v=341" alt="TikTok Studio"></a>
+      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png?v=343" alt="TikTok Studio"></a>
       <?php if ($isTemp): ?><span class="pf-temp-pill" title="Temporary — some values are placeholders. Correct them in Edit Mode from your real TikTok profile.">Temporary</span><?php endif; ?>
     </div>
   </section>

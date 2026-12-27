@@ -186,7 +186,7 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
 // fix325: top loading line bilkul khatam - editor prerender fresh,
 // form/location fallbacks soft, SW POST-purge ke baad Home re-warm - v330.
-const SHELL_VERSION = 'insight-studio-v342';
+const SHELL_VERSION = 'insight-studio-v343';
 /* fix278 Auto Fill Graph shared caller: Gemini server-side, local
    fallback server-side. Fills editor rows only, never auto-saves. */
 window.__fxAutoFill = function (kind, points, context, btn) {
@@ -4847,7 +4847,7 @@ try { window.__fxPtrInit(); } catch (e) {}
   document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
 })();
 
-/* fix316: avatar bubble prompt — har 25 minute randomly change.
+/* fix316: avatar bubble prompt — har 24 ghante randomly change.
    Server (show.php) wahi text render karta hai; ye JS sirf cached
    page / boundary cross par text fresh rakhta hai. Bucket hash
    dono taraf ek jaisa: sab devices same waqt same text. */
@@ -4855,7 +4855,7 @@ try { window.__fxPtrInit(); } catch (e) {}
   var TEXTS=["Spill the tea","What's up?","What's good?",'On your mind...','Hot take?','Tea time','Say less','Vibe check','Thoughts?','Your turn'];
   function apply(){
     var el=document.querySelector('.pf-thought-bubble');if(!el)return;
-    var bucket=Math.floor(Date.now()/1000/1500);
+    var bucket=Math.floor(Date.now()/1000/86400);
     var idx=Math.floor(((bucket*2654435761)%4294967296)/4294967296*TEXTS.length);
     if(el.textContent!==TEXTS[idx])el.textContent=TEXTS[idx];
   }
