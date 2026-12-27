@@ -1579,7 +1579,7 @@ details.card[open] summary::after{content:" ⌄"}
 /* fix103: rail icons REAL measured user pair 96239/96241 — heart ink 28.9x25.8, comment 28x27.5, bookmark 21x23.6 (ours ink 28x24 / 28.9x26.7 / 18.4x23.6). */
 .pf-player-rail-ico.tk-ico-heart{width:28.9px;height:25.8px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
 .pf-player-rail-ico.tk-ico-comment{width:28px;height:27.5px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
-.pf-player-rail-ico.tk-ico-bookmark{width:24px;height:23.6px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
+.pf-player-rail-ico.tk-ico-bookmark{width:24px;height:23.6px;-webkit-mask-image:url(/assets/img/rail-bookmark.png?v=353);mask-image:url(/assets/img/rail-bookmark.png?v=353)}
 /* Bookmark toggle (spec 2 §3): a button, not a label. Saved = yellow
    filled (#efd31a, measured from the recording's rail crop) + count+1;
    unsaved = white outline. No toast. */
@@ -2736,7 +2736,7 @@ html[data-theme="dark"] .pa-insp-pill.on{background:#fff;color:#000}
 .tk-rail-ico{display:block;background-color:#fff;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
 .tk-ico-heart{width:28px;height:24px;-webkit-mask-image:url(/assets/img/rail-heart.png);mask-image:url(/assets/img/rail-heart.png)}
 .tk-ico-comment{width:28px;height:26px;-webkit-mask-image:url(/assets/img/rail-comment.png);mask-image:url(/assets/img/rail-comment.png)}
-.tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png);mask-image:url(/assets/img/rail-bookmark.png)}
+.tk-ico-bookmark{width:21.5px;height:23.5px;-webkit-mask-image:url(/assets/img/rail-bookmark.png?v=353);mask-image:url(/assets/img/rail-bookmark.png?v=353)}
 .tk-ico-share{width:30.6px;height:28.85px;margin:-3.18px 0;transform:translate(-0.2px,0.9px);background:none;-webkit-mask-image:none;mask-image:none;flex:none}
 .tk-ico-share img{display:block;width:100%;height:100%}
 .tk-rail-count{font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);line-height:16px}
@@ -5356,3 +5356,23 @@ body:has(.adm-side) .adm-side.open{transform:translateX(0);visibility:visible}
 .pf-player-rail{bottom:-92.9px}
 .pf-player-rail-avatar{margin-bottom:15.5px}
 .pf-player-rail-disc{margin-top:-6.2px}
+
+/* fix348 player black band / video area exact (user recents screenshot
+   2026-12-27 19:38, left real vs right ours, card scale ~1.247px/CSS,
+   banner top dono y1539 aligned): video bottom real y1461, who ink
+   y1487 -> black band 26 card-px = 21 CSS. Ours video bottom y1396,
+   who ink y1452 -> black band 56 card-px = 45 CSS, 24 CSS zyada.
+   Video area panel ke khaali black hisse mein 24 CSS neeche tak
+   badhaya: panel margin-top -3.9 -> -27.9 (video flex +24, panel top
+   aur who/caption/banner/bottom positions bilkul wahin), panel top
+   24px transparent taake video dikhe, us ke neeche black band real
+   jaisa 21 CSS. Rail sizes/gaps untouched; video bottom +24 honay
+   par rail absolute position barqarar rakhnay ke liye bottom offset
+   -92.9 -> -116.9 compensate (fix347 positions wahin). */
+.pf-player-panel{margin-top:-27.9px;background:linear-gradient(to bottom,transparent 0,transparent 24px,#000 24px,#000 100%)}
+.pf-player-rail{bottom:-116.9px}
+
+/* fix348 bookmark icon: upar walay corners curve (PNG top radius
+   barhaya, ?v=353 versioned taake phone par naya icon aaye), player
+   rail width mamuli kam 24 -> 23.2, height 23.6 wahin. */
+.pf-player-rail-ico.tk-ico-bookmark{width:23.2px}
