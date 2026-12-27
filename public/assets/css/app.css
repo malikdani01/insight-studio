@@ -5338,3 +5338,21 @@ body:has(.adm-side) .adm-side.open{transform:translateX(0);visibility:visible}
 .adm-scrim[hidden]{display:none!important}
 @media(min-width:900px){
   body:has(.adm-side) .adm-side{transform:translateX(0);visibility:visible}}
+
+/* fix347 player side rail positions/gaps exact (user recents screenshot
+   2026-12-27 19:29, ours left vs real right, cards aligned banner
+   same y, card scale ~1.24px/CSS): icon tops card-px ours/real
+   avatar 1119/1098, heart 1210/1186, comment 1283/1259, bookmark
+   1357/1335, share 1427/1405 — poori rail ~22 card-px = 17.7 CSS
+   neeche thi. Pitches heart->comment 73/73, comment->bookmark
+   74/76, bookmark->share 70/70 exact, icon sizes + right gap exact,
+   gap 13.5 untouched. Avatar->heart 91/88 = 2.4 CSS zyada ->
+   avatar margin-bottom 17.1 -> 15.5. Disc top ours ~1488 real
+   ~1472 (16 card-px = 12.9 CSS neeche); rail 17.7 upar janay par
+   disc 4.8 CSS zyada upar ho jata -> disc margin-top -11 -> -6.2
+   (share->disc gap real jaisa). Rail bottom -105.8 -> -92.9 (disc bottom 12.9 upar,
+   upar walay icons disc-gap samet ~17.7 upar).
+   Baqi sab untouched. */
+.pf-player-rail{bottom:-92.9px}
+.pf-player-rail-avatar{margin-bottom:15.5px}
+.pf-player-rail-disc{margin-top:-6.2px}
