@@ -3865,7 +3865,7 @@ img,video{max-width:100%}
 .pa-viewers-chev,.pa-followers-chev,
 .pa-viewers-sheets .pa-viewers-chev,
 .pa-followers-sheets .pa-followers-chev{font-family:"Inter",system-ui,sans-serif;font-size:20px;font-weight:300;color:#111;line-height:1}
-.pa-chev svg{width:6px;height:10px}
+.pa-chev svg{width:7px;height:12px} /* fix340: Want chevron mamuli bara real exact — real ink 15x27 shot=6.6x11.8 CSS, ours 12x22=5.2x9.6; 6x10->7x12 svg */
 
 /* fix156d (user 23:47): Gender entry par Male/Female peek, Other scroll par (Viewers+Followers) */
 .pa-panel[data-pa-panel="viewers"] .pa-viewers-gender-rows,.pa-panel[data-pa-panel="followers"] .pa-followers-gender-rows{margin-top:20px;gap:18px}
