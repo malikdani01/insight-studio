@@ -103,10 +103,10 @@ $tempCls = function (string $field) use ($tempFields): string {
   <?php /* fix135: avatar/header icons foran - grey avatar, black
      thumbs aur gayab add/person icon lazy/uncached images ki wajah
      se thay. */ ?>
-  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png?v=349">
-  <link rel="preload" as="image" href="/assets/img/pf-calendar.png?v=349">
-  <link rel="preload" as="image" href="/assets/img/pf-edit.png?v=349">
-  <link rel="preload" as="image" href="/assets/img/pf-menu.png?v=349">
+  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png?v=350">
+  <link rel="preload" as="image" href="/assets/img/pf-calendar.png?v=350">
+  <link rel="preload" as="image" href="/assets/img/pf-edit.png?v=350">
+  <link rel="preload" as="image" href="/assets/img/pf-menu.png?v=350">
   <?php if ($avatarSrc !== ''): ?><link rel="preload" as="image" href="<?= e($avatarSrc) ?>"><?php endif; ?>
   <?php /* fix142: pehle 9 thumbnails bhi preload - grid instant, black tiles nahi */ foreach (array_slice($videos, 0, 9) as $pv): $pc = pf_cover_src($pv); if ($pc !== ''): ?><link rel="preload" as="image" href="<?= e($pc) ?>"><?php endif; endforeach; ?>
   <?php $pruneReport = $pruneReport ?? null; ?>
@@ -129,12 +129,12 @@ $tempCls = function (string $field) use ($tempFields): string {
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?></span>
       <span class="pf-top-right"><button class="pf-save-btn" type="submit">Save</button></span>
     <?php else: ?>
-      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png?v=349" alt="" aria-hidden="true"></button>
+      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png?v=350" alt="" aria-hidden="true"></button>
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></span>
       <span class="pf-top-right">
-        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png?v=349" alt="" aria-hidden="true"></a>
-        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png?v=349" alt="" aria-hidden="true"></a>
-        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png?v=349" alt="" aria-hidden="true"></button>
+        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png?v=350" alt="" aria-hidden="true"></a>
+        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png?v=350" alt="" aria-hidden="true"></a>
+        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png?v=350" alt="" aria-hidden="true"></button>
       </span>
     <?php endif; ?>
   </div>
@@ -192,7 +192,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php if (($p['bio'] ?? '') !== ''): ?><p class="pf-bio"><?= e($p['bio']) ?></p><?php endif; ?>
     <?php endif; ?>
     <div class="pf-actions">
-      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png?v=349" alt="TikTok Studio"></a>
+      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png?v=350" alt="TikTok Studio"></a>
       <?php if ($isTemp): ?><span class="pf-temp-pill" title="Temporary — some values are placeholders. Correct them in Edit Mode from your real TikTok profile.">Temporary</span><?php endif; ?>
     </div>
   </section>
@@ -1412,7 +1412,20 @@ $tempCls = function (string $field) use ($tempFields): string {
   // fix139: in-page back bhi history se — entry consume ho jaye,
   // warna agla system back khaali entry par rukta. popstate close
   // karta hai; deep-link (bina push) seedha close.
-  function fx139Back() { if (/[?&]share=1/.test(window.location.search || '')) { if (!(window.__fxGo && window.__fxGo('/home?tab=foryou')) && window.__fxSoftRefresh) window.__fxSoftRefresh(); return; } // fix325 share back bhi soft, loading line nahi if (fx139Pushed) { fx139Pushed = false; history.back(); } else close(); } // fix210: share link splash player se back = Home
+  // fix345: pehle ye poori function ek line par thi aur beech wala
+  // // comment us ke baad ka saara code (function ki closing brace
+  // samet) kha jata tha - poori player script syntax error par ruk
+  // jati thi, grid thumbnail click handler register hi nahi hota
+  // tha, player open nahi hota tha. Ab multi-line, logic wahi.
+  function fx139Back() {
+    // fix210: share link splash player se back = Home
+    // fix325: share back bhi soft, loading line nahi
+    if (/[?&]share=1/.test(window.location.search || '')) {
+      if (!(window.__fxGo && window.__fxGo('/home?tab=foryou')) && window.__fxSoftRefresh) window.__fxSoftRefresh();
+      return;
+    }
+    if (fx139Pushed) { fx139Pushed = false; history.back(); } else close();
+  }
   window.addEventListener('popstate', function () {
     if (!player.isConnected || player.hidden) return;
     window.__fxPlayerPop = Date.now();

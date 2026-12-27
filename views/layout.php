@@ -20,9 +20,9 @@
    Chrome ki white loading line lambi rakhi thi; swap se text foran. */ ?>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=TikTok+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/assets/css/app.css?v=349">
+<link rel="stylesheet" href="/assets/css/app.css?v=350">
 <?php /* fix343: app.js head mein preload - HTML parse/CSS ke saath parallel download, body-end script par wait nahi. */ ?>
-<link rel="preload" as="script" href="/assets/js/app.js?v=349">
+<link rel="preload" as="script" href="/assets/js/app.js?v=350">
 <?php /* fix129: rail icons + splash preload - splash ke baad Home
    video/icons instant, load wait nahi. */ ?>
 <?php /* fix344 instant: rail/splash preloads sirf feed pages par -
@@ -37,7 +37,7 @@ if (!empty($feedPage)): ?>
 <?php endif; ?>
 <?php /* fix258: actual first Home/Friends hero head mein preload. */
 foreach (($headPreloads ?? []) as $hp): if (!empty($hp['href'])): ?><link rel="preload" as="<?= e((string)$hp['as']) ?>" href="<?= e((string)$hp['href']) ?>" fetchpriority="high"><?php endif; endforeach; ?>
-<link rel="manifest" href="/manifest.webmanifest?v=349">
+<link rel="manifest" href="/manifest.webmanifest?v=350">
 <?php /* fix132: instant nav prerender/prefetch main pages */ ?>
 <?php /* fix135: har internal page link prerender (touch/hover par) -
    activation instant, Chrome progress line ka mauqa nahi. SPA soft
@@ -106,6 +106,6 @@ foreach (($headPreloads ?? []) as $hp): if (!empty($hp['href'])): ?><link rel="p
   <footer class="foot">Insight Studio — an independent analytics workspace. Not affiliated with, or endorsed by, TikTok.</footer>
   <?php endif; ?>
 </div>
-<script src="/assets/js/app.js?v=349"></script>
+<script src="/assets/js/app.js?v=350"></script>
 </body>
 </html>

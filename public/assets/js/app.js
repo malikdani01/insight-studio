@@ -190,7 +190,8 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // background refresh delay - v348.
 // fix344: gehra instant - /profile alias (duplicate fetch khatam),
 // secondary prefetch 3s delay - v349.
-const SHELL_VERSION = 'insight-studio-v349';
+// fix345: profile player/sticky script syntax fix (comment code kha gaya tha) - v350.
+const SHELL_VERSION = 'insight-studio-v350';
 /* fix278 Auto Fill Graph shared caller: Gemini server-side, local
    fallback server-side. Fills editor rows only, never auto-saves. */
 window.__fxAutoFill = function (kind, points, context, btn) {
