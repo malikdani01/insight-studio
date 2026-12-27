@@ -186,7 +186,9 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // fix263: Viewers loading crop-fit dono sections 1s - v271.
 // fix325: top loading line bilkul khatam - editor prerender fresh,
 // form/location fallbacks soft, SW POST-purge ke baad Home re-warm - v330.
-const SHELL_VERSION = 'insight-studio-v347';
+// fix343: instant nav - Profile-first 2-lane prefetch, hover prime,
+// background refresh delay - v348.
+const SHELL_VERSION = 'insight-studio-v348';
 /* fix278 Auto Fill Graph shared caller: Gemini server-side, local
    fallback server-side. Fills editor rows only, never auto-saves. */
 window.__fxAutoFill = function (kind, points, context, btn) {
@@ -4301,16 +4303,23 @@ try { window.__fxPtrInit(); } catch (e) {}
       var now = Date.now();
       if (!refreshedAt[key] || now - refreshedAt[key] > 60000) {
         refreshedAt[key] = now;
-        var ctl = window.AbortController ? new AbortController() : null;
-        if (ctl) bg[key + '#refresh'] = ctl;
-        var init = { credentials: 'same-origin', headers: { 'X-SPA': '1' }, priority: 'low' };
-        if (ctl) init.signal = ctl.signal;
-        var fx265RefreshGen = fx265SaveGen;
-        fetch(key, init)
-          .then(function (r) { return r.ok ? r.text() : null; })
-          .then(function (fresh) { if (fx265RefreshGen === fx265SaveGen && fresh && !isEmptyFeedHtml(key, fresh) && !(!/[?&]mode=edit/.test(key) && isEditorHtml(fresh))) cache[key] = Promise.resolve(fresh); })
-          .catch(function () {})
-          .then(function () { if (bg[key + '#refresh'] === ctl) delete bg[key + '#refresh']; });
+        // fix343: fresh-copy refresh swap ke foran baad destination ke
+        // videos/images se bandwidth/server compete karta tha. 1.8s
+        // baad, jab page settle ho chuka ho; tab hidden ho to skip
+        // (refreshedAt reset, agli visit par dobara try).
+        setTimeout(function () {
+          if (document.hidden) { refreshedAt[key] = 0; return; }
+          var ctl = window.AbortController ? new AbortController() : null;
+          if (ctl) bg[key + '#refresh'] = ctl;
+          var init = { credentials: 'same-origin', headers: { 'X-SPA': '1' }, priority: 'low' };
+          if (ctl) init.signal = ctl.signal;
+          var fx265RefreshGen = fx265SaveGen;
+          fetch(key, init)
+            .then(function (r) { return r.ok ? r.text() : null; })
+            .then(function (fresh) { if (fx265RefreshGen === fx265SaveGen && fresh && !isEmptyFeedHtml(key, fresh) && !(!/[?&]mode=edit/.test(key) && isEditorHtml(fresh))) cache[key] = Promise.resolve(fresh); })
+            .catch(function () {})
+            .then(function () { if (bg[key + '#refresh'] === ctl) delete bg[key + '#refresh']; });
+        }, 1800);
       }
     }).catch(function (err) {
       if (seq !== navSeq) return;
@@ -4375,7 +4384,12 @@ try { window.__fxPtrInit(); } catch (e) {}
       var c = navigator.connection;
       if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
     } catch (e) {}
-    var urls = ['/home?tab=foryou', '/friends', '/inbox', '/profile', '/dashboard']; // fix245 Home sirf For You key par; fix252 Profile resolver pehle se ready (tap instant)
+    // fix343: bottom-nav order mein prefetch, Profile SAB SE PEHLE -
+    // pehle Home/Friends/Inbox/Dashboard sequential chain ke baad
+    // Profile chauthay/chhatay number par ready hota tha, user ki
+    // Home->Profile tap aksar cache-miss par network wait karti thi.
+    // Dashboard essential head se bahar (bottom-nav mein hai hi nahi).
+    var urls = ['/profile', '/friends', '/inbox', '/home?tab=foryou']; // fix245 Home sirf For You key par; fix252 Profile resolver pehle se ready (tap instant)
     // fix240: Profile + Studio + Analytics sab se pehle prefetch
     // (bottom-nav profile link se id milta hai) - pehle ye anchor
     // scan ke aakhir mein aate thay aur 12-cap par cut ho jate thay,
@@ -4403,17 +4417,30 @@ try { window.__fxPtrInit(); } catch (e) {}
       }
     });
     var gen = bgGen;
-    var chain = Promise.resolve();
-    urls.slice(0, 8) /* fix248: sirf essential pages pehle, baaki tap/pointerdown par - lambi prefetch chain server ko busy rakh kar tap slow karti thi */.forEach(function (path) {
-      chain = chain.then(function () {
-        if (gen !== bgGen || document.hidden) return null;
-        if (cache[path]) return null;
-        return load(new URL(path, location.href), false, true).catch(function () {});
-      });
+    // fix343: sequential chain ki jagah 2 lanes - session lock GET par
+    // pehle hi jaldi release ho jata hai (fix248), do low-priority
+    // prefetch parallel chal sakte hain, essential pages aadhe time
+    // mein ready. User tap par abortBackground dono lanes rok deta
+    // hai, tap wala page hamesha pehle. Current page dobara prefetch
+    // nahi (wahi page network se phir lana sirf competition tha).
+    var queue = urls.slice(0, 8) /* fix248: sirf essential pages pehle, baaki tap/pointerdown par - lambi prefetch chain server ko busy rakh kar tap slow karti thi */.filter(function (path) {
+      if (path === location.pathname + location.search) return false;
+      if (path === '/profile' && /^\/profiles\/\d+$/.test(location.pathname)) return false;
+      return true;
     });
+    function lane() {
+      if (gen !== bgGen || document.hidden) return;
+      var path = queue.shift();
+      if (!path) return;
+      if (cache[path]) { lane(); return; }
+      load(new URL(path, location.href), false, true).catch(function () {}).then(lane);
+    }
+    lane(); lane();
   }
-  setTimeout(idlePrefetch, 350);
-  document.addEventListener('fx:page', function () { setTimeout(idlePrefetch, 350); });
+  // fix343: 350ms wait bhi tap se pehle ka waqt kha jata tha - page
+  // settle hote hi (80ms) prefetch shuru, low priority par.
+  setTimeout(idlePrefetch, 80);
+  document.addEventListener('fx:page', function () { setTimeout(idlePrefetch, 80); });
   // fix216: GET/POST forms bhi soft - form submit full navigation
   // hi Chrome loading line lata tha (Editor Save, search, chat,
   // settings, admin). Fetch se submit, redirect wala fresh page
@@ -4559,6 +4586,17 @@ try { window.__fxPtrInit(); } catch (e) {}
   }, { passive: true });
   // fix325: mouseover prerender nahi (stale editor risk) - sirf
   // pointerdown fresh prerender upar hai.
+  // fix343: mouseover par sirf SPA cache prime (prerender nahi, editor
+  // kabhi nahi - eligible() mode=edit rokta hai), woh bhi sirf
+  // bottom-nav/profile links par, background low-priority. Hover se
+  // click tak page ready, click instant swap.
+  document.addEventListener('mouseover', function (e) {
+    var a = e.target.closest && e.target.closest('.tk-bottomnav a[href], a[href^="/profiles/"], a[href="/profile"]');
+    var u = eligible(a);
+    // fix231: insights resolver hover par bhi nahi (lazy board create).
+    if (u && /\/videos\/\d+\/insights$/.test(u.pathname)) u = null;
+    if (u && u.pathname + u.search !== location.pathname + location.search) load(u, false, true).catch(function () {});
+  }, { passive: true });
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return; // fix200: quantity edit tap redirect nahi

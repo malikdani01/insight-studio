@@ -422,13 +422,13 @@
 // icon filenames (purana artwork byte-identical copies) - Chrome
 // cached manifest/icon wala purana app nahi, bilkul naya app samjhega,
 // splash pehle wala exact fresh aayega - v340.
-const CACHE = 'insight-studio-v347'; // fix342 fetch sheet bara/visible + Log out (identity app=v344 + v344 icons waisay hi)
+const CACHE = 'insight-studio-v348'; // fix343 instant nav prefetch/SWR throttle (identity app=v344 + v344 icons waisay hi)
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=347',
-  '/assets/js/app.js?v=347',
+  '/assets/css/app.css?v=348',
+  '/assets/js/app.js?v=348',
   '/app-icons/icon-launcher-192-v344.png',
   '/app-icons/icon-splash-512-v344.png',
   '/app-icons/icon-launcher-320-v344.png',
@@ -438,13 +438,13 @@ const SHELL = [
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
   '/app-icons/splash.jpg',
-  '/assets/img/pf-edit.png?v=347',
-  '/assets/img/pf-calendar.png?v=347',
-  '/assets/img/pf-add-friends.png?v=347',
-  '/assets/img/pf-menu.png?v=347',
+  '/assets/img/pf-edit.png?v=348',
+  '/assets/img/pf-calendar.png?v=348',
+  '/assets/img/pf-add-friends.png?v=348',
+  '/assets/img/pf-menu.png?v=348',
   '/assets/img/pf-menu-drawer-real.jpg',
   '/assets/img/pf-player-sendto-real.jpg',
-  '/assets/img/pf-studio-btn2.png?v=347',
+  '/assets/img/pf-studio-btn2.png?v=348',
   '/assets/img/pa-info-real-v3.png',
   '/assets/img/inbox-head-real.jpg',
   '/assets/img/inbox-list-real.jpg',
@@ -496,14 +496,17 @@ self.addEventListener('install', (event) => {
         // fix216: Friends/Inbox/Dashboard bhi precache (sequential,
         // server hammer nahi) - pehli tap bhi cache se instant.
         const c = await caches.open(CACHE);
-        for (const path of ['/home?tab=foryou', '/friends', '/inbox', '/dashboard', '/search']) { // fix240 search precache; fix244 brace comment se bahar; fix245 plain /home precache nahi sirf For You
+        // fix343: precache parallel - sequential 5 pages SW install ko
+        // seconds rok dete thay, naya shell dair se ready hota tha.
+        // Har page ke guards (redirect/empty-feed) bilkul waisay hi.
+        await Promise.all(['/home?tab=foryou', '/friends', '/inbox', '/dashboard', '/search'].map(async (path) => { // fix240 search precache; fix245 plain /home precache nahi sirf For You
           try {
             const res = await fetch(path, { credentials: 'same-origin' });
             const wantPath = path.split('?')[0]; // fix244 /home?tab=foryou ka pathname /home hai, pehle precache kabhi store hi nahi hota tha
             if (res.ok && !res.redirected && new URL(res.url).pathname === wantPath &&
                 !(await fx244ResponseIsEmptyFeed(wantPath, res))) await c.put(path, res);
           } catch (e) {}
-        }
+        }));
       })
   );
 });
@@ -730,6 +733,17 @@ self.addEventListener('fetch', (event) => {
       }
       const hitEmpty = hit ? await fx244ResponseIsEmptyFeed(url.pathname, hit) : false;
       if (hitEmpty) await cache.delete(req).catch(() => {});
+      // fix343: fresh hit (20s se kam purana, Date header se) par
+      // background revalidation NAHI. Pehle har cache-hit tap ke
+      // peeche ek full network fetch chalti thi jo server/bandwidth
+      // par agli tap wali request se compete karti thi. 20s se purana
+      // hit pehle jaisa SWR revalidate karega; data zyada se zyada
+      // 20s purana, SPA background refresh apni jagah barqarar.
+      if (hit && !hitEmpty) {
+        const dateHdr = hit.headers.get('date');
+        const ageMs = dateHdr ? Date.now() - Date.parse(dateHdr) : NaN;
+        if (ageMs >= 0 && ageMs < 20000) return hit;
+      }
       const fx265Gen = fx265DataGen;
       const net = (event.preloadResponse ? event.preloadResponse.then((r) => r || fetch(req)) : fetch(req)).then(async (res) => {
         if (fx265Gen === fx265DataGen && res.ok && !res.redirected && !(await fx244ResponseIsEmptyFeed(url.pathname, res))) await cache.put(req, res.clone());
