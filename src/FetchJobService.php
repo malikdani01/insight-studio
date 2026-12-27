@@ -445,18 +445,32 @@ final class FetchJobService {
         if (!(($posts['ok'] ?? false) === true) || empty($posts['videos'])) {
             return ['ok' => false, 'error' => (string)($posts['error'] ?? 'tikwm_empty')];
         }
-        $info = TikWmClient::userInfo($username);
-        $d = (($info['ok'] ?? false) === true && is_array($info['data'] ?? null)) ? $info['data'] : [];
         $videos = [];
+        $postAvatar = ''; $postName = ''; $postVerified = null;
         foreach ($posts['videos'] as $pv) {
             if (!is_array($pv) || (string)($pv['video_id'] ?? '') === '') continue;
+            if ($postAvatar === '' && !empty($pv['author_avatar'])) $postAvatar = (string)$pv['author_avatar'];
+            if ($postName === '' && !empty($pv['author_name'])) $postName = (string)$pv['author_name'];
+            if ($postVerified === null && is_bool($pv['author_verified'] ?? null)) $postVerified = $pv['author_verified'];
             $v = $pv;
             $v['play_urls'] = !empty($pv['play_url']) ? [(string)$pv['play_url']] : [];
-            unset($v['play_url'], $v['author']);
+            unset($v['play_url'], $v['author'], $v['author_avatar'], $v['author_name'], $v['author_verified']);
             if (empty($v['video_url'])) $v['video_url'] = 'https://www.tiktok.com/@' . $username . '/video/' . $v['video_id'];
             $videos[] = $v;
         }
         if ($videos === []) return ['ok' => false, 'error' => 'tikwm_empty'];
+        // fix336: avatar posts se mil jaye to userInfo call hi nahi
+        // (ek call kam = rate-limit aadha, aur info fail honay par
+        // avatar khaali reh kar account reject nahi hoga). Info
+        // sirf tab jab posts mein avatar na ho.
+        $d = [];
+        if ($postAvatar === '') {
+            $info = TikWmClient::userInfo($username);
+            $d = (($info['ok'] ?? false) === true && is_array($info['data'] ?? null)) ? $info['data'] : [];
+        }
+        if (empty($d['avatar_url']) && $postAvatar !== '') $d['avatar_url'] = $postAvatar;
+        if (empty($d['display_name']) && $postName !== '') $d['display_name'] = $postName;
+        if (!isset($d['verified']) && $postVerified !== null) $d['verified'] = $postVerified;
         $d['username'] = $username;
         $d['videos'] = $videos;
         $d['_sources'] = ['tikwm_only'];
@@ -536,14 +550,14 @@ final class FetchJobService {
                 // old single attempt left every pool profile with only
                 // the expiring remote URL when it failed, so the rail
                 // showed a silhouette for every reel.
-                $avatarPath = ThumbnailStore::fetchAvatarToStorage((string)$d['avatar_url'], 3, self::$avatarFetcher) ?? '';
+                $avatarPath = ThumbnailStore::fetchAvatarToStorage((string)$d['avatar_url'], $daily ? 1 : 3, self::$avatarFetcher) ?? ''; // fix336 daily: remote avatar URL completeness ke liye kaafi, 3 retries subah khaati theen
             }
             $videos = $d['videos'] ?? [];
             $dlOk = 0; $discOk = 0;
             foreach ($videos as $vi => &$v) {
                 // fix249: pool par sirf pehle 10 covers/disc local;
                 // baaki cover_url remote fallback se show hote hain.
-                if ($isPool && $vi >= ($daily ? 3 : 10)) { $v['cover_path'] = ''; $v['music_cover_path'] = ''; continue; } // fix279 daily: 3 hi kaafi
+                if ($isPool && $vi >= ($daily ? 1 : 10)) { $v['cover_path'] = ''; $v['music_cover_path'] = ''; continue; } // fix336 daily: sirf pehli cover/disc local, baaki remote URL completeness deta hai
                 $v['cover_path'] = '';
                 if (!empty($v['cover_url'])) {
                     // fix67: the cover download runs through the test
@@ -585,8 +599,8 @@ final class FetchJobService {
             $dir = self::videoDownloadDir();
             if (!is_dir($dir)) mkdir($dir, 0770, true);
             $total = count($videos);
-            $topDownloads = $isPool ? ($daily ? 1 : self::POOL_TOP_DOWNLOADS) : self::TOP_DOWNLOADS; // fix279
-            $fileTotal = min($total, $topDownloads);
+            $topDownloads = $isPool ? ($daily ? 3 : self::POOL_TOP_DOWNLOADS) : self::TOP_DOWNLOADS; // fix336 daily: pehli 3 mein se EK file success chahiye (top photo/music-missing ho to account zaya na ho)
+            $fileTotal = $daily ? min($total, 1) : min($total, $topDownloads); // fix336 daily ek hi file
             $done = 0; $failed = 0; $failedTitles = []; $fileDone = 0;
             foreach ($videos as $i => &$v) {
                 if (!is_array($v)) { $failed++; $done++; continue; }
@@ -604,7 +618,7 @@ final class FetchJobService {
                 // honest tap-to-load that downloads it on demand.
                 // Never counted failed, never faked.
                 $stored = null;
-                if ($i >= $topDownloads) {
+                if ($i >= $topDownloads || ($daily && $fileDone >= 1)) { // fix336 daily: ek file mil gayi, baaki on-demand
                     $v['local_path'] = '';
                     $v['on_demand'] = true;
                 } elseif ($url === '' || !YtDlpDownload::isTikTokUrl($url)) {
@@ -619,7 +633,7 @@ final class FetchJobService {
                 } else {
                     for ($attempt = 1; $attempt <= ($daily ? 1 : self::VIDEO_ATTEMPTS); $attempt++) { // fix279
                         if (time() >= $deadline) break; // bound the job at 15 min (fix62)
-                        $stored = YtDlpDownload::download($url, 0, $dir, YtDlpDownload::MAX_BYTES, self::$downloadRunner);
+                        $stored = YtDlpDownload::download($url, 0, $dir, YtDlpDownload::MAX_BYTES, self::$downloadRunner, null, $daily ? 45 : null); // fix336 daily atka download 45s cap
                         if ($stored !== null) break;
                     }
                     if ($stored !== null) {

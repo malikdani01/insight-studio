@@ -58,6 +58,18 @@ declare(strict_types=1);
 // and verified; only then one atomic swap replaces it. Failure keeps
 // the old bundle and retries inside the window. No paid service:
 // existing light Apify (monthly ledger cap) + free TikWM fallback.
+// fix336: Dec27 phir 11/15 partial, tried 68, fail remembered 69,
+// warm ready 9/20. Wajahen: har account par posts+info do TikWM
+// calls parallel burst mein (rate-limit), info fail = avatar
+// khaali = poora account reject, daily sirf top-1 file download
+// (top photo/music-missing to account zaya), covers/avatar
+// retries aur 90s downloads se ~2min/account, pool 95 ki queue
+// khatam honay wali, zinda worker par bhi respawn spawn, warm
+// fail walon par waqt zaya. Hal DailyHomeService/FetchJobService/
+// TikWmClient mein: avatar posts se (info call sirf zaroorat par),
+// TikWM spacing+retry, pehli 3 mein se ek file, halki covers,
+// 45s caps, pool bara, known-good ordering fail-aware, worker/
+// warm guards. User panel/Editor/backend data untouched.
 final class DailyHomeService {
     // fix272: test seam (FeedWarmupService pattern) — the suite
     // drives ensureAlwaysReady() and must never spawn a real
@@ -75,9 +87,9 @@ final class DailyHomeService {
     public const WARM_TARGET_READY = 20; // fix279: kal ke 15 + buffer
     public const FETCH_PARALLEL = 2; // fix279: 512MB par itna hi safe
     public const BATCH_DEADLINE_SECONDS = 300; // fix279 atka child kill
-    public const MATERIALIZE_TIMEOUT_S = 60; // fix279
+    public const MATERIALIZE_TIMEOUT_S = 45; // fix336: 60 tha
     public const MATERIALIZE_MAX_PER_ACCOUNT = 2; // fix279
-    public const REUSE_MATERIALIZE_MAX = 8; // fix279 reuse stage cap
+    public const REUSE_MATERIALIZE_MAX = 4; // fix336: 8 tha — reuse downloads fetch stage se pehle subah khaate thay
     public const APIFY_PASS_MAX = 6; // fix279 aakhri pass cap
     public const FAIL_DEPRIORITIZE_AT = 3; // fix279 dead handle aakhir mein
     // European daily accounts (fix274: 80+). Media/sport/club
@@ -110,6 +122,22 @@ final class DailyHomeService {
         'fcbayern','bvb','psg','juventus','acmilan','inter','napoli',
         'ajax','psv','slbenfica','sportingcp','fcporto','celticfc',
         'rangersfc','galatasaray','fenerbahce',
+        // fix336: pool 95 -> bara. Dec27 tried 68/80 new candidates
+        // aur sirf 11 complete thay — queue hi khatam honay wali
+        // thi. Zyada European media/club handles = zyada mauqa;
+        // dead handle fail-count se aakhir mein chala jata hai.
+        'theguardian','bbcsport','skysports','channel4news','eurosport',
+        'lequipe','marca','kicker','sportbild','gazzettadellosport',
+        'corrieredellosport','footballitalia','goal','dazn','espnuk',
+        'atleticomadrid','sevillafc','valenciacf','villarrealcf',
+        'rbleipzig','bayerleverkusen','schalke04','herthabsc',
+        'eintrachtfrankfurt','werderbremen','olympiquelyonnais',
+        'asmonaco','olympiquemarseille','asroma','officialsslazio',
+        'atalantabc','fiorentina','torinofc','newcastleunited',
+        'westham','everton','astonvilla','brighton','wolves',
+        'leedsunited','nottinghamforest','fulhamfc','brentfordfc',
+        'afcbournemouth','southamptonfc','leicestercity','sunderlandafc',
+        'norwichcity','watfordfc','burnleyfc',
     ];
 
     public static function nowPkt(?int $ts = null): DateTimeImmutable {
@@ -204,10 +232,24 @@ final class DailyHomeService {
         // fix277: worker queued/running tha lekin heartbeat ruk gaya
         // (OOM/restart) to cooldown ka wait nahi — foran respawn due.
         $hb = (int)($s['heartbeat_ts'] ?? 0);
+        // fix336: worker zinda hai (fresh heartbeat) to due NAHI —
+        // pehle cooldown guzarnay par har keepalive/Home open naya
+        // worker spawn karta tha jo lock par exit hota lekin state
+        // queued/heartbeat overwrite kar deta tha.
+        if (in_array((string)($s['status'] ?? ''), ['queued','running'], true)
+            && $hb > 0 && ($now - $hb) < self::HEARTBEAT_STALE_SECONDS) return false;
         if (in_array((string)($s['status'] ?? ''), ['queued','running','incomplete'], true)
             && $hb > 0 && ($now - $hb) >= self::HEARTBEAT_STALE_SECONDS) return true;
         $last = (int)($s['last_attempt_ts'] ?? 0);
         return $last === 0 || ($now - $last) >= self::RETRY_COOLDOWN_SECONDS;
+    }
+    /** fix336 throttled heartbeat — lambi reuse/materialize stage
+        mein worker zinda nazar aaye, respawn na ho. */
+    private static int $lastBeatTouch = 0;
+    private static function touchHeartbeat(int $wsId): void {
+        if (time() - self::$lastBeatTouch < 60) return;
+        self::$lastBeatTouch = time();
+        self::saveState($wsId, ['heartbeat_ts' => time()]);
     }
     /** fix271 diagnostics: one log line per state transition. */
     private static function diag(string $msg): void {
@@ -478,9 +520,20 @@ final class DailyHomeService {
             $out[] = $u;
         }
         usort($out, function ($a, $b) use ($known, $failCounts) {
-            $score = fn($u) => ((int)($failCounts[$u] ?? 0) >= self::FAIL_DEPRIORITIZE_AT)
-                ? 2 : (isset($known[$u]) ? 0 : 1);
-            return $score($a) <=> $score($b);
+            // fix336: known lekin fail honay wala account saaf
+            // known-good se peeche, unknown se aagay; fail count
+            // kam wala pehle. Pehle har known account score 0 tha,
+            // chahe kal hi fail hua ho.
+            $score = function ($u) use ($known, $failCounts) {
+                $f = (int)($failCounts[$u] ?? 0);
+                if ($f >= self::FAIL_DEPRIORITIZE_AT) return 3;
+                if (isset($known[$u]) && $f === 0) return 0;
+                if (isset($known[$u])) return 1;
+                return 2;
+            };
+            $d = $score($a) <=> $score($b);
+            if ($d !== 0) return $d;
+            return ((int)($failCounts[$a] ?? 0)) <=> ((int)($failCounts[$b] ?? 0));
         });
         return $out;
     }
@@ -643,6 +696,7 @@ final class DailyHomeService {
         foreach ([false, true] as $materialize) {
             $matAttempts = 0;
             foreach ($newCandidates as $username) {
+                self::touchHeartbeat($wsId); // fix336
                 if (count($items) >= self::COUNT) break 2;
                 if (isset($used[$username])) continue;
                 if ($materialize && $matAttempts >= self::REUSE_MATERIALIZE_MAX) break;
@@ -792,11 +846,18 @@ final class DailyHomeService {
     public static function warmDue(int $wsId, ?int $ts = null): bool {
         $s = self::state($wsId); $now = $ts ?? time();
         if (self::due($wsId, $ts)) return false;
+        // fix336: warm worker chal raha hai to dobara spawn nahi
+        // (pehle har 5min spawn lock par exit hota aur warm_last
+        // overwrite kar deta tha). 15min stale ho to phir due.
+        $wr = (int)($s['warm_running_ts'] ?? 0);
+        if ($wr > 0 && (int)($s['warm_done_ts'] ?? 0) < $wr
+            && ($now - $wr) < 900) return false;
         if (($s['done_date'] ?? '') !== self::todayPkt($ts)
             && (int)self::nowPkt($ts)->format('G') >= self::WINDOW_START_HOUR) return false;
         return ($now - (int)($s['warm_last_ts'] ?? 0)) >= self::WARM_COOLDOWN_SECONDS;
     }
     public static function warmRun(int $wsId, int $userId = 0): array {
+        self::saveState($wsId, ['warm_running_ts' => time()]); // fix336
         PoolService::seedPool($wsId); self::seedDailyAccounts($wsId);
         $state = self::state($wsId);
         $failCounts = [];
@@ -818,6 +879,10 @@ final class DailyHomeService {
         $warmed = [];
         if ($ready < self::WARM_TARGET_READY && $notReady !== []) {
             $known = self::storedUsernames($wsId);
+            // fix336: baar baar fail walay warm mein bilkul skip —
+            // warm ka waqt un accounts par lage jo ban sakte hain.
+            $notReady = array_values(array_filter($notReady,
+                fn($u) => (int)($failCounts[$u] ?? 0) < self::FAIL_DEPRIORITIZE_AT));
             $queue = array_slice(self::orderFetchCandidates(
                 $notReady, $known, [], $failCounts), 0, self::WARM_PER_RUN);
             // Baar baar fail walay warm mein bhi aakhir mein hain;
@@ -839,8 +904,9 @@ final class DailyHomeService {
                 }
             }
         }
-        self::saveState($wsId, ['warm_last_ts' => time(), 'warm_accounts' => $warmed,
-            'warm_ready' => $ready, 'fail_counts' => $failCounts]);
+        self::saveState($wsId, ['warm_last_ts' => time(), 'warm_done_ts' => time(),
+            'warm_accounts' => $warmed,
+            'warm_ready' => $ready, 'fail_counts' => $failCounts]); // fix336
         self::diag('warm end ready=' . $ready . '/' . self::WARM_TARGET_READY
             . ' warmed=' . implode(',', $warmed));
         return ['ok' => true, 'warmed' => $warmed, 'ready' => $ready];

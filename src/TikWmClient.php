@@ -187,6 +187,17 @@ class TikWmClient {
         if (is_string($region)) { $region = strtoupper(trim($region)); if (preg_match('/^[A-Z]{2}$/', $region)) $out['region'] = $region; }
         $an = is_string($author['unique_id'] ?? null) ? trim((string)$author['unique_id']) : '';
         if ($an !== '') $out['author'] = $an;
+        // fix336: posts payload mein author avatar/nickname bhi hota
+        // hai — daily fetch ko alag userInfo call ki zaroorat nahi
+        // (wo call rate-limit par fail ho to avatar khaali aur poora
+        // account daily completeness par reject ho jata tha).
+        foreach (['avatarLarger','avatarMedium','avatarThumb','avatar','avatar_thumb'] as $ak) {
+            $av = $author[$ak] ?? null;
+            if (is_string($av) && trim($av) !== '') { $out['author_avatar'] = trim($av); break; }
+        }
+        $nick = $author['nickname'] ?? $author['nickName'] ?? null;
+        if (is_string($nick) && trim($nick) !== '') $out['author_name'] = trim($nick);
+        if (is_bool($author['verified'] ?? null)) $out['author_verified'] = $author['verified'];
         // h10: the canonical watch URL — the ONLY way to (re)download
         // this video later. TikWM's `play` URL is a signed CDN URL
         // that Akamai denies from any IP but the fetching client's
@@ -204,13 +215,51 @@ class TikWmClient {
      * decode failure. Never throws.
      */
     private static function get(string $path): ?array {
+        // fix336: TikWM free tier ~1 request/second hai. Daily
+        // parallel-2 batches + har account par posts+info calls
+        // burst bana kar rate-limit errors le rahe thay (Dec27:
+        // 68 tried, sirf 11 complete, 69 fail remembered). Ab har
+        // asal network call se pehle cross-process spacing, aur
+        // error-code par ek spaced retry — dead handle phir bhi
+        // seconds mein skip, lekin zinda account rate-limit par
+        // zaya nahi hoga. Test transport par spacing nahi.
+        $last = null;
         foreach ([self::PRIMARY, self::ALT] as $base) {
+            self::throttle();
             $raw = self::fetchUrl($base . $path);
             if ($raw === null) continue;
             $dec = json_decode($raw, true);
-            if (is_array($dec)) return $dec;
+            if (!is_array($dec)) continue;
+            if (($dec['code'] ?? -1) === 0) return $dec;
+            $last = $dec;
         }
-        return null;
+        if ($last !== null && self::$transport === null) {
+            usleep(2000000);
+            self::throttle();
+            $raw = self::fetchUrl(self::PRIMARY . $path);
+            $dec = $raw === null ? null : json_decode($raw, true);
+            if (is_array($dec) && ($dec['code'] ?? -1) === 0) return $dec;
+            if (is_array($dec)) $last = $dec;
+        }
+        return $last;
+    }
+
+    /** fix336 cross-process 1.05s spacing (flock file). */
+    private static function throttle(): void {
+        if (self::$transport !== null) return;
+        try {
+            $f = @fopen(sys_get_temp_dir() . '/insight_tikwm_rate.lock', 'c+');
+            if ($f === false) return;
+            flock($f, LOCK_EX);
+            rewind($f);
+            $prev = (float)trim((string)stream_get_contents($f));
+            $now = microtime(true);
+            $wait = $prev + 1.05 - $now;
+            if ($wait > 0) usleep((int)($wait * 1000000));
+            rewind($f); ftruncate($f, 0);
+            fwrite($f, (string)microtime(true));
+            flock($f, LOCK_UN); fclose($f);
+        } catch (Throwable) {}
     }
 
     /**
