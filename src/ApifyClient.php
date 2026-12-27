@@ -48,6 +48,12 @@ final class ApifyClient {
      * can exercise the fallback without touching the real environment.
      */
     public static function apiKey(?string $envKey = null): string {
+        // fix341: is user ki apni key pehle (context set ho to),
+        // warna Admin Panel settings, warna env — purana order.
+        if (class_exists('UserApiKeys')) {
+            $own = UserApiKeys::contextKey('apify');
+            if ($own !== '') return $own;
+        }
         $db = Settings::get('apify_api_key');
         if ($db !== '') return $db;
         return $envKey ?? APIFY_API_KEY;
@@ -62,6 +68,7 @@ final class ApifyClient {
 
     /** Where the effective key comes from: 'database' | 'env' | 'none'. */
     public static function apiKeySource(): string {
+        if (class_exists('UserApiKeys') && UserApiKeys::contextKey('apify') !== '') return 'user';
         if (Settings::get('apify_api_key') !== '') return 'database';
         if (APIFY_API_KEY !== '') return 'env';
         return 'none';
@@ -96,6 +103,8 @@ final class ApifyClient {
 
     /** The only form in which a saved key is ever displayed: last 4 chars. */
     public static function maskedKey(): string {
+        // fix341: user ki apni key ka koi hissa kabhi show nahi.
+        if (class_exists('UserApiKeys') && UserApiKeys::contextKey('apify') !== '') return '••••';
         $k = self::apiKey();
         if ($k === '') return '';
         return '••••' . substr($k, -4);

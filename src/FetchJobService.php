@@ -486,6 +486,9 @@ final class FetchJobService {
         $job = self::findAny($jobId);
         if ($job === null) return;
         if (!self::claim($jobId)) return; // another worker owns it (or it is done)
+        // fix341: pichle job ka user-key context kabhi agle job mein
+        // na jaye (pool worker sequential jobs chalata hai).
+        if (class_exists('UserApiKeys')) UserApiKeys::clearContext();
         set_time_limit(0);
         $deadline = time() + self::MAX_JOB_SECONDS;
         try {
@@ -510,6 +513,13 @@ final class FetchJobService {
             // (yt-dlp ke andar retries 2 pehle se hain), warm-up/
             // shuffle nahi. Own/manual fetch bilkul waisa hi hai.
             $daily = $isPool && getenv('INSIGHT_DAILY_FETCH') === '1';
+            // fix341: manual profile fetch/refresh job banane walay
+            // user ki APNI Apify key use kare (add ki ho to). Pool /
+            // daily-15 system kaam hai — wahan context kabhi set
+            // nahi hota, global system keys hi chalti hain.
+            if (!$isPool && class_exists('UserApiKeys')) {
+                UserApiKeys::useContext($wsId, (int)($job['user_id'] ?? 0));
+            }
             self::progress($jobId, 'fetching', 0, 0, 0);
             // fix270: daily pool pehle FREE TikWM, phir capped light
             // Apify fallback — 15/day Apify-first monthly free cap
@@ -523,6 +533,7 @@ final class FetchJobService {
             }
             if (!($res['ok'] ?? false)) {
                 self::fail($jobId, (string)($res['error'] ?? 'fetch_failed'));
+                if (class_exists('UserApiKeys')) UserApiKeys::clearContext();
                 return;
             }
             $d = $res['data'];
@@ -726,8 +737,10 @@ final class FetchJobService {
             // later "10/25" can never be misread as a failed fetch.
             $onDemandN = 0;
             foreach ($videos as $lv) { if (is_array($lv) && !empty($lv['on_demand'])) $onDemandN++; }
+            if (class_exists('UserApiKeys')) UserApiKeys::clearContext();
             error_log('Insight Studio fetch job ' . $jobId . ': complete @' . $username . ' — ' . $fileDone . '/' . $fileTotal . ' video files downloaded, ' . $onDemandN . ' on demand, ' . $failed . ' failed.');
         } catch (Throwable $e) {
+            if (class_exists('UserApiKeys')) UserApiKeys::clearContext();
             error_log('Insight Studio fetch job ' . $jobId . ' failed: ' . $e->getMessage());
             // fix62 — record the classified cause (a PDO failure now
             // names itself on the job instead of the generic

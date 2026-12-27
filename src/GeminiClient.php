@@ -38,6 +38,12 @@ final class GeminiClient {
      * without touching the real environment.
      */
     public static function apiKey(?string $envKey = null): string {
+        // fix341: is user ki apni key pehle (context set ho to),
+        // warna Admin Panel settings, warna env — purana order.
+        if (class_exists('UserApiKeys')) {
+            $own = UserApiKeys::contextKey('gemini');
+            if ($own !== '') return $own;
+        }
         $db = Settings::get('gemini_api_key');
         if ($db !== '') return $db;
         return $envKey ?? GEMINI_API_KEY;
@@ -45,6 +51,7 @@ final class GeminiClient {
 
     /** Where the effective key comes from: 'database' | 'env' | 'none'. */
     public static function apiKeySource(): string {
+        if (class_exists('UserApiKeys') && UserApiKeys::contextKey('gemini') !== '') return 'user';
         if (Settings::get('gemini_api_key') !== '') return 'database';
         if (GEMINI_API_KEY !== '') return 'env';
         return 'none';
@@ -52,6 +59,8 @@ final class GeminiClient {
 
     /** The only form in which a saved key is ever displayed: last 4 chars. */
     public static function maskedKey(): string {
+        // fix341: user ki apni key ka koi hissa kabhi show nahi.
+        if (class_exists('UserApiKeys') && UserApiKeys::contextKey('gemini') !== '') return '••••';
         $k = self::apiKey();
         if ($k === '') return '';
         return '••••' . substr($k, -4);

@@ -103,10 +103,10 @@ $tempCls = function (string $field) use ($tempFields): string {
   <?php /* fix135: avatar/header icons foran - grey avatar, black
      thumbs aur gayab add/person icon lazy/uncached images ki wajah
      se thay. */ ?>
-  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png?v=345">
-  <link rel="preload" as="image" href="/assets/img/pf-calendar.png?v=345">
-  <link rel="preload" as="image" href="/assets/img/pf-edit.png?v=345">
-  <link rel="preload" as="image" href="/assets/img/pf-menu.png?v=345">
+  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png?v=346">
+  <link rel="preload" as="image" href="/assets/img/pf-calendar.png?v=346">
+  <link rel="preload" as="image" href="/assets/img/pf-edit.png?v=346">
+  <link rel="preload" as="image" href="/assets/img/pf-menu.png?v=346">
   <?php if ($avatarSrc !== ''): ?><link rel="preload" as="image" href="<?= e($avatarSrc) ?>"><?php endif; ?>
   <?php /* fix142: pehle 9 thumbnails bhi preload - grid instant, black tiles nahi */ foreach (array_slice($videos, 0, 9) as $pv): $pc = pf_cover_src($pv); if ($pc !== ''): ?><link rel="preload" as="image" href="<?= e($pc) ?>"><?php endif; endforeach; ?>
   <?php $pruneReport = $pruneReport ?? null; ?>
@@ -129,12 +129,12 @@ $tempCls = function (string $field) use ($tempFields): string {
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?></span>
       <span class="pf-top-right"><button class="pf-save-btn" type="submit">Save</button></span>
     <?php else: ?>
-      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png?v=345" alt="" aria-hidden="true"></button>
+      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png?v=346" alt="" aria-hidden="true"></button>
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></span>
       <span class="pf-top-right">
-        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png?v=345" alt="" aria-hidden="true"></a>
-        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png?v=345" alt="" aria-hidden="true"></a>
-        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png?v=345" alt="" aria-hidden="true"></button>
+        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png?v=346" alt="" aria-hidden="true"></a>
+        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png?v=346" alt="" aria-hidden="true"></a>
+        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png?v=346" alt="" aria-hidden="true"></button>
       </span>
     <?php endif; ?>
   </div>
@@ -192,7 +192,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php if (($p['bio'] ?? '') !== ''): ?><p class="pf-bio"><?= e($p['bio']) ?></p><?php endif; ?>
     <?php endif; ?>
     <div class="pf-actions">
-      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png?v=345" alt="TikTok Studio"></a>
+      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png?v=346" alt="TikTok Studio"></a>
       <?php if ($isTemp): ?><span class="pf-temp-pill" title="Temporary — some values are placeholders. Correct them in Edit Mode from your real TikTok profile.">Temporary</span><?php endif; ?>
     </div>
   </section>
@@ -320,6 +320,13 @@ $tempCls = function (string $field) use ($tempFields): string {
   <?php $pfDisplayName = $f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']; ?>
 
   <?php if (!$edit): ?>
+  <?php /* fix341: Fetch new profile enhance — second image jaisa
+     system: Refresh data button (already fetched profile ka full
+     latest sync) + Apify/Gemini API key cards (Added/Not added,
+     Add key / Change keys). Nayi access key walay ke liye dono keys
+     lazmi (server gate bhi hai), owner/admin system keys par. */ ?>
+  <?php $pfKeyStatus = $apiKeyStatus ?? ['apify' => false, 'gemini' => false];
+        $pfKeysRequired = !empty($apiKeysRequired); ?>
   <div class="pf-fetch-popup" id="pf-fetch-popup" hidden>
     <div class="pf-fetch-card" role="dialog" aria-modal="true" aria-label="Fetch new profile">
       <button type="button" class="pf-fetch-x" aria-label="Close">×</button>
@@ -332,6 +339,24 @@ $tempCls = function (string $field) use ($tempFields): string {
       <p class="pf-fetch-status" id="pf-fetch-status" hidden></p>
       <button type="button" class="pf-fetch-btn" id="pf-fetch-btn">Fetch profile</button>
       <button type="button" class="pf-fetch-btn pf-fetch-generate" id="pf-fetch-generate" hidden>Generate profile</button>
+      <button type="button" class="pf-fetch-refresh" id="pf-fetch-refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg> Refresh data</button>
+      <p class="pf-fetch-note">Public profiles only. Private accounts cannot be imported. Refresh data se is profile ka latest data sync ho jata hai — Editor Mode mein corrected analytics waisi hi rehti hain.</p>
+      <?php foreach (['apify' => 'Apify API key', 'gemini' => 'Gemini API key'] as $pfProv => $pfProvLabel): ?>
+      <div class="pf-key-card" data-pf-key-card="<?= $pfProv ?>">
+        <div class="pf-key-row">
+          <span class="pf-key-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3"/><path d="M16 7l3 3"/></svg> <?= $pfProvLabel ?></span>
+          <span class="pf-key-state" data-pf-key-state><?= !empty($pfKeyStatus[$pfProv]) ? 'Added' : 'Not added' ?></span>
+        </div>
+        <div class="pf-key-row">
+          <span class="pf-key-sub">Add your own API key<?= $pfKeysRequired ? ' (lazmi)' : '' ?></span>
+          <button type="button" class="pf-key-btn" data-pf-key-toggle><?= !empty($pfKeyStatus[$pfProv]) ? 'Change keys' : 'Add key' ?></button>
+        </div>
+        <div class="pf-key-form" data-pf-key-form hidden>
+          <input type="password" data-pf-key-input placeholder="<?= $pfProvLabel ?> paste karein" autocomplete="off">
+          <button type="button" class="pf-key-save" data-pf-key-save>Save key</button>
+        </div>
+      </div>
+      <?php endforeach; ?>
       <input type="hidden" id="pf-fetch-csrf" value="<?= e(Csrf::token()) ?>">
     </div>
   </div>
@@ -339,34 +364,72 @@ $tempCls = function (string $field) use ($tempFields): string {
   (function(){
     var pop=document.getElementById('pf-fetch-popup'); if(!pop) return;
     var input=document.getElementById('pf-fetch-username'), linkInput=document.getElementById('pf-fetch-link'), status=document.getElementById('pf-fetch-status');
-    var fetchBtn=document.getElementById('pf-fetch-btn'), genBtn=document.getElementById('pf-fetch-generate');
-    var csrf=document.getElementById('pf-fetch-csrf').value, jobId=0, timer=null;
+    var fetchBtn=document.getElementById('pf-fetch-btn'), genBtn=document.getElementById('pf-fetch-generate'), refreshBtn=document.getElementById('pf-fetch-refresh');
+    var csrf=document.getElementById('pf-fetch-csrf').value, jobId=0, timer=null, refreshing=false;
+    var keysRequired=<?= $pfKeysRequired ? 'true' : 'false' ?>;
+    var keyStatus={apify:<?= !empty($pfKeyStatus['apify']) ? 'true' : 'false' ?>,gemini:<?= !empty($pfKeyStatus['gemini']) ? 'true' : 'false' ?>};
     function show(msg){status.hidden=false;status.textContent=msg;}
     document.querySelector('.pf-fetch-open').addEventListener('click',function(){pop.hidden=false;input.focus();});
     pop.querySelector('.pf-fetch-x').addEventListener('click',function(){pop.hidden=true;});
     pop.addEventListener('click',function(e){if(e.target===pop)pop.hidden=true;});
     function post(url,body){return fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},credentials:'same-origin',body:body}).then(function(r){return r.json().then(function(d){return{ok:r.ok,data:d};});});}
+    function keysGate(){
+      if(!keysRequired||(keyStatus.apify&&keyStatus.gemini))return true;
+      var miss=[]; if(!keyStatus.apify)miss.push('Apify API key'); if(!keyStatus.gemini)miss.push('Gemini API key');
+      show('Pehle apni '+miss.join(' aur ')+' add karein — neeche Add key se. Dono keys lazmi hain.');
+      return false;
+    }
+    function setBusy(b){fetchBtn.disabled=b;refreshBtn.disabled=b;}
+    function generate(sync){
+      genBtn.disabled=true; show(sync?'Refreshing… latest data sync ho raha hai':'Generating… purani profile replace ho rahi hai');
+      post('/profiles/generate','csrf='+encodeURIComponent(csrf)+'&ajax=1'+(sync?'&sync=1':'')+'&job='+jobId+'&replace_profile_id=<?= (int)$p['id'] ?>').then(function(r){
+        if(r.ok&&r.data.ok&&r.data.redirect){if(!(window.__fxGo&&window.__fxGo(r.data.redirect))&&window.__fxSoftRefresh)window.__fxSoftRefresh();return;} // fix325: full navigation/loading line kabhi nahi
+        show((r.data&&r.data.error)||'Generate nahi hua.');genBtn.disabled=false;setBusy(false);refreshing=false;
+      }).catch(function(){show('Generate nahi hua.');genBtn.disabled=false;setBusy(false);refreshing=false;});
+    }
     function poll(){
       fetch('/profiles/fetch/status?job='+jobId,{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){
-        if(d.status==='complete'){clearInterval(timer);show('Fetch complete. Generate karein.');genBtn.hidden=false;fetchBtn.hidden=true;}
-        else if(d.status==='failed'){clearInterval(timer);show(d.error||'Fetch failed. Dobara try karein.');fetchBtn.disabled=false;}
+        if(d.status==='complete'){clearInterval(timer);if(refreshing){generate(true);}else{show('Fetch complete. Generate karein.');genBtn.hidden=false;fetchBtn.hidden=true;refreshBtn.disabled=false;}}
+        else if(d.status==='failed'){clearInterval(timer);show(d.error||'Fetch failed. Dobara try karein.');setBusy(false);refreshing=false;}
         else show(d.progress_text||'Fetching profile… loading');
       }).catch(function(){});
     }
+    function startFetch(v,isRefresh){
+      if(!keysGate())return;
+      refreshing=!!isRefresh; setBusy(true); genBtn.hidden=true;
+      show(isRefresh?'Refreshing data… latest profile fetch ho raha hai':'Fetching profile… loading');
+      post('/profiles/fetch','csrf='+encodeURIComponent(csrf)+'&ajax=1&replace_profile_id=<?= (int)$p['id'] ?>&profile_username='+encodeURIComponent(v)).then(function(r){
+        if(!r.ok||!r.data.ok){show((r.data&&r.data.error)||'Fetch start nahi hua.');setBusy(false);refreshing=false;return;}
+        jobId=r.data.job_id; poll(); timer=setInterval(poll,3000);
+      }).catch(function(){show('Fetch start nahi hua.');setBusy(false);refreshing=false;});
+    }
     fetchBtn.addEventListener('click',function(){
       var v=linkInput.value.trim()||input.value.trim(); if(!v){show('Username ya link likhein.');return;}
-      fetchBtn.disabled=true; genBtn.hidden=true; show('Fetching profile… loading');
-      post('/profiles/fetch','csrf='+encodeURIComponent(csrf)+'&ajax=1&replace_profile_id=<?= (int)$p['id'] ?>&profile_username='+encodeURIComponent(v)).then(function(r){
-        if(!r.ok||!r.data.ok){show((r.data&&r.data.error)||'Fetch start nahi hua.');fetchBtn.disabled=false;return;}
-        jobId=r.data.job_id; poll(); timer=setInterval(poll,3000);
-      }).catch(function(){show('Fetch start nahi hua.');fetchBtn.disabled=false;});
+      startFetch(v,false);
     });
-    genBtn.addEventListener('click',function(){
-      genBtn.disabled=true; show('Generating… purani profile replace ho rahi hai');
-      post('/profiles/generate','csrf='+encodeURIComponent(csrf)+'&ajax=1&job='+jobId+'&replace_profile_id=<?= (int)$p['id'] ?>').then(function(r){
-        if(r.ok&&r.data.ok&&r.data.redirect){if(!(window.__fxGo&&window.__fxGo(r.data.redirect))&&window.__fxSoftRefresh)window.__fxSoftRefresh();return;} // fix325: full navigation/loading line kabhi nahi
-        show((r.data&&r.data.error)||'Generate nahi hua.');genBtn.disabled=false;
-      }).catch(function(){show('Generate nahi hua.');genBtn.disabled=false;});
+    refreshBtn.addEventListener('click',function(){
+      startFetch(<?= json_encode((string)$f['username']) ?>,true);
+    });
+    genBtn.addEventListener('click',function(){generate(false);});
+    pop.querySelectorAll('[data-pf-key-card]').forEach(function(card){
+      var prov=card.getAttribute('data-pf-key-card');
+      var toggle=card.querySelector('[data-pf-key-toggle]'), form=card.querySelector('[data-pf-key-form]');
+      var keyInput=card.querySelector('[data-pf-key-input]'), save=card.querySelector('[data-pf-key-save]');
+      var state=card.querySelector('[data-pf-key-state]');
+      toggle.addEventListener('click',function(){form.hidden=!form.hidden;if(!form.hidden)keyInput.focus();});
+      save.addEventListener('click',function(){
+        var v=keyInput.value.trim(); if(!v){show('Key paste karein.');return;}
+        save.disabled=true; show('Key save ho rahi hai…');
+        post('/profiles/api-keys','csrf='+encodeURIComponent(csrf)+'&provider='+encodeURIComponent(prov)+'&api_key='+encodeURIComponent(v)).then(function(r){
+          save.disabled=false;
+          if(!r.ok||!r.data.ok){show((r.data&&r.data.error)||'Key save nahi hui.');return;}
+          keyInput.value=''; form.hidden=true;
+          if(r.data.status){keyStatus.apify=!!r.data.status.apify;keyStatus.gemini=!!r.data.status.gemini;}
+          else keyStatus[prov]=true;
+          state.textContent='Added'; toggle.textContent='Change keys';
+          show((prov==='apify'?'Apify':'Gemini')+' API key added. '+(keysRequired&&!(keyStatus.apify&&keyStatus.gemini)?'Doosri key bhi add karein.':'Ab fetch/refresh kar sakte hain.'));
+        }).catch(function(){save.disabled=false;show('Key save nahi hui.');});
+      });
     });
   })();
   </script>

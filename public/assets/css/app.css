@@ -3605,7 +3605,7 @@ html.fx227-board-loading .board-page{animation:fx124-slide .28s ease-out}
 .pf-fetch-open{background:none;border:0;padding:0;cursor:pointer}
 .pf-fetch-popup{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px}
 .pf-fetch-popup[hidden]{display:none}
-.pf-fetch-card{position:relative;background:#fff;color:#111;border-radius:16px;padding:22px 20px;width:100%;max-width:340px;font-family:Inter,system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.pf-fetch-card{position:relative;background:#fff;color:#111;border-radius:16px;padding:22px 20px;width:100%;max-width:340px;max-height:92vh;overflow-y:auto;font-family:Inter,system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.3)}
 .pf-fetch-card h2{margin:0 28px 8px 0;font-size:19px}
 .pf-fetch-card p{margin:0 0 14px;font-size:13.5px;line-height:1.45;color:#555}
 .pf-fetch-x{position:absolute;top:10px;right:12px;background:none;border:0;font-size:24px;line-height:1;cursor:pointer;color:#111}
@@ -3615,6 +3615,24 @@ html.fx227-board-loading .board-page{animation:fx124-slide .28s ease-out}
 .pf-fetch-btn{width:100%;background:#fe2c55;color:#fff;border:0;border-radius:10px;padding:13px;font-size:15px;font-weight:700;cursor:pointer}
 .pf-fetch-btn:disabled{opacity:.55}
 .pf-fetch-generate{background:#0374d8}
+/* fix341: Refresh data + Apify/Gemini key cards (second image jaisa) */
+.pf-fetch-refresh{width:100%;margin-top:10px;background:#fff;color:#111;border:1px solid #ddd;border-radius:10px;padding:12px;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.pf-fetch-refresh svg{width:18px;height:18px}
+.pf-fetch-refresh:disabled{opacity:.55}
+.pf-fetch-note{margin:12px 0 4px!important;font-size:12.5px!important;text-align:center;color:#777!important}
+.pf-key-card{border:1px solid #e3e3e3;border-radius:12px;padding:14px;margin-top:12px}
+.pf-key-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pf-key-row+.pf-key-row{margin-top:10px}
+.pf-key-name{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:#111}
+.pf-key-name svg{width:18px;height:18px}
+.pf-key-state{font-size:13px;color:#777;white-space:nowrap}
+.pf-key-sub{font-size:13px;color:#777}
+.pf-key-btn{background:#fff;color:#111;border:1px solid #ddd;border-radius:9px;padding:8px 14px;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.pf-key-form{margin-top:12px}
+.pf-key-form[hidden]{display:none}
+.pf-key-form input{width:100%;box-sizing:border-box;padding:11px;border:1px solid #ddd;border-radius:10px;font-size:14px;margin-bottom:8px}
+.pf-key-save{width:100%;background:#111;color:#fff;border:0;border-radius:10px;padding:11px;font-size:14px;font-weight:700;cursor:pointer}
+.pf-key-save:disabled{opacity:.55}
 .pf-tile{position:relative}
 .pf-tile-views-edit{position:absolute;left:4px;right:4px;bottom:26px;z-index:5;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.72);color:#fff;border-radius:6px;padding:3px 5px;font-size:11px;font-weight:700}
 .pf-tile-views-edit input{width:100%;min-width:0;border:0;border-radius:4px;padding:3px 4px;font-size:12px}

@@ -16,6 +16,7 @@ require __DIR__ . '/../src/Csrf.php';
 require __DIR__ . '/../src/Auth.php';
 require __DIR__ . '/../src/AccessKeys.php';
 require __DIR__ . '/../src/Settings.php';
+require __DIR__ . '/../src/UserApiKeys.php'; // fix341
 require __DIR__ . '/../src/AdminControl.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/ScrapeAnalytics.php';
@@ -415,6 +416,9 @@ $user = Auth::requireAuth();
 $wid = Auth::workspaceId();
 if (!$wid) { http_response_code(403); echo 'Your account has no workspace. Contact the workspace owner.'; exit; }
 $ws = Database::pdo()->query('SELECT * FROM workspaces WHERE id=' . (int)$wid)->fetch();
+// fix341: is request mein Apify/Gemini pehle is user ki apni added
+// key use karein (ho to), warna system settings/env — purana order.
+UserApiKeys::useContext((int)$wid, (int)$user['id']);
 
 // fix198: maintenance mode — user panel band, Studio Panel/settings
 // aur admin hamesha khule taake admin wapas ON kar sake.
@@ -780,6 +784,30 @@ if ($path === '/boards/fetch/generate' && $method === 'POST') {
 // synchronously in this request — the old behaviour — and the review
 // lands in the job row (never in $_SESSION['profile_review'] anymore,
 // so a half-fetched session cannot produce a Generate button).
+// fix341: apni Apify/Gemini key add/change (Fetch new profile popup
+// ke key cards). Value sirf save hoti hai — response mein sirf
+// Added/Not added status, value/masked kabhi wapas nahi, audit mein
+// sirf provider ka naam.
+if ($path === '/profiles/api-keys' && $method === 'POST') {
+    Auth::requireRole(['owner', 'admin', 'editor']);
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    if (!Csrf::check($_POST['csrf'] ?? null)) {
+        http_response_code(419); echo json_encode(['ok' => false, 'error' => 'Session purana ho gaya — page dobara khol kar try karein.']); exit;
+    }
+    $provider = (string)($_POST['provider'] ?? '');
+    $wasAdded = UserApiKeys::status((int)$wid, (int)$user['id'])[$provider] ?? false;
+    try {
+        UserApiKeys::set((int)$wid, (int)$user['id'], $provider, (string)($_POST['api_key'] ?? ''));
+    } catch (InvalidArgumentException $e) {
+        http_response_code(422); echo json_encode(['ok' => false, 'error' => $e->getMessage()]); exit;
+    }
+    Audit::log($wid, (int)$user['id'], $wasAdded ? 'api_key.change' : 'api_key.add', 'api_key', null,
+        ($provider === 'apify' ? 'Apify' : 'Gemini') . ' API key ' . ($wasAdded ? 'changed' : 'added') . ' by user (value never recorded)');
+    echo json_encode(['ok' => true, 'status' => UserApiKeys::status((int)$wid, (int)$user['id'])]);
+    exit;
+}
+
 if ($path === '/profiles/fetch' && $method === 'POST') {
     admin_action_gate('fetch_enabled', '/boards/new?tab=profile');
     Auth::requireRole(['owner', 'admin', 'editor']);
@@ -790,6 +818,15 @@ if ($path === '/profiles/fetch' && $method === 'POST') {
         unset($_SESSION['profile_review']);
         if ($ajax) { header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => 'Enter a TikTok username or profile link first.']); exit; }
         flash('err', 'Enter a TikTok username or profile link first.');
+        redirect('/boards/new?tab=profile');
+    }
+    // fix341: nayi access key walay (editor) ke liye apni Apify +
+    // Gemini dono keys lazmi — owner/admin system keys par chalte
+    // hain. Refresh data bhi yahi route hai, gate dono par hai.
+    $keyErr = UserApiKeys::requiredError((int)$wid, (int)$user['id'], Auth::role());
+    if ($keyErr !== null) {
+        if ($ajax) { header('Content-Type: application/json'); echo json_encode(['ok' => false, 'error' => $keyErr, 'api_keys_required' => true]); exit; }
+        flash('err', $keyErr);
         redirect('/boards/new?tab=profile');
     }
     $username = ApifyClient::profileUsername($input);
@@ -1361,6 +1398,9 @@ if (preg_match('#^/profiles/(\d+)$#', $path, $m) && $method === 'GET') {
         'editErrors' => $editErrs, 'editOld' => $editOld, 'hideChrome' => true,
         'unreadBadge' => InboxService::unreadTotal($wid),
         'pruneReport' => $pruneReport,
+        // fix341: popup key cards ka Added/Not added status (values nahi)
+        'apiKeyStatus' => UserApiKeys::status((int)$wid, (int)$user['id']),
+        'apiKeysRequired' => !in_array(Auth::role(), ['owner', 'admin'], true),
         'boardUrls' => $boardUrls], 'Profile — ' . ($p['display_name'] ?: '@' . $p['username']));
     exit;
 }

@@ -20,7 +20,7 @@ $budget = ScrapeAnalytics::ledger(); $cap = ScrapeAnalytics::monthlyCapUsd();
   <h3>TikTok link fetch — <?= ApifyClient::configured() ? 'Configured' : 'Not configured' ?></h3>
   <?php if (!empty($error)): ?><div class="flash err"><?= e($error) ?></div><?php endif; ?>
   <?php if ($masked !== ''): ?>
-    <p>Saved API key: <code><?= e($masked) ?></code> <span class="small muted">(from <?= $keySource === 'database' ? 'this form' : 'an environment variable' ?> — the full key is never shown)</span></p>
+    <p>Saved API key: <code><?= e($masked) ?></code> <span class="small muted">(from <?= $keySource === 'database' ? 'this form' : ($keySource === 'user' ? 'your own added key' : 'an environment variable') ?> — the full key is never shown)</span></p>
   <?php else: ?>
     <p>No API key saved yet. Paste one below, or set <code>APIFY_API_KEY</code> as an environment variable.</p>
   <?php endif; ?>
