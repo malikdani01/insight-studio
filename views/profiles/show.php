@@ -103,10 +103,10 @@ $tempCls = function (string $field) use ($tempFields): string {
   <?php /* fix135: avatar/header icons foran - grey avatar, black
      thumbs aur gayab add/person icon lazy/uncached images ki wajah
      se thay. */ ?>
-  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png?v=346">
-  <link rel="preload" as="image" href="/assets/img/pf-calendar.png?v=346">
-  <link rel="preload" as="image" href="/assets/img/pf-edit.png?v=346">
-  <link rel="preload" as="image" href="/assets/img/pf-menu.png?v=346">
+  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png?v=347">
+  <link rel="preload" as="image" href="/assets/img/pf-calendar.png?v=347">
+  <link rel="preload" as="image" href="/assets/img/pf-edit.png?v=347">
+  <link rel="preload" as="image" href="/assets/img/pf-menu.png?v=347">
   <?php if ($avatarSrc !== ''): ?><link rel="preload" as="image" href="<?= e($avatarSrc) ?>"><?php endif; ?>
   <?php /* fix142: pehle 9 thumbnails bhi preload - grid instant, black tiles nahi */ foreach (array_slice($videos, 0, 9) as $pv): $pc = pf_cover_src($pv); if ($pc !== ''): ?><link rel="preload" as="image" href="<?= e($pc) ?>"><?php endif; endforeach; ?>
   <?php $pruneReport = $pruneReport ?? null; ?>
@@ -129,12 +129,12 @@ $tempCls = function (string $field) use ($tempFields): string {
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?></span>
       <span class="pf-top-right"><button class="pf-save-btn" type="submit">Save</button></span>
     <?php else: ?>
-      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png?v=346" alt="" aria-hidden="true"></button>
+      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png?v=347" alt="" aria-hidden="true"></button>
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></span>
       <span class="pf-top-right">
-        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png?v=346" alt="" aria-hidden="true"></a>
-        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png?v=346" alt="" aria-hidden="true"></a>
-        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png?v=346" alt="" aria-hidden="true"></button>
+        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png?v=347" alt="" aria-hidden="true"></a>
+        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png?v=347" alt="" aria-hidden="true"></a>
+        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png?v=347" alt="" aria-hidden="true"></button>
       </span>
     <?php endif; ?>
   </div>
@@ -192,7 +192,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php if (($p['bio'] ?? '') !== ''): ?><p class="pf-bio"><?= e($p['bio']) ?></p><?php endif; ?>
     <?php endif; ?>
     <div class="pf-actions">
-      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png?v=346" alt="TikTok Studio"></a>
+      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png?v=347" alt="TikTok Studio"></a>
       <?php if ($isTemp): ?><span class="pf-temp-pill" title="Temporary — some values are placeholders. Correct them in Edit Mode from your real TikTok profile.">Temporary</span><?php endif; ?>
     </div>
   </section>
@@ -327,20 +327,22 @@ $tempCls = function (string $field) use ($tempFields): string {
      lazmi (server gate bhi hai), owner/admin system keys par. */ ?>
   <?php $pfKeyStatus = $apiKeyStatus ?? ['apify' => false, 'gemini' => false];
         $pfKeysRequired = !empty($apiKeysRequired); ?>
+  <?php /* fix342: reference jaisa bara sheet - saara system (Fetch,
+     Refresh, dono key cards, Log out) 393x895 par baghair scroll
+     ek saath nazar aata hai; labels ki jagah placeholder-only
+     inputs, subtitle/note compact (matlab wahi). */ ?>
   <div class="pf-fetch-popup" id="pf-fetch-popup" hidden>
     <div class="pf-fetch-card" role="dialog" aria-modal="true" aria-label="Fetch new profile">
       <button type="button" class="pf-fetch-x" aria-label="Close">×</button>
       <h2>Fetch new profile</h2>
-      <p>Username ya profile link likhein. Generate par purani profile ka data khatam ho jayega aur nayi profile yahin aa jayegi.</p>
-      <label class="pf-fetch-label" for="pf-fetch-username">Username</label>
-      <input type="text" id="pf-fetch-username" placeholder="@username" autocomplete="off">
-      <label class="pf-fetch-label" for="pf-fetch-link">TikTok profile link</label>
-      <input type="text" id="pf-fetch-link" placeholder="https://www.tiktok.com/@username" autocomplete="off">
+      <p class="pf-fetch-sub">Username ya link likhein — Generate par purani profile khatam, nayi yahin aayegi.</p>
+      <div class="pf-fetch-field"><span class="pf-fetch-field-ico" aria-hidden="true">@</span><input type="text" id="pf-fetch-username" placeholder="username" autocomplete="off" aria-label="Username"></div>
+      <div class="pf-fetch-field"><svg class="pf-fetch-field-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 5.93"/><path d="M14 10a5 5 0 0 0-7.07 0L4.1 12.83a5 5 0 0 0 7.07 7.07L13 18.07"/></svg><input type="text" id="pf-fetch-link" placeholder="https://www.tiktok.com/@username" autocomplete="off" aria-label="TikTok profile link"></div>
       <p class="pf-fetch-status" id="pf-fetch-status" hidden></p>
       <button type="button" class="pf-fetch-btn" id="pf-fetch-btn">Fetch profile</button>
       <button type="button" class="pf-fetch-btn pf-fetch-generate" id="pf-fetch-generate" hidden>Generate profile</button>
       <button type="button" class="pf-fetch-refresh" id="pf-fetch-refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg> Refresh data</button>
-      <p class="pf-fetch-note">Public profiles only. Private accounts cannot be imported. Refresh data se is profile ka latest data sync ho jata hai — Editor Mode mein corrected analytics waisi hi rehti hain.</p>
+      <p class="pf-fetch-note">Public only — private import nahi hote. Refresh se latest sync; Editor Mode analytics waisi hi.</p>
       <?php foreach (['apify' => 'Apify API key', 'gemini' => 'Gemini API key'] as $pfProv => $pfProvLabel): ?>
       <div class="pf-key-card" data-pf-key-card="<?= $pfProv ?>">
         <div class="pf-key-row">
@@ -357,6 +359,8 @@ $tempCls = function (string $field) use ($tempFields): string {
         </div>
       </div>
       <?php endforeach; ?>
+      <div class="pf-fetch-divider" aria-hidden="true"></div>
+      <a class="pf-fetch-logout" href="/logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg> Log out</a>
       <input type="hidden" id="pf-fetch-csrf" value="<?= e(Csrf::token()) ?>">
     </div>
   </div>
@@ -369,7 +373,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     var keysRequired=<?= $pfKeysRequired ? 'true' : 'false' ?>;
     var keyStatus={apify:<?= !empty($pfKeyStatus['apify']) ? 'true' : 'false' ?>,gemini:<?= !empty($pfKeyStatus['gemini']) ? 'true' : 'false' ?>};
     function show(msg){status.hidden=false;status.textContent=msg;}
-    document.querySelector('.pf-fetch-open').addEventListener('click',function(){pop.hidden=false;input.focus();});
+    document.querySelector('.pf-fetch-open').addEventListener('click',function(){pop.hidden=false;}); // fix342: khulte hi keyboard nahi - poora sheet pehle nazar aaye
     pop.querySelector('.pf-fetch-x').addEventListener('click',function(){pop.hidden=true;});
     pop.addEventListener('click',function(e){if(e.target===pop)pop.hidden=true;});
     function post(url,body){return fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},credentials:'same-origin',body:body}).then(function(r){return r.json().then(function(d){return{ok:r.ok,data:d};});});}

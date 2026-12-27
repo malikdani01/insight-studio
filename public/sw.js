@@ -422,13 +422,13 @@
 // icon filenames (purana artwork byte-identical copies) - Chrome
 // cached manifest/icon wala purana app nahi, bilkul naya app samjhega,
 // splash pehle wala exact fresh aayega - v340.
-const CACHE = 'insight-studio-v346'; // fix341 fetch keys+refresh (identity app=v344 + v344 icons waisay hi)
+const CACHE = 'insight-studio-v347'; // fix342 fetch sheet bara/visible + Log out (identity app=v344 + v344 icons waisay hi)
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
   '/offline',
-  '/assets/css/app.css?v=346',
-  '/assets/js/app.js?v=346',
+  '/assets/css/app.css?v=347',
+  '/assets/js/app.js?v=347',
   '/app-icons/icon-launcher-192-v344.png',
   '/app-icons/icon-splash-512-v344.png',
   '/app-icons/icon-launcher-320-v344.png',
@@ -438,13 +438,13 @@ const SHELL = [
   '/assets/img/rail-bookmark.png',
   '/assets/img/rail-share-real.png',
   '/app-icons/splash.jpg',
-  '/assets/img/pf-edit.png?v=346',
-  '/assets/img/pf-calendar.png?v=346',
-  '/assets/img/pf-add-friends.png?v=346',
-  '/assets/img/pf-menu.png?v=346',
+  '/assets/img/pf-edit.png?v=347',
+  '/assets/img/pf-calendar.png?v=347',
+  '/assets/img/pf-add-friends.png?v=347',
+  '/assets/img/pf-menu.png?v=347',
   '/assets/img/pf-menu-drawer-real.jpg',
   '/assets/img/pf-player-sendto-real.jpg',
-  '/assets/img/pf-studio-btn2.png?v=346',
+  '/assets/img/pf-studio-btn2.png?v=347',
   '/assets/img/pa-info-real-v3.png',
   '/assets/img/inbox-head-real.jpg',
   '/assets/img/inbox-list-real.jpg',
