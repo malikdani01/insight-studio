@@ -17,7 +17,7 @@ declare(strict_types=1);
 // BEFORE the user scrolls to them — fix67 (2026-12-09): today's
 // weekly Home set (10) + the own profile's LATEST 10 (20 total —
 // the user's "10 Home + 10 profile" per cycle; the profile's lower
-// 15 load on demand via tap-to-load, fix66, and Friends shows the
+// lower videos bhi background warm-up se loaded, fix346, and Friends shows the
 // same 10 as Home, so there is no separate Friends warm-up) — one
 // yt-dlp at a time (fix28: concurrent yt-dlp bursts trip TikTok's
 // challenge from Render's shared IP). The worker runs:
@@ -192,7 +192,7 @@ final class FeedWarmupService {
      * feed (the weekly Home set, 10 — Friends is the same 10, so the
      * feed targets dedupe to 10) + the own profile's LATEST 10
      * videos (fix67: the instantly-playing set; the lower 15 load on
-     * demand via tap-to-load, fix66). Each target: kind, profile_id,
+     * demand nahi, fix346 background warm). Each target: kind, profile_id,
      * index, video_id, video_url, label. Photo posts carry no video
      * and are skipped; a video with neither video_id nor video_url
      * cannot be downloaded and is skipped (counted 'skipped' by the
@@ -225,13 +225,12 @@ final class FeedWarmupService {
             $videos = is_array($own['videos'] ?? null) ? $own['videos'] : [];
             foreach ($videos as $i => $v) {
                 if (!is_array($v) || !empty($v['is_photo'])) continue;
-                // fix66 — the fetch downloads files only for the top
-                // TOP_DOWNLOADS videos; a lower video's file is NOT
-                // a warm-up target (it loads on demand in the player
-                // when tapped, and only then). A lower video that was
-                // already downloaded on demand is already on disk, so
-                // skipping it here loses nothing.
-                if ((int)$i >= FetchJobService::TOP_DOWNLOADS) continue;
+                // fix346 FINAL (user): SAARI profile videos warm-up
+                // target hain - lower videos bhi background mein
+                // download ho kar har time loaded rahen, thumbnail
+                // click par instant play, koi Tap-to-load button
+                // kabhi nahi. Fetch ab bhi top-10 foran deta hai,
+                // baqi ye sequential worker peeche le aata hai.
                 $vid = (string)($v['video_id'] ?? '');
                 $url = (string)($v['video_url'] ?? '');
                 if ($vid === '' && $url === '') continue;
@@ -254,8 +253,9 @@ final class FeedWarmupService {
         return $out;
     }
 
-    /** fix128: permanent on-phone set = weekly Home 10 + own profile
-        top 10. Only files actually on disk are returned; missing
+    /** fix128/fix346: permanent on-phone set = Home set + own
+        profile SAARI videos. Only files actually on disk are
+        returned; missing
         targets trigger the existing server warm-up, never a fake URL. */
     public static function permanentVideoUrls(int $wsId, ?string $day = null): array {
         $day ??= self::today();

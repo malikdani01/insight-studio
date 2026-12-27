@@ -190,8 +190,8 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // background refresh delay - v348.
 // fix344: gehra instant - /profile alias (duplicate fetch khatam),
 // secondary prefetch 3s delay - v349.
-// fix345: profile player/sticky script syntax fix (comment code kha gaya tha) - v350.
-const SHELL_VERSION = 'insight-studio-v350';
+// fix346: tap-to-load button khatam, permanent videos sync retry - v351.
+const SHELL_VERSION = 'insight-studio-v351';
 /* fix278 Auto Fill Graph shared caller: Gemini server-side, local
    fallback server-side. Fills editor rows only, never auto-saves. */
 window.__fxAutoFill = function (kind, points, context, btn) {
@@ -690,10 +690,12 @@ document.addEventListener('DOMContentLoaded', () => {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').then((reg) => {
       try { reg.update(); } catch (e) { /* update check failed; cached shell still works */ }
-      // fix128: Home 10 + profile top10 phone par permanent cache.
+      // fix128/fix346: Home set + profile SAARI videos phone par
+      // permanent cache - har video har time loaded, instant play.
       // Server list authoritative hai: new profile Generate ke baad
       // purani URLs prune, nayi sequential download/cache. First
       // video ko compete na kare is liye short delay.
+      let fx346SyncTries = 0;
       const syncPermanentVideos = () => {
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
         fetch('/api/permanent-videos', { credentials: 'same-origin' })
@@ -702,6 +704,13 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!data || !Array.isArray(data.urls)) return;
             const worker = navigator.serviceWorker.controller || reg.active || reg.waiting || reg.installing;
             if (worker) worker.postMessage({ type: 'SYNC_PERMANENT_VIDEOS', urls: data.urls, complete: data.missing === 0 }); // fix257 complete bundle par hi prune
+            // fix346: server warm-up abhi videos la raha ho to sync
+            // dobara try hoti rahe (20s, bounded) - nayi ready files
+            // phone cache mein khud aa jayen, reopen ka wait nahi.
+            if (data.missing > 0 && fx346SyncTries < 45) {
+              fx346SyncTries++;
+              setTimeout(syncPermanentVideos, 20000);
+            } else if (data.missing === 0) fx346SyncTries = 0;
           }).catch(() => {});
       };
       setTimeout(syncPermanentVideos, 1500); // fix257: first paint ke baad background warm, block nahi

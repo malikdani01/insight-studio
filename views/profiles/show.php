@@ -38,7 +38,7 @@
 // search icon (fix61: no search pill) overlay the video top; right rail =
 // avatar / heart / comment / bookmark / "⋯" (NO share button). The
 // <video> plays the stored CDN URL directly; when every candidate has
-// expired, "Tap to load video" downloads that ONE video on demand.
+// expired, fix346: silent auto-download peeche chalta hai, koi button nahi.
 // Swipe up/down = next/previous video in grid order, autoplaying.
 // "More insights" opens the video's Video analysis board — Step 10:
 // EVERY real video resolves (see ProfileService::resolveVideoBoard);
@@ -103,10 +103,10 @@ $tempCls = function (string $field) use ($tempFields): string {
   <?php /* fix135: avatar/header icons foran - grey avatar, black
      thumbs aur gayab add/person icon lazy/uncached images ki wajah
      se thay. */ ?>
-  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png?v=350">
-  <link rel="preload" as="image" href="/assets/img/pf-calendar.png?v=350">
-  <link rel="preload" as="image" href="/assets/img/pf-edit.png?v=350">
-  <link rel="preload" as="image" href="/assets/img/pf-menu.png?v=350">
+  <link rel="preload" as="image" href="/assets/img/pf-add-friends.png?v=351">
+  <link rel="preload" as="image" href="/assets/img/pf-calendar.png?v=351">
+  <link rel="preload" as="image" href="/assets/img/pf-edit.png?v=351">
+  <link rel="preload" as="image" href="/assets/img/pf-menu.png?v=351">
   <?php if ($avatarSrc !== ''): ?><link rel="preload" as="image" href="<?= e($avatarSrc) ?>"><?php endif; ?>
   <?php /* fix142: pehle 9 thumbnails bhi preload - grid instant, black tiles nahi */ foreach (array_slice($videos, 0, 9) as $pv): $pc = pf_cover_src($pv); if ($pc !== ''): ?><link rel="preload" as="image" href="<?= e($pc) ?>"><?php endif; endforeach; ?>
   <?php $pruneReport = $pruneReport ?? null; ?>
@@ -129,12 +129,12 @@ $tempCls = function (string $field) use ($tempFields): string {
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?></span>
       <span class="pf-top-right"><button class="pf-save-btn" type="submit">Save</button></span>
     <?php else: ?>
-      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png?v=350" alt="" aria-hidden="true"></button>
+      <button type="button" class="pf-ic-btn pf-fetch-open" aria-label="Fetch new profile" title="Fetch new profile"><img class="pf-ic-edit" fetchpriority="high" src="/assets/img/pf-edit.png?v=351" alt="" aria-hidden="true"></button>
       <span class="pf-sticky-name"><?= e($f['display_name'] !== '' ? $f['display_name'] : '@' . $f['username']) ?><?php if ($badge !== null): ?> <span class="pf-badge"><?= e($badge) ?></span><?php endif; ?></span>
       <span class="pf-top-right">
-        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png?v=350" alt="" aria-hidden="true"></a>
-        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png?v=350" alt="" aria-hidden="true"></a>
-        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png?v=350" alt="" aria-hidden="true"></button>
+        <a class="pf-ic-btn" href="/dashboard" aria-label="Insight Studio panel" title="Insight Studio panel"><img class="pf-ic-cal" fetchpriority="high" src="/assets/img/pf-calendar.png?v=351" alt="" aria-hidden="true"></a>
+        <a class="pf-ic-btn" href="/profiles/<?= (int)$p['id'] ?>?mode=edit" aria-label="Edit profile" title="Edit profile"><img class="pf-ic-add" fetchpriority="high" src="/assets/img/pf-add-friends.png?v=351" alt="" aria-hidden="true"></a>
+        <button type="button" class="pf-ic-btn pf-menu-open" aria-label="Menu" title="Menu" aria-haspopup="dialog" aria-expanded="false"><img class="pf-ic-menu" fetchpriority="high" src="/assets/img/pf-menu.png?v=351" alt="" aria-hidden="true"></button>
       </span>
     <?php endif; ?>
   </div>
@@ -192,7 +192,7 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php if (($p['bio'] ?? '') !== ''): ?><p class="pf-bio"><?= e($p['bio']) ?></p><?php endif; ?>
     <?php endif; ?>
     <div class="pf-actions">
-      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png?v=350" alt="TikTok Studio"></a>
+      <a class="pf-studio" href="/profiles/<?= (int)$p['id'] ?>/studio" aria-label="TikTok Studio"><img fetchpriority="high" src="/assets/img/pf-studio-btn2.png?v=351" alt="TikTok Studio"></a>
       <?php if ($isTemp): ?><span class="pf-temp-pill" title="Temporary — some values are placeholders. Correct them in Edit Mode from your real TikTok profile.">Temporary</span><?php endif; ?>
     </div>
   </section>
@@ -255,13 +255,12 @@ $tempCls = function (string $field) use ($tempFields): string {
       <?php /* fix57: collect the same row for the player slides (the
          player renders one slide per video from this array, so the
          tile meta is computed once and shared). */ ?>
-      <?php /* fix66: 'onDemand' marks a video whose FILE was never
-         downloaded during the fetch (lower 15) — real metadata, no
-         local file. The player shows an honest tap-to-load for it
-         instead of trying expired CDN links or auto-downloading. A
-         video is on-demand ONLY while it has no local file: once
-         downloaded on demand, local_path is set and the flag is
-         cleared (ProfileService::setVideoLocalPath). */ ?>
+      <?php /* fix66/fix346: 'onDemand' marks a video whose FILE was
+         never downloaded during the fetch (lower 15) — real
+         metadata, no local file YET. fix346: koi Tap-to-load button
+         nahi - server warm-up saari profile videos background mein
+         download karta hai, aur player activation par bhi silent
+         auto-download foran shuru ho jata hai (poster clean). */ ?>
       <?php /* fix70: resolve the playable file the way the warm-up
          resolves it — the stored local_path is trusted ONLY when
          the file is actually on disk; a deploy wipes
@@ -272,7 +271,7 @@ $tempCls = function (string $field) use ($tempFields): string {
          under ANOTHER profile's row (e.g. the warm-up downloaded
          it for the newest profile) — the player then plays
          instantly instead of re-downloading. '' when no file
-         exists anywhere: the player falls through to tap-to-load /
+         exists anywhere: the player silent auto-download /
          download exactly as before. */ ?>
       <?php $pfLocal = FeedWarmupService::localFor((int)($p['workspace_id'] ?? 0), is_array($v) ? $v : []); ?>
       <?php $pfSlideData[] = ['meta' => $pfMeta, 'play' => $playUrls, 'local' => $pfLocal, 'cover' => $cover, 'onDemand' => !empty($v['on_demand']) && empty($v['local_path'])]; ?>
@@ -452,10 +451,10 @@ $tempCls = function (string $field) use ($tempFields): string {
       // direction) — name · date only, even when $m['region'] is set. ?>
       <section class="pf-player-slide" data-pf-index="<?= (int)$si ?>"<?php if ($s['local'] !== ''): ?> data-pf-local="<?= e($s['local']) ?>"<?php endif; ?><?php if ($s['play'] !== []): ?> data-pf-play="<?= e(json_encode($s['play'])) ?>"<?php endif; ?><?php if (!empty($s['onDemand'])): ?> data-pf-ondemand="1"<?php endif; ?>>
         <div class="pf-player-video">
-          <?php /* fix137: top-10 local src HTML mein hi prime - thumbnail
-             tap par instant play. Pehle 3 preload auto, baqi metadata
-             (JS stagger se auto karta hai, bandwidth burst nahi). */ ?>
-          <video playsinline preload="<?= $si < 3 ? 'auto' : 'metadata' ?>"<?php if ($si < 10 && $s['local'] !== ''): ?> src="<?= e($s['local']) ?>"<?php endif; ?><?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>
+          <?php /* fix137/fix346: SAARI local videos ka src HTML mein hi -
+             thumbnail tap par instant play (SW phone cache se).
+             Pehle 3 preload auto, baqi metadata (JS stagger prime). */ ?>
+          <video playsinline preload="<?= $si < 3 ? 'auto' : 'metadata' ?>"<?php if ($s['local'] !== ''): ?> src="<?= e($s['local']) ?>"<?php endif; ?><?php if ($s['cover'] !== ''): ?> poster="<?= e($s['cover']) ?>"<?php endif; ?>></video>
           <div class="pf-player-rail">
             <span class="pf-player-rail-avatar"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php if ($avatarSrc !== ''): ?><img class="pf-player-rail-avatar-img" src="<?= e($avatarSrc) ?>" alt="" hidden><?php endif; ?></span>
             <button type="button" class="pf-player-rail-item pf-player-heart<?= !empty($m['liked']) ? ' pf-player-heart-liked' : '' ?>" aria-label="Like video"><span class="pf-player-rail-ico tk-ico-heart" aria-hidden="true"></span><span class="pf-player-rail-likes"><?= e($m['likes']) ?></span></button>
@@ -482,8 +481,6 @@ $tempCls = function (string $field) use ($tempFields): string {
             <span class="pf-player-stats"><span class="pf-player-stat"><svg class="pf-player-stat-play" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 1.2 L9 6 L1 10.8 Z" fill="currentColor"/></svg> <b><?= e($m['views']) ?></b></span><span class="pf-player-stat"><img class="pf-player-stat-ico" src="/assets/img/stats-share-real.png" alt="" aria-hidden="true"> <b><?= e($m['shares']) ?></b></span></span>
             <a class="pf-player-insights" href="<?= e((string)$m['board'] !== '' ? (string)$m['board'] : '#') ?>"<?= (string)$m['board'] === '' ? ' hidden' : '' ?>><svg viewBox="0 0 18.8 14.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="0.9" y="0.9" width="17" height="12.6" rx="2"/><path d="M4.5 10.5l3.4-3.4 2.6 2.6 4.3-5.2"/><path d="M14.8 4.5h-2.4M14.8 4.5v2.4"/></svg> More insights</a>
           </div>
-          <p class="pf-player-status" hidden></p>
-          <button type="button" class="pf-player-load" hidden>Tap to load video</button>
         </div>
       </section>
     <?php endforeach; ?>
@@ -731,32 +728,31 @@ $tempCls = function (string $field) use ($tempFields): string {
       });
     } catch (e) {}
   }
-  function showStatus(st, msg) { if (st.status) { st.status.textContent = msg; st.status.hidden = false; } }
-  function hideStatus(st) { if (st.status) st.status.hidden = true; }
-  // fix66 — the honest tap-to-load state for an on-demand video (a
-  // lower-15 video whose file was never downloaded during the fetch):
-  // the red "Tap to load video" pill + a status line, and NOTHING
-  // auto-downloads. The pill's own click handler (below) runs the
-  // real download and plays the video.
-  function showLoadState(st) {
-    if (st.loadBtn) st.loadBtn.hidden = false;
-    showStatus(st, 'Tap to load this video.');
+  // fix346 FINAL: Tap-to-load red button + status text BILKUL
+  // khatam (user: fake lagta hai). Poster clean rehta hai aur
+  // download/retry khamoshi se peeche chalta hai - Home feed
+  // fix149 wala hi system, ab Profile player mein bhi.
+  function isPfPlaying(st) {
+    var v = st.video;
+    return !!v && v.readyState >= 2 && !v.paused && (v.currentTime || 0) > 0;
   }
   function clearStall(st) { if (st.stallTimer) { clearTimeout(st.stallTimer); st.stallTimer = null; } }
   function armStall(st) {
     clearStall(st);
+    var t0 = st.video.currentTime || 0;
     st.stallTimer = setTimeout(function () {
       st.stallTimer = null;
       if (player.hidden || st !== activeSt) return;
-      // cmpdec7: the guard is readyState, NOT paused — paused is
-      // already false while play() awaits data, so a hanging video
-      // would pass a paused check and the timer would never fire
-      // (same bug as the feed, caught by the CDP stall test).
-      if (st.video.readyState >= 2) return;
+      if (st.userPaused) return;
+      // fix346: feed fix38 wala progress guard - ek frame load ho
+      // kar freeze ho jaye to bhi silent download shuru ho.
+      if ((st.video.currentTime || 0) > t0 + 0.25) return;
       if (st.dlBusy) return;
-      // fix66 — an on-demand video never auto-downloads, not even on
-      // stall: show the tap-to-load state and wait for the tap.
-      if (st.onDemand && st.local === '' && !st.resolvedUrl) { showLoadState(st); return; }
+      if (st.local !== '' || st.resolvedUrl) {
+        // Local file hai lekin play nahi hua - dobara play try.
+        if (st.video.paused) safePlay(st.video);
+        return;
+      }
       goDownload();
     }, 3000); // fix137
   }
@@ -770,7 +766,11 @@ $tempCls = function (string $field) use ($tempFields): string {
       }).catch(function () { if (cb) cb(false); });
   }
   function tryPlayerDownload(st, done) {
-    hideStatus(st); // fix96: no loading text — poster shows while it loads
+    // fix346: poster clean, koi text/button nahi - silent download.
+    // Background (neighbour/grid warm) par bhi chalta hai: success
+    // par resolvedUrl hamesha save hota hai, active ho to foran
+    // play, neighbour ho to prime/buffer.
+    if (st.dlBusy) { if (done) done(false); return; }
     st.dlBusy = true;
     var idx = st.idx;
     function postDownload(attempt) {
@@ -794,33 +794,37 @@ $tempCls = function (string $field) use ($tempFields): string {
           return { status: res.status, ok: res.ok, data: data };
         });
       }).then(function (r) {
-        if (activeIdx !== idx) { st.dlBusy = false; if (done) done(true); return; }
+        if (!st.video.isConnected) { st.dlBusy = false; if (done) done(false); return; }
         if (r.ok && r.data && r.data.ok && r.data.url) {
-          // Remember the resolved local URL: re-activating this slide
-          // (scroll away + back) reuses it instead of re-trying the
-          // expired CDN candidates.
           st.resolvedUrl = r.data.url;
-          st.video.src = r.data.url; st.video.load(); safePlay(st.video);
-          st.dlBusy = false; hideStatus(st); if (done) done(true);
+          st.local = r.data.url;
+          st.onDemand = false;
+          st.dlRetry = 0;
+          if (st === activeSt && !player.hidden) {
+            // CDN se chal raha ho to beech mein restart nahi - local
+            // loop / re-activation ke liye ready hai (feed fix149).
+            if (!isPfPlaying(st)) { st.video.src = r.data.url; st.video.load(); safePlay(st.video); }
+          } else if (!player.hidden && activeIdx >= 0 && Math.abs(idx - activeIdx) <= 2) {
+            st.video.preload = 'auto'; st.video.src = r.data.url; st.video.load(); st.primed = true;
+          }
+          st.dlBusy = false; if (done) done(true);
           return;
         }
+        if (r.status === 422 || r.status === 404) { st.dlBusy = false; if (done) done(false); return; }
         if (attempt === 0) {
           if (r.status === 500) {
-            refreshPlayerCsrf(function () { if (activeIdx === idx) postDownload(1); else { st.dlBusy = false; if (done) done(true); } });
+            refreshPlayerCsrf(function () { postDownload(1); });
           } else {
-            // fix28: backoff 1200ms -> 3000ms (a 503 means another
-            // request is downloading this video; 3s lets it finish
-            // so the retry hits the cache instead of a duplicate).
-            setTimeout(function () { if (activeIdx === idx) postDownload(1); else { st.dlBusy = false; if (done) done(true); } }, 3000);
+            setTimeout(function () { postDownload(1); }, 3000);
           }
           return;
         }
         st.dlBusy = false; if (done) done(false);
       }).catch(function () {
         if (pTimer) clearTimeout(pTimer);
-        if (activeIdx !== idx) { st.dlBusy = false; if (done) done(true); return; }
+        if (!st.video.isConnected) { st.dlBusy = false; if (done) done(false); return; }
         if (attempt === 0) {
-          setTimeout(function () { if (activeIdx === idx) postDownload(1); else { st.dlBusy = false; if (done) done(true); } }, 3000);
+          setTimeout(function () { postDownload(1); }, 3000);
           return;
         }
         st.dlBusy = false; if (done) done(false);
@@ -830,11 +834,26 @@ $tempCls = function (string $field) use ($tempFields): string {
   }
   function goDownload() {
     var st = activeSt;
-    if (!st) return;
-    if (st.dlTried) { if (st.loadBtn) st.loadBtn.hidden = false; hideStatus(st); /* fix96: no loading text; tap pill is the affordance */ return; }
+    if (!st || st.dlBusy || st.local !== '' || st.resolvedUrl) return;
+    if (st.dlTried) { scheduleDlRetry(st); return; }
     st.dlTried = true;
-    if (st.loadBtn) st.loadBtn.hidden = true;
-    tryPlayerDownload(st, function (ok) { if (!ok) { if (st.loadBtn) st.loadBtn.hidden = false; hideStatus(st); /* fix96: no loading text; tap pill is the affordance */ } });
+    tryPlayerDownload(st, function (ok) { if (!ok) scheduleDlRetry(st); });
+  }
+  // fix346: fail par button kabhi nahi - poster rehta hai, active
+  // video ke liye silent retry backoff ke saath (feed fix149 jaisa,
+  // bounded 8). Scroll-back / dobara tap par fresh try milta hai.
+  function scheduleDlRetry(st) {
+    if (st !== activeSt || player.hidden || isPfPlaying(st)) return;
+    var n = (st.dlRetry || 0) + 1;
+    if (n > 8) return;
+    st.dlRetry = n;
+    if (st.dlRetryTimer) clearTimeout(st.dlRetryTimer);
+    st.dlRetryTimer = setTimeout(function () {
+      st.dlRetryTimer = null;
+      if (st !== activeSt || player.hidden || isPfPlaying(st) || st.dlBusy) return;
+      st.dlTried = false;
+      goDownload();
+    }, Math.min(15000, 3000 * n));
   }
   function tryUrl(st) {
     var video = st.video;
@@ -900,15 +919,34 @@ $tempCls = function (string $field) use ($tempFields): string {
   // fix54-style neighbour prewarm (prev 1 + next 2): set the
   // neighbour slide's video src and load() it, so the next swipe
   // lands on a buffered video. No play() — priming only.
+  // fix346: neighbour videos har time ready - local na ho to
+  // sequential background download queue (ek waqt mein ek, server
+  // par burst nahi), swipe par video pehle se loaded mile.
+  var pfWarmQueue = [], pfWarmBusy = false;
+  function queueWarmDownload(st) {
+    if (!st || st.dlBusy || st.local !== '' || st.resolvedUrl || st.warmQueued) return;
+    st.warmQueued = true;
+    pfWarmQueue.push(st);
+    pumpWarmQueue();
+  }
+  function pumpWarmQueue() {
+    if (pfWarmBusy || pfWarmQueue.length === 0 || document.hidden) return;
+    var st = pfWarmQueue.shift();
+    st.warmQueued = false;
+    if (!st.video.isConnected || st.local !== '' || st.resolvedUrl) { pumpWarmQueue(); return; }
+    if (st === activeSt) { goDownload(); pumpWarmQueue(); return; }
+    pfWarmBusy = true;
+    tryPlayerDownload(st, function () {
+      pfWarmBusy = false;
+      setTimeout(pumpWarmQueue, 400);
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) pumpWarmQueue(); });
   function prewarm(idx) {
     if (idx < 0 || idx >= slides.length) return;
     var st = slides[idx]._pf;
     if (!st || st.primed) return;
-    // fix66 — never prime an on-demand video: it has no local file,
-    // and its CDN candidates expired with the fetch, so priming would
-    // only burn a request and start a download the user never asked
-    // for. It loads when tapped, not before.
-    if (st.onDemand && st.local === '' && !st.resolvedUrl) return;
+    if (st.local === '' && !st.resolvedUrl) { queueWarmDownload(st); return; }
     var video = st.video;
     if (video.getAttribute('src')) return;
     if (st.resolvedUrl) { video.src = st.resolvedUrl; }
@@ -948,6 +986,8 @@ $tempCls = function (string $field) use ($tempFields): string {
     if (activeSlide === slide) return;
     if (activeSlide) deactivate(activeSlide);
     activeSlide = slide; activeIdx = st.idx; activeSt = st;
+    st.dlTried = false; st.dlRetry = 0; // fix346: har activation fresh silent try
+    if (st.dlRetryTimer) { clearTimeout(st.dlRetryTimer); st.dlRetryTimer = null; }
     st.userPaused = false; // fix197: thumbnail click instant play, triangle nahi
     if (st.playBtn) st.playBtn.hidden = true;
     var video = st.video;
@@ -962,19 +1002,19 @@ $tempCls = function (string $field) use ($tempFields): string {
     } else if (st.local !== '') {
       video.src = st.local; video.load(); safePlay(video);
     } else if (st.onDemand) {
-      // fix66 — this video's file was never downloaded during the
-      // fetch (lower 15): honest tap-to-load. No CDN candidates are
-      // tried (they expired with the fetch) and nothing
-      // auto-downloads — the tap runs the real download.
-      showLoadState(st);
+      // fix346: lower video - button nahi, silent auto-download
+      // foran shuru, poster clean, ready hotay hi khud play.
+      video.pause(); video.removeAttribute('src'); video.load();
+      goDownload();
     } else if (st.urls.length > 0) {
       st.urlIdx = 0; tryUrl(st);
+      // fix346: local file nahi to CDN fail/stall ka wait nahi -
+      // download foran peeche shuru (feed fix149); CDN chal pare
+      // to success playback interrupt nahi karega.
+      goDownload();
     } else {
-      // No playable source yet: stop the PREVIOUS video and clear its
-      // src, so the video area shows the tile's cover poster (not the
-      // previous tile's video still playing under this tile's
-      // caption), and auto-download this video (cmpdec7 P0-2 — the
-      // pill is only the fallback when even the download fails).
+      // No playable source yet: poster dikhe, silent auto-download
+      // chale, ready hotay hi khud play - koi button kabhi nahi.
       video.pause(); video.removeAttribute('src'); video.load();
       goDownload();
     }
@@ -1156,8 +1196,6 @@ $tempCls = function (string $field) use ($tempFields): string {
     var videoIdx = idx;
     var video = slide.querySelector('video');
     var playBtn = slide.querySelector('.pf-player-play');
-    var status = slide.querySelector('.pf-player-status');
-    var loadBtn = slide.querySelector('.pf-player-load');
     var bigHeart = slide.querySelector('.pf-player-big-heart');
     var repostPill = slide.querySelector('.pf-player-repost');
     var toast = slide.querySelector('.pf-player-toast');
@@ -1174,12 +1212,12 @@ $tempCls = function (string $field) use ($tempFields): string {
     var railAvatarImg = slide.querySelector('.pf-player-rail-avatar-img');
     var railAvatar = slide.querySelector('.pf-player-rail-avatar');
     var st = {
-      slide: slide, idx: idx, video: video, status: status, loadBtn: loadBtn, playBtn: playBtn, userPaused: false,
+      slide: slide, idx: idx, video: video, playBtn: playBtn, userPaused: false,
       captionEl: captionEl, local: '', urls: [], urlIdx: 0, resolvedUrl: '',
-      primed: false, dlTried: false, dlBusy: false, stallTimer: null,
+      primed: false, dlTried: false, dlBusy: false, dlRetry: 0, dlRetryTimer: null,
+      warmQueued: false, stallTimer: null,
       loopTimer: null, looping: false,
-      // fix66 — this slide's file was never downloaded during the
-      // fetch (lower 15): tap-to-load, never auto-download.
+      // fix346 — file abhi local nahi: silent auto-download, button nahi.
       onDemand: slide.getAttribute('data-pf-ondemand') === '1'
     };
     slide._pf = st;
@@ -1222,7 +1260,7 @@ $tempCls = function (string $field) use ($tempFields): string {
     video.addEventListener('pause', function () { playBtn.hidden = !(!video.ended && st.userPaused); slide.classList.remove('pf-playing'); });
     video.addEventListener('ended', function () { slide.classList.remove('pf-playing'); });
     video.addEventListener('error', function () { if (!video.isConnected || player.hidden || video.dataset.fxDead) return; st.urlIdx++; tryUrl(st); }); // fix197
-    video.addEventListener('loadedmetadata', function () { hideStatus(st);
+    video.addEventListener('loadedmetadata', function () {
       // fix113: landscape centres in the player area (black above +
       // below); portrait keeps the 9:16 box.
       slide.classList.toggle('pf-player-landscape', video.videoWidth > video.videoHeight); });
@@ -1250,6 +1288,9 @@ $tempCls = function (string $field) use ($tempFields): string {
       st.loopTimer = setTimeout(function () {
         st.loopTimer = null;
         if (!video.isConnected || player.hidden || video.dataset.fxDead || st !== activeSt) return; // fix197
+        // fix346: loop local file se - seek instant, CDN re-fetch nahi.
+        var loc = st.resolvedUrl || st.local;
+        if (loc && (video.currentSrc || '').indexOf(loc) === -1) { video.src = loc; video.load(); }
         video.currentTime = 0;
         video.style.opacity = '';
         // looping stays true until 'playing' fires, so a 'waiting'
@@ -1257,7 +1298,17 @@ $tempCls = function (string $field) use ($tempFields): string {
         safePlay(video);
       }, 700);
     });
-    function toggle() { if (video.paused) { st.userPaused = false; playBtn.hidden = true; safePlay(video); } else { st.userPaused = true; video.pause(); } } // fix197
+    function toggle() {
+      // fix346: video abhi ready nahi to tap = silent retry + play
+      // try, pause/triangle kabhi nahi (poster clean rehta hai).
+      if (video.readyState < 2 && !isPfPlaying(st)) {
+        st.userPaused = false; playBtn.hidden = true;
+        if (st.local === '' && !st.resolvedUrl) { st.dlTried = false; st.dlRetry = 0; goDownload(); }
+        safePlay(video);
+        return;
+      }
+      if (video.paused) { st.userPaused = false; playBtn.hidden = true; safePlay(video); } else { st.userPaused = true; video.pause(); }
+    } // fix197
     // DOUBLE-TAP TO LIKE (spec 3 §4): a big red heart animation (~1.5 s,
     // light-pink behind + solid red front) + the rail heart turns red with
     // count+1 + the black "🔁 Repost to followers" pill appears at the top
@@ -1381,14 +1432,6 @@ $tempCls = function (string $field) use ($tempFields): string {
         'csrf=' + encodeURIComponent(csrfInput ? csrfInput.value : '') +
         '&saved=' + (bookmarkSaved ? '1' : '0'));
     });
-    if (loadBtn) loadBtn.addEventListener('click', function () {
-      // cmpdec7: manual tap reuses the robust download (text-first
-      // parse, csrf refresh + retry) and resets the per-slide guard so
-      // the tap always gets a fresh attempt.
-      loadBtn.hidden = true;
-      st.dlTried = false;
-      tryPlayerDownload(st, function (ok) { if (!ok) { loadBtn.hidden = false; showStatus(st, 'Could not load this video.'); } });
-    });
     // Rail avatar: grey placeholder first, photo swaps in when it loads
     // (the recording's avatar loads ~2–3 s late — reproduce that, do not
     // fake it with a delay: the image simply arrives when it arrives).
@@ -1447,17 +1490,27 @@ $tempCls = function (string $field) use ($tempFields): string {
       if (prev) prev.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
-  // fix137: top-10 baqi slides stagger prime + tile pointerdown par
-  // usi video ko foran prime (click se pehle buffer shuru).
+  // fix137/fix346: saari slides stagger prime + tile pointerdown
+  // par usi video ko foran prime (click se pehle buffer shuru).
+  // Local na honay wali videos sequential background download queue
+  // mein - Profile khultay hi har video loaded honay ki taraf,
+  // thumbnail click par instant play. Pehle top videos, phir lower.
   function fx137Prime(idx) {
     var sl = slides[idx]; if (!sl || !sl._pf) return;
     var v = sl._pf.video;
     if (v.getAttribute('src') && v.preload !== 'auto') { v.preload = 'auto'; try { v.load(); } catch (e) {} }
     else prewarm(idx);
   }
-  for (var fxI = 3; fxI < Math.min(10, slides.length); fxI++) {
-    (function (i) { setTimeout(function () { if (player.hidden) fx137Prime(i); }, 600 + (i - 3) * 700); })(fxI);
+  for (var fxI = 3; fxI < slides.length; fxI++) {
+    (function (i) { setTimeout(function () { if (player.hidden && grid.isConnected) fx137Prime(i); }, 600 + (i - 3) * 700); })(fxI);
   }
+  // fix346: grid par rehtay hue missing videos background mein
+  // ek-ek karke download (server warm-up ke saath per-video lock
+  // duplicate rokta hai) - har thumbnail har time ready.
+  setTimeout(function () {
+    if (!grid.isConnected) return;
+    slides.forEach(function (sl) { if (sl._pf) queueWarmDownload(sl._pf); });
+  }, 2500);
   grid.addEventListener('pointerdown', function (ev) {
     var tile = ev.target.closest('.pf-tile'); if (!tile) return;
     var idx = parseInt(tile.getAttribute('data-pf-index') || '-1', 10);

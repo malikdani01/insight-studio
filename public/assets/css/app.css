@@ -1744,8 +1744,6 @@ details.card[open] summary::after{content:" ⌄"}
 .pf-player-insights{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:134.5px;height:35.8px;margin:4.1px -8px 4.1px 0;transform:translateY(-0.2px);box-sizing:border-box;background:#333;color:#fff;font-size:14px;font-weight:500;text-decoration:none;padding:0;border-radius:999px}
 .pf-player-insights[hidden]{display:none}
 .pf-player-insights svg{width:18.8px;height:14.4px;display:block;flex:none}
-.pf-player-status{color:#fff;font-size:13px;text-align:center;margin:10px 0 0}
-.pf-player-load{display:block;margin:12px auto 0;background:#fe2c55;color:#fff;border:0;border-radius:999px;padding:10px 20px;font-size:14px;font-weight:700;cursor:pointer}
 /* Profile Edit Mode inputs (in place, same positions as the texts). */
 .pf-in{font-family:inherit;border:1px solid #e5e5e5;border-radius:6px;padding:4px 8px;font-size:14px;background:#fff;color:#111}
 .pf-in.pf-temp{border-color:#f59e0b;background:#fffbeb}
