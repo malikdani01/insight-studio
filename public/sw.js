@@ -422,7 +422,7 @@
 // icon filenames (purana artwork byte-identical copies) - Chrome
 // cached manifest/icon wala purana app nahi, bilkul naya app samjhega,
 // splash pehle wala exact fresh aayega - v340.
-const CACHE = 'insight-studio-v341'; // fix336 daily15 fetch speed/rate-limit
+const CACHE = 'insight-studio-v342'; // fix336 daily15 fetch speed/rate-limit
 const VIDEO_CACHE = 'insight-studio-videos-v1'; // fix128: shell updates se alag, permanent
 const MEDIA_CACHE = 'insight-studio-media-v1'; // fix137: avatar/thumbs shell update par delete nahi
 const SHELL = [
@@ -430,7 +430,7 @@ const SHELL = [
   '/assets/css/app.css?v=341',
   '/assets/js/app.js?v=341',
   '/app-icons/icon-launcher-192-v340.png',
-  '/app-icons/icon-splash-512-v340.png',
+  '/app-icons/icon-splash-512-v342.png',
   '/app-icons/icon-launcher-320-v340.png',
   '/app-icons/icon-maskable-320.png',
   '/assets/img/rail-heart.png',
