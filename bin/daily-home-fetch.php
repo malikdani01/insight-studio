@@ -28,11 +28,32 @@ require __DIR__ . '/../src/DailyHomeService.php';
 require __DIR__ . '/../src/Audit.php';
 set_time_limit(0);
 // One worker only: flock held for whole run.
+// fix351: Dec28 daily spawn lock par exit hota raha (pre-06:00 warm
+// worker lock liye hue tha) — status queued, tried 0, set replace
+// nahi hua. Daily worker ab lock ke liye wait karta hai (warm khatam
+// hotay hi chalega); warm worker pehle ki tarah foran exit kare taake
+// daily ke peeche queue na lage.
 $lock = fopen(APP_ROOT . '/storage/daily-home.lock', 'c');
-if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
-    error_log('fix270 daily: another worker running, exit');
-    exit(0);
+if ($lock === false) { error_log('fix351 daily: lock file open failed'); exit(1); }
+if (!flock($lock, LOCK_EX | LOCK_NB)) {
+    if ($warm) {
+        error_log('fix270 daily: another worker running, warm exit');
+        exit(0);
+    }
+    $waitUntil = time() + DailyHomeService::LOCK_WAIT_SECONDS;
+    $got = false;
+    while (time() < $waitUntil) {
+        sleep(5);
+        DailyHomeService::markWorkerStarted($wsId, false); // heartbeat: zinda, lock wait
+        if (flock($lock, LOCK_EX | LOCK_NB)) { $got = true; break; }
+    }
+    if (!$got) {
+        error_log('fix351 daily: lock wait timeout, exit (respawn hoga)');
+        exit(0);
+    }
+    error_log('fix351 daily: lock mila wait ke baad');
 }
+DailyHomeService::markWorkerStarted($wsId, $warm); // fix351 queued -> running foran
 FetchJobService::sweepStale($wsId);
 if ($warm) {
     $result = DailyHomeService::warmRun($wsId, $userId);

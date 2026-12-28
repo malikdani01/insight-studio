@@ -70,6 +70,25 @@ declare(strict_types=1);
 // TikWM spacing+retry, pehli 3 mein se ek file, halki covers,
 // 45s caps, pool bara, known-good ordering fail-aware, worker/
 // warm guards. User panel/Editor/backend data untouched.
+// fix351: Dec28 set replace nahi hua — Done Dec27, Status queued,
+// Tried 0. ASAL wajah fix344 Settings request-cache: saveState DB
+// mein seedha likhta tha lekin state() Settings::get cache se parhta
+// tha — lamba worker process apni pehli snapshot par atka rehta,
+// har saveState purani snapshot par merge karke status=queued /
+// tried=[] DB mein wapas likh deta, rounds partial/tried bhool
+// kar wohi accounts dobara fetch karte. Daily state cross-process
+// coordination hai, cache kabhi nahi — state() ab seedha DB se.
+// Saath hi queued ka matlab maybeSpawn ne state likha lekin worker
+// run() tak nahi pahuncha: lock par exit (pre-06:00 warm worker
+// lock liye hue), spawn fail, ya worker start par mara — aur
+// maybeSpawn exec ka result check hi nahi karta tha, due() fresh
+// heartbeat par 240s respawn rokta tha, is liye har keepalive par
+// wohi nakam spawn dohrata raha, tried 0 raha. Hal: daily worker
+// lock ke liye wait kare (exit nahi), warm 06:00 par daily ke liye
+// ruk jaye, queued-stale 90s par respawn, spawn nohup+verify, worker
+// lock miltay hi running/heartbeat likhe. Live set heal/topUp se
+// badal sakta hai is liye diagnostics live_accounts alag dikhaye;
+// exclusion pehle se live accounts column se hai (no-repeat barqarar).
 final class DailyHomeService {
     // fix272: test seam (FeedWarmupService pattern) — the suite
     // drives ensureAlwaysReady() and must never spawn a real
@@ -81,6 +100,8 @@ final class DailyHomeService {
     public const WINDOW_END_HOUR = 8;
     public const RETRY_COOLDOWN_SECONDS = 120; // fix277: 600 tha — worker mar jaye to 10min khamoshi
     public const HEARTBEAT_STALE_SECONDS = 240; // fix277
+    public const QUEUED_STALE_SECONDS = 90; // fix351 worker start hi na ho to jaldi respawn
+    public const LOCK_WAIT_SECONDS = 900; // fix351 daily worker lock ke liye wait, exit nahi
     public const BACKUP_THROTTLE_SECONDS = 900; // fix277
     public const WARM_COOLDOWN_SECONDS = 300; // fix279: 600 tha
     public const WARM_PER_RUN = 6; // fix279: 3 tha
@@ -153,7 +174,16 @@ final class DailyHomeService {
     }
     private static function stateKey(int $wsId): string { return 'fix270_daily_home_' . $wsId; }
     public static function state(int $wsId): array {
-        $raw = Settings::get(self::stateKey($wsId));
+        // fix351: hamesha DB se fresh — Settings request-cache
+        // (fix344) is key ke liye kabhi nahi, warna worker/web
+        // doosray process ki likhi state nahi dekhte aur saveState
+        // purani snapshot merge karke queued/tried-0 wapas likhta hai.
+        try {
+            Settings::ensure();
+            $st = Database::pdo()->prepare('SELECT value FROM settings WHERE key=?');
+            $st->execute([self::stateKey($wsId)]);
+            $raw = (string)($st->fetchColumn() ?: '');
+        } catch (Throwable) { $raw = ''; }
         $d = $raw !== '' ? json_decode($raw, true) : null;
         return is_array($d) ? $d : [];
     }
@@ -208,6 +238,7 @@ final class DailyHomeService {
             'partial_accounts' => array_values((array)($s['partial_accounts'] ?? [])),
             'tried' => count((array)($s['tried_accounts'] ?? [])),
             'accounts' => array_values((array)($s['accounts'] ?? [])),
+            'live_accounts' => array_keys($cur), // fix351 heal/topUp ke baad asal live set
             'pool_size' => count(self::EUROPEAN_ACCOUNTS),
             'last_attempt_ts' => (int)($s['last_attempt_ts'] ?? 0),
             'due' => self::due($wsId),
@@ -236,12 +267,24 @@ final class DailyHomeService {
         // pehle cooldown guzarnay par har keepalive/Home open naya
         // worker spawn karta tha jo lock par exit hota lekin state
         // queued/heartbeat overwrite kar deta tha.
+        // fix351: queued = worker abhi run() tak nahi pahuncha;
+        // 90s mein running na ho to spawn nakam samjho, respawn.
+        $staleAfter = ((string)($s['status'] ?? '') === 'queued')
+            ? self::QUEUED_STALE_SECONDS : self::HEARTBEAT_STALE_SECONDS;
         if (in_array((string)($s['status'] ?? ''), ['queued','running'], true)
-            && $hb > 0 && ($now - $hb) < self::HEARTBEAT_STALE_SECONDS) return false;
+            && $hb > 0 && ($now - $hb) < $staleAfter) return false;
         if (in_array((string)($s['status'] ?? ''), ['queued','running','incomplete'], true)
-            && $hb > 0 && ($now - $hb) >= self::HEARTBEAT_STALE_SECONDS) return true;
+            && $hb > 0 && ($now - $hb) >= $staleAfter) return true;
         $last = (int)($s['last_attempt_ts'] ?? 0);
         return $last === 0 || ($now - $last) >= self::RETRY_COOLDOWN_SECONDS;
+    }
+    /** fix351: worker lock miltay hi running/heartbeat likhe —
+        queued rehna matlab worker start hi nahi hua, diagnostics
+        aur respawn logic dono saaf rehte hain. */
+    public static function markWorkerStarted(int $wsId, bool $warm): void {
+        if ($warm) { self::saveState($wsId, ['warm_running_ts' => time()]); return; }
+        self::saveState($wsId, ['status' => 'running', 'heartbeat_ts' => time(),
+            'date' => self::todayPkt()]);
     }
     /** fix336 throttled heartbeat — lambi reuse/materialize stage
         mein worker zinda nazar aaye, respawn na ho. */
@@ -310,10 +353,24 @@ final class DailyHomeService {
             }
             $php = PHP_BINARY !== '' ? PHP_BINARY : 'php';
             $log = APP_ROOT . '/storage/daily-home.log';
-            $cmd = escapeshellarg($php) . ' ' . escapeshellarg(APP_ROOT . '/bin/daily-home-fetch.php')
+            // fix351: nohup (Backup spawn jaisa) taake request/Apache
+            // child recycle worker ko na mare; exec result verify —
+            // pehle spawn fail bhi queued/heartbeat likh kar din bhar
+            // khamosh rehta tha.
+            $cmd = 'nohup ' . escapeshellarg($php) . ' ' . escapeshellarg(APP_ROOT . '/bin/daily-home-fetch.php')
                 . ' ' . escapeshellarg((string)$wsId) . ' ' . escapeshellarg((string)$userId) . ($warm ? ' --warm' : '')
                 . ' >> ' . escapeshellarg($log) . ' 2>&1 &';
+            if (!function_exists('exec')) {
+                self::diag('spawn failed: exec unavailable');
+                if (!$warm) self::saveState($wsId, ['status' => 'spawn_failed', 'heartbeat_ts' => 0, 'last_attempt_ts' => 0]);
+                return false;
+            }
             @exec($cmd, $out, $code);
+            self::diag('spawn ' . ($warm ? 'warm' : 'daily') . ' ws=' . $wsId . ' code=' . (int)$code);
+            if ((int)$code !== 0) {
+                if (!$warm) self::saveState($wsId, ['status' => 'spawn_failed', 'heartbeat_ts' => 0, 'last_attempt_ts' => 0]);
+                return false;
+            }
             return true;
         } catch (Throwable) { return false; }
     }
@@ -856,6 +913,14 @@ final class DailyHomeService {
             && (int)self::nowPkt($ts)->format('G') >= self::WINDOW_START_HOUR) return false;
         return ($now - (int)($s['warm_last_ts'] ?? 0)) >= self::WARM_COOLDOWN_SECONDS;
     }
+    /** fix351: warm daily ke rastay mein na aaye — 06:00 PKT ke
+        baad aaj ka bundle done na ho to warm foran rukay, lock
+        daily worker ke liye khaali ho. */
+    public static function warmMustYield(int $wsId, ?int $ts = null): bool {
+        $s = self::state($wsId);
+        return ($s['done_date'] ?? '') !== self::todayPkt($ts)
+            && (int)self::nowPkt($ts)->format('G') >= self::WINDOW_START_HOUR;
+    }
     public static function warmRun(int $wsId, int $userId = 0): array {
         self::saveState($wsId, ['warm_running_ts' => time()]); // fix336
         PoolService::seedPool($wsId); self::seedDailyAccounts($wsId);
@@ -871,6 +936,7 @@ final class DailyHomeService {
         // poora ho to fetch hi nahi, TikWM/Apify bacha.
         $ready = 0; $notReady = [];
         foreach ($cands as $username) {
+            if (self::warmMustYield($wsId)) break; // fix351
             if ($ready >= self::WARM_TARGET_READY) break;
             FeedService::clearAllProfilesCache();
             if (self::candidateItem($wsId, $username, $exclude, false) !== null) $ready++;
@@ -888,6 +954,10 @@ final class DailyHomeService {
             // Baar baar fail walay warm mein bhi aakhir mein hain;
             // queue sirf WARM_PER_RUN ki hai, dead par waqt zaya nahi.
             while ($queue !== []) {
+                if (self::warmMustYield($wsId)) { // fix351 daily pehle
+                    self::diag('warm yield: daily due, lock khaali');
+                    break;
+                }
                 $batch = array_splice($queue, 0, self::FETCH_PARALLEL);
                 self::fetchBatch($wsId, $userId, $batch, false);
                 foreach ($batch as $username) {
