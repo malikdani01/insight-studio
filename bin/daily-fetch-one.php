@@ -30,6 +30,7 @@ require __DIR__ . '/../src/FeedService.php';
 require __DIR__ . '/../src/FeedWarmupService.php';
 require __DIR__ . '/../src/InboxService.php';
 require __DIR__ . '/../src/PoolService.php';
+require __DIR__ . '/../src/UserApiKeys.php'; // fix353
 require __DIR__ . '/../src/FetchJobService.php';
 require __DIR__ . '/../src/Audit.php';
 set_time_limit(0);
@@ -39,7 +40,7 @@ try {
         exit(0);
     }
     $jobId = FetchJobService::create($wsId, $userId, $username,
-        'https://www.tiktok.com/@' . $username);
+        'https://www.tiktok.com/@' . $username, 'system'); // fix353
     FetchJobService::runJob($jobId);
     $job = FetchJobService::findAny($jobId);
     if (($job['status'] ?? '') === 'complete') {

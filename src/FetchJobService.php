@@ -115,7 +115,10 @@ final class FetchJobService {
     }
 
     /** fix352: attempts column purani live DB mein nahi hai —
-        idempotent lazy add (schema.sql nayi DB ke liye hai). */
+        idempotent lazy add (schema.sql nayi DB ke liye hai).
+        fix353: origin column bhi yahin — 'manual' (user ne fetch
+        kiya, usi ki keys/credits) ya 'system' (daily-15/pool/Home,
+        owner system keys). Purani queued rows default 'manual'. */
     private static function ensureAttemptsColumn(): void {
         static $done = false;
         if ($done) return;
@@ -126,16 +129,28 @@ final class FetchJobService {
             if ($cols !== [] && !in_array('attempts', $cols, true)) {
                 Database::pdo()->exec("ALTER TABLE fetch_jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0");
             }
+            if ($cols !== [] && !in_array('origin', $cols, true)) {
+                Database::pdo()->exec("ALTER TABLE fetch_jobs ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual'");
+            }
         } catch (Throwable) { /* column na bane to resume attempts 0 samjhega */ }
     }
 
     /** Create a queued job. Returns the job id. */
-    public static function create(int $wsId, int $userId, string $username, string $input): int {
+    public static function create(int $wsId, int $userId, string $username, string $input, string $origin = 'manual'): int {
         self::ensureAttemptsColumn();
-        $st = Database::pdo()->prepare(
-            'INSERT INTO fetch_jobs (workspace_id, user_id, username, input, status, stage, created_at, updated_at, heartbeat_at)
-             VALUES (?,?,?,?,?,?,datetime(\'now\'),datetime(\'now\'),datetime(\'now\'))');
-        $st->execute([$wsId, $userId, $username, $input, 'queued', 'queued']);
+        $origin = $origin === 'system' ? 'system' : 'manual'; // fix353
+        try {
+            $st = Database::pdo()->prepare(
+                'INSERT INTO fetch_jobs (workspace_id, user_id, username, input, status, stage, origin, created_at, updated_at, heartbeat_at)
+                 VALUES (?,?,?,?,?,?,?,datetime(\'now\'),datetime(\'now\'),datetime(\'now\'))');
+            $st->execute([$wsId, $userId, $username, $input, 'queued', 'queued', $origin]);
+        } catch (Throwable) {
+            // origin column na ban saka ho to purana insert (job na ruke).
+            $st = Database::pdo()->prepare(
+                'INSERT INTO fetch_jobs (workspace_id, user_id, username, input, status, stage, created_at, updated_at, heartbeat_at)
+                 VALUES (?,?,?,?,?,?,datetime(\'now\'),datetime(\'now\'),datetime(\'now\'))');
+            $st->execute([$wsId, $userId, $username, $input, 'queued', 'queued']);
+        }
         return (int)Database::pdo()->lastInsertId();
     }
 
@@ -300,6 +315,9 @@ final class FetchJobService {
         if ($code === '') return '';
         if ($code === 'not_configured') {
             return 'Profile fetch is not configured. Set the key in Admin Panel → Apify settings, or as APIFY_API_KEY / APIFY_ACTOR_ID environment variables.';
+        }
+        if ($code === 'api_keys_required') {
+            return 'Pehle apni Apify aur Gemini API keys add karein — profile fetch/refresh ke liye dono lazmi hain. Profile page par pencil (Fetch new profile) khol kar Add key se add karein.';
         }
         if ($code === 'invalid_profile') {
             return 'That does not look like a TikTok username or profile link — check it and try again.';
@@ -659,12 +677,28 @@ final class FetchJobService {
             // (yt-dlp ke andar retries 2 pehle se hain), warm-up/
             // shuffle nahi. Own/manual fetch bilkul waisa hi hai.
             $daily = $isPool && getenv('INSIGHT_DAILY_FETCH') === '1';
-            // fix341: manual profile fetch/refresh job banane walay
-            // user ki APNI Apify key use kare (add ki ho to). Pool /
-            // daily-15 system kaam hai — wahan context kabhi set
-            // nahi hota, global system keys hi chalti hain.
-            if (!$isPool && class_exists('UserApiKeys')) {
-                UserApiKeys::useContext($wsId, (int)($job['user_id'] ?? 0));
+            // fix353: MANUAL job (user ne pencil se fetch/refresh
+            // kiya — pool-list wala username ho tab bhi) banane walay
+            // user ke context mein chalta hai: non-owner strict
+            // own-only, owner system keys. SYSTEM job (daily-15/
+            // pool/Home replenish) par context kabhi set nahi hota,
+            // owner system keys hi chalti hain — editor ke Home
+            // kholne se us ki quota system kaam mein nahi lagti.
+            $isSystemJob = (string)($job['origin'] ?? 'manual') === 'system' || $daily;
+            if (!$isSystemJob && class_exists('UserApiKeys')) {
+                $jobUid = (int)($job['user_id'] ?? 0);
+                UserApiKeys::useContext($wsId, $jobUid);
+                // Defense-in-depth gate: route pehle hi rokta hai,
+                // lekin job kisi aur raaste se bana ho / keys baad
+                // mein gayab hon to Apify call se PEHLE ruk jao —
+                // owner credits par kabhi fetch nahi.
+                $keyErr = UserApiKeys::requiredError($wsId, $jobUid,
+                    UserApiKeys::roleOf($wsId, $jobUid));
+                if ($keyErr !== null) {
+                    self::fail($jobId, 'api_keys_required');
+                    UserApiKeys::clearContext();
+                    return;
+                }
             }
             self::progress($jobId, 'fetching', 0, 0, 0);
             // fix270: daily pool pehle FREE TikWM, phir capped light

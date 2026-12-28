@@ -36,6 +36,7 @@ require __DIR__ . '/../src/FeedService.php';
 require __DIR__ . '/../src/FeedWarmupService.php';
 require __DIR__ . '/../src/InboxService.php';
 require __DIR__ . '/../src/PoolService.php';
+require __DIR__ . '/../src/UserApiKeys.php'; // fix353
 require __DIR__ . '/../src/FetchJobService.php';
 require __DIR__ . '/../src/HomeLinksService.php';
 set_time_limit(0);

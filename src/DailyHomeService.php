@@ -612,7 +612,7 @@ final class DailyHomeService {
         try {
             if (FetchJobService::hasLiveJob($wsId, $username)) return false;
             $jobId = FetchJobService::create($wsId, $userId, $username,
-                'https://www.tiktok.com/@' . $username);
+                'https://www.tiktok.com/@' . $username, 'system'); // fix353
             FetchJobService::runJob($jobId);
             $job = FetchJobService::findAny($jobId);
             if (($job['status'] ?? '') === 'complete') {

@@ -418,7 +418,7 @@ if (!$wid) { http_response_code(403); echo 'Your account has no workspace. Conta
 $ws = Database::pdo()->query('SELECT * FROM workspaces WHERE id=' . (int)$wid)->fetch();
 // fix341: is request mein Apify/Gemini pehle is user ki apni added
 // key use karein (ho to), warna system settings/env — purana order.
-UserApiKeys::useContext((int)$wid, (int)$user['id']);
+UserApiKeys::useContext((int)$wid, (int)$user['id'], Auth::role()); // fix353: non-owner strict own-only
 
 // fix198: maintenance mode — user panel band, Studio Panel/settings
 // aur admin hamesha khule taake admin wapas ON kar sake.
@@ -668,6 +668,10 @@ if ($path === '/boards/fetch' && $method === 'POST') {
     admin_action_gate('fetch_enabled', '/boards/new');
     Auth::requireRole(['owner', 'admin', 'editor']);
     Csrf::requireValid();
+    // fix353: single-video fetch bhi apni keys se hi — non-owner ne
+    // dono keys add na ki hon to owner credits par fetch nahi hoga.
+    $keyErr = UserApiKeys::requiredError((int)$wid, (int)$user['id'], Auth::role());
+    if ($keyErr !== null) { flash('err', $keyErr); redirect('/boards/new'); }
     $url = trim($_POST['tiktok_url'] ?? '');
     $res = (new TikTokApifyProvider())->fetchPost($url);
     if (!$res['ok']) {

@@ -413,7 +413,8 @@ CREATE TABLE IF NOT EXISTS fetch_jobs (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   heartbeat_at TEXT,
-  attempts INTEGER NOT NULL DEFAULT 0
+  attempts INTEGER NOT NULL DEFAULT 0,
+  origin TEXT NOT NULL DEFAULT 'manual'
 );
 CREATE TABLE IF NOT EXISTS feed_pool (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -28,6 +28,7 @@ require __DIR__ . '/../src/ProfileService.php';
 require __DIR__ . '/../src/FeedService.php';
 require __DIR__ . '/../src/InboxService.php';
 require __DIR__ . '/../src/PoolService.php';
+require __DIR__ . '/../src/UserApiKeys.php'; // fix353
 require __DIR__ . '/../src/FetchJobService.php';
 require __DIR__ . '/../src/FeedWarmupService.php';
 // (Backup.php is already loaded by config.php — never require it again

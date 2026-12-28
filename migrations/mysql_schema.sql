@@ -344,6 +344,7 @@ CREATE TABLE IF NOT EXISTS fetch_jobs (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   heartbeat_at TIMESTAMP NULL,
   attempts INT NOT NULL DEFAULT 0,
+  origin VARCHAR(16) NOT NULL DEFAULT 'manual',
   INDEX idx_fetch_jobs_ws (workspace_id, status, created_at),
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -558,7 +558,7 @@ final class PoolService {
         $ids = [];
         foreach (self::missingProfileAccounts($wsId) as $username) {
             if (FetchJobService::hasLiveJob($wsId, $username)) continue;
-            $ids[] = FetchJobService::create($wsId, $userId, $username, 'https://www.tiktok.com/@' . $username);
+            $ids[] = FetchJobService::create($wsId, $userId, $username, 'https://www.tiktok.com/@' . $username, 'system'); // fix353
         }
         return $ids;
     }

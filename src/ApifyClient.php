@@ -53,6 +53,10 @@ final class ApifyClient {
         if (class_exists('UserApiKeys')) {
             $own = UserApiKeys::contextKey('apify');
             if ($own !== '') return $own;
+            // fix353: non-owner context mein apni key na ho to owner
+            // ki system key par fallback NAHI — khaali key, taake us
+            // ke credits kabhi na katein. Owner/admin par ye nahi.
+            if (UserApiKeys::contextStrictOwnOnly()) return '';
         }
         $db = Settings::get('apify_api_key');
         if ($db !== '') return $db;
@@ -69,6 +73,7 @@ final class ApifyClient {
     /** Where the effective key comes from: 'database' | 'env' | 'none'. */
     public static function apiKeySource(): string {
         if (class_exists('UserApiKeys') && UserApiKeys::contextKey('apify') !== '') return 'user';
+        if (class_exists('UserApiKeys') && UserApiKeys::contextStrictOwnOnly()) return 'none'; // fix353
         if (Settings::get('apify_api_key') !== '') return 'database';
         if (APIFY_API_KEY !== '') return 'env';
         return 'none';

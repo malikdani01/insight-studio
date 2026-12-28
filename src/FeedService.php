@@ -556,7 +556,7 @@ final class FeedService {
                     if (count($live) >= $need) break;
                     $u = strtolower((string)$username);
                     if (isset($live[$u]) || isset($recentFail[$u])) continue;
-                    FetchJobService::create($wsId, $uid, $u, 'https://www.tiktok.com/@' . $u);
+                    FetchJobService::create($wsId, $uid, $u, 'https://www.tiktok.com/@' . $u, 'system'); // fix353
                     $live[$u] = true;
                     $queued++;
                 }

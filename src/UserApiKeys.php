@@ -1,5 +1,10 @@
 <?php
 declare(strict_types=1);
+// fix353: non-owner (editor/viewer — jis ko key di gayi) ka context
+// STRICT hai: apni key na ho to Apify/Gemini ko koi key nahi milti,
+// owner ki system key par fallback BILKUL nahi — us ke credits kabhi
+// nahi kat sakte. Owner/admin strict nahi: unhein alag se key add
+// nahi karni, system keys hi chalti hain (apni add ki ho to wo pehle).
 // fix341: har user ki APNI Apify + Gemini API keys (second-image wala
 // system). Nayi access key se login karne walay (editor/viewer) ko
 // profile fetch/refresh se pehle dono keys add karna lazmi hai, taake
@@ -23,19 +28,48 @@ final class UserApiKeys {
         rehta hai, kisi user ki quota kabhi system kaam mein nahi). */
     private static ?int $ctxWid = null;
     private static ?int $ctxUid = null;
+    private static bool $ctxStrict = false;
 
-    public static function useContext(?int $wid, ?int $uid): void {
+    /**
+     * $role null ho (fetch worker — session nahi) to role DB se
+     * workspace_members se parha jata hai. Owner/admin = system keys
+     * allowed; baaki sab (editor/viewer/unknown) = strict own-only.
+     */
+    public static function useContext(?int $wid, ?int $uid, ?string $role = null): void {
         self::$ctxWid = ($wid !== null && $wid > 0) ? $wid : null;
         self::$ctxUid = ($uid !== null && $uid > 0) ? $uid : null;
         if (self::$ctxWid === null || self::$ctxUid === null) {
             self::$ctxWid = null;
             self::$ctxUid = null;
+            self::$ctxStrict = false;
+            return;
         }
+        if ($role === null) $role = self::roleOf(self::$ctxWid, self::$ctxUid);
+        self::$ctxStrict = !in_array($role, ['owner', 'admin'], true);
     }
 
     public static function clearContext(): void {
         self::$ctxWid = null;
         self::$ctxUid = null;
+        self::$ctxStrict = false;
+    }
+
+    /** fix353: true = is context mein sirf user ki apni key chalegi,
+        owner/system key fallback band hai (credits hifazat). */
+    public static function contextStrictOwnOnly(): bool {
+        return self::$ctxWid !== null && self::$ctxUid !== null && self::$ctxStrict;
+    }
+
+    public static function roleOf(int $wid, int $uid): ?string {
+        try {
+            $st = Database::pdo()->prepare(
+                'SELECT role FROM workspace_members WHERE workspace_id=? AND user_id=?');
+            $st->execute([$wid, $uid]);
+            $r = $st->fetchColumn();
+            return $r === false ? null : (string)$r;
+        } catch (Throwable) {
+            return null; // unknown = strict (owner credits safe side)
+        }
     }
 
     public static function ensure(): void {
