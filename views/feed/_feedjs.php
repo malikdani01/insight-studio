@@ -41,6 +41,41 @@
   var csrf = document.getElementById('tk-csrf');
   var items = Array.prototype.slice.call(list.querySelectorAll('.tk-item'));
   if (items.length === 0) return;
+  // fix355: app restart (naya session) par Home/Friends order lazmi
+  // change — SW cached HTML wahi purana order de to bhi. Session ke
+  // andar Home<->Friends wahi order; pichli open ke first 3
+  // localStorage se avoid. Daily set wahi, sirf order shuffle.
+  (function () {
+    if (items.length < 2) return;
+    var keyOf = function (el) { return el.dataset.tkVid ? 'v:' + el.dataset.tkVid : el.dataset.tkProfile + ':' + el.dataset.tkIndex; };
+    var sessionOrder = null, prevFirst = [];
+    try { sessionOrder = JSON.parse(sessionStorage.getItem('fx355-open-order') || 'null'); } catch (e) {}
+    try { prevFirst = JSON.parse(localStorage.getItem('fx355-prev-first') || '[]'); } catch (e) {}
+    var els = items.slice();
+    if (Array.isArray(sessionOrder) && sessionOrder.length === els.length) {
+      var by = {}; els.forEach(function (el) { by[keyOf(el)] = el; });
+      var sorted = sessionOrder.map(function (k) { return by[k]; }).filter(Boolean);
+      if (sorted.length === els.length) els = sorted;
+    } else {
+      var ready = els.filter(function (el) { return (el.getAttribute('data-tk-local') || '') !== ''; });
+      var rest = els.filter(function (el) { return (el.getAttribute('data-tk-local') || '') === ''; });
+      [ready, rest].forEach(function (a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } });
+      var first = [], poolRest = [];
+      ready.forEach(function (el) { if (first.length < 2 && prevFirst.indexOf(keyOf(el)) === -1) first.push(el); else poolRest.push(el); });
+      while (first.length < Math.min(2, els.length) && poolRest.length) first.push(poolRest.shift());
+      var tail = poolRest.concat(rest);
+      for (var i2 = tail.length - 1; i2 > 0; i2--) { var j2 = Math.floor(Math.random() * (i2 + 1)); var t2 = tail[i2]; tail[i2] = tail[j2]; tail[j2] = t2; }
+      els = first.concat(tail);
+      try { sessionStorage.setItem('fx355-open-order', JSON.stringify(els.map(keyOf))); } catch (e) {}
+      try { localStorage.setItem('fx355-prev-first', JSON.stringify(els.slice(0, 3).map(keyOf))); } catch (e) {}
+    }
+    els.forEach(function (el, i) {
+      list.appendChild(el);
+      var cover = el.querySelector('.tk-cover-blur');
+      if (cover && i < 2) { cover.loading = 'eager'; cover.fetchPriority = 'high'; }
+    });
+    items = els;
+  })();
 
   // fix34 (2026-12-08): the sibling prefetch is REMOVED (it was the
   // "instant" 2026-12-07 prefetch-sibling IIFE). CDP proof on the test
@@ -1005,7 +1040,7 @@
     if (readyAt > 0) els = els.slice(readyAt).concat(els.slice(0, readyAt));
     els.forEach(function (el) { list.appendChild(el); });
     items = els;
-    try { sessionStorage.setItem('fx142-feed-order', JSON.stringify(els.map(function (el) { return el.dataset.tkProfile + ':' + el.dataset.tkIndex; }))); } catch (e) {}
+    try { sessionStorage.setItem('fx142-feed-order', JSON.stringify(els.map(function (el) { return el.dataset.tkProfile + ':' + el.dataset.tkIndex; }))); sessionStorage.setItem('fx355-open-order', JSON.stringify(els.map(function (el) { return el.dataset.tkVid ? 'v:' + el.dataset.tkVid : el.dataset.tkProfile + ':' + el.dataset.tkIndex; }))); localStorage.setItem('fx355-prev-first', JSON.stringify(els.slice(0, 3).map(function (el) { return el.dataset.tkVid ? 'v:' + el.dataset.tkVid : el.dataset.tkProfile + ':' + el.dataset.tkIndex; }))); } catch (e) {}
     list.scrollTop = 0;
     if (active && active !== els[0]) { var av = videoOf(active); if (av) av.pause(); active = null; }
     primeItem(els[0]); primeItem(els[1]);

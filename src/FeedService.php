@@ -1114,14 +1114,38 @@ final class FeedService {
             }
             if(count($sorted)===count($items)) $items=$sorted;
         } elseif ($shuffle) {
-            $before=array_map(fn($it)=>(int)($it['profile_id']??0).':'.(int)($it['video_index']??0),$items);
+            // fix355: har app open pehli videos lazmi alag. Pehle shuffle
+            // ke BAAD ready-rotation wahi ready video first le aata tha,
+            // avoidFirst bekaar ho jata tha. Ab ready/local pool pehle
+            // shuffle, first 2 usi pool se aur pichli open ke first 3
+            // se alag; baqi sab shuffle. Daily set wahi, sirf order.
             $keyOf=static fn($it)=>(string)($it['video_id']??'')!==''?'v:'.(string)$it['video_id']:((string)($it['video_url']??'')!==''?'u:'.(string)$it['video_url']:(int)($it['profile_id']??0).':'.(int)($it['video_index']??0));
-            for($try=0;$try<40;$try++){ shuffle($items);
-                $after=array_map(fn($it)=>(int)($it['profile_id']??0).':'.(int)($it['video_index']??0),$items);
-                // fix270: har app open first+second pichli open se different
-                $firstKeys=array_map($keyOf,array_slice($items,0,2));
-                if($after!==$before && array_intersect($firstKeys,$avoidFirstKeys)===[]) break;
+            $isReady=static fn($it)=>(string)($it['local_path']??'')!=='' && (string)($it['cover']??'')!==''
+                && ((string)($it['music_cover_path']??'')!=='' || (string)($it['music_cover']??'')!=='');
+            $ready=array_values(array_filter($items,$isReady));
+            $local=array_values(array_filter($items,fn($it)=>!$isReady($it) && (string)($it['local_path']??'')!==''));
+            $rest=array_values(array_filter($items,fn($it)=>(string)($it['local_path']??'')===''));
+            shuffle($ready); shuffle($local); shuffle($rest);
+            $pool=array_merge($ready,$local);
+            $avoid=array_flip(array_map('strval',$avoidFirstKeys));
+            $first=[]; $poolRest=[];
+            foreach($pool as $it){
+                if(count($first)<2 && !isset($avoid[$keyOf($it)])) $first[]=$it; else $poolRest[]=$it;
             }
+            // Pool chhota ho to avoid wale bhi chalenge, warna first khali.
+            while(count($first)<min(2,count($items)) && $poolRest!==[]) $first[]=array_shift($poolRest);
+            $tail=array_merge($poolRest,$rest); shuffle($tail);
+            // First 2 ke baad pichli wali bhi foran na aayein agar mumkin.
+            if(count($tail)>2){
+                $head=array_slice($tail,0,2); $body=array_slice($tail,2);
+                foreach($head as $i=>$it){
+                    if(!isset($avoid[$keyOf($it)])) continue;
+                    foreach($body as $j=>$cand){ if(!isset($avoid[$keyOf($cand)])){ $head[$i]=$cand; $body[$j]=$it; break; } }
+                }
+                $tail=array_merge($head,$body);
+            }
+            $items=array_values(array_merge($first,$tail));
+            return $items; // rotation nahi — wahi repeat ki wajah thi
         }
         $readyAt=-1; $localAt=-1;
         foreach($items as $i=>$it){

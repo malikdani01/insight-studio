@@ -1666,9 +1666,14 @@ if ($path === '/home' && $method === 'GET') {
         return FeedService::feedItems($wid, $tab === 'following' ? 'friends' : 'home');
     })();
     $isPin = $tab !== 'following' && preg_match('/^\d+:\d+$/', (string)($_GET['pin'] ?? ''));
+    // fix355: pichli open ke first 3 persistent cookie mein bhi —
+    // app band karke kholne par PHP session mar jaye to bhi repeat nahi.
     $fx270PrevFirst = is_array($_SESSION['fx270_prev_first'] ?? null) ? $_SESSION['fx270_prev_first'] : [];
+    $fx355Cookie = json_decode((string)($_COOKIE['fx355_prev_first'] ?? ''), true);
+    if (is_array($fx355Cookie)) $fx270PrevFirst = array_values(array_unique(array_merge($fx270PrevFirst, array_map('strval', $fx355Cookie))));
     $homeItems = FeedService::orderForOpen($homeItems, null, !$isPin, $isPin ? [] : $fx270PrevFirst);
-    $_SESSION['fx270_prev_first'] = array_map(fn($it) => (string)($it['video_id'] ?? '') !== '' ? 'v:' . (string)$it['video_id'] : ((string)($it['video_url'] ?? '') !== '' ? 'u:' . (string)$it['video_url'] : (int)($it['profile_id'] ?? 0) . ':' . (int)($it['video_index'] ?? 0)), array_slice($homeItems, 0, 2));
+    $_SESSION['fx270_prev_first'] = array_map(fn($it) => (string)($it['video_id'] ?? '') !== '' ? 'v:' . (string)$it['video_id'] : ((string)($it['video_url'] ?? '') !== '' ? 'u:' . (string)$it['video_url'] : (int)($it['profile_id'] ?? 0) . ':' . (int)($it['video_index'] ?? 0)), array_slice($homeItems, 0, 3));
+    if (!$isPin && !headers_sent()) setcookie('fx355_prev_first', json_encode($_SESSION['fx270_prev_first']), ['expires' => time() + 30 * 86400, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
     // fix259: session order video key se — Friends Home wala hi
     // set/order dikhaye, profile remap par bhi.
     $_SESSION['fx142_feed_order'] = array_map(
