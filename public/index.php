@@ -970,6 +970,12 @@ if ($path === '/profiles/generate' && $method === 'POST') {
                 'pencil popup generate replaced profile ' . $replaceId . '; deleted [' . implode(',', $rep['deleted']) . '], files ' . (int)$rep['files_deleted']);
         } catch (Throwable $e) { error_log('fix125 replace failed: ' . $e->getMessage()); }
     }
+    // fix354: fetch/generate hui profile hi own/main hai — Profile
+    // nav wahi kholega, Home par uski videos kabhi nahi aayengi.
+    FeedService::markOwnProfile($wid, $id);
+    if ($replaceId > 0 && $replaceId !== $id && AdminControl::text('main_profile_id') === (string)$replaceId) {
+        Settings::set('admin_main_profile_id', (string)$id);
+    }
     FeedService::invalidateToday($wid);
     if ($ajax) { header('Content-Type: application/json'); echo json_encode(['ok' => true, 'profile_id' => $id, 'redirect' => '/profiles/' . $id]); exit; }
     Audit::log($wid, (int)$user['id'], 'profile.create', 'profile', $id,

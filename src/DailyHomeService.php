@@ -378,6 +378,13 @@ final class DailyHomeService {
         workspace holding the own fetched profile, else first. */
     public static function canonicalWorkspaceId(): int {
         try {
+            // fix354: own profile badal gayi ho to usi workspace mein
+            // daily set jaye (own_profile_id setting pehle).
+            $st = Database::pdo()->query(
+                "SELECT p.workspace_id FROM settings s JOIN profiles p ON p.id = CAST(s.value AS INTEGER)
+                 WHERE s.key LIKE 'own_profile_id_%' ORDER BY p.id DESC LIMIT 1");
+            $id = (int)($st->fetchColumn() ?: 0);
+            if ($id > 0) return $id;
             $st = Database::pdo()->query(
                 "SELECT workspace_id FROM profiles WHERE LOWER(username)='vaultclips9' ORDER BY id DESC LIMIT 1");
             $id = (int)($st->fetchColumn() ?: 0);

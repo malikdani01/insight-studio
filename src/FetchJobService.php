@@ -503,7 +503,7 @@ final class FetchJobService {
                 "UPDATE fetch_jobs SET heartbeat_at=datetime('now') WHERE id=? AND status='queued'")
                 ->execute([(int)$job['id']]);
             $username = (string)($job['username'] ?? '');
-            if ($username !== '' && strcasecmp($username, 'vaultclips9') !== 0 && self::isPoolAccount($wsId, $username)) {
+            if ($username !== '' && !FeedService::isOwnUsername($wsId, $username) && self::isPoolAccount($wsId, $username)) {
                 self::spawnPoolWorker($wsId);
             } else {
                 self::spawnWorker((int)$job['id']);
@@ -663,7 +663,7 @@ final class FetchJobService {
             // Apify cap/config fail ho to FREE TikWM se profile
             // banta hai, taake Home videos har haal mein load hon.
             // Own/manual profile full fix217 pipeline par rehta hai.
-            $isPool = $username !== '' && strcasecmp($username, 'vaultclips9') !== 0
+            $isPool = $username !== '' && !FeedService::isOwnUsername($wsId, $username)
                 && self::isPoolAccount($wsId, $username);
             // fix279: daily-15 worker ka halka mode (env se). Dec26
             // 08:20 tak sirf 11/15 thay: har account par TikWM fail ->

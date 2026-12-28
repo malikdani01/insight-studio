@@ -50,7 +50,53 @@ final class FeedService {
     /** fix257: topUp heal ne set badla ho to ensureAlwaysReady backup
         request kare (persisted set + playable files backup mein jayen). */
     private static bool $lastHealChanged = false;
-    public static function clearAllProfilesCache(): void { self::$allCache = []; }
+    /** fix354: resolved own profile per workspace (id+username) —
+        own ab sirf vaultclips9 nahi: pencil se jo profile fetch/
+        generate ho wahi own/main hai, Home par uski videos kabhi
+        nahi, Profile nav wahi kholta hai. */
+    private static array $ownCache = [];
+    public static function clearAllProfilesCache(): void { self::$allCache = []; self::$ownCache = []; }
+
+    /** Pool/daily account usernames (lowercase set) — ye Home ke
+        hain, own profile kabhi nahi (jab tak user khud fetch karke
+        own mark na kare). */
+    public static function poolUsernameSet(int $wsId): array {
+        $set = [];
+        foreach (PoolService::ACCOUNTS as [$u]) $set[strtolower((string)$u)] = true;
+        try {
+            $st = Database::pdo()->prepare('SELECT username FROM feed_pool WHERE workspace_id=?');
+            $st->execute([$wsId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $set[strtolower(trim((string)$u))] = true;
+        } catch (Throwable) {}
+        return $set;
+    }
+
+    private static function ownSettingId(int $wsId): int {
+        try { return (int)Settings::get('own_profile_id_' . $wsId, '0'); }
+        catch (Throwable) { return 0; }
+    }
+
+    /** fix354: fetched/generated profile ko is workspace ki own/
+        main profile mark karo (per-workspace setting) + Home se
+        bahar (include_home/friends false) taake heal/picker uski
+        videos Home set mein kabhi na dalein. */
+    public static function markOwnProfile(int $wsId, int $profileId): void {
+        if ($wsId <= 0 || $profileId <= 0) return;
+        try { Settings::set('own_profile_id_' . $wsId, (string)$profileId); } catch (Throwable) {}
+        try { self::saveProfileSettings($wsId, $profileId, false, false, 'followed'); } catch (Throwable) {}
+        unset(self::$ownCache[$wsId]);
+        self::clearAllProfilesCache();
+    }
+
+    /** fix354: ye username/profile is workspace ki own hai? */
+    public static function isOwnUsername(int $wsId, string $username, int $profileId = 0): bool {
+        $u = strtolower(trim($username));
+        if ($u === 'vaultclips9') return true;
+        $own = self::ownProfile($wsId);
+        if ($own === null) return false;
+        if ($profileId > 0 && (int)($own['id'] ?? 0) === $profileId) return true;
+        return $u !== '' && $u === strtolower(trim((string)($own['username'] ?? '')));
+    }
 
     /** fix254: read-path cache/heal writes best-effort hain —
         asal logic Database::bestEffortWrite mein hai (PoolService
@@ -83,28 +129,46 @@ final class FeedService {
         return $rows;
     }
 
-    /** The user's own profile: the NEWEST vaultclips9 row, else the first profile.
-        fix55 (2026-12-08): Generate supersedes older duplicates, so the
-        latest row is the canonical one — the nav Profile link must
-        follow the newest Generate, not the oldest row (which may be a
-        board-kept older duplicate). allProfiles is id ASC, so the last
-        vaultclips9 match wins. */
+    /** The user's own profile (fix354): pencil se fetch/generate
+        ki hui profile hi own/main hai — per-workspace setting
+        (markOwnProfile) pehle, phir Admin main select, phir newest
+        vaultclips9, phir newest NON-pool profile (live heal: fix354
+        se pehle fetch hui profile, maslan moviesworld027, setting
+        ke baghair bhi own pehchani jaye), warna pehli profile.
+        Pehle sirf vaultclips9 own tha: naya username fetch karne
+        par Profile page khaali/fetch-form aur uski videos Home
+        heal candidates ban jati theen. */
     public static function ownProfile(int $wsId): ?array {
         $all = self::allProfiles($wsId);
         if ($all === []) return null;
-        // fix198: Admin Panel main profile select — set ho to wahi
-        // main profile (nav/avatar/Inbox Create), warna auto rule.
-        if (class_exists('AdminControl')) {
+        // Cache sirf tab jab profile rows wahi hon (count+newest id) —
+        // isi process mein naya profile insert ho to stale own nahi.
+        $sig = count($all) . ':' . (int)$all[count($all) - 1]['id'];
+        if ((self::$ownCache[$wsId]['sig'] ?? '') === $sig) return self::$ownCache[$wsId]['own'];
+        $byId = [];
+        foreach ($all as $p) $byId[(int)$p['id']] = $p;
+        $own = null;
+        $settingId = self::ownSettingId($wsId);
+        if ($settingId > 0 && isset($byId[$settingId])) $own = $byId[$settingId];
+        if ($own === null && class_exists('AdminControl')) {
             $mainId = (int)AdminControl::text('main_profile_id');
-            if ($mainId > 0) {
-                foreach ($all as $p) if ((int)$p['id'] === $mainId) return $p;
+            if ($mainId > 0 && isset($byId[$mainId])) $own = $byId[$mainId];
+        }
+        if ($own === null) {
+            foreach ($all as $p) {
+                if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) $own = $p;
             }
         }
-        $own = null;
-        foreach ($all as $p) {
-            if (strcasecmp((string)($p['username'] ?? ''), 'vaultclips9') === 0) $own = $p;
+        if ($own === null) {
+            $pool = self::poolUsernameSet($wsId);
+            foreach (array_reverse($all) as $p) {
+                $u = strtolower(trim((string)($p['username'] ?? '')));
+                if ($u !== '' && !isset($pool[$u])) { $own = $p; break; }
+            }
         }
-        return $own ?? $all[0];
+        $own ??= $all[0];
+        self::$ownCache[$wsId] = ['sig' => $sig, 'own' => $own];
+        return $own;
     }
 
     /** fix252: Profile nav redirect root. Nav ka Profile href render
@@ -126,6 +190,13 @@ final class FeedService {
             // Home/Friends/Inbox request par bulata hai — profiles
             // decode wala heavy path sirf missing ho tab).
             $pdo0 = Database::pdo();
+            // fix354: pencil-fetched own profile (setting) pehle.
+            $settingId = self::ownSettingId($wsId);
+            if ($settingId > 0) {
+                $st = $pdo0->prepare('SELECT id FROM profiles WHERE workspace_id=? AND id=? LIMIT 1');
+                $st->execute([$wsId, $settingId]);
+                if ((int)($st->fetchColumn() ?: 0) > 0) return ['id' => $settingId];
+            }
             if (class_exists('AdminControl')) {
                 $mainId = (int)AdminControl::text('main_profile_id');
                 if ($mainId > 0) {
@@ -140,6 +211,20 @@ final class FeedService {
             $st->execute([$wsId]);
             $ownId = (int)($st->fetchColumn() ?: 0);
             if ($ownId > 0) return ['id' => $ownId];
+            // fix354 live heal: vaultclips9 replace ho chuki ho aur
+            // nayi fetched profile (non-pool, newest) maujood ho to
+            // wahi own hai — usay mark karke Profile wahi khole,
+            // fetch form nahi.
+            $pool = self::poolUsernameSet($wsId);
+            $st = $pdo0->prepare('SELECT id, username FROM profiles WHERE workspace_id=? ORDER BY id DESC');
+            $st->execute([$wsId]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $u = strtolower(trim((string)($r['username'] ?? '')));
+                if ($u !== '' && !isset($pool[$u])) {
+                    self::markOwnProfile($wsId, (int)$r['id']);
+                    return ['id' => (int)$r['id']];
+                }
+            }
             $own = null;
             // Doosre workspaces mein newest vaultclips9 row dhoondo.
             $pdo = Database::pdo();
@@ -256,14 +341,18 @@ final class FeedService {
         return $map;
     }
 
-    private static function readyPayloadItems(string $payload): array {
+    private static function readyPayloadItems(string $payload, int $wsId = 0): array {
         $items = json_decode($payload, true);
         if (!is_array($items)) return [];
         $out = [];
         foreach ($items as $it) {
             if (!is_array($it)) continue;
             $u = strtolower(trim((string)($it['author_username'] ?? '')));
+            // fix354: own profile ki videos Home/Friends par kabhi
+            // nahi — stored set/day mein aa gayi hon to yahin drop
+            // (sanitize/heal phir daily pool se bharta hai).
             if ($u === '' || $u === 'vaultclips9') continue;
+            if ($wsId > 0 && self::isOwnUsername($wsId, $u, (int)($it['profile_id'] ?? 0))) continue;
             if (!empty($it['is_photo'])) continue; // fix257: Home/Friends sirf playable videos, images bilkul nahi
             $hasPlayable = (string)($it['video_id'] ?? '') !== ''
                 || (string)($it['video_url'] ?? '') !== ''
@@ -279,8 +368,8 @@ final class FeedService {
         playable, non-own, deduped items count hote hain. Malformed/
         placeholder 10-item payload pehle ensure ko "full" lagta tha,
         buildDay empty deta tha aur Home/Friends khaali rehte thay. */
-    private static function usableHomeItems(array $items): array {
-        return self::readyPayloadItems((string)json_encode(array_values($items)));
+    private static function usableHomeItems(array $items, int $wsId = 0): array {
+        return self::readyPayloadItems((string)json_encode(array_values($items)), $wsId);
     }
 
     private static function bestStoredHomeItems(int $wsId): array {
@@ -290,7 +379,7 @@ final class FeedService {
                 'SELECT payload FROM feed_home_sets WHERE workspace_id=? ORDER BY set_start DESC, id DESC');
             $st->execute([$wsId]);
             foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $payload) {
-                $items = self::readyPayloadItems((string)$payload);
+                $items = self::readyPayloadItems((string)$payload, $wsId);
                 if (count($items) > count($best)) $best = $items;
                 if (count($best) >= self::HOME_SET_COUNT) return $best;
             }
@@ -298,7 +387,7 @@ final class FeedService {
                 'SELECT payload FROM feed_days WHERE workspace_id=? ORDER BY day DESC, id DESC');
             $st->execute([$wsId]);
             foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $payload) {
-                $items = self::readyPayloadItems((string)$payload);
+                $items = self::readyPayloadItems((string)$payload, $wsId);
                 if (count($items) > count($best)) $best = $items;
                 if (count($best) >= self::HOME_SET_COUNT) break;
             }
@@ -318,7 +407,7 @@ final class FeedService {
         $end = date('Y-m-d', strtotime($day . ' +' . (self::HOME_SET_DAYS - 1) . ' days'));
         $active = self::homeSetRowFor($wsId, $day);
         if ($active !== null) {
-            if (count(self::usableHomeItems(is_array($active['items'] ?? null) ? $active['items'] : [])) >= count($items)) return false;
+            if (count(self::usableHomeItems(is_array($active['items'] ?? null) ? $active['items'] : [], $wsId)) >= count($items)) return false;
             $pdo->prepare('UPDATE feed_home_sets SET set_end=?, accounts=?, payload=? WHERE id=?')
                 ->execute([$end, json_encode($accounts), json_encode(array_values($items)), (int)$active['id']]);
         } else {
@@ -342,7 +431,7 @@ final class FeedService {
         0 par purana set untouched rehta hai. */
     public static function replaceHomeSet(int $wsId, array $items, ?string $day = null): int {
         $day ??= date('Y-m-d');
-        $items = array_slice(self::usableHomeItems($items), 0, self::HOME_SET_COUNT);
+        $items = array_slice(self::usableHomeItems($items, $wsId), 0, self::HOME_SET_COUNT);
         if ($items === []) return 0;
         $accounts = [];
         foreach ($items as $it) {
@@ -614,7 +703,7 @@ final class FeedService {
                     // ready-cache 1-unplayable ko ready nahi keh sakta.
                     $fastSet = self::activeHomeSet($wsId, $day);
                     $fastItems = $fastSet === null ? [] : self::refreshLocalPaths($wsId,
-                        self::usableHomeItems(is_array($fastSet['items'] ?? null) ? $fastSet['items'] : []));
+                        self::usableHomeItems(is_array($fastSet['items'] ?? null) ? $fastSet['items'] : [], $wsId));
                     // fix259: blank music disc wala set fast-path
                     // ready nahi — full path cover heal/replace kare.
                     if (count($fastItems) >= 5 && self::playableCount($fastItems) >= 5
@@ -629,7 +718,7 @@ final class FeedService {
             } catch (Throwable) {}
             PoolService::seedPool($wsId);
             $set = self::activeHomeSet($wsId, $day);
-            $count = $set === null ? 0 : count(self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : []));
+            $count = $set === null ? 0 : count(self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : [], $wsId));
             $inboxCount = 0;
             try {
                 $st = Database::pdo()->prepare('SELECT COUNT(*) FROM inbox_chats WHERE workspace_id=?');
@@ -640,7 +729,7 @@ final class FeedService {
                 $summary['inherited'] = self::inheritCanonicalReadyContent($wsId, $userId, $day);
                 self::clearAllProfilesCache();
                 $set = self::activeHomeSet($wsId, $day);
-                $count = $set === null ? 0 : count(self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : []));
+                $count = $set === null ? 0 : count(self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : [], $wsId));
             }
             if ($count < self::HOME_SET_COUNT) {
                 $historical = self::bestStoredHomeItems($wsId);
@@ -654,7 +743,7 @@ final class FeedService {
             // (topUp heal stored candidates se playable top-up karta hai).
             $set = self::activeHomeSet($wsId, $day);
             $finalItems = $set === null ? [] : self::refreshLocalPaths($wsId,
-                self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : []));
+                self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : [], $wsId));
             $count = count($finalItems);
             $summary['playable'] = self::playableCount($finalItems);
             $summary['healed'] = self::$lastHealChanged;
@@ -835,7 +924,7 @@ final class FeedService {
             'video_height' => (int)($v['video_height'] ?? 0),
             'is_followed' => $isFollowed,
             // fix210: apni video par avatar plus hide (real TikTok).
-            'is_own' => strcasecmp((string)($profile['username'] ?? ''), 'vaultclips9') === 0,
+            'is_own' => self::isOwnUsername((int)($profile['workspace_id'] ?? 0), (string)($profile['username'] ?? ''), (int)($profile['id'] ?? 0)), // fix354
             // Photo posts (spec §1.3) render in the same feed; the fetch
             // returns videos only, so real items are never photos — the
             // branch exists for the renderer + the test seed only.
@@ -898,7 +987,7 @@ final class FeedService {
         $stored = [];
         if ($row && ($row['payload'] ?? '') !== '') {
             $decoded = json_decode((string)$row['payload'], true);
-            if (is_array($decoded)) $stored = self::usableHomeItems($decoded); // fix244 malformed full payload final nahi
+            if (is_array($decoded)) $stored = self::usableHomeItems($decoded, $wsId); // fix244 malformed full payload final nahi
             // fix239: empty/short day payload kabhi final cache nahi;
             // pool baad mein aaye to usi din dobara build. Full 10
             // stored se serve; short stored sirf tab jab fresh build
@@ -916,7 +1005,7 @@ final class FeedService {
                 $hrow = $hst->fetch(PDO::FETCH_ASSOC);
                 $hst->closeCursor();
                 $homeStored = ($hrow && ($hrow['payload'] ?? '') !== '')
-                    ? self::usableHomeItems(json_decode((string)$hrow['payload'], true) ?: []) : [];
+                    ? self::usableHomeItems(json_decode((string)$hrow['payload'], true) ?: [], $wsId) : [];
                 if (count($homeStored) >= self::HOME_SET_COUNT
                     && array_column($homeStored, 'video_id') !== array_column($stored, 'video_id'))
                     $storedStale = true;
@@ -1402,7 +1491,7 @@ final class FeedService {
         $candidates = [];
         foreach (PoolService::activeAccounts($wsId) as $acc) {
             $username = strtolower((string)($acc['username'] ?? ''));
-            if ($username === '') continue;
+            if ($username === '' || self::isOwnUsername($wsId, $username)) continue; // fix354 own Home par nahi
             $profile = PoolService::freshestProfileWithRealVideoFor($wsId, $username);
             if ($profile === null) continue;
             // The picker already honours the Admin include_home
@@ -1476,7 +1565,7 @@ final class FeedService {
         if ($row !== null && ($row['items'] ?? []) !== []) {
             // fix244: invalid/placeholder items set ko full nahi
             // banate - pehle sanitize, phir room ho to top-up.
-            $usable = self::usableHomeItems(is_array($row['items'] ?? null) ? $row['items'] : []);
+            $usable = self::usableHomeItems(is_array($row['items'] ?? null) ? $row['items'] : [], $wsId);
             if (count($usable) !== count($row['items'])) {
                 $accounts = [];
                 foreach ($usable as $it) {
@@ -1504,8 +1593,8 @@ final class FeedService {
         // naye verified 15 atomic install na kare — expired set
         // khud re-pick/gradual replace kabhi nahi.
         $latest = self::latestHomeSetRow($wsId);
-        if ($latest !== null && count(self::usableHomeItems(is_array($latest['items'] ?? null) ? $latest['items'] : [])) >= 5) {
-            $latest['items'] = self::usableHomeItems($latest['items']);
+        if ($latest !== null && count(self::usableHomeItems(is_array($latest['items'] ?? null) ? $latest['items'] : [], $wsId)) >= 5) {
+            $latest['items'] = self::usableHomeItems($latest['items'], $wsId);
             return self::healHomeSetPlayable($wsId, $latest);
         }
         return self::pickHomeSet($wsId, $day, $latest);
@@ -1684,7 +1773,8 @@ final class FeedService {
         $cands = [];
         foreach ($profiles as [$srcWs, $p]) {
             $u = strtolower(trim((string)($p['username'] ?? '')));
-            if ($u === '' || $u === 'vaultclips9') continue;
+            // fix354: own fetched profile heal candidate kabhi nahi.
+            if ($u === '' || $u === 'vaultclips9' || self::isOwnUsername($wsId, $u, (int)$p['id'])) continue;
             if ($srcWs === $wsId) {
                 $s = $settings[(int)$p['id']] ?? ['include_home' => true];
                 if (empty($s['include_home'])) continue;
@@ -1757,7 +1847,7 @@ final class FeedService {
         request karta hai ($lastHealChanged). Koi stored candidate na
         ho to set waisa hi (queue/warm-up async, fake kabhi nahi). */
     private static function healHomeSetPlayable(int $wsId, array $row): array {
-        $items = self::usableHomeItems(is_array($row['items'] ?? null) ? $row['items'] : []);
+        $items = self::usableHomeItems(is_array($row['items'] ?? null) ? $row['items'] : [], $wsId);
         $items = self::refreshLocalPaths($wsId, $items);
         $playable = self::playableCount($items);
         $hasPhoto = false;
@@ -1836,7 +1926,7 @@ final class FeedService {
         $fresh = [];
         foreach (PoolService::activeAccounts($wsId) as $acc) {
             $username = strtolower((string)($acc['username'] ?? ''));
-            if ($username === '' || in_array($username, $inSet, true)) continue;
+            if ($username === '' || in_array($username, $inSet, true) || self::isOwnUsername($wsId, $username)) continue; // fix354
             $profile = PoolService::freshestProfileWithRealVideoFor($wsId, $username);
             if ($profile === null) continue;
             $pid = (int)$profile['id'];
@@ -1945,7 +2035,7 @@ final class FeedService {
         $set = self::activeHomeSet($wsId, $day);
         if ($set === null) return [];
         $take = [];
-        foreach (self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : []) as $pick) {
+        foreach (self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : [], $wsId) as $pick) {
             if (!is_array($pick)) continue;
             $pid = (int)($pick['profile_id'] ?? 0);
             // No saved row yet = suggested (matches the Admin page
@@ -1953,7 +2043,7 @@ final class FeedService {
             $s = $settings[$pid] ?? ['include_home' => true, 'include_friends' => true, 'friends_status' => 'suggested'];
             $pick['is_followed'] = $kind === 'friends'
                 && ($s['friends_status'] === 'followed'
-                    || strcasecmp((string)($pick['author_username'] ?? ''), 'vaultclips9') === 0);
+                    || self::isOwnUsername($wsId, (string)($pick['author_username'] ?? ''), $pid)); // fix354
             $take[] = $pick;
         }
         // fix26 (P2) safety net: same video in several same-username

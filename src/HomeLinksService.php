@@ -440,7 +440,7 @@ final class HomeLinksService {
                 }
                 unset($video['on_demand']);
                 $storedProfile = self::storeFetched($wsId, $userId, $author, $video, $avatarPath);
-                $isOwn = strcasecmp((string)$author['username'], 'vaultclips9') === 0;
+                $isOwn = FeedService::isOwnUsername($wsId, (string)$author['username']); // fix354
                 if ($isOwn) {
                     $result['status'] = 'stored_own';
                     $result['detail'] = 'Apni video profile mein store ho gayi; Home set mein own videos nahi aati (sirf Profile mein dikhti hain).';
