@@ -1671,6 +1671,12 @@ if ($path === '/home' && $method === 'GET') {
     $fx270PrevFirst = is_array($_SESSION['fx270_prev_first'] ?? null) ? $_SESSION['fx270_prev_first'] : [];
     $fx355Cookie = json_decode((string)($_COOKIE['fx355_prev_first'] ?? ''), true);
     if (is_array($fx355Cookie)) $fx270PrevFirst = array_values(array_unique(array_merge($fx270PrevFirst, array_map('strval', $fx355Cookie))));
+    // fix357: client ki asal dikhai pehli videos JS cookie se bhi —
+    // server first aur client first alag ho sakte hain, repeat wahi
+    // rokna hai jo user ne dekhi thi.
+    $fx357Cookie = json_decode((string)($_COOKIE['fx357_prev_first'] ?? ''), true);
+    if (is_array($fx357Cookie)) $fx270PrevFirst = array_values(array_unique(array_merge($fx270PrevFirst, array_map('strval', $fx357Cookie))));
+    $fx357PrevFirstKeys = $fx270PrevFirst;
     $homeItems = FeedService::orderForOpen($homeItems, null, !$isPin, $isPin ? [] : $fx270PrevFirst);
     $_SESSION['fx270_prev_first'] = array_map(fn($it) => (string)($it['video_id'] ?? '') !== '' ? 'v:' . (string)$it['video_id'] : ((string)($it['video_url'] ?? '') !== '' ? 'u:' . (string)$it['video_url'] : (int)($it['profile_id'] ?? 0) . ':' . (int)($it['video_index'] ?? 0)), array_slice($homeItems, 0, 3));
     if (!$isPin && !headers_sent()) setcookie('fx355_prev_first', json_encode($_SESSION['fx270_prev_first']), ['expires' => time() + 30 * 86400, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
@@ -1682,7 +1688,7 @@ if ($path === '/home' && $method === 'GET') {
             : (int)($it['profile_id'] ?? 0) . ':' . (int)($it['video_index'] ?? 0)), $homeItems);
     View::render('feed/home', ['hideChrome' => true, 'feedPage' => true, 'tab' => $tab,
         'themeColor' => '#000000', 'headPreloads' => FeedService::heroPreloads($homeItems),
-        'items' => $homeItems,
+        'items' => $homeItems, 'prevFirstKeys' => $isPin ? [] : $fx357PrevFirstKeys,
         'ownAvatar' => $ownAvatar,
         // navfix: the shared nav's Profile link is /profiles/{id} only
         // when profileId is set — without it the user was sent to the

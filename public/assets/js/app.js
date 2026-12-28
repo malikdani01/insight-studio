@@ -191,7 +191,7 @@ window.addEventListener('pageshow',function(e){if(e.persisted&&/[?&]mode=edit/.t
 // fix344: gehra instant - /profile alias (duplicate fetch khatam),
 // secondary prefetch 3s delay - v349.
 // fix346: tap-to-load button khatam, permanent videos sync retry - v351.
-const SHELL_VERSION = 'insight-studio-v361';
+const SHELL_VERSION = 'insight-studio-v362';
 /* fix278 Auto Fill Graph shared caller: Gemini server-side, local
    fallback server-side. Fills editor rows only, never auto-saves. */
 window.__fxAutoFill = function (kind, points, context, btn) {
@@ -3808,7 +3808,7 @@ window.__fxPtrInit = function () {
     var path = location.pathname;
     if (/[?&]mode=edit/.test(location.search)) return null;
     if (document.querySelector('.pf-player:not([hidden])')) return null;
-    if (path === '/home' || path === '/friends') {
+    if (path === '/home' || path === '/' || path === '/friends') { // fix357 root par bhi Home
       var list = document.querySelector('.tk-feed-list');
       return list ? { kind: 'feed', content: list, scroller: list, light: false } : null;
     }

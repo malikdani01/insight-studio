@@ -12,7 +12,7 @@ $items = $items ?? [];
 $ownAvatar = $ownAvatar ?? '';
 $feedKind = 'friends';
 ?>
-<div class="tk-feed" data-tk-feed>
+<div class="tk-feed" data-tk-feed="friends">
   <header class="tk-friends-head">
     <span class="tk-friends-own"><?php if ($ownAvatar !== ''): ?><img src="<?= e($ownAvatar) ?>" alt="" loading="lazy"><?php else: ?><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-3.6 3.6-5.5 7-5.5s6.3 1.9 7 5.5v.5H5v-.5z"/></svg><?php endif; ?><span class="tk-friends-own-plus">+</span></span>
     <h1>Friends</h1>

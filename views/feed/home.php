@@ -18,8 +18,9 @@
 $tab = $tab ?? 'foryou';
 $items = $items ?? [];
 $ownAvatar = $ownAvatar ?? '';
+$prevFirstKeys = $prevFirstKeys ?? []; // fix357
 ?>
-<div class="tk-feed" data-tk-feed>
+<div class="tk-feed" data-tk-feed="home" data-prev-first="<?= e(json_encode(array_values($prevFirstKeys))) ?>">
   <header class="tk-feed-top">
     <nav class="tk-top-tabs" aria-label="Feed tabs">
       <a href="/home?tab=nearby" class="<?= $tab === 'nearby' ? ' on' : '' ?>">Nearby</a>
