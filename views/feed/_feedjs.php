@@ -41,22 +41,32 @@
   var csrf = document.getElementById('tk-csrf');
   var items = Array.prototype.slice.call(list.querySelectorAll('.tk-item'));
   if (items.length === 0) return;
-  // fix355: app restart (naya session) par Home/Friends order lazmi
-  // change — SW cached HTML wahi purana order de to bhi. Session ke
-  // andar Home<->Friends wahi order; pichli open ke first 3
-  // localStorage se avoid. Daily set wahi, sirf order shuffle.
+  // fix356: Home HAR load par fresh shuffle — full load, reload,
+  // SPA swap, SW cached HTML, app restart, sab par pehli video
+  // pichli Home wali se lazmi alag. fix355 fail wajah: sessionStorage
+  // reload/reopen par zinda rehta tha aur session order restore karke
+  // wahi pehli video (Europe 1) wapas le aata tha; SW cached Home par
+  // server shuffle chalta hi nahi tha. Ab Home session order kabhi
+  // restore nahi karta; Friends Home ke latest order ko follow karta
+  // hai (wahi set/order rule). Pin share par shuffle nahi.
   (function () {
     if (items.length < 2) return;
+    var isHome = location.pathname === '/home';
+    var isPin = /[?&]pin=\d+:\d+/.test(location.search || '');
+    if (isPin) return;
     var keyOf = function (el) { return el.dataset.tkVid ? 'v:' + el.dataset.tkVid : el.dataset.tkProfile + ':' + el.dataset.tkIndex; };
     var sessionOrder = null, prevFirst = [];
     try { sessionOrder = JSON.parse(sessionStorage.getItem('fx355-open-order') || 'null'); } catch (e) {}
     try { prevFirst = JSON.parse(localStorage.getItem('fx355-prev-first') || '[]'); } catch (e) {}
+    if (!Array.isArray(prevFirst)) prevFirst = [];
     var els = items.slice();
-    if (Array.isArray(sessionOrder) && sessionOrder.length === els.length) {
+    var restored = false;
+    if (!isHome && Array.isArray(sessionOrder) && sessionOrder.length === els.length) {
       var by = {}; els.forEach(function (el) { by[keyOf(el)] = el; });
       var sorted = sessionOrder.map(function (k) { return by[k]; }).filter(Boolean);
-      if (sorted.length === els.length) els = sorted;
-    } else {
+      if (sorted.length === els.length) { els = sorted; restored = true; }
+    }
+    if (!restored) {
       var ready = els.filter(function (el) { return (el.getAttribute('data-tk-local') || '') !== ''; });
       var rest = els.filter(function (el) { return (el.getAttribute('data-tk-local') || '') === ''; });
       [ready, rest].forEach(function (a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } });
@@ -66,6 +76,19 @@
       var tail = poolRest.concat(rest);
       for (var i2 = tail.length - 1; i2 > 0; i2--) { var j2 = Math.floor(Math.random() * (i2 + 1)); var t2 = tail[i2]; tail[i2] = tail[j2]; tail[j2] = t2; }
       els = first.concat(tail);
+      // Lazmi guarantee: pehli video pichli pehli se alag, ready pool
+      // chhota ho tab bhi. Ready+non-prev pehle, phir koi non-prev,
+      // phir koi bhi alag video swap.
+      if (prevFirst.length && keyOf(els[0]) === prevFirst[0]) {
+        var swapAt = -1;
+        for (var q = 1; q < els.length; q++) {
+          if (prevFirst.indexOf(keyOf(els[q])) !== -1) continue;
+          if ((els[q].getAttribute('data-tk-local') || '') !== '') { swapAt = q; break; }
+          if (swapAt < 0) swapAt = q;
+        }
+        if (swapAt < 0) { for (var q2 = 1; q2 < els.length; q2++) { if (keyOf(els[q2]) !== prevFirst[0]) { swapAt = q2; break; } } }
+        if (swapAt > 0) { var tmp = els[0]; els[0] = els[swapAt]; els[swapAt] = tmp; }
+      }
       try { sessionStorage.setItem('fx355-open-order', JSON.stringify(els.map(keyOf))); } catch (e) {}
       try { localStorage.setItem('fx355-prev-first', JSON.stringify(els.slice(0, 3).map(keyOf))); } catch (e) {}
     }
@@ -1038,6 +1061,20 @@
     var readyAt = -1;
     for (var r = 0; r < els.length; r++) { if ((els[r].getAttribute('data-tk-local') || '') !== '') { readyAt = r; break; } }
     if (readyAt > 0) els = els.slice(readyAt).concat(els.slice(0, readyAt));
+    // fix356: PTR/BFCache par bhi pehli video pichli pehli se alag.
+    var prevFirst356 = [];
+    try { prevFirst356 = JSON.parse(localStorage.getItem('fx355-prev-first') || '[]'); } catch (e) {}
+    var key356 = function (el) { return el.dataset.tkVid ? 'v:' + el.dataset.tkVid : el.dataset.tkProfile + ':' + el.dataset.tkIndex; };
+    if (Array.isArray(prevFirst356) && prevFirst356.length && key356(els[0]) === prevFirst356[0]) {
+      var sw356 = -1;
+      for (var q3 = 1; q3 < els.length; q3++) {
+        if (prevFirst356.indexOf(key356(els[q3])) !== -1) continue;
+        if ((els[q3].getAttribute('data-tk-local') || '') !== '') { sw356 = q3; break; }
+        if (sw356 < 0) sw356 = q3;
+      }
+      if (sw356 < 0) { for (var q4 = 1; q4 < els.length; q4++) { if (key356(els[q4]) !== prevFirst356[0]) { sw356 = q4; break; } } }
+      if (sw356 > 0) { var tmp356 = els[0]; els[0] = els[sw356]; els[sw356] = tmp356; }
+    }
     els.forEach(function (el) { list.appendChild(el); });
     items = els;
     try { sessionStorage.setItem('fx142-feed-order', JSON.stringify(els.map(function (el) { return el.dataset.tkProfile + ':' + el.dataset.tkIndex; }))); sessionStorage.setItem('fx355-open-order', JSON.stringify(els.map(function (el) { return el.dataset.tkVid ? 'v:' + el.dataset.tkVid : el.dataset.tkProfile + ':' + el.dataset.tkIndex; }))); localStorage.setItem('fx355-prev-first', JSON.stringify(els.slice(0, 3).map(function (el) { return el.dataset.tkVid ? 'v:' + el.dataset.tkVid : el.dataset.tkProfile + ':' + el.dataset.tkIndex; }))); } catch (e) {}
@@ -1047,6 +1084,15 @@
     activate(els[0]);
     return true;
   };
+
+  // fix356: BFCache se Home wapas (app reopen/back) — feed script
+  // dobara nahi chalta, is liye pageshow persisted par reshuffle,
+  // pehli video lazmi change. Friends/pin par nahi.
+  window.addEventListener('pageshow', function (e) {
+    if (!e.persisted || !list.isConnected) return;
+    if (location.pathname !== '/home' || /[?&]pin=\d+:\d+/.test(location.search || '')) return;
+    window.__fxFeedShuffle();
+  });
 
   // h10: pause the active video when the page hides (tab switch /
   // lock screen); the observer resumes it on return.
