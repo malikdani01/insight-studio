@@ -37,10 +37,16 @@ declare(strict_types=1);
 // "stopped unexpectedly" banner, typically near the last video).
 //
 // A worker that dies (container restart) leaves a 'running' job with
-// a stale heartbeat; sweepStale() marks it failed so the UI can say
-// so instead of spinning forever. The job row is the single source of
-// truth — the old $_SESSION['profile_review'] path is kept only as a
-// fallback for the synchronous fallback below.
+// a stale heartbeat. fix352: sweepStale() RESUMES it — the job goes
+// back to 'queued' (bounded resume attempts) and a fresh worker is
+// spawned, so a restart/deploy mid-fetch no longer forces the user
+// to retry by hand (2026-12-28: "fetch worker stopped" banner).
+// Only after MAX_RESUME_ATTEMPTS deaths is it marked failed. A
+// heartbeat helper process keeps heartbeat_at fresh through the
+// long Apify/covers stages, so a LIVE worker is never mistaken for
+// a dead one and resumed twice (double Apify spend). The job row is
+// the single source of truth — the old $_SESSION['profile_review']
+// path is kept only as a fallback for the synchronous fallback below.
 final class FetchJobService {
     /** Whole-job bound: 15 minutes (fix62 raised it from 10 — the
         plan's 4–10 min expectation does not fit a real live fetch:
@@ -72,6 +78,19 @@ final class FetchJobService {
     public const POOL_TOP_DOWNLOADS = 2;
     /** A 'running' job with no heartbeat for this long is dead. */
     public const STALE_HEARTBEAT_SECONDS = 180;
+    /** fix352: kitni dafa dead job khud resume ho (restart/deploy/
+        OOM ke baad) — is ke baad hi failed/worker_stopped. Har
+        resume poori fetch dobara chalata hai (Apify spend), is liye
+        bounded hai: 1 asal run + 3 resume. */
+    public const MAX_RESUME_ATTEMPTS = 3;
+    /** fix352: queued job itni der claim na ho to worker spawn
+        dobara try ho (pehla spawn container death mein kho gaya
+        ho sakta hai). Normal spawn seconds mein claim kar leta hai,
+        is liye ye sirf khoye hue spawn ko pakadta hai. */
+    public const RESPAWN_QUEUED_SECONDS = 60;
+    /** fix352 test seam: true ho to koi worker/heartbeat spawn nahi
+        hota (suite asal process nahi chalati). */
+    public static bool $spawnDisabled = false;
 
     /** Test seam: when set, video downloads run through this runner
         instead of the real yt-dlp binary (same shape as
@@ -95,8 +114,24 @@ final class FetchJobService {
         return APP_ROOT . '/storage/profile-videos';
     }
 
+    /** fix352: attempts column purani live DB mein nahi hai —
+        idempotent lazy add (schema.sql nayi DB ke liye hai). */
+    private static function ensureAttemptsColumn(): void {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+        try {
+            $cols = [];
+            foreach (Database::pdo()->query('PRAGMA table_info(fetch_jobs)')->fetchAll() as $r) $cols[] = $r['name'];
+            if ($cols !== [] && !in_array('attempts', $cols, true)) {
+                Database::pdo()->exec("ALTER TABLE fetch_jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0");
+            }
+        } catch (Throwable) { /* column na bane to resume attempts 0 samjhega */ }
+    }
+
     /** Create a queued job. Returns the job id. */
     public static function create(int $wsId, int $userId, string $username, string $input): int {
+        self::ensureAttemptsColumn();
         $st = Database::pdo()->prepare(
             'INSERT INTO fetch_jobs (workspace_id, user_id, username, input, status, stage, created_at, updated_at, heartbeat_at)
              VALUES (?,?,?,?,?,?,datetime(\'now\'),datetime(\'now\'),datetime(\'now\'))');
@@ -317,7 +352,7 @@ final class FetchJobService {
         // with the classified code, not silently).
         try {
             Database::pdo()->prepare(
-                "UPDATE fetch_jobs SET heartbeat_at=datetime('now') WHERE id=?")
+                "UPDATE fetch_jobs SET heartbeat_at=datetime('now') WHERE id=? AND status='running'")
                 ->execute([$id]);
         } catch (Throwable $e) {
             error_log('Insight Studio fetch job ' . $id . ' heartbeat failed (ignored): ' . $e->getMessage());
@@ -333,7 +368,7 @@ final class FetchJobService {
         // downloaded fine.
         try {
             Database::pdo()->prepare(
-                "UPDATE fetch_jobs SET stage=?, videos_total=?, videos_done=?, videos_failed=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
+                "UPDATE fetch_jobs SET stage=?, videos_total=?, videos_done=?, videos_failed=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=? AND status='running'")
                 ->execute([$stage, $total, $done, $failed, $id]);
         } catch (Throwable $e) {
             error_log('Insight Studio fetch job ' . $id . ' progress write failed (ignored): ' . $e->getMessage());
@@ -353,8 +388,10 @@ final class FetchJobService {
     }
 
     public static function fail(int $id, string $error): void {
+        // fix352: sirf running row fail ho — resume ke liye requeue
+        // ho chuki job ko purana (zinda nikla) worker failed na kare.
         Database::pdo()->prepare(
-            "UPDATE fetch_jobs SET status='failed', stage='failed', error=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
+            "UPDATE fetch_jobs SET status='failed', stage='failed', error=?, heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE id=? AND status='running'")
             ->execute([$error, $id]);
     }
 
@@ -363,15 +400,100 @@ final class FetchJobService {
         Database::pdo()->prepare('DELETE FROM fetch_jobs WHERE id=?')->execute([$id]);
     }
 
-    /** Mark 'running' jobs whose worker has not heartbeated for
-        STALE_HEARTBEAT_SECONDS as failed — a dead worker must never
-        leave the UI spinning forever. */
-    public static function sweepStale(int $wsId): void {
-        Database::pdo()->prepare(
-            "UPDATE fetch_jobs SET status='failed', stage='failed', error='worker_stopped', updated_at=datetime('now')
-             WHERE workspace_id=? AND status='running'
-             AND (heartbeat_at IS NULL OR heartbeat_at < datetime('now', '-" . self::STALE_HEARTBEAT_SECONDS . " seconds'))")
-            ->execute([$wsId]);
+    /** fix352 — dead worker ki job FAILED nahi, RESUME hoti hai.
+        'running' job ka heartbeat STALE_HEARTBEAT_SECONDS se purana
+        ho to worker mar chuka hai (restart/deploy/OOM): job wapas
+        'queued' (attempts+1, counts reset) aur naya worker spawn —
+        user ko dobara try nahi karna padta, UI poll progress_text
+        mein "Starting the fetch…" dikha kar aage badhta hai. Sirf
+        MAX_RESUME_ATTEMPTS deaths ke baad failed/worker_stopped
+        (hamesha ke liye spin bhi nahi, infinite Apify spend bhi
+        nahi). Saath hi woh queued job bhi respawn hoti hai jiska
+        pehla spawn kho gaya tha (RESPAWN_QUEUED_SECONDS se claim
+        nahi hui). Ek waqt mein ek hi worker: fresh running job ho
+        to respawn nahi hota (512MB par do yt-dlp = OOM). Respawn
+        sirf web request se hota hai — CLI worker (pool/daily) khud
+        queue drain kar raha hota hai, wahan doosra spawn takrao hai.
+        $force (boot, bin/fetch-resume.php): naye container mein har
+        'running' job ka worker by-definition mar chuka hai, heartbeat
+        fresh ho tab bhi resume karo aur CLI se bhi spawn karo. */
+    public static function sweepStale(int $wsId, bool $force = false): void {
+        self::ensureAttemptsColumn();
+        try {
+            $stale = $force ? '' : " AND (heartbeat_at IS NULL OR heartbeat_at < datetime('now', '-" . self::STALE_HEARTBEAT_SECONDS . " seconds'))";
+            // Resume budget khatam: ab failed (purana behaviour).
+            Database::pdo()->prepare(
+                "UPDATE fetch_jobs SET status='failed', stage='failed', error='worker_stopped', updated_at=datetime('now')
+                 WHERE workspace_id=? AND status='running' AND attempts>=?" . $stale)
+                ->execute([$wsId, self::MAX_RESUME_ATTEMPTS]);
+            // Baaki dead jobs: wapas queue mein. heartbeat_at ko
+            // RESPAWN_QUEUED_SECONDS se purana rakha hai taake neeche
+            // wala respawn isay foran eligible samjhe.
+            $re = Database::pdo()->prepare(
+                "UPDATE fetch_jobs SET status='queued', stage='queued', error='', attempts=attempts+1,
+                        videos_total=0, videos_done=0, videos_failed=0, failed_titles='',
+                        heartbeat_at=datetime('now', '-" . (self::RESPAWN_QUEUED_SECONDS + 1) . " seconds'),
+                        updated_at=datetime('now')
+                 WHERE workspace_id=? AND status='running' AND attempts<?" . $stale);
+            $re->execute([$wsId, self::MAX_RESUME_ATTEMPTS]);
+            if ($re->rowCount() > 0) {
+                error_log('Insight Studio fetch: workspace ' . $wsId . ' — ' . $re->rowCount() . ' dead job(s) resume ke liye requeue');
+            }
+        } catch (Throwable $e) {
+            error_log('Insight Studio fetch resume sweep failed (ignored): ' . $e->getMessage());
+            return;
+        }
+        self::respawnQueued($wsId, $force);
+    }
+
+    /** fix352: sab workspaces ki dead/queued jobs resume karo
+        (boot par bin/fetch-resume.php, $force=true). */
+    public static function resumeAll(bool $force = false): void {
+        self::ensureAttemptsColumn();
+        try {
+            $ids = Database::pdo()->query(
+                "SELECT DISTINCT workspace_id FROM fetch_jobs WHERE status IN ('queued','running')")
+                ->fetchAll(PDO::FETCH_COLUMN);
+        } catch (Throwable) { return; }
+        foreach ($ids as $wsId) self::sweepStale((int)$wsId, $force);
+    }
+
+    /** fix352: sab se purani eligible queued job ke liye worker
+        spawn karo — lekin sirf tab jab koi fresh running job na ho
+        (ek waqt mein ek worker). Pool account ki job pool worker se
+        chalti hai (auto-generate wahi karta hai), manual profile
+        job apne fetch-worker se. Spawn par heartbeat touch hota hai
+        taake agla poll (3s) dobara spawn na kare; claim na ho to
+        RESPAWN_QUEUED_SECONDS baad phir try hoga. */
+    private static function respawnQueued(int $wsId, bool $force): void {
+        if (self::$spawnDisabled) return;
+        if (!$force && PHP_SAPI === 'cli') return;
+        try {
+            $running = Database::pdo()->prepare(
+                "SELECT COUNT(*) FROM fetch_jobs WHERE workspace_id=? AND status='running'
+                 AND heartbeat_at >= datetime('now', '-" . self::STALE_HEARTBEAT_SECONDS . " seconds')");
+            $running->execute([$wsId]);
+            if ((int)$running->fetchColumn() > 0) return;
+            $st = Database::pdo()->prepare(
+                "SELECT id, username FROM fetch_jobs WHERE workspace_id=? AND status='queued'
+                 AND (heartbeat_at IS NULL OR heartbeat_at < datetime('now', '-" . self::RESPAWN_QUEUED_SECONDS . " seconds'))
+                 ORDER BY id ASC LIMIT 1");
+            $st->execute([$wsId]);
+            $job = $st->fetch(PDO::FETCH_ASSOC);
+            if ($job === false) return;
+            Database::pdo()->prepare(
+                "UPDATE fetch_jobs SET heartbeat_at=datetime('now') WHERE id=? AND status='queued'")
+                ->execute([(int)$job['id']]);
+            $username = (string)($job['username'] ?? '');
+            if ($username !== '' && strcasecmp($username, 'vaultclips9') !== 0 && self::isPoolAccount($wsId, $username)) {
+                self::spawnPoolWorker($wsId);
+            } else {
+                self::spawnWorker((int)$job['id']);
+            }
+            error_log('Insight Studio fetch: job ' . (int)$job['id'] . ' @' . $username . ' resume worker spawn');
+        } catch (Throwable $e) {
+            error_log('Insight Studio fetch respawn failed (ignored): ' . $e->getMessage());
+        }
     }
 
     /** Spawn the detached worker for one job. Returns false only
@@ -380,8 +502,10 @@ final class FetchJobService {
         behaviour). A true return means the spawn was attempted, not
         that the worker finished. */
     public static function spawnWorker(int $jobId): bool {
+        if (self::$spawnDisabled) return true;
         $php = (PHP_BINARY !== '' ? PHP_BINARY : 'php');
         $log = APP_ROOT . '/storage/fetch-jobs.log';
+        if (!is_dir(dirname($log))) @mkdir(dirname($log), 0770, true); // fix352: log dir na ho to redirect fail, worker start hi nahi hota
         $cmd = escapeshellarg($php) . ' ' . escapeshellarg(APP_ROOT . '/bin/fetch-worker.php')
             . ' ' . escapeshellarg((string)$jobId)
             . ' >> ' . escapeshellarg($log) . ' 2>&1 &';
@@ -396,8 +520,10 @@ final class FetchJobService {
     /** Spawn the detached pool worker (runs queued jobs for the
         workspace SEQUENTIALLY — one yt-dlp stream at a time). */
     public static function spawnPoolWorker(int $wsId): bool {
+        if (self::$spawnDisabled) return true;
         $php = (PHP_BINARY !== '' ? PHP_BINARY : 'php');
         $log = APP_ROOT . '/storage/fetch-jobs.log';
+        if (!is_dir(dirname($log))) @mkdir(dirname($log), 0770, true); // fix352: log dir na ho to redirect fail, worker start hi nahi hota
         $cmd = escapeshellarg($php) . ' ' . escapeshellarg(APP_ROOT . '/bin/pool-fetch.php')
             . ' ' . escapeshellarg((string)$wsId)
             . ' >> ' . escapeshellarg($log) . ' 2>&1 &';
@@ -424,6 +550,25 @@ final class FetchJobService {
         } catch (Throwable) {
             return false;
         }
+    }
+
+    /** fix352: heartbeat helper process — runJob ke long stages
+        (Apify polling ~2-4 min, covers) mein progress/heartbeat
+        writes nahi hote, to zinda worker bhi stale lagta tha aur
+        resume usay dobara chala deta (double Apify spend). Helper
+        har 30s heartbeat fresh rakhta hai jab tak worker process
+        zinda hai aur job running hai; worker mare (restart/OOM) to
+        helper bhi ruk jata hai aur resume kaam karta hai. */
+    public static function spawnHeartbeat(int $jobId): void {
+        if (self::$spawnDisabled || PHP_SAPI !== 'cli') return;
+        $php = (PHP_BINARY !== '' ? PHP_BINARY : 'php');
+        $log = APP_ROOT . '/storage/fetch-jobs.log';
+        if (!is_dir(dirname($log))) @mkdir(dirname($log), 0770, true); // fix352: log dir na ho to redirect fail, worker start hi nahi hota
+        $cmd = escapeshellarg($php) . ' ' . escapeshellarg(APP_ROOT . '/bin/fetch-heartbeat.php')
+            . ' ' . escapeshellarg((string)$jobId)
+            . ' ' . escapeshellarg((string)getmypid())
+            . ' >> ' . escapeshellarg($log) . ' 2>&1 &';
+        try { @exec($cmd, $out, $code); } catch (Throwable) {}
     }
 
     /** fix249: username is workspace ke active feed pool mein hai? */
@@ -486,6 +631,7 @@ final class FetchJobService {
         $job = self::findAny($jobId);
         if ($job === null) return;
         if (!self::claim($jobId)) return; // another worker owns it (or it is done)
+        self::spawnHeartbeat($jobId); // fix352: long stages mein bhi heartbeat fresh
         // fix341: pichle job ka user-key context kabhi agle job mein
         // na jaye (pool worker sequential jobs chalata hai).
         if (class_exists('UserApiKeys')) UserApiKeys::clearContext();

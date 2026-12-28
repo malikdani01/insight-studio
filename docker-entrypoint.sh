@@ -33,4 +33,10 @@ chmod 775 storage storage/uploads
 # if another warm-up is already running.
 ( su www-data -s /bin/bash -c 'cd /var/www/html && php bin/feed-warmup.php >> storage/feed-warmup.log 2>&1' || true ) &
 
+# fix352: restart/deploy par adhoori fetch khud resume ho — naye
+# container mein har 'running' job ka worker mar chuka hota hai.
+# Detached, boot block nahi karta; bounded attempts ke andar job
+# requeue + worker spawn ho jata hai, user ko dobara try nahi karna.
+( su www-data -s /bin/bash -c 'cd /var/www/html && php bin/fetch-resume.php >> storage/fetch-jobs.log 2>&1' || true ) &
+
 exec "$@"
