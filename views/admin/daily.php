@@ -23,7 +23,7 @@
    · Done date: <b><?= e(($dailyDiag['done_date'] ?? '') ?: '—') ?></b>
    · Due now: <b><?= !empty($dailyDiag['due']) ? 'YES' : 'no' ?></b></p>
   <?php if (!empty($dailyDiag['accounts'])): ?><p class="small">Bundle: <?= e(implode(', ', array_map(fn($a)=>'@'.$a, $dailyDiag['accounts']))) ?></p><?php endif; ?>
-  <?php if (!empty($dailyDiag['live_accounts']) && ($dailyDiag['live_accounts'] ?? []) !== ($dailyDiag['accounts'] ?? [])): ?><p class="small">Live bundle: <?= e(implode(', ', array_map(fn($a)=>'@'.$a, $dailyDiag['live_accounts']))) ?></p><?php endif; ?>
+  <?php /* fix358: live hamesha dikhao, mismatch saaf */ if (!empty($dailyDiag['live_accounts'])): ?><p class="small">Live bundle: <?= e(implode(', ', array_map(fn($a)=>'@'.$a, $dailyDiag['live_accounts']))) ?><?= !empty($dailyDiag['live_mismatch']) ? ' — ⚠ installed se match nahi' : ' — installed se match ✓' ?></p><?php endif; ?>
   <?php if (!empty($dailyDiag['partial_accounts'])): ?><p class="small">Partial: <?= e(implode(', ', array_map(fn($a)=>'@'.$a, $dailyDiag['partial_accounts']))) ?></p><?php endif; ?>
   <form method="post" action="/admin/daily/run" style="display:inline"><?= Csrf::field() ?>
     <button class="btn btn-sm" type="submit">▶ Daily-15 fetch trigger</button></form>

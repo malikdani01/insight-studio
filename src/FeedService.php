@@ -396,6 +396,10 @@ final class FeedService {
     }
 
     private static function storeReadyHomeSet(int $wsId, string $day, array $items): bool {
+        // fix358: installed daily bundle locked — inherit/historical
+        // heal usay kabhi overwrite nahi karega.
+        if (class_exists('DailyHomeService')
+            && DailyHomeService::protectedInstalled($wsId) !== null) return false;
         $items = array_slice(self::dedupeItems($items, false), 0, self::HOME_SET_COUNT);
         if ($items === []) return false;
         $accounts = [];
@@ -445,6 +449,8 @@ final class FeedService {
              set_end=excluded.set_end, accounts=excluded.accounts, payload=excluded.payload')
             ->execute([$wsId, $day, $end, json_encode($accounts), json_encode(array_values($items))]);
         self::invalidateToday($wsId, $day);
+        // fix358: manual set user ki choice — daily recovery band.
+        if (class_exists('DailyHomeService')) DailyHomeService::noteManualHomeSet($wsId);
         return count($items);
     }
 
@@ -725,13 +731,17 @@ final class FeedService {
                 $st->execute([$wsId]);
                 $inboxCount = (int)$st->fetchColumn();
             } catch (Throwable) {}
-            if ($count < self::HOME_SET_COUNT || $inboxCount === 0) {
+            // fix358: installed daily set ho to inherit/historical
+            // usay badal nahi sakte (usable kam ho tab bhi wahi set).
+            $fx358Protected = class_exists('DailyHomeService')
+                && DailyHomeService::protectedInstalled($wsId) !== null;
+            if (!$fx358Protected && ($count < self::HOME_SET_COUNT || $inboxCount === 0)) {
                 $summary['inherited'] = self::inheritCanonicalReadyContent($wsId, $userId, $day);
                 self::clearAllProfilesCache();
                 $set = self::activeHomeSet($wsId, $day);
                 $count = $set === null ? 0 : count(self::usableHomeItems(is_array($set['items'] ?? null) ? $set['items'] : [], $wsId));
             }
-            if ($count < self::HOME_SET_COUNT) {
+            if (!$fx358Protected && $count < self::HOME_SET_COUNT) {
                 $historical = self::bestStoredHomeItems($wsId);
                 if (count($historical) > $count
                     && self::storeReadyHomeSet($wsId, $day, $historical)) {
@@ -998,6 +1008,23 @@ final class FeedService {
             // cache ka order Home cache se alag ho to bhi rebuild,
             // taake Friends = Home wahi set, wahi order.
             $storedStale = self::blankDiscCount($stored) > 0;
+            // fix358: day-cache installed daily accounts se match na
+            // kare to stale — purana set Home/Friends par nahi chalega,
+            // rebuild active (installed) set se hoga.
+            if (!$storedStale && $stored !== [] && class_exists('DailyHomeService')) {
+                $fx358Prot = DailyHomeService::protectedInstalled($wsId);
+                if ($fx358Prot !== null) {
+                    $fx358StoredAcc = [];
+                    foreach ($stored as $fx358It) {
+                        $fx358U = strtolower(trim((string)($fx358It['author_username'] ?? '')));
+                        if ($fx358U !== '' && !in_array($fx358U, $fx358StoredAcc, true))
+                            $fx358StoredAcc[] = $fx358U;
+                    }
+                    if (array_diff($fx358Prot['accounts'], $fx358StoredAcc) !== []
+                        || array_diff($fx358StoredAcc, $fx358Prot['accounts']) !== [])
+                        $storedStale = true;
+                }
+            }
             if (!$storedStale && $kind === 'friends' && count($stored) >= self::HOME_SET_COUNT) {
                 $hst = $pdo->prepare(
                     'SELECT payload FROM feed_days WHERE workspace_id=? AND day=? AND kind=?');
@@ -1013,7 +1040,8 @@ final class FeedService {
             if (!$storedStale && count($stored) >= self::HOME_SET_COUNT) return self::refreshMusicCovers($wsId, self::refreshDims($wsId, self::refreshLocalPaths($wsId, self::refreshCounts($wsId, self::refreshAvatars($wsId, $stored)))));
         }
         $items = self::buildDay($wsId, $kind, $day, '');
-        if ($items === [] || (empty($storedStale) && count($items) <= count($stored))) $items = $stored;
+        // fix358: stale (installed mismatch) stored kabhi fallback nahi.
+        if (empty($storedStale) && ($items === [] || count($items) <= count($stored))) $items = $stored;
         // fix254: payload cache-write best-effort hai (bestEffortWrite) —
         // writer lock ho to bhi videos serve hongi, fatal/hang kabhi
         // nahi; identical payload dobara likhna bhi skip (pool fill ke
@@ -1274,30 +1302,34 @@ final class FeedService {
             if (!is_array($it)) continue;
             $pid = (int)($it['profile_id'] ?? 0);
             $idx = (int)($it['video_index'] ?? 0);
-            $local = '';
+            // fix358: teeno candidates bari bari — profile-row path
+            // stale/missing file ho to byKey aur item ka apna path
+            // bhi try ho. Pehle pehla non-empty stale path baaki
+            // candidates rok kar local_path clear kar deta tha,
+            // playable count girta aur heal daily set badal deta tha.
+            $cands = [];
             $p = $byId[$pid] ?? null;
             if ($p !== null) {
                 $vs = is_array($p['videos'] ?? null) ? $p['videos'] : [];
-                $local = (string)($vs[$idx]['local_path'] ?? '');
+                $cands[] = (string)($vs[$idx]['local_path'] ?? '');
             }
-            if ($local === '') {
-                $key = (string)($it['video_id'] ?? '');
-                if ($key === '') $key = (string)($it['video_url'] ?? '');
-                if ($key !== '' && isset($byKey[$key])) $local = $byKey[$key];
-            }
-            // fix256: item ka apna stored local_path bhi candidate hai
-            // (backup restore DB+files saath lata hai; profile row mein
-            // path miss ho to bhi on-disk file playable rahe). Neeche
-            // is_file check stale path ko phir bhi clear karta hai.
-            if ($local === '') $local = (string)($it['local_path'] ?? '');
-            if ($local !== '' && str_starts_with($local, '/storage/profile-videos/')) {
+            $key = (string)($it['video_id'] ?? '');
+            if ($key === '') $key = (string)($it['video_url'] ?? '');
+            if ($key !== '' && isset($byKey[$key])) $cands[] = $byKey[$key];
+            // fix256: item ka apna stored local_path bhi candidate hai.
+            $cands[] = (string)($it['local_path'] ?? '');
+            $found = '';
+            foreach ($cands as $local) {
+                if ($local === '' || !str_starts_with($local, '/storage/profile-videos/')) continue;
                 $fname = substr($local, strlen('/storage/profile-videos/'));
-                if (preg_match('#^[A-Za-z0-9._-]+$#', $fname) && is_file(Backup::videosDir() . '/' . $fname)) {
-                    $it['local_path'] = $local;
-                    continue;
+                if ($fname !== '' && $fname === basename($fname)
+                    && is_file(Backup::videosDir() . '/' . $fname)
+                    && (int)@filesize(Backup::videosDir() . '/' . $fname) > 0) {
+                    $found = $local;
+                    break;
                 }
             }
-            $it['local_path'] = '';
+            $it['local_path'] = $found;
         }
         unset($it);
         return $items;
@@ -1585,6 +1617,23 @@ final class FeedService {
         empty — the feed is short, never padded). */
     public static function activeHomeSet(int $wsId, ?string $day = null): ?array {
         $day ??= date('Y-m-d');
+        // fix358: installed daily bundle hi live set hai — mismatch
+        // recover karo, phir heal/topUp/sanitize ke baghair wahi
+        // items serve karo (sirf own/photo usable filter).
+        if (class_exists('DailyHomeService')) {
+            $fx358Row = DailyHomeService::ensureInstalledLive($wsId);
+            if ($fx358Row !== null) {
+                $fx358Row['items'] = self::usableHomeItems(
+                    is_array($fx358Row['items'] ?? null) ? $fx358Row['items'] : [], $wsId);
+                $fx358Acc = [];
+                foreach ($fx358Row['items'] as $fx358It) {
+                    $fx358U = strtolower(trim((string)($fx358It['author_username'] ?? '')));
+                    if ($fx358U !== '' && !in_array($fx358U, $fx358Acc, true)) $fx358Acc[] = $fx358U;
+                }
+                $fx358Row['accounts'] = $fx358Acc;
+                return $fx358Row;
+            }
+        }
         $row = self::homeSetRowFor($wsId, $day);
         if ($row !== null && ($row['items'] ?? []) !== []) {
             // fix244: invalid/placeholder items set ko full nahi
@@ -1633,7 +1682,10 @@ final class FeedService {
         $local = (string)($it['local_path'] ?? '');
         if ($local === '' || !str_starts_with($local, '/storage/profile-videos/')) return false;
         $fname = substr($local, strlen('/storage/profile-videos/'));
-        return (bool)preg_match('#^[A-Za-z0-9._-]+$#', $fname)
+        // fix358: itemComplete jaisa hi check (basename file) —
+        // regex se asal on-disk file unplayable ginna heal ko
+        // daily set badalnay par majboor karta tha.
+        return $fname !== '' && $fname === basename($fname)
             && is_file(Backup::videosDir() . '/' . $fname)
             && (int)@filesize(Backup::videosDir() . '/' . $fname) > 0;
     }
@@ -1871,6 +1923,17 @@ final class FeedService {
         request karta hai ($lastHealChanged). Koi stored candidate na
         ho to set waisa hi (queue/warm-up async, fake kabhi nahi). */
     private static function healHomeSetPlayable(int $wsId, array $row): array {
+        // fix358: installed daily set heal se kabhi replace nahi —
+        // sirf disc cover in-place refresh, accounts/videos wahi.
+        if (class_exists('DailyHomeService')) {
+            $fx358Prot = DailyHomeService::protectedInstalled($wsId);
+            if ($fx358Prot !== null
+                && (string)($row['set_start'] ?? '') === $fx358Prot['set_start']) {
+                $row['items'] = array_values(self::refreshMusicCovers($wsId,
+                    self::usableHomeItems(is_array($row['items'] ?? null) ? $row['items'] : [], $wsId)));
+                return $row;
+            }
+        }
         $items = self::usableHomeItems(is_array($row['items'] ?? null) ? $row['items'] : [], $wsId);
         $items = self::refreshLocalPaths($wsId, $items);
         $playable = self::playableCount($items);
@@ -1940,6 +2003,13 @@ final class FeedService {
         returned unchanged, so the set never re-picks within the
         week. Returns the (possibly grown) decoded row. */
     private static function topUpHomeSet(int $wsId, array $row): array {
+        // fix358: installed daily set top-up se bhi nahi badlega.
+        if (class_exists('DailyHomeService')) {
+            $fx358Prot = DailyHomeService::protectedInstalled($wsId);
+            if ($fx358Prot !== null
+                && (string)($row['set_start'] ?? '') === $fx358Prot['set_start'])
+                return self::healHomeSetPlayable($wsId, $row);
+        }
         $items = is_array($row['items'] ?? null) ? $row['items'] : [];
         // fix257: full count bhi heal maang sakta hai (10 items lekin
         // playable-on-disk <5 = scroll/play fail) — heal khud decide

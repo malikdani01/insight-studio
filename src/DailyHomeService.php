@@ -89,6 +89,24 @@ declare(strict_types=1);
 // lock miltay hi running/heartbeat likhe. Live set heal/topUp se
 // badal sakta hai is liye diagnostics live_accounts alag dikhaye;
 // exclusion pehle se live accounts column se hai (no-repeat barqarar).
+// fix358: Dec29 diagnostics Done 15/15 New 12 Overlap 3 lekin live
+// Home/Friends installed list se sirf 3/15 match (kal se 7 new /
+// 8 overlap) — live set asal installed daily set nahi tha. Wajah:
+// install ke baad purane heal/topUp/inherit rastay (fix257/259/239)
+// feed_home_sets row ko stored candidates se overwrite kar sakte
+// thay jab playable-on-disk <5 ho (deploy/restore file wipe ya
+// refreshLocalPaths stale profile-row path par item ka apna local
+// path bhi clear kar deta tha), aur feed_days full day-cache purana
+// set serve karta rehta tha. Diagnostics live_accounts bhi sirf
+// accounts column tha, payload/live asal set nahi, aur /admin/feed
+// par mismatch line thi hi nahi. Hal: installed daily bundle
+// LOCKED — heal/topUp/inherit usay kabhi replace nahi karte,
+// mismatch ho to state ke installed_items (purani state par stored
+// profiles) se wahi 15 accounts khud recover karke row+day-cache
+// theek, feed_days cache installed accounts se match na kare to
+// stale, diagnostics live payload se + mismatch dono admin pages
+// par. Manual admin set protection clear karta hai (user ki choice
+// daily recovery se wapas nahi hoti).
 final class DailyHomeService {
     // fix272: test seam (FeedWarmupService pattern) — the suite
     // drives ensureAlwaysReady() and must never spawn a real
@@ -220,10 +238,21 @@ final class DailyHomeService {
     }
     /** fix274 diagnostics for Admin + logs: today's state summary. */
     public static function diagnostics(int $wsId): array {
+        // fix358: admin khultay hi installed set live se mismatch ho
+        // to pehle recover — diagnostics jhooti tasveer na de.
+        try { self::ensureInstalledLive($wsId); } catch (Throwable) {}
         $s = self::state($wsId);
         // fix275: new vs overlap accounts — installed bundle vs the
         // bundle it replaced (state), partial progress vs live bundle.
-        $cur = self::currentAccounts($wsId);
+        // fix358: live = payload ke asal author accounts, sirf
+        // accounts column nahi (dono alag ho sakte thay).
+        $cur = self::currentPayloadAccounts($wsId);
+        $installedAcc = array_values(array_map(
+            fn($a) => strtolower((string)$a), (array)($s['accounts'] ?? [])));
+        $liveAcc = array_keys($cur);
+        $liveMismatch = $installedAcc !== []
+            && array_diff($installedAcc, $liveAcc) !== []
+            || $installedAcc !== [] && array_diff($liveAcc, $installedAcc) !== [];
         $partial = array_values((array)($s['partial_accounts'] ?? []));
         $partialOverlap = 0;
         foreach ($partial as $a) if (isset($cur[strtolower((string)$a)])) $partialOverlap++;
@@ -238,7 +267,9 @@ final class DailyHomeService {
             'partial_accounts' => array_values((array)($s['partial_accounts'] ?? [])),
             'tried' => count((array)($s['tried_accounts'] ?? [])),
             'accounts' => array_values((array)($s['accounts'] ?? [])),
-            'live_accounts' => array_keys($cur), // fix351 heal/topUp ke baad asal live set
+            'live_accounts' => $liveAcc, // fix358 payload se asal live set
+            'live_mismatch' => $liveMismatch, // fix358 installed != live
+            'installed_set_start' => (string)($s['installed_set_start'] ?? ($s['done_date'] ?? '')),
             'pool_size' => count(self::EUROPEAN_ACCOUNTS),
             'last_attempt_ts' => (int)($s['last_attempt_ts'] ?? 0),
             'due' => self::due($wsId),
@@ -498,6 +529,150 @@ final class DailyHomeService {
         } catch (Throwable) {}
         return $out;
     }
+    /** fix358: latest row ke payload ke asal author accounts. */
+    private static function currentPayloadAccounts(int $wsId): array {
+        $out = [];
+        try {
+            $st = Database::pdo()->prepare(
+                'SELECT payload FROM feed_home_sets WHERE workspace_id=? ORDER BY set_start DESC, id DESC LIMIT 1');
+            $st->execute([$wsId]);
+            foreach ((array)(json_decode((string)($st->fetchColumn() ?: ''), true) ?: []) as $it) {
+                if (!is_array($it)) continue;
+                $u = strtolower(trim((string)($it['author_username'] ?? '')));
+                if ($u !== '') $out[$u] = true;
+            }
+        } catch (Throwable) {}
+        return $out;
+    }
+    /** fix358: installed daily bundle (locked) — state accounts 15
+        hon to wahi asal set hai, chahe row heal se badal gayi ho.
+        Legacy state (Dec29) mein installed_items nahi: set_start
+        done_date se, items stored profiles se recover hotay hain. */
+    public static function protectedInstalled(int $wsId): ?array {
+        $s = self::state($wsId);
+        $accounts = [];
+        foreach ((array)($s['accounts'] ?? []) as $a) {
+            $u = strtolower(trim((string)$a));
+            if ($u !== '' && !in_array($u, $accounts, true)) $accounts[] = $u;
+        }
+        if (count($accounts) !== self::COUNT) return null;
+        $setStart = (string)($s['installed_set_start'] ?? '');
+        if ($setStart === '') $setStart = (string)($s['done_date'] ?? '');
+        if ($setStart === '') return null;
+        // Manual admin set ke baad protection clear hoti hai
+        // (noteManualHomeSet installed_set_start khaali karta hai
+        // lekin done_date rehta hai) — us surat mein locked nahi.
+        if (array_key_exists('installed_set_start', $s)
+            && (string)$s['installed_set_start'] === '') return null;
+        $items = [];
+        foreach ((array)($s['installed_items'] ?? []) as $it)
+            if (is_array($it)) $items[] = $it;
+        return ['accounts' => $accounts, 'items' => $items, 'set_start' => $setStart];
+    }
+    /** fix358: admin manual Home set (10 links) user ki choice hai —
+        daily recovery usay wapas na kare, protection clear. */
+    public static function noteManualHomeSet(int $wsId): void {
+        try {
+            self::saveState($wsId, ['installed_set_start' => '', 'installed_items' => []]);
+        } catch (Throwable) {}
+    }
+    /** fix358: ek installed account ka recovery item — pehle
+        complete candidate, warna stored profile ki newest video
+        (file baad mein warm-up download kar lega, account wahi). */
+    private static function recoveryItem(int $wsId, string $username): ?array {
+        FeedService::clearAllProfilesCache();
+        $item = self::candidateItem($wsId, $username, [], false);
+        if ($item !== null) return $item;
+        try {
+            $st = Database::pdo()->prepare(
+                'SELECT * FROM profiles WHERE workspace_id=? AND LOWER(username)=LOWER(?) ORDER BY id DESC');
+            $st->execute([$wsId, $username]);
+            $rows = [];
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $profile) {
+                foreach ((array)ProfileService::decodeVideos($profile) as $i => $v) {
+                    if (!is_array($v) || !empty($v['is_photo'])) continue;
+                    if (PoolService::videoKey($v) === '') continue;
+                    $rows[] = ['profile' => $profile, 'v' => $v, 'i' => (int)$i,
+                        'ts' => strtotime((string)($v['posted_at'] ?? '')) ?: 0];
+                }
+            }
+            usort($rows, fn($a, $b) => $b['ts'] <=> $a['ts']);
+            if ($rows !== [])
+                return FeedService::itemFromVideo($rows[0]['profile'], $rows[0]['v'], $rows[0]['i'], false);
+        } catch (Throwable) {}
+        return null;
+    }
+    /** fix358: live row installed daily set se mismatch ho (heal/
+        inherit ne overwrite kiya ho) to wahi 15 accounts recover
+        karke row likho + feed_days cache saaf — Home/Friends par
+        installed set hi aaye. Match ho to row waisi hi wapas.
+        15/15 recover na hon to null (purana rasta, mismatch
+        diagnostics mein dikhta rahega, jhoota set nahi). */
+    public static function ensureInstalledLive(int $wsId): ?array {
+        $prot = self::protectedInstalled($wsId);
+        if ($prot === null) return null;
+        $pdo = Database::pdo();
+        $st = $pdo->prepare(
+            'SELECT * FROM feed_home_sets WHERE workspace_id=? ORDER BY set_start DESC, id DESC LIMIT 1');
+        $st->execute([$wsId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        $st->closeCursor();
+        $rowItems = $row ? (json_decode((string)($row['payload'] ?? ''), true) ?: []) : [];
+        $rowAcc = [];
+        foreach ((array)$rowItems as $it) {
+            if (!is_array($it)) continue;
+            $u = strtolower(trim((string)($it['author_username'] ?? '')));
+            if ($u !== '' && !in_array($u, $rowAcc, true)) $rowAcc[] = $u;
+        }
+        if ($row && (string)($row['set_start'] ?? '') === $prot['set_start']
+            && count($rowAcc) === self::COUNT
+            && array_diff($prot['accounts'], $rowAcc) === []
+            && array_diff($rowAcc, $prot['accounts']) === []) {
+            $row['accounts'] = $rowAcc;
+            $row['items'] = array_values((array)$rowItems);
+            return $row;
+        }
+        // Recover: state installed_items pehle (exact wahi videos),
+        // phir stored profiles se usi account ka item.
+        $byAcc = [];
+        foreach ($prot['items'] as $it) {
+            $u = strtolower(trim((string)($it['author_username'] ?? '')));
+            if ($u !== '' && !isset($byAcc[$u])) $byAcc[$u] = $it;
+        }
+        $items = [];
+        foreach ($prot['accounts'] as $u) {
+            $it = $byAcc[$u] ?? self::recoveryItem($wsId, $u);
+            if ($it === null) return null;
+            $items[] = $it;
+        }
+        if (count($items) !== self::COUNT) return null;
+        $day = $prot['set_start'];
+        $persisted = Database::bestEffortWrite(static function () use ($pdo, $wsId, $day, $prot, $items): void {
+            $pdo->prepare(
+                'INSERT INTO feed_home_sets (workspace_id,set_start,set_end,accounts,payload)
+                 VALUES (?,?,?,?,?)
+                 ON CONFLICT(workspace_id,set_start) DO UPDATE SET
+                   set_end=excluded.set_end, accounts=excluded.accounts, payload=excluded.payload')
+                ->execute([$wsId, $day, $day, json_encode($prot['accounts']),
+                    json_encode(array_values($items))]);
+            $pdo->prepare('DELETE FROM feed_home_sets WHERE workspace_id=? AND set_start<>?')
+                ->execute([$wsId, $day]);
+            // Purana day-cache installed set ko rokay nahi.
+            $pdo->prepare('DELETE FROM feed_days WHERE workspace_id=?')->execute([$wsId]);
+        }, 'fix358 installed recovery');
+        if (!$persisted) return null;
+        // Legacy state upgrade: exact items ab state mein bhi.
+        try {
+            self::saveState($wsId, ['installed_items' => array_values($items),
+                'installed_set_start' => $day]);
+        } catch (Throwable) {}
+        self::diag('fix358 recovered installed set day=' . $day
+            . ' accounts=' . implode(',', $prot['accounts']));
+        try { Backup::requestBackup(); } catch (Throwable) {}
+        return ['id' => (int)($row['id'] ?? 0), 'workspace_id' => $wsId,
+            'set_start' => $day, 'set_end' => $day,
+            'accounts' => $prot['accounts'], 'items' => array_values($items)];
+    }
     private static function currentVideoKeys(int $wsId): array {
         $keys = [];
         try {
@@ -537,7 +712,11 @@ final class DailyHomeService {
         }
         if (count($accounts) !== self::COUNT) return false;
         // fix275: outgoing bundle accounts, for new/overlap record.
-        $prevAccounts = array_keys(self::currentAccounts($wsId));
+        // fix358: prev = asal installed/live payload accounts,
+        // heal se badli accounts column nahi — new/overlap sach ho.
+        $protPrev = self::protectedInstalled($wsId);
+        $prevAccounts = $protPrev !== null ? $protPrev['accounts']
+            : array_keys(self::currentPayloadAccounts($wsId));
         $overlap = count(array_intersect($accounts, $prevAccounts));
         $pdo = Database::pdo();
         $pdo->beginTransaction();
@@ -561,6 +740,10 @@ final class DailyHomeService {
         }
         self::saveState($wsId, ['done_date' => $day, 'status' => 'done',
             'accounts' => $accounts, 'prev_accounts' => $prevAccounts,
+            // fix358: exact installed items state mein — row kabhi
+            // heal se badlay to wahi set recover ho sakay.
+            'installed_items' => array_values($items),
+            'installed_set_start' => $day,
             'new_count' => self::COUNT - $overlap, 'overlap_count' => $overlap,
             'completed_ts' => time(),
             'partial_date' => '', 'partial_items' => [], 'partial_accounts' => [],
@@ -721,7 +904,19 @@ final class DailyHomeService {
         $exclude = self::currentVideoKeys($wsId);
         // fix275: yesterday's bundle accounts — excluded from reuse
         // and fetch, fallback only (see header).
-        $curAcc = self::currentAccounts($wsId);
+        // fix358: exclusion asal installed set se — heal se badla
+        // live set kal ke accounts ko new nahi bana sakta.
+        $protRun = self::protectedInstalled($wsId);
+        $curAcc = $protRun !== null
+            ? array_fill_keys($protRun['accounts'], true)
+            : self::currentPayloadAccounts($wsId);
+        if ($protRun !== null) {
+            foreach ($protRun['items'] as $it) {
+                $k = (string)($it['video_id'] ?? '') !== '' ? 'id:' . $it['video_id']
+                    : ((string)($it['video_url'] ?? '') !== '' ? 'url:' . $it['video_url'] : '');
+                if ($k !== '') $exclude[$k] = true;
+            }
+        }
         // fix279: fail counts dinon ke paar yaad rehte hain.
         $failCounts = [];
         foreach ((array)($state['fail_counts'] ?? []) as $u => $n)
@@ -935,7 +1130,11 @@ final class DailyHomeService {
         $failCounts = [];
         foreach ((array)($state['fail_counts'] ?? []) as $u => $n)
             if (is_string($u)) $failCounts[strtolower($u)] = (int)$n;
-        $curAcc = self::currentAccounts($wsId);
+        // fix358: warm bhi installed set ke accounts skip kare.
+        $protWarm = self::protectedInstalled($wsId);
+        $curAcc = $protWarm !== null
+            ? array_fill_keys($protWarm['accounts'], true)
+            : self::currentPayloadAccounts($wsId);
         $exclude = self::currentVideoKeys($wsId);
         $cands = self::planOrder(self::EUROPEAN_ACCOUNTS, $curAcc)['new'];
         shuffle($cands);
